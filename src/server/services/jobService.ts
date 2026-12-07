@@ -298,12 +298,30 @@ export class JobService implements IJobService {
     const id = digest
       ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20)}`
       : undefined;
-    return this.boss.send(jobName, (data ?? null) as object | null, {
-      ...queueOptions,
-      ...(db ? { db } : {}),
-      ...(id ? { id } : {}),
-      ...(startAfter !== undefined ? { startAfter } : {}),
-    });
+    const jobId = await this.boss.send(
+      jobName,
+      (data ?? null) as object | null,
+      {
+        ...queueOptions,
+        ...(db ? { db } : {}),
+        ...(id ? { id } : {}),
+        ...(startAfter !== undefined ? { startAfter } : {}),
+      },
+    );
+    if (jobId !== null || !db) return jobId;
+
+    // A transactional caller needs either a new job or proof of deduplication.
+    if (id) {
+      const [existing] = await this.boss.findJobs(jobName, { id, db });
+      if (
+        existing &&
+        existing.state !== "failed" &&
+        existing.state !== "cancelled"
+      ) {
+        return null;
+      }
+    }
+    throw new Error(`Could not enqueue required job: ${jobName}`);
   }
 
   private async bootstrap(): Promise<void> {
@@ -447,9 +465,10 @@ export class JobService implements IJobService {
               {
                 container: scope,
                 cradle: scope.cradle,
-                isCancelled: async () => {
+                isCancelled: async (tx) => {
                   const [current] = await this.boss.findJobs(queueName, {
                     id: jobItem.id,
+                    db: tx ? this.transactionDb(tx) : undefined,
                   });
                   return !current || current.state !== "active";
                 },

@@ -73,7 +73,7 @@ export interface JobRuntimeContext {
   container: NeuronContainer;
   cradle: NeuronCradle;
   /** Cooperative cancellation: check immediately before an external side effect. */
-  isCancelled?: () => Promise<boolean>;
+  isCancelled?: (tx?: Transaction) => Promise<boolean>;
 }
 
 type StartupRecurringOptions = Omit<RecurringJobOptions, "cron">;

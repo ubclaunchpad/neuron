@@ -78,6 +78,13 @@ export class MockNotificationEventService implements INotificationEventService {
     });
   }
 
+  async cancelCoverageAvailability(coverageRequestId: string): Promise<void> {
+    this.calls.push({
+      method: "cancelCoverageAvailability",
+      params: { coverageRequestId },
+    });
+  }
+
   async notifyShiftReminder(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyShiftReminder", params });
   }

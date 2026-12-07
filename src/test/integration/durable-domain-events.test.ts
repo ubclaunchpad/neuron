@@ -14,6 +14,7 @@ import {
   course,
   coverageRequest,
   notification,
+  schedule,
   shift,
   shiftAttendance,
   term,
@@ -533,17 +534,59 @@ describe("durable transactional domain events", () => {
       ).toHaveLength(beforeJobs.length);
 
       vi.restoreAllMocks();
-      await Promise.all([
+      let notifyEditReady!: (pid: number) => void;
+      const editReady = new Promise<number>((resolve) => {
+        notifyEditReady = resolve;
+      });
+      let releaseEdit!: () => void;
+      const canCommitEdit = new Promise<void>((resolve) => {
+        releaseEdit = resolve;
+      });
+      const edit = db.transaction(async (tx) => {
+        await tx
+          .select({ id: course.id })
+          .from(course)
+          .where(eq(course.id, rollbackClassId))
+          .for("update");
+        const [backend] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        notifyEditReady(backend!.pid);
+        await canCommitEdit;
+        await tx
+          .update(schedule)
+          .set({ durationMinutes: 120 })
+          .where(eq(schedule.courseId, rollbackClassId));
+      });
+      const editingPid = await editReady;
+      const publish = Promise.all([
         classService.publishClass(rollbackClassId),
         classService.publishClass(rollbackClassId),
       ]);
+      try {
+        await vi.waitFor(async () => {
+          const [result] = await db.execute<{ blocked: boolean }>(
+            sql`select exists (
+              select 1 from pg_stat_activity
+              where ${editingPid} = any(pg_blocking_pids(pid))
+            ) as blocked`,
+          );
+          expect(result?.blocked).toBe(true);
+        });
+      } finally {
+        releaseEdit();
+        await Promise.all([edit, publish]);
+      }
       await classService.publishClass(rollbackClassId);
+      const publishedShifts = await db
+        .select()
+        .from(shift)
+        .where(eq(shift.courseId, rollbackClassId));
       expect(
-        await db
-          .select()
-          .from(shift)
-          .where(eq(shift.courseId, rollbackClassId)),
-      ).toHaveLength(2);
+        publishedShifts.map(
+          ({ startAt, endAt }) => endAt.getTime() - startAt.getTime(),
+        ),
+      ).toEqual([7_200_000, 7_200_000]);
       expect(
         await boss().findJobs("jobs.check-shift-notifications"),
       ).toHaveLength(beforeJobs.length + 4);
@@ -591,6 +634,24 @@ describe("durable transactional domain events", () => {
         includeSecondScheduleForEligibleVolunteer: true,
       });
       const coverageService = container.resolve("coverageService");
+
+      const emptyEnqueue = vi.spyOn(boss(), "send").mockResolvedValueOnce(null);
+      await expect(
+        coverageService.createCoverageRequest(volunteer1Id, {
+          shiftId,
+          category: "emergency",
+          details: "Family matter",
+        }),
+      ).rejects.toThrow(
+        "Could not enqueue required job: jobs.process-notification",
+      );
+      expect(
+        await db
+          .select()
+          .from(coverageRequest)
+          .where(eq(coverageRequest.shiftId, shiftId)),
+      ).toHaveLength(0);
+      emptyEnqueue.mockRestore();
 
       // Fail on 2nd notification job (coverage.available) after coverage_request + coverage.requested wrote.
       const realSend = boss().send.bind(boss());
@@ -881,6 +942,34 @@ describe("durable transactional domain events", () => {
       expect(jobs).toHaveLength(0);
     });
 
+    it("keeps the requester assigned when an existing resolution has no coverer", async () => {
+      const { shiftId, scheduleId } = await createPublishedClassWithShift();
+      const coverageService = container.resolve("coverageService");
+      deferNotificationJobs();
+      await db.insert(volunteerToSchedule).values({
+        scheduleId,
+        volunteerUserId: volunteer2Id,
+      });
+      const input = { shiftId, category: "conflict", details: "Exam" } as const;
+      const first = await coverageService.createCoverageRequest(
+        volunteer1Id,
+        input,
+      );
+      await coverageService.fulfillCoverageRequest(volunteer3Id, first);
+      // The coverer's volunteer FK sets this field to null if their profile is removed.
+      await db
+        .update(coverageRequest)
+        .set({ coveredByVolunteerUserId: null })
+        .where(eq(coverageRequest.id, first));
+      const second = await coverageService.createCoverageRequest(
+        volunteer2Id,
+        input,
+      );
+      await expect(
+        coverageService.fulfillCoverageRequest(volunteer1Id, second),
+      ).rejects.toThrow("Cannot cover a shift you are already assigned to.");
+    });
+
     it("preserves a fulfillment when reopening would duplicate the covering volunteer's request", async () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
       const coverageService = container.resolve("coverageService");
@@ -917,6 +1006,59 @@ describe("durable transactional domain events", () => {
   });
 
   describe("dispatch boundary", () => {
+    it("drops queued no-checkin alerts if attendance has since been recorded", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs({ email: true });
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "no-checkin" },
+        context,
+      );
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-no-checkin-${shiftId}`,
+      });
+      expect(job?.state).toBe("created");
+      await processNotificationJob.handler(
+        job!.data as Parameters<typeof processNotificationJob.handler>[0],
+        context,
+      );
+      const [emailJob] = await boss().findJobs("jobs.send-email", {
+        key: `shift-no-checkin-${shiftId}`,
+      });
+      expect(emailJob?.state).toBe("created");
+      await db.insert(shiftAttendance).values({
+        shiftId,
+        userId: volunteer1Id,
+        status: "present",
+        checkedInAt: new Date(),
+      });
+      await sendEmailJob.handler(
+        emailJob!.data as Parameters<typeof sendEmailJob.handler>[0],
+        context,
+      );
+      expect(emailService.sentEmails).toHaveLength(0);
+
+      // Replay the delayed payload with a clean idempotency key to exercise fan-out.
+      const delayedPayload = job!.data as Parameters<
+        typeof processNotificationJob.handler
+      >[0];
+      await processNotificationJob.handler(
+        { ...delayedPayload, idempotencyKey: "late-check-in" },
+        context,
+      );
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "shift.no-checkin")),
+      ).toHaveLength(1);
+      expect(
+        await boss().findJobs("jobs.send-email", {
+          key: `shift-no-checkin-${shiftId}`,
+        }),
+      ).toHaveLength(1);
+    });
+
     it("resolves queued reminders against current coverage and suppresses email after shift cancellation", async () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
       const coverageService = container.resolve("coverageService");
@@ -968,6 +1110,15 @@ describe("durable transactional domain events", () => {
         (await boss().findJobs("jobs.send-email", { id: reminderEmail!.id }))[0]
           ?.state,
       ).toBe("cancelled");
+      for (const key of [
+        `coverage-requested-${openRequestId}`,
+        `coverage-filled-personal-${requestId}`,
+      ]) {
+        const [queued] = await boss().findJobs("jobs.process-notification", {
+          key,
+        });
+        expect(queued?.state).toBe("cancelled");
+      }
       await sendEmailJob.handler(
         reminderEmail!.data as Parameters<typeof sendEmailJob.handler>[0],
         context,
@@ -1340,6 +1491,13 @@ describe("durable transactional domain events", () => {
         lastName: "Three",
       });
       await coverageService.fulfillCoverageRequest(volunteer3Id, requestId);
+      const [oldOpportunity] = await boss().findJobs(
+        "jobs.process-notification",
+        {
+          key: `coverage-available-${requestId}`,
+        },
+      );
+      expect(oldOpportunity?.state).toBe("cancelled");
 
       mockSession.setAsAdmin({ id: adminId, name: "Admin", lastName: "User" });
       await shiftService.cancelShift({

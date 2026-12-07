@@ -39,6 +39,7 @@ interface ShiftReminderParams {
   className: string;
   shiftDate: string;
   shiftTime: string;
+  volunteerUserIds: string[];
 }
 
 interface ShiftNoCheckinParams {
@@ -71,6 +72,10 @@ export interface INotificationEventService {
     tx?: Transaction,
   ): Promise<void>;
   cancelCoverageRequested(
+    coverageRequestId: string,
+    tx: Transaction,
+  ): Promise<void>;
+  cancelCoverageAvailability(
     coverageRequestId: string,
     tx: Transaction,
   ): Promise<void>;
@@ -207,6 +212,10 @@ export class NotificationEventService implements INotificationEventService {
       `coverage-requested-${coverageRequestId}`,
       tx,
     );
+    await this.cancelCoverageAvailability(coverageRequestId, tx);
+  }
+
+  async cancelCoverageAvailability(coverageRequestId: string, tx: Transaction) {
     await this.notificationService.cancelPending(
       `coverage-available-${coverageRequestId}`,
       tx,
@@ -219,7 +228,7 @@ export class NotificationEventService implements INotificationEventService {
   ): Promise<void> {
     await this.notificationService.notify({
       type: "shift.reminder",
-      audience: { kind: "shift-volunteers", shiftId: params.shiftId },
+      audience: { kind: "users", userIds: params.volunteerUserIds },
       context: {
         shiftId: params.shiftId,
         className: params.className,
@@ -281,6 +290,7 @@ export class NotificationEventService implements INotificationEventService {
         shiftDate: params.shiftDate,
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerName: params.requestingVolunteerName,
+        requestingVolunteerUserId: params.requestingVolunteerUserId,
       },
       actorId: params.coveredByVolunteerUserId,
       excludeUserIds: [
@@ -302,6 +312,7 @@ export class NotificationEventService implements INotificationEventService {
         className: params.className,
         shiftDate: params.shiftDate,
         coveredByVolunteerName: params.coveredByVolunteerName,
+        requestingVolunteerUserId: params.requestingVolunteerUserId,
       },
       actorId: params.coveredByVolunteerUserId,
       singletonKey: personalKey,

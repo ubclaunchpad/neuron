@@ -248,7 +248,7 @@ export class ClassService implements IClassService {
               s.effectiveEnd !== undefined ||
               s.effectiveStart !== undefined ||
               s.rule !== undefined ||
-              s.localEndTime !== undefined ||
+              s.localStartTime !== undefined ||
               s.localEndTime !== undefined,
           ))
       ) {
@@ -259,7 +259,7 @@ export class ClassService implements IClassService {
       }
 
       // Update schedules
-      await this.updateSchedules(tx, updatedSchedules);
+      await this.updateSchedules(tx, id, updatedSchedules);
 
       // Insert schedules
       await this.insertSchedules(tx, id, addedSchedules);
@@ -314,12 +314,9 @@ export class ClassService implements IClassService {
   }
 
   async publishClass(classId: string): Promise<void> {
-    const classToPublish = await this.getClass(classId);
-    const term = await this.termService.getTerm(classToPublish.termId);
-
     return await this.db.transaction(async (tx: Transaction) => {
       const [publication] = await tx
-        .select({ published: course.published })
+        .select({ published: course.published, termId: course.termId })
         .from(course)
         .where(eq(course.id, classId))
         .for("update");
@@ -329,16 +326,21 @@ export class ClassService implements IClassService {
           NeuronErrorCodes.NOT_FOUND,
         );
       }
+      const term = await this.termService.getTerm(publication.termId, tx);
       if (publication.published) return;
 
-      const schedulesToPublish = classToPublish.schedules;
+      const schedulesToPublish = await tx
+        .select()
+        .from(schedule)
+        .where(eq(schedule.courseId, classId))
+        .orderBy(asc(schedule.id));
       if (schedulesToPublish.length === 0) return;
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = schedule.rule;
+        const rule = this.buildScheduleRuleFromRRule(schedule.rrule);
         const dtstart = this.toTemporalZonedDateTime(startDate, rule);
         const until = this.toTemporalZonedDateTime(endDate, rule);
 
@@ -523,6 +525,7 @@ export class ClassService implements IClassService {
 
   private async updateSchedules(
     tx: Transaction,
+    classId: string,
     schedules: UpdateScheduleInput[],
   ): Promise<void> {
     if (schedules.length === 0) return;
@@ -531,9 +534,12 @@ export class ClassService implements IClassService {
       .select()
       .from(schedule)
       .where(
-        inArray(
-          schedule.id,
-          schedules.map((s) => s.id),
+        and(
+          eq(schedule.courseId, classId),
+          inArray(
+            schedule.id,
+            schedules.map((s) => s.id),
+          ),
         ),
       );
 

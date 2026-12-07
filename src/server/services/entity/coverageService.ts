@@ -431,9 +431,16 @@ export class CoverageService implements ICoverageService {
           comments: requestData.comments,
           requestingVolunteerUserId: requestingVolunteerUserId,
         })
+        .onConflictDoNothing()
         .returning({ id: coverageRequest.id });
 
-      const coverageRequestId = created!.id;
+      if (!created) {
+        throw new NeuronError(
+          "You already have a coverage request for this shift.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+      const coverageRequestId = created.id;
 
       // Fetch shift + course info for notification
       const [shiftInfo] = await tx
@@ -633,6 +640,10 @@ export class CoverageService implements ICoverageService {
         .where(eq(user.id, request.requestingVolunteerUserId))
         .limit(1);
 
+      await this.notificationEventService.cancelCoverageAvailability(
+        coverageRequestId,
+        tx,
+      );
       await this.notificationEventService.notifyCoverageFilled(
         {
           coverageRequestId,

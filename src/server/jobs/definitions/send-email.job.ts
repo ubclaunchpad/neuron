@@ -12,6 +12,7 @@ export interface SendEmailPayload {
   notification?: {
     source: NotificationDeliverySource;
     recipientUserId: string;
+    missingVolunteerNames?: string;
   };
 }
 
@@ -24,10 +25,10 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
   },
   handler: async (payload, { cradle, isCancelled }) => {
     const { emailService } = cradle;
-    if (payload.notification) {
-      const { source, recipientUserId } = payload.notification;
+    const delivery = payload.notification;
+    if (delivery) {
       const applies = await cradle.db.transaction((tx) =>
-        notificationSourceStillApplies(tx, source, recipientUserId),
+        notificationSourceStillApplies(tx, delivery.source, delivery),
       );
       if (!applies) return;
     }

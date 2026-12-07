@@ -1,4 +1,7 @@
-import { getEffectiveShiftVolunteers } from "@/server/services/entity/shiftRoster";
+import {
+  getEffectiveShiftVolunteers,
+  getMissingShiftVolunteerNames,
+} from "@/server/services/entity/shiftRoster";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
   notification,
@@ -34,16 +37,20 @@ interface ResolvedRecipient {
   email: string;
 }
 
+type NotificationAudience =
+  | Audience
+  | { kind: "shift-volunteers"; shiftId: string };
+
 interface ProcessNotificationParams {
   type: string;
-  audience: Audience | Audience[];
+  audience: NotificationAudience | NotificationAudience[];
   context: Record<string, unknown>;
   actorId?: string;
   idempotencyKey?: string;
   singletonKey?: string;
   excludeUserIds?: string[];
   deliverySource?: NotificationDeliverySource;
-  isCancelled?: () => Promise<boolean>;
+  isCancelled?: (tx?: Transaction) => Promise<boolean>;
 }
 
 export interface INotificationService {
@@ -324,7 +331,7 @@ export class NotificationService implements INotificationService {
   async processNotification({
     type,
     audience,
-    context,
+    context: eventContext,
     actorId,
     idempotencyKey,
     singletonKey = idempotencyKey,
@@ -338,6 +345,51 @@ export class NotificationService implements INotificationService {
       return;
     }
 
+    // Dedupe and render before locking the source. Unique per-recipient keys
+    // also protect against duplicate attempts that reach the write transaction.
+    if (idempotencyKey !== undefined) {
+      const [existing] = await this.db
+        .select({ id: notification.id })
+        .from(notification)
+        .where(
+          sql`starts_with(${notification.idempotencyKey}, ${idempotencyKey + ":"})`,
+        )
+        .limit(1);
+      if (existing) return;
+    }
+
+    const noCheckinShiftId =
+      deliverySource?.type === "shift.no-checkin"
+        ? deliverySource.shiftId
+        : undefined;
+    const contextForDelivery = async (db: Drizzle | Transaction) => {
+      if (!noCheckinShiftId) return eventContext;
+
+      const missingNames = await getMissingShiftVolunteerNames(
+        db,
+        noCheckinShiftId,
+      );
+      if (missingNames.length === 0) return undefined;
+      return {
+        ...eventContext,
+        volunteerNames: missingNames.join(", "),
+        volunteerCount: missingNames.length,
+      };
+    };
+
+    const preliminaryContext = await contextForDelivery(this.db);
+    let renderedEmail: { html: string; text: string } | undefined;
+    if (preliminaryContext && typeDef.renderEmail) {
+      try {
+        renderedEmail = await typeDef.renderEmail(preliminaryContext);
+      } catch (error) {
+        console.error(
+          `[notification] Failed to render email template for ${type}:`,
+          error,
+        );
+      }
+    }
+
     await this.db.transaction(async (tx) => {
       // Keep source validation and the audience snapshot valid through fan-out.
       if (
@@ -345,20 +397,15 @@ export class NotificationService implements INotificationService {
         !(await notificationSourceStillApplies(tx, deliverySource))
       )
         return;
-
-      // Check idempotency — per-user keys are stored as `${baseKey}:${userId}`,
-      // so we check for any row whose key starts with the base key.
-      if (idempotencyKey !== undefined) {
-        const [existing] = await tx
-          .select({ id: notification.id })
-          .from(notification)
-          .where(
-            sql`${notification.idempotencyKey} like ${idempotencyKey + ":%"}`,
-          )
-          .limit(1);
-
-        if (existing) return;
-      }
+      const context = noCheckinShiftId
+        ? await contextForDelivery(tx)
+        : eventContext;
+      if (!context) return;
+      // If attendance changed during rendering, use the corrected plaintext.
+      const email =
+        context.volunteerNames === preliminaryContext?.volunteerNames
+          ? renderedEmail
+          : undefined;
 
       // Resolve audience(s) to recipients
       const audiences = Array.isArray(audience) ? audience : [audience];
@@ -402,22 +449,7 @@ export class NotificationService implements INotificationService {
       const emailRecipients = recipients.filter(
         (recipient) => preferences.get(recipient.userId)?.get("email") === true,
       );
-      let html: string | undefined;
-      let emailText: string | undefined;
-      if (emailRecipients.length > 0 && typeDef.renderEmail) {
-        try {
-          const rendered = await typeDef.renderEmail(context);
-          html = rendered.html;
-          emailText = rendered.text;
-        } catch (error) {
-          console.error(
-            `[notification] Failed to render email template for ${type}:`,
-            error,
-          );
-        }
-      }
-
-      if (await isCancelled?.()) return;
+      if (await isCancelled?.(tx)) return;
 
       if (inAppRecipients.length > 0) {
         // Use the same idempotency key base but append userId for per-user uniqueness
@@ -448,12 +480,16 @@ export class NotificationService implements INotificationService {
           {
             to: recipient.email,
             subject: title,
-            text: emailText ?? body,
-            ...(html ? { html } : {}),
+            text: email?.text ?? body,
+            ...(email?.html ? { html: email.html } : {}),
             ...(deliverySource && {
               notification: {
                 source: deliverySource,
                 recipientUserId: recipient.userId,
+                ...(noCheckinShiftId &&
+                typeof context.volunteerNames === "string"
+                  ? { missingVolunteerNames: context.volunteerNames }
+                  : {}),
               },
             }),
           },
@@ -472,7 +508,7 @@ export class NotificationService implements INotificationService {
 
   private async resolveAudience(
     tx: Transaction,
-    audience: Audience,
+    audience: NotificationAudience,
   ): Promise<ResolvedRecipient[]> {
     switch (audience.kind) {
       case "user": {

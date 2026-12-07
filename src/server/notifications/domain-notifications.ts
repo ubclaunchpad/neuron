@@ -5,7 +5,10 @@ import type { Drizzle, Transaction } from "@/server/db";
 import { coverageRequest, shift } from "@/server/db/schema/shift";
 import { instructorToSchedule } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
-import { getEffectiveShiftVolunteers } from "@/server/services/entity/shiftRoster";
+import {
+  getEffectiveShiftVolunteers,
+  getMissingShiftVolunteerNames,
+} from "@/server/services/entity/shiftRoster";
 
 export type NotificationDeliverySource =
   | { type: "shift.reminder" | "shift.no-checkin"; shiftId: string }
@@ -18,6 +21,7 @@ export type NotificationDeliverySource =
       shiftId: string;
       coverageRequestId: string;
       actorId?: string;
+      requestingVolunteerUserId?: string;
     };
 
 export function getNotificationDeliverySource({
@@ -29,7 +33,7 @@ export function getNotificationDeliverySource({
   context: Record<string, unknown>;
   actorId?: string;
 }): NotificationDeliverySource | null | undefined {
-  const { shiftId, coverageRequestId } = context;
+  const { shiftId, coverageRequestId, requestingVolunteerUserId } = context;
   switch (type) {
     case "shift.reminder":
     case "shift.no-checkin":
@@ -40,7 +44,16 @@ export function getNotificationDeliverySource({
     case "coverage.filled-personal":
       return typeof shiftId === "string" &&
         typeof coverageRequestId === "string"
-        ? { type, shiftId, coverageRequestId, actorId }
+        ? {
+            type,
+            shiftId,
+            coverageRequestId,
+            actorId,
+            requestingVolunteerUserId:
+              typeof requestingVolunteerUserId === "string"
+                ? requestingVolunteerUserId
+                : undefined,
+          }
         : null;
     default:
       return undefined;
@@ -50,7 +63,7 @@ export function getNotificationDeliverySource({
 export async function notificationSourceStillApplies(
   tx: Transaction,
   source: NotificationDeliverySource,
-  recipientUserId?: string,
+  delivery?: { recipientUserId: string; missingVolunteerNames?: string },
 ): Promise<boolean> {
   const { type, shiftId } = source;
   const [shiftRow] = await tx
@@ -60,13 +73,27 @@ export async function notificationSourceStillApplies(
     .for("share");
   if (!shiftRow || shiftRow.canceled) return false;
   if (!("coverageRequestId" in source)) {
-    if (type !== "shift.reminder" || recipientUserId === undefined) return true;
+    if (!delivery) return true;
+    if (type === "shift.no-checkin") {
+      const missing = await getMissingShiftVolunteerNames(
+        tx,
+        shiftId,
+        shiftRow.scheduleId,
+      );
+      return (
+        missing.length > 0 &&
+        (delivery.missingVolunteerNames === undefined ||
+          missing.join(", ") === delivery.missingVolunteerNames)
+      );
+    }
     const roster = await getEffectiveShiftVolunteers(
       tx,
       shiftRow.scheduleId,
       shiftId,
     );
-    return roster.some((volunteer) => volunteer.userId === recipientUserId);
+    return roster.some(
+      (volunteer) => volunteer.userId === delivery.recipientUserId,
+    );
   }
   const { coverageRequestId, actorId } = source;
   const [request] = await tx
@@ -94,9 +121,15 @@ export async function notificationSourceStillApplies(
       request.requestingVolunteerUserId === actorId
     );
   }
+  const requester =
+    source.requestingVolunteerUserId ??
+    (type === "coverage.filled-personal"
+      ? delivery?.recipientUserId
+      : undefined);
   return (
     request.status === CoverageStatus.resolved &&
-    request.coveredByVolunteerUserId === actorId
+    request.coveredByVolunteerUserId === actorId &&
+    (requester === undefined || request.requestingVolunteerUserId === requester)
   );
 }
 

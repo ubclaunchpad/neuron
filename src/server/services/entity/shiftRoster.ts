@@ -1,8 +1,12 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { CoverageStatus } from "@/models/api/coverage";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
-import { coverageRequest } from "@/server/db/schema/shift";
+import {
+  coverageRequest,
+  shift,
+  shiftAttendance,
+} from "@/server/db/schema/shift";
 import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
 
@@ -44,6 +48,7 @@ export async function getEffectiveShiftVolunteers(
       and(
         eq(coverageRequest.shiftId, shiftId),
         eq(coverageRequest.status, CoverageStatus.resolved),
+        isNotNull(coverageRequest.coveredByVolunteerUserId),
       ),
     );
 
@@ -91,4 +96,30 @@ export async function getEffectiveShiftVolunteers(
   }
 
   return effectiveVolunteers;
+}
+
+export async function getMissingShiftVolunteerNames(
+  db: Drizzle | Transaction,
+  shiftId: string,
+  scheduleId?: string,
+): Promise<string[]> {
+  if (!scheduleId) {
+    const [row] = await db
+      .select({ scheduleId: shift.scheduleId })
+      .from(shift)
+      .where(eq(shift.id, shiftId));
+    if (!row) return [];
+    scheduleId = row.scheduleId;
+  }
+  const roster = await getEffectiveShiftVolunteers(db, scheduleId, shiftId);
+  if (roster.length === 0) return [];
+  const attendance = await db
+    .select({ userId: shiftAttendance.userId })
+    .from(shiftAttendance)
+    .where(eq(shiftAttendance.shiftId, shiftId));
+  const checkedIn = new Set(attendance.map((row) => row.userId));
+  return roster
+    .filter(({ userId }) => !checkedIn.has(userId))
+    .map(({ name }) => name)
+    .sort();
 }

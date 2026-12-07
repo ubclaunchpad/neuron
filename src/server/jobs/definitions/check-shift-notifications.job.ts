@@ -1,6 +1,9 @@
-import { getEffectiveShiftVolunteers } from "@/server/services/entity/shiftRoster";
+import {
+  getEffectiveShiftVolunteers,
+  getMissingShiftVolunteerNames,
+} from "@/server/services/entity/shiftRoster";
 import { eq } from "drizzle-orm";
-import { shift, shiftAttendance } from "@/server/db/schema";
+import { shift } from "@/server/db/schema";
 import { course } from "@/server/db/schema/course";
 import { formatDate, formatTime } from "@/lib/constants";
 import type { RegisteredJob } from "../types";
@@ -41,47 +44,38 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
         if (!shiftRow || shiftRow.canceled) return;
 
         if (checkType === "reminder") {
-          if (await isCancelled?.()) return;
+          const roster = await getEffectiveShiftVolunteers(
+            tx,
+            shiftRow.scheduleId,
+            shiftId,
+          );
+          if (await isCancelled?.(tx)) return;
           await notificationEventService.notifyShiftReminder(
             {
               shiftId,
               className: shiftRow.className,
               shiftDate: formatDate(shiftRow.startAt),
               shiftTime: formatTime(shiftRow.startAt),
+              volunteerUserIds: roster.map(({ userId }) => userId),
             },
             tx,
           );
         } else {
-          const effectiveVolunteers = await getEffectiveShiftVolunteers(
+          const missingNames = await getMissingShiftVolunteerNames(
             tx,
-            shiftRow.scheduleId,
             shiftId,
+            shiftRow.scheduleId,
           );
-          if (effectiveVolunteers.length === 0) return;
+          if (missingNames.length === 0) return;
 
-          // no-checkin: find volunteers who have no attendance record
-          const attendanceRecords = await tx
-            .select({ userId: shiftAttendance.userId })
-            .from(shiftAttendance)
-            .where(eq(shiftAttendance.shiftId, shiftId));
-
-          const checkedInUserIds = new Set(
-            attendanceRecords.map((a) => a.userId),
-          );
-          const missingVolunteers = effectiveVolunteers.filter(
-            (v) => !checkedInUserIds.has(v.userId),
-          );
-
-          if (missingVolunteers.length === 0) return;
-
-          if (await isCancelled?.()) return;
+          if (await isCancelled?.(tx)) return;
           await notificationEventService.notifyShiftNoCheckin(
             {
               shiftId,
               className: shiftRow.className,
               shiftDate: formatDate(shiftRow.startAt),
-              volunteerNames: missingVolunteers.map((v) => v.name).join(", "),
-              volunteerCount: missingVolunteers.length,
+              volunteerNames: missingNames.join(", "),
+              volunteerCount: missingNames.length,
             },
             tx,
           );

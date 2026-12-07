@@ -10,7 +10,6 @@ export type Audience =
   | { kind: "users"; userIds: string[] }
   | { kind: "role"; role: Role }
   | { kind: "shift"; shiftId: string }
-  | { kind: "shift-volunteers"; shiftId: string }
   | { kind: "class"; classId: string };
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type

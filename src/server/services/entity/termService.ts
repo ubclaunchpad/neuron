@@ -16,7 +16,7 @@ export interface ITermService {
   getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
-  getTerm(id: string): Promise<Term>;
+  getTerm(id: string, tx?: Transaction): Promise<Term>;
   createTerm(input: CreateTermInput): Promise<string>;
   updateTerm(input: UpdateTermInput): Promise<string>;
   deleteTerm(id: string): Promise<void>;
@@ -115,8 +115,8 @@ export class TermService implements ITermService {
     return data.map((d) => buildTerm(d));
   }
 
-  async getTerm(id: string): Promise<Term> {
-    const termData = await this.db.query.term.findFirst({
+  async getTerm(id: string, tx?: Transaction): Promise<Term> {
+    const termData = await (tx ?? this.db).query.term.findFirst({
       where: and(eq(term.id, id), this.publishedFilter()),
       with: { blackouts: true },
     });

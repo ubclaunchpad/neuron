@@ -793,19 +793,21 @@ export class ShiftService implements IShiftService {
 
   async deleteShift(input: ShiftIdInput): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [deletedRow] = await tx
-        .delete(shift)
+      const [existing] = await tx
+        .select({ id: shift.id })
+        .from(shift)
         .where(eq(shift.id, input.shiftId))
-        .returning({ id: shift.id });
+        .for("update");
 
-      if (!deletedRow) {
+      if (!existing) {
         throw new NeuronError(
           `Shift with id ${input.shiftId} was not found`,
           NeuronErrorCodes.NOT_FOUND,
         );
       }
 
-      await this.cancelShiftChecks(input.shiftId, tx);
+      await this.cancelShiftNotifications(input.shiftId, tx);
+      await tx.delete(shift).where(eq(shift.id, input.shiftId));
     });
   }
 
@@ -876,7 +878,7 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      await this.cancelShiftChecks(shiftId, tx);
+      await this.cancelShiftNotifications(shiftId, tx);
 
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
@@ -895,7 +897,7 @@ export class ShiftService implements IShiftService {
     });
   }
 
-  private async cancelShiftChecks(shiftId: string, tx: Transaction) {
+  private async cancelShiftNotifications(shiftId: string, tx: Transaction) {
     for (const checkType of ["reminder", "no-checkin"]) {
       await this.jobService.cancelPending(
         "jobs.check-shift-notifications",
@@ -907,6 +909,30 @@ export class ShiftService implements IShiftService {
       shiftId,
       tx,
     );
+    const requests = await tx
+      .select({ id: coverageRequest.id, status: coverageRequest.status })
+      .from(coverageRequest)
+      .where(
+        and(
+          eq(coverageRequest.shiftId, shiftId),
+          inArray(coverageRequest.status, [
+            CoverageStatus.open,
+            CoverageStatus.resolved,
+          ]),
+        ),
+      );
+    for (const request of requests) {
+      await this.notificationEventService.cancelCoverageRequested(
+        request.id,
+        tx,
+      );
+      if (request.status === CoverageStatus.resolved) {
+        await this.notificationEventService.cancelCoverageFilled(
+          request.id,
+          tx,
+        );
+      }
+    }
   }
 
   async assertValidShift(

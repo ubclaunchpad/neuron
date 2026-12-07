@@ -19,6 +19,7 @@ import { buildUser } from "@/models/user";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
 import type { ListResponse } from "@/models/list-response";
 import type { Drizzle, Transaction } from "@/server/db";
+import { isUniqueViolation } from "@/server/db/errors";
 import { course, term } from "@/server/db/schema/course";
 import {
   coverageRequest,
@@ -48,6 +49,7 @@ import {
 } from "drizzle-orm";
 import type { IVolunteerService } from "./volunteerService";
 import type { IShiftService } from "./shiftService";
+import { getEffectiveShiftVolunteers } from "./shiftRoster";
 import type { ICurrentSessionService } from "../currentSessionService";
 import type { INotificationEventService } from "../notificationEventService";
 
@@ -595,53 +597,13 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      // The shift lock serializes roster changes across separate requests.
-      // Assignment counts match the shift roster. Delivery filters inactive users.
-      const [baseAssignment] = await tx
-        .select({ volunteerUserId: volunteerToSchedule.volunteerUserId })
-        .from(volunteerToSchedule)
-        .where(
-          and(
-            eq(volunteerToSchedule.scheduleId, shiftRow.scheduleId),
-            eq(volunteerToSchedule.volunteerUserId, coveredByVolunteerUserId),
-          ),
-        )
-        .limit(1);
-
-      const resolvedCoverages = await tx
-        .select({
-          requestingVolunteerUserId: coverageRequest.requestingVolunteerUserId,
-          coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
-        })
-        .from(coverageRequest)
-        .where(
-          and(
-            eq(coverageRequest.shiftId, shiftRow.id),
-            eq(coverageRequest.status, CoverageStatus.resolved),
-            or(
-              eq(
-                coverageRequest.requestingVolunteerUserId,
-                coveredByVolunteerUserId,
-              ),
-              eq(
-                coverageRequest.coveredByVolunteerUserId,
-                coveredByVolunteerUserId,
-              ),
-            ),
-          ),
-        );
-
-      const wasReplacedOnShift = resolvedCoverages.some(
-        (c) => c.requestingVolunteerUserId === coveredByVolunteerUserId,
+      const roster = await getEffectiveShiftVolunteers(
+        tx,
+        shiftRow.scheduleId,
+        shiftRow.id,
+        { activeOnly: false },
       );
-      const isAlreadyCoveringShift = resolvedCoverages.some(
-        (c) => c.coveredByVolunteerUserId === coveredByVolunteerUserId,
-      );
-      const isAssigned =
-        (Boolean(baseAssignment) && !wasReplacedOnShift) ||
-        isAlreadyCoveringShift;
-
-      if (isAssigned) {
+      if (roster.some(({ userId }) => userId === coveredByVolunteerUserId)) {
         throw new NeuronError(
           "Cannot cover a shift you are already assigned to.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -728,6 +690,13 @@ export class CoverageService implements ICoverageService {
         );
       }
 
+      if (shiftRow.canceled) {
+        throw new NeuronError(
+          "Cannot reopen a coverage request for a canceled shift.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
       const affected = await tx
         .update(coverageRequest)
         .set({
@@ -736,7 +705,14 @@ export class CoverageService implements ICoverageService {
           coveredByVolunteerUserId: null,
         })
         .where(eq(coverageRequest.id, coverageRequestId))
-        .returning();
+        .returning()
+        .catch((error: unknown) => {
+          if (!isUniqueViolation(error)) throw error;
+          throw new NeuronError(
+            "You already have a coverage request for this shift.",
+            NeuronErrorCodes.BAD_REQUEST,
+          );
+        });
 
       if (affected.length < 1) {
         throw new NeuronError(

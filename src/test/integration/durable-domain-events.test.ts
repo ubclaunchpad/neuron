@@ -880,11 +880,45 @@ describe("durable transactional domain events", () => {
       });
       expect(jobs).toHaveLength(0);
     });
+
+    it("preserves a fulfillment when reopening would duplicate the covering volunteer's request", async () => {
+      const { shiftId, scheduleId } = await createPublishedClassWithShift();
+      const coverageService = container.resolve("coverageService");
+      deferNotificationJobs();
+      await db.insert(volunteerToSchedule).values({
+        scheduleId,
+        volunteerUserId: volunteer3Id,
+      });
+      const input = { shiftId, category: "conflict", details: "Exam" } as const;
+      const otherRequestId = await coverageService.createCoverageRequest(
+        volunteer3Id,
+        input,
+      );
+      await coverageService.fulfillCoverageRequest(
+        volunteer4Id,
+        otherRequestId,
+      );
+      const requestId = await coverageService.createCoverageRequest(
+        volunteer1Id,
+        input,
+      );
+      await coverageService.fulfillCoverageRequest(volunteer3Id, requestId);
+
+      await expect(
+        coverageService.unassignCoverage(volunteer3Id, requestId),
+      ).rejects.toThrow("You already have a coverage request for this shift.");
+      const [request] = await db
+        .select()
+        .from(coverageRequest)
+        .where(eq(coverageRequest.id, requestId));
+      expect(request?.coveredByVolunteerUserId).toBe(volunteer3Id);
+      expect(request?.status).toBe("resolved");
+    });
   });
 
   describe("dispatch boundary", () => {
     it("resolves queued reminders against current coverage and suppresses email after shift cancellation", async () => {
-      const { shiftId } = await createPublishedClassWithShift();
+      const { shiftId, scheduleId } = await createPublishedClassWithShift();
       const coverageService = container.resolve("coverageService");
       const shiftService = container.resolve("shiftService");
       const context = { container, cradle: container.cradle };
@@ -914,6 +948,17 @@ describe("durable transactional domain events", () => {
         .from(notification)
         .where(eq(notification.type, "shift.reminder"));
       expect(reminders.map((row) => row.userId)).toEqual([volunteer3Id]);
+      await db
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId: volunteer2Id });
+      const openRequestId = await coverageService.createCoverageRequest(
+        volunteer2Id,
+        {
+          shiftId,
+          category: "conflict",
+          details: "Exam",
+        },
+      );
       const [reminderEmail] = await boss().findJobs("jobs.send-email", {
         key: `shift-reminder-${shiftId}`,
       });
@@ -929,8 +974,11 @@ describe("durable transactional domain events", () => {
       );
       expect(emailService.sentEmails).toHaveLength(0);
 
-      // The cancellation keeps its original recipients if coverage changes before dispatch.
-      await coverageService.unassignCoverage(volunteer3Id, requestId);
+      await expect(
+        coverageService.unassignCoverage(volunteer3Id, requestId),
+      ).rejects.toThrow(
+        "Cannot reopen a coverage request for a canceled shift",
+      );
       const [cancellation] = await boss().findJobs(
         "jobs.process-notification",
         {
@@ -948,7 +996,7 @@ describe("durable transactional domain events", () => {
         .from(notification)
         .where(eq(notification.type, "shift.cancelled"));
       expect(canceled.map((row) => row.userId).sort()).toEqual(
-        [adminId, instructorId, volunteer3Id].sort(),
+        [adminId, instructorId, volunteer2Id, volunteer3Id].sort(),
       );
       mockSession.setAsVolunteer({
         id: volunteer4Id,
@@ -958,6 +1006,12 @@ describe("durable transactional domain events", () => {
       expect(
         (await coverageService.listCoverageRequests({ status: "open" })).data,
       ).toHaveLength(0);
+      await coverageService.cancelCoverageRequest(volunteer2Id, openRequestId);
+      const [withdrawn] = await db
+        .select()
+        .from(coverageRequest)
+        .where(eq(coverageRequest.id, openRequestId));
+      expect(withdrawn?.status).toBe("withdrawn");
     });
 
     it("drops a reminder if cancellation commits before fan-out", async () => {

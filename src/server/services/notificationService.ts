@@ -1,3 +1,4 @@
+import { getEffectiveShiftVolunteers } from "@/server/services/entity/shiftRoster";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
   notification,
@@ -11,7 +12,6 @@ import {
 } from "@/server/db/schema/schedule";
 import { shift } from "@/server/db/schema/shift";
 import {
-  getEffectiveShiftVolunteers,
   getShiftNotificationRecipients,
   notificationSourceStillApplies,
   type NotificationDeliverySource,

@@ -1,8 +1,8 @@
+import { getEffectiveShiftVolunteers } from "@/server/services/entity/shiftRoster";
 import { eq } from "drizzle-orm";
 import { shift, shiftAttendance } from "@/server/db/schema";
 import { course } from "@/server/db/schema/course";
 import { formatDate, formatTime } from "@/lib/constants";
-import { getEffectiveShiftVolunteers } from "@/server/notifications/domain-notifications";
 import type { RegisteredJob } from "../types";
 
 export type CheckShiftNotificationsPayload = {

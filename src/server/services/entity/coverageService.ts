@@ -13,12 +13,12 @@ import {
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/lib/constants";
-import { Role } from "@/models/interfaces";
+import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { buildUser } from "@/models/user";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
 import type { ListResponse } from "@/models/list-response";
-import type { Drizzle } from "@/server/db";
+import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import {
   coverageRequest,
@@ -475,11 +475,11 @@ export class CoverageService implements ICoverageService {
     coverageRequestId: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
+      const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
       const [request] = await tx
         .select({
           id: coverageRequest.id,
           status: coverageRequest.status,
-          shiftId: coverageRequest.shiftId,
         })
         .from(coverageRequest)
         .where(
@@ -506,12 +506,6 @@ export class CoverageService implements ICoverageService {
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
-
-      const [shiftRow] = await tx
-        .select({ startAt: shift.startAt })
-        .from(shift)
-        .where(eq(shift.id, request.shiftId))
-        .limit(1);
 
       if (!shiftRow || shiftRow.startAt <= new Date()) {
         throw new NeuronError(
@@ -547,11 +541,25 @@ export class CoverageService implements ICoverageService {
     coverageRequestId: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
+      const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
+      const currentUser = this.currentSessionService.getUser();
+      const canViewUnpublished =
+        currentUser &&
+        hasPermission({
+          user: currentUser,
+          permission: { terms: ["view-unpublished"] },
+        });
+      if (!shiftRow || (!shiftRow.published && !canViewUnpublished)) {
+        throw new NeuronError(
+          `Could not find shift for coverage request ${coverageRequestId}.`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
       const [request] = await tx
         .select({
           id: coverageRequest.id,
           status: coverageRequest.status,
-          shiftId: coverageRequest.shiftId,
           requestingVolunteerUserId: coverageRequest.requestingVolunteerUserId,
         })
         .from(coverageRequest)
@@ -572,41 +580,28 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      const [shiftInfo] = await tx
-        .select({
-          shiftId: shift.id,
-          scheduleId: shift.scheduleId,
-          shiftStartAt: shift.startAt,
-          courseId: shift.courseId,
-          courseName: course.name,
-        })
-        .from(shift)
-        .innerJoin(course, eq(course.id, shift.courseId))
-        .where(eq(shift.id, request.shiftId))
-        .limit(1);
-
-      if (!shiftInfo) {
+      if (shiftRow.canceled) {
         throw new NeuronError(
-          `Could not find shift for coverage request ${coverageRequestId}.`,
-          NeuronErrorCodes.NOT_FOUND,
+          "Cannot fulfill a coverage request for a canceled shift.",
+          NeuronErrorCodes.BAD_REQUEST,
         );
       }
 
-      if (shiftInfo.shiftStartAt <= new Date()) {
+      if (shiftRow.startAt <= new Date()) {
         throw new NeuronError(
           "Can not fulfill a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
 
-      // Check if volunteer is already assigned to this shift using the same
-      // transaction so concurrent fulfillments serialize safely without deadlocking.
+      // The shift lock serializes roster changes across separate requests.
+      // Assignment counts match the shift roster. Delivery filters inactive users.
       const [baseAssignment] = await tx
         .select({ volunteerUserId: volunteerToSchedule.volunteerUserId })
         .from(volunteerToSchedule)
         .where(
           and(
-            eq(volunteerToSchedule.scheduleId, shiftInfo.scheduleId),
+            eq(volunteerToSchedule.scheduleId, shiftRow.scheduleId),
             eq(volunteerToSchedule.volunteerUserId, coveredByVolunteerUserId),
           ),
         )
@@ -620,7 +615,7 @@ export class CoverageService implements ICoverageService {
         .from(coverageRequest)
         .where(
           and(
-            eq(coverageRequest.shiftId, request.shiftId),
+            eq(coverageRequest.shiftId, shiftRow.id),
             eq(coverageRequest.status, CoverageStatus.resolved),
             or(
               eq(
@@ -675,15 +670,13 @@ export class CoverageService implements ICoverageService {
         .where(eq(user.id, request.requestingVolunteerUserId))
         .limit(1);
 
-      const currentUser = this.currentSessionService.getUser();
-
       await this.notificationEventService.notifyCoverageFilled(
         {
           coverageRequestId,
-          shiftId: shiftInfo.shiftId,
-          classId: shiftInfo.courseId,
-          className: shiftInfo.courseName,
-          shiftDate: formatDate(shiftInfo.shiftStartAt),
+          shiftId: shiftRow.id,
+          classId: shiftRow.courseId,
+          className: shiftRow.courseName,
+          shiftDate: formatDate(shiftRow.startAt),
           coveredByVolunteerUserId,
           coveredByVolunteerName: currentUser
             ? `${currentUser.name} ${currentUser.lastName}`
@@ -703,11 +696,10 @@ export class CoverageService implements ICoverageService {
     coverageRequestId: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
+      const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
       const [request] = await tx
         .select({
           id: coverageRequest.id,
-          status: coverageRequest.status,
-          shiftId: coverageRequest.shiftId,
         })
         .from(coverageRequest)
         .where(
@@ -727,12 +719,6 @@ export class CoverageService implements ICoverageService {
           NeuronErrorCodes.NOT_FOUND,
         );
       }
-
-      const [shiftRow] = await tx
-        .select({ startAt: shift.startAt })
-        .from(shift)
-        .where(eq(shift.id, request.shiftId))
-        .limit(1);
 
       if (!shiftRow || shiftRow.startAt <= new Date()) {
         throw new NeuronError(
@@ -757,7 +743,35 @@ export class CoverageService implements ICoverageService {
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
+
+      await this.notificationEventService.cancelCoverageFilled(
+        coverageRequestId,
+        tx,
+      );
     });
+  }
+
+  // Always lock the shift before its coverage request. Shift deletion takes
+  // the same order when the foreign key cascades.
+  private async lockCoverageShift(tx: Transaction, coverageRequestId: string) {
+    const [shiftRow] = await tx
+      .select({
+        id: shift.id,
+        scheduleId: shift.scheduleId,
+        startAt: shift.startAt,
+        canceled: shift.canceled,
+        courseId: shift.courseId,
+        courseName: course.name,
+        published: term.published,
+      })
+      .from(shift)
+      .innerJoin(coverageRequest, eq(coverageRequest.shiftId, shift.id))
+      .innerJoin(course, eq(course.id, shift.courseId))
+      .innerJoin(term, eq(term.id, course.termId))
+      .where(eq(coverageRequest.id, coverageRequestId))
+      .for("update", { of: shift });
+
+    return shiftRow;
   }
 
   private async loadCoverageRequestModels(

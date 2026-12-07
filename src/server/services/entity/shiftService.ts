@@ -805,16 +805,7 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      await this.jobService.cancelPending(
-        "jobs.check-shift-notifications",
-        `reminder:${input.shiftId}`,
-        { transaction: tx },
-      );
-      await this.jobService.cancelPending(
-        "jobs.check-shift-notifications",
-        `no-checkin:${input.shiftId}`,
-        { transaction: tx },
-      );
+      await this.cancelShiftChecks(input.shiftId, tx);
     });
   }
 
@@ -841,15 +832,15 @@ export class ShiftService implements IShiftService {
         );
       }
 
+      if (shiftRow.canceled) {
+        return;
+      }
+
       if (shiftRow.startAt <= new Date()) {
         throw new NeuronError(
           "Cannot cancel a shift that has already started",
           NeuronErrorCodes.BAD_REQUEST,
         );
-      }
-
-      if (shiftRow.canceled) {
-        return;
       }
 
       const [courseRow] = await tx
@@ -885,16 +876,7 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      await this.jobService.cancelPending(
-        "jobs.check-shift-notifications",
-        `reminder:${shiftId}`,
-        { transaction: tx },
-      );
-      await this.jobService.cancelPending(
-        "jobs.check-shift-notifications",
-        `no-checkin:${shiftId}`,
-        { transaction: tx },
-      );
+      await this.cancelShiftChecks(shiftId, tx);
 
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
@@ -913,17 +895,31 @@ export class ShiftService implements IShiftService {
     });
   }
 
+  private async cancelShiftChecks(shiftId: string, tx: Transaction) {
+    for (const checkType of ["reminder", "no-checkin"]) {
+      await this.jobService.cancelPending(
+        "jobs.check-shift-notifications",
+        `${checkType}:${shiftId}`,
+        { transaction: tx },
+      );
+    }
+    await this.notificationEventService.cancelShiftCheckNotifications(
+      shiftId,
+      tx,
+    );
+  }
+
   async assertValidShift(
     volunteerId: string,
     shiftId: string,
     tx?: Transaction,
   ): Promise<void> {
     const db = tx ?? this.db;
-    const [shiftRow] = await db
+    const query = db
       .select({
         shiftId: shift.id,
         startAt: shift.startAt,
-        volunteerId: volunteerToSchedule.volunteerUserId,
+        canceled: shift.canceled,
       })
       .from(shift)
       .innerJoin(
@@ -937,6 +933,7 @@ export class ShiftService implements IShiftService {
         ),
       )
       .limit(1);
+    const [shiftRow] = await (tx ? query.for("update", { of: shift }) : query);
 
     if (!shiftRow) {
       throw new NeuronError(
@@ -948,6 +945,13 @@ export class ShiftService implements IShiftService {
     if (shiftRow.startAt <= new Date()) {
       throw new NeuronError(
         "Coverage request can not be created for a past shift.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    if (shiftRow.canceled) {
+      throw new NeuronError(
+        "Cannot create a coverage request for a canceled shift.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }

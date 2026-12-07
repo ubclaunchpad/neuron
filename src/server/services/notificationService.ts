@@ -22,7 +22,6 @@ import { UserStatus } from "@/models/interfaces";
 import { parseNotificationCursor } from "@/models/api/notification";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
-import type { RunnableJobName } from "@/server/jobs/registry";
 
 interface ResolvedRecipient {
   userId: string;
@@ -32,10 +31,7 @@ interface ResolvedRecipient {
 export interface INotificationService {
   notify(params: NotifyParams): Promise<string | null>;
   cancel(jobId: string): Promise<void>;
-  cancelPending(
-    idempotencyKey: string,
-    transaction: Transaction,
-  ): Promise<void>;
+  cancelPending(singletonKey: string, transaction: Transaction): Promise<void>;
 
   getNotifications(params: {
     userId: string;
@@ -61,6 +57,7 @@ export interface INotificationService {
     actorId?: string;
     idempotencyKey?: string;
     excludeUserIds?: string[];
+    shouldDispatch?: (tx: Transaction) => Promise<boolean>;
   }): Promise<void>;
 }
 
@@ -91,6 +88,7 @@ export class NotificationService implements INotificationService {
       actorId,
       deliverAt,
       idempotencyKey,
+      singletonKey = idempotencyKey,
       excludeUserIds,
       transaction,
     } = params;
@@ -104,34 +102,25 @@ export class NotificationService implements INotificationService {
       excludeUserIds,
     };
 
-    return this.jobService.run(
-      "jobs.process-notification" as RunnableJobName,
-      payload as any,
-      {
-        ...(deliverAt && { startAfter: deliverAt }),
-        ...(idempotencyKey && {
-          singletonKey: idempotencyKey,
-          idempotencyKey,
-        }),
-        ...(transaction && { transaction }),
-      },
-    );
+    return this.jobService.run("jobs.process-notification", payload, {
+      startAfter: deliverAt,
+      singletonKey,
+      idempotencyKey,
+      transaction,
+    });
   }
 
   async cancel(jobId: string): Promise<void> {
-    await this.jobService.cancelJob(
-      "jobs.process-notification" as RunnableJobName,
-      jobId,
-    );
+    await this.jobService.cancelJob("jobs.process-notification", jobId);
   }
 
   async cancelPending(
-    idempotencyKey: string,
+    singletonKey: string,
     transaction: Transaction,
   ): Promise<void> {
     await this.jobService.cancelPending(
-      "jobs.process-notification" as RunnableJobName,
-      idempotencyKey,
+      "jobs.process-notification",
+      singletonKey,
       { transaction },
     );
   }
@@ -160,9 +149,7 @@ export class NotificationService implements INotificationService {
       conditions.push(eq(notification.read, read));
     }
     // Default to non-archived when not explicitly filtering
-    conditions.push(
-      eq(notification.archived, archived !== undefined ? archived : false),
-    );
+    conditions.push(eq(notification.archived, archived ?? false));
     if (cursor !== undefined) {
       const parsed = parseNotificationCursor(cursor);
       if (!parsed) {
@@ -327,6 +314,7 @@ export class NotificationService implements INotificationService {
     actorId,
     idempotencyKey,
     excludeUserIds,
+    shouldDispatch,
   }: {
     type: string;
     audience: Audience | Audience[];
@@ -334,6 +322,7 @@ export class NotificationService implements INotificationService {
     actorId?: string;
     idempotencyKey?: string;
     excludeUserIds?: string[];
+    shouldDispatch?: (tx: Transaction) => Promise<boolean>;
   }): Promise<void> {
     // Check idempotency — per-user keys are stored as `${baseKey}:${userId}`,
     // so we check for any row whose key starts with the base key.
@@ -412,6 +401,8 @@ export class NotificationService implements INotificationService {
     }
 
     await this.db.transaction(async (tx) => {
+      if (shouldDispatch && !(await shouldDispatch(tx))) return;
+
       if (inAppRecipients.length > 0) {
         // Use the same idempotency key base but append userId for per-user uniqueness
         const notificationRows = inAppRecipients.map((r) => ({

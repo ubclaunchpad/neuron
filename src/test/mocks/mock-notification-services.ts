@@ -86,8 +86,22 @@ export class MockNotificationEventService implements INotificationEventService {
     this.calls.push({ method: "notifyShiftNoCheckin", params });
   }
 
+  async cancelShiftCheckNotifications(shiftId: string): Promise<void> {
+    this.calls.push({
+      method: "cancelShiftCheckNotifications",
+      params: { shiftId },
+    });
+  }
+
   async notifyCoverageFilled(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyCoverageFilled", params });
+  }
+
+  async cancelCoverageFilled(coverageRequestId: string): Promise<void> {
+    this.calls.push({
+      method: "cancelCoverageFilled",
+      params: { coverageRequestId },
+    });
   }
 
   clear() {

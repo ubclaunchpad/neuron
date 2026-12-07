@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
 import {
@@ -81,9 +82,17 @@ export interface INotificationEventService {
     params: ShiftNoCheckinParams,
     tx?: Transaction,
   ): Promise<void>;
+  cancelShiftCheckNotifications(
+    shiftId: string,
+    tx: Transaction,
+  ): Promise<void>;
   notifyCoverageFilled(
     params: CoverageFilledParams,
     tx?: Transaction,
+  ): Promise<void>;
+  cancelCoverageFilled(
+    coverageRequestId: string,
+    tx: Transaction,
   ): Promise<void>;
 }
 
@@ -247,7 +256,10 @@ export class NotificationEventService implements INotificationEventService {
       params.classId,
       tx,
     );
-    const fulfillmentKey = `${params.coverageRequestId}:${params.requestingVolunteerUserId}:${params.coveredByVolunteerUserId}`;
+    const fulfillmentId = randomUUID();
+    const [filledKey, personalKey] = coverageFilledKeys(
+      params.coverageRequestId,
+    );
 
     await this.notificationService.notify({
       type: "coverage.filled",
@@ -270,7 +282,8 @@ export class NotificationEventService implements INotificationEventService {
         params.coveredByVolunteerUserId,
         params.requestingVolunteerUserId,
       ],
-      idempotencyKey: `coverage-filled-${fulfillmentKey}`,
+      singletonKey: filledKey,
+      idempotencyKey: `${filledKey}:${fulfillmentId}`,
       transaction: tx,
     });
 
@@ -286,9 +299,22 @@ export class NotificationEventService implements INotificationEventService {
         coveredByVolunteerName: params.coveredByVolunteerName,
       },
       actorId: params.coveredByVolunteerUserId,
-      idempotencyKey: `coverage-filled-personal-${fulfillmentKey}`,
+      singletonKey: personalKey,
+      idempotencyKey: `${personalKey}:${fulfillmentId}`,
       transaction: tx,
     });
+  }
+
+  async cancelShiftCheckNotifications(shiftId: string, tx: Transaction) {
+    for (const type of ["shift-reminder", "shift-no-checkin"]) {
+      await this.notificationService.cancelPending(`${type}-${shiftId}`, tx);
+    }
+  }
+
+  async cancelCoverageFilled(coverageRequestId: string, tx: Transaction) {
+    for (const key of coverageFilledKeys(coverageRequestId)) {
+      await this.notificationService.cancelPending(key, tx);
+    }
   }
 
   /**
@@ -372,4 +398,11 @@ export class NotificationEventService implements INotificationEventService {
     const conflictingIds = new Set(conflicting.map((c) => c.userId));
     return allVolunteerIds.filter((id) => !conflictingIds.has(id));
   }
+}
+
+function coverageFilledKeys(coverageRequestId: string) {
+  return [
+    `coverage-filled-${coverageRequestId}`,
+    `coverage-filled-personal-${coverageRequestId}`,
+  ] as const;
 }

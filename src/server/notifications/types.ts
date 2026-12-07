@@ -35,6 +35,7 @@ export interface NotifyParams {
   context: Record<string, unknown>;
   actorId?: string;
   deliverAt?: Date;
+  singletonKey?: string;
   idempotencyKey?: string;
   excludeUserIds?: string[];
   transaction?: Transaction;

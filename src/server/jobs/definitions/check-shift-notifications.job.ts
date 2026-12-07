@@ -42,7 +42,8 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
           })
           .from(shift)
           .innerJoin(course, eq(course.id, shift.courseId))
-          .where(eq(shift.id, shiftId));
+          .where(eq(shift.id, shiftId))
+          .for("share", { of: shift });
 
         if (!shiftRow || shiftRow.canceled) return;
 
@@ -55,9 +56,8 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
 
         if (effectiveVolunteers.length === 0) return;
 
-        if (await isCancelled?.()) return;
-
         if (checkType === "reminder") {
+          if (await isCancelled?.()) return;
           await notificationEventService.notifyShiftReminder(
             {
               shiftId,
@@ -84,6 +84,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
 
           if (missingVolunteers.length === 0) return;
 
+          if (await isCancelled?.()) return;
           await notificationEventService.notifyShiftNoCheckin(
             {
               shiftId,

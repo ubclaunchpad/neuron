@@ -10,6 +10,12 @@ import {
   instructorToSchedule,
 } from "@/server/db/schema/schedule";
 import { shift } from "@/server/db/schema/shift";
+import {
+  getEffectiveShiftVolunteers,
+  getShiftNotificationRecipients,
+  notificationSourceStillApplies,
+  type NotificationDeliverySource,
+} from "@/server/notifications/domain-notifications";
 import { getNotificationTypeDefinition } from "@/server/notifications/registry";
 import type {
   Audience,
@@ -26,6 +32,18 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 interface ResolvedRecipient {
   userId: string;
   email: string;
+}
+
+interface ProcessNotificationParams {
+  type: string;
+  audience: Audience | Audience[];
+  context: Record<string, unknown>;
+  actorId?: string;
+  idempotencyKey?: string;
+  singletonKey?: string;
+  excludeUserIds?: string[];
+  deliverySource?: NotificationDeliverySource;
+  isCancelled?: () => Promise<boolean>;
 }
 
 export interface INotificationService {
@@ -50,15 +68,7 @@ export interface INotificationService {
   unarchive(notificationId: string, userId: string): Promise<void>;
   archiveAll(userId: string): Promise<void>;
 
-  processNotification(params: {
-    type: string;
-    audience: Audience | Audience[];
-    context: Record<string, unknown>;
-    actorId?: string;
-    idempotencyKey?: string;
-    excludeUserIds?: string[];
-    shouldDispatch?: (tx: Transaction) => Promise<boolean>;
-  }): Promise<void>;
+  processNotification(params: ProcessNotificationParams): Promise<void>;
 }
 
 export class NotificationService implements INotificationService {
@@ -99,6 +109,7 @@ export class NotificationService implements INotificationService {
       context,
       actorId,
       idempotencyKey,
+      singletonKey,
       excludeUserIds,
     };
 
@@ -118,11 +129,14 @@ export class NotificationService implements INotificationService {
     singletonKey: string,
     transaction: Transaction,
   ): Promise<void> {
-    await this.jobService.cancelPending(
+    for (const jobName of [
       "jobs.process-notification",
-      singletonKey,
-      { transaction },
-    );
+      "jobs.send-email",
+    ] as const) {
+      await this.jobService.cancelPending(jobName, singletonKey, {
+        transaction,
+      });
+    }
   }
 
   async getNotifications({
@@ -313,95 +327,97 @@ export class NotificationService implements INotificationService {
     context,
     actorId,
     idempotencyKey,
+    singletonKey = idempotencyKey,
     excludeUserIds,
-    shouldDispatch,
-  }: {
-    type: string;
-    audience: Audience | Audience[];
-    context: Record<string, unknown>;
-    actorId?: string;
-    idempotencyKey?: string;
-    excludeUserIds?: string[];
-    shouldDispatch?: (tx: Transaction) => Promise<boolean>;
-  }): Promise<void> {
-    // Check idempotency — per-user keys are stored as `${baseKey}:${userId}`,
-    // so we check for any row whose key starts with the base key.
-    if (idempotencyKey !== undefined) {
-      const [existing] = await this.db
-        .select({ id: notification.id })
-        .from(notification)
-        .where(
-          sql`${notification.idempotencyKey} like ${idempotencyKey + ":%"}`,
-        )
-        .limit(1);
-
-      if (existing) return;
-    }
-
+    deliverySource,
+    isCancelled,
+  }: ProcessNotificationParams): Promise<void> {
     const typeDef = getNotificationTypeDefinition(type);
     if (!typeDef) {
       console.warn(`[notification] Unknown notification type: ${type}`);
       return;
     }
 
-    // Resolve audience(s) to recipients
-    const audiences = Array.isArray(audience) ? audience : [audience];
-    const allRecipients: ResolvedRecipient[] = [];
-    for (const aud of audiences) {
-      const resolved = await this.resolveAudience(aud);
-      allRecipients.push(...resolved);
-    }
-    const deduplicated = deduplicateRecipients(allRecipients);
+    await this.db.transaction(async (tx) => {
+      // Keep source validation and the audience snapshot valid through fan-out.
+      if (
+        deliverySource &&
+        !(await notificationSourceStillApplies(tx, deliverySource))
+      )
+        return;
 
-    // Apply exclusions
-    const excludeSet = new Set(excludeUserIds ?? []);
-    const recipients =
-      excludeSet.size > 0
-        ? deduplicated.filter((r) => !excludeSet.has(r.userId))
-        : deduplicated;
-    if (recipients.length === 0) return;
+      // Check idempotency — per-user keys are stored as `${baseKey}:${userId}`,
+      // so we check for any row whose key starts with the base key.
+      if (idempotencyKey !== undefined) {
+        const [existing] = await tx
+          .select({ id: notification.id })
+          .from(notification)
+          .where(
+            sql`${notification.idempotencyKey} like ${idempotencyKey + ":%"}`,
+          )
+          .limit(1);
 
-    // Resolve preferences in bulk
-    const userIds = recipients.map((r) => r.userId);
-    const preferences =
-      await this.preferenceService.getPreferencesForRecipients({
-        type,
-        userIds,
+        if (existing) return;
+      }
+
+      // Resolve audience(s) to recipients
+      const audiences = Array.isArray(audience) ? audience : [audience];
+      const allRecipients: ResolvedRecipient[] = [];
+      for (const aud of audiences) {
+        const resolved = await this.resolveAudience(tx, aud);
+        allRecipients.push(...resolved);
+      }
+      const deduplicated = deduplicateRecipients(allRecipients);
+
+      // Apply exclusions
+      const excludeSet = new Set(excludeUserIds ?? []);
+      const recipients =
+        excludeSet.size > 0
+          ? deduplicated.filter((r) => !excludeSet.has(r.userId))
+          : deduplicated;
+      if (recipients.length === 0) return;
+
+      // Resolve preferences in bulk
+      const userIds = recipients.map((r) => r.userId);
+      const preferences =
+        await this.preferenceService.getPreferencesForRecipients({
+          type,
+          userIds,
+          transaction: tx,
+        });
+
+      // Render notification content
+      const title = typeDef.title(context);
+      const body = typeDef.body(context);
+      const linkUrl = typeDef.linkUrl?.(context);
+      const sourceType = typeDef.sourceType;
+      const sourceId = typeDef.sourceId?.(context);
+
+      // Process in_app channel: batch insert notifications
+      const inAppRecipients = recipients.filter((r) => {
+        const channelPrefs = preferences.get(r.userId);
+        return channelPrefs?.get("in_app") !== false;
       });
 
-    // Render notification content
-    const title = typeDef.title(context);
-    const body = typeDef.body(context);
-    const linkUrl = typeDef.linkUrl?.(context);
-    const sourceType = typeDef.sourceType;
-    const sourceId = typeDef.sourceId?.(context);
-
-    // Process in_app channel: batch insert notifications
-    const inAppRecipients = recipients.filter((r) => {
-      const channelPrefs = preferences.get(r.userId);
-      return channelPrefs?.get("in_app") !== false;
-    });
-
-    const emailRecipients = recipients.filter(
-      (recipient) => preferences.get(recipient.userId)?.get("email") === true,
-    );
-    let html: string | undefined;
-    let emailText: string | undefined;
-    if (emailRecipients.length > 0 && typeDef.renderEmail) {
-      try {
-        const rendered = await typeDef.renderEmail(context);
-        html = rendered.html;
-        emailText = rendered.text;
-      } catch (error) {
-        console.error(
-          `[notification] Failed to render email template for ${type}:`,
-          error,
-        );
+      const emailRecipients = recipients.filter(
+        (recipient) => preferences.get(recipient.userId)?.get("email") === true,
+      );
+      let html: string | undefined;
+      let emailText: string | undefined;
+      if (emailRecipients.length > 0 && typeDef.renderEmail) {
+        try {
+          const rendered = await typeDef.renderEmail(context);
+          html = rendered.html;
+          emailText = rendered.text;
+        } catch (error) {
+          console.error(
+            `[notification] Failed to render email template for ${type}:`,
+            error,
+          );
+        }
       }
-    }
 
-    await this.db.transaction(async (tx) => {
-      if (shouldDispatch && !(await shouldDispatch(tx))) return;
+      if (await isCancelled?.()) return;
 
       if (inAppRecipients.length > 0) {
         // Use the same idempotency key base but append userId for per-user uniqueness
@@ -434,9 +450,16 @@ export class NotificationService implements INotificationService {
             subject: title,
             text: emailText ?? body,
             ...(html ? { html } : {}),
+            ...(deliverySource && {
+              notification: {
+                source: deliverySource,
+                recipientUserId: recipient.userId,
+              },
+            }),
           },
           {
             transaction: tx,
+            singletonKey,
             idempotencyKey:
               idempotencyKey !== undefined
                 ? `${idempotencyKey}:${recipient.userId}`
@@ -448,11 +471,12 @@ export class NotificationService implements INotificationService {
   }
 
   private async resolveAudience(
+    tx: Transaction,
     audience: Audience,
   ): Promise<ResolvedRecipient[]> {
     switch (audience.kind) {
       case "user": {
-        const [result] = await this.db
+        const [result] = await tx
           .select({ userId: user.id, email: user.email })
           .from(user)
           .where(eq(user.id, audience.userId));
@@ -461,7 +485,7 @@ export class NotificationService implements INotificationService {
 
       case "users": {
         if (audience.userIds.length === 0) return [];
-        return this.db
+        return tx
           .select({ userId: user.id, email: user.email })
           .from(user)
           .where(
@@ -473,7 +497,7 @@ export class NotificationService implements INotificationService {
       }
 
       case "role": {
-        return this.db
+        return tx
           .select({ userId: user.id, email: user.email })
           .from(user)
           .where(
@@ -484,44 +508,25 @@ export class NotificationService implements INotificationService {
           );
       }
 
-      case "shift": {
-        // Get volunteers assigned to the shift's schedule
-        const shiftRow = await this.db
+      case "shift":
+        return getShiftNotificationRecipients(tx, audience.shiftId);
+
+      case "shift-volunteers": {
+        const [shiftRow] = await tx
           .select({ scheduleId: shift.scheduleId })
           .from(shift)
-          .where(eq(shift.id, audience.shiftId))
-          .then((rows) => rows[0]);
-
+          .where(eq(shift.id, audience.shiftId));
         if (!shiftRow) return [];
-
-        const volunteers = await this.db
-          .select({ userId: user.id, email: user.email })
-          .from(volunteerToSchedule)
-          .innerJoin(user, eq(user.id, volunteerToSchedule.volunteerUserId))
-          .where(
-            and(
-              eq(volunteerToSchedule.scheduleId, shiftRow.scheduleId),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-
-        const instructors = await this.db
-          .select({ userId: user.id, email: user.email })
-          .from(instructorToSchedule)
-          .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-          .where(
-            and(
-              eq(instructorToSchedule.scheduleId, shiftRow.scheduleId),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-
-        return deduplicateRecipients([...volunteers, ...instructors]);
+        return getEffectiveShiftVolunteers(
+          tx,
+          shiftRow.scheduleId,
+          audience.shiftId,
+        );
       }
 
       case "class": {
         // Get all volunteers and instructors across all schedules for a class
-        const schedules = await this.db
+        const schedules = await tx
           .select({ id: schedule.id })
           .from(schedule)
           .where(eq(schedule.courseId, audience.classId));
@@ -529,7 +534,7 @@ export class NotificationService implements INotificationService {
         const scheduleIds = schedules.map((s) => s.id);
         if (scheduleIds.length === 0) return [];
 
-        const volunteers = await this.db
+        const volunteers = await tx
           .select({ userId: user.id, email: user.email })
           .from(volunteerToSchedule)
           .innerJoin(user, eq(user.id, volunteerToSchedule.volunteerUserId))
@@ -540,7 +545,7 @@ export class NotificationService implements INotificationService {
             ),
           );
 
-        const instructors = await this.db
+        const instructors = await tx
           .select({ userId: user.id, email: user.email })
           .from(instructorToSchedule)
           .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))

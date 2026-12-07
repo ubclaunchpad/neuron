@@ -177,6 +177,7 @@ export class CoverageService implements ICoverageService {
           // Show open requests only if volunteer is NOT already assigned to the shift
           and(
             eq(coverageRequest.status, CoverageStatus.open),
+            eq(shift.canceled, false),
             // Not assigned via schedule
             notExists(
               this.db

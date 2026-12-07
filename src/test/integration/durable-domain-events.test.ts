@@ -23,6 +23,7 @@ import {
 } from "@/server/db/schema";
 import { checkShiftNotificationsJob } from "@/server/jobs/definitions/check-shift-notifications.job";
 import { processNotificationJob } from "@/server/jobs/definitions/process-notification.job";
+import { sendEmailJob } from "@/server/jobs/definitions/send-email.job";
 import {
   ClassService,
   type IClassService,
@@ -133,7 +134,7 @@ describe("durable transactional domain events", () => {
   const boss = (svc: JobService = jobService) =>
     (svc as unknown as { boss: PgBoss }).boss;
 
-  function deferNotificationJobs() {
+  function deferNotificationJobs({ email = false } = {}) {
     const send = boss().send.bind(boss());
     vi.spyOn(boss(), "send").mockImplementation(
       (
@@ -144,7 +145,8 @@ describe("durable transactional domain events", () => {
         send(
           name,
           data,
-          name === "jobs.process-notification"
+          name === "jobs.process-notification" ||
+            (email && name === "jobs.send-email")
             ? { ...options, startAfter: 3600 }
             : options,
         ),
@@ -530,8 +532,23 @@ describe("durable transactional domain events", () => {
         await boss().findJobs("jobs.check-shift-notifications"),
       ).toHaveLength(beforeJobs.length);
 
-      // Deleting a shift atomically cancels its scheduled reminder & no-checkin jobs.
       vi.restoreAllMocks();
+      await Promise.all([
+        classService.publishClass(rollbackClassId),
+        classService.publishClass(rollbackClassId),
+      ]);
+      await classService.publishClass(rollbackClassId);
+      expect(
+        await db
+          .select()
+          .from(shift)
+          .where(eq(shift.courseId, rollbackClassId)),
+      ).toHaveLength(2);
+      expect(
+        await boss().findJobs("jobs.check-shift-notifications"),
+      ).toHaveLength(beforeJobs.length + 4);
+
+      // Deleting a shift atomically cancels its scheduled reminder & no-checkin jobs.
       const createdShiftId = await shiftService.createShift({
         scheduleId,
         date: `${fixtureYear}-08-10`,
@@ -866,6 +883,83 @@ describe("durable transactional domain events", () => {
   });
 
   describe("dispatch boundary", () => {
+    it("resolves queued reminders against current coverage and suppresses email after shift cancellation", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      const coverageService = container.resolve("coverageService");
+      const shiftService = container.resolve("shiftService");
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs({ email: true });
+      const requestId = await coverageService.createCoverageRequest(
+        volunteer1Id,
+        {
+          shiftId,
+          category: "conflict",
+          details: "Exam",
+        },
+      );
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      const [reminder] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-reminder-${shiftId}`,
+      });
+      await coverageService.fulfillCoverageRequest(volunteer3Id, requestId);
+      await processNotificationJob.handler(
+        reminder!.data as Parameters<typeof processNotificationJob.handler>[0],
+        context,
+      );
+      const reminders = await db
+        .select()
+        .from(notification)
+        .where(eq(notification.type, "shift.reminder"));
+      expect(reminders.map((row) => row.userId)).toEqual([volunteer3Id]);
+      const [reminderEmail] = await boss().findJobs("jobs.send-email", {
+        key: `shift-reminder-${shiftId}`,
+      });
+      expect(reminderEmail?.state).toBe("created");
+      await shiftService.cancelShift({ shiftId, cancelReason: "Weather" });
+      expect(
+        (await boss().findJobs("jobs.send-email", { id: reminderEmail!.id }))[0]
+          ?.state,
+      ).toBe("cancelled");
+      await sendEmailJob.handler(
+        reminderEmail!.data as Parameters<typeof sendEmailJob.handler>[0],
+        context,
+      );
+      expect(emailService.sentEmails).toHaveLength(0);
+
+      // The cancellation keeps its original recipients if coverage changes before dispatch.
+      await coverageService.unassignCoverage(volunteer3Id, requestId);
+      const [cancellation] = await boss().findJobs(
+        "jobs.process-notification",
+        {
+          key: `shift-cancelled-${shiftId}`,
+        },
+      );
+      await processNotificationJob.handler(
+        cancellation!.data as Parameters<
+          typeof processNotificationJob.handler
+        >[0],
+        context,
+      );
+      const canceled = await db
+        .select()
+        .from(notification)
+        .where(eq(notification.type, "shift.cancelled"));
+      expect(canceled.map((row) => row.userId).sort()).toEqual(
+        [adminId, instructorId, volunteer3Id].sort(),
+      );
+      mockSession.setAsVolunteer({
+        id: volunteer4Id,
+        name: "Vol",
+        lastName: "Four",
+      });
+      expect(
+        (await coverageService.listCoverageRequests({ status: "open" })).data,
+      ).toHaveLength(0);
+    });
+
     it("drops a reminder if cancellation commits before fan-out", async () => {
       const { shiftId } = await createPublishedClassWithShift();
       const shiftService = container.resolve("shiftService");

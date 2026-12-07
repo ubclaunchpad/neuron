@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
+import { getShiftNotificationRecipients } from "@/server/notifications/domain-notifications";
 import {
   schedule,
   volunteerToSchedule,
@@ -38,7 +39,6 @@ interface ShiftReminderParams {
   className: string;
   shiftDate: string;
   shiftTime: string;
-  volunteerUserIds: string[];
 }
 
 interface ShiftNoCheckinParams {
@@ -115,10 +115,17 @@ export class NotificationEventService implements INotificationEventService {
     params: ShiftCancelledParams,
     tx?: Transaction,
   ): Promise<void> {
+    const recipients = await getShiftNotificationRecipients(
+      tx ?? this.db,
+      params.shiftId,
+    );
     await this.notificationService.notify({
       type: "shift.cancelled",
       audience: [
-        { kind: "shift", shiftId: params.shiftId },
+        {
+          kind: "users",
+          userIds: recipients.map((recipient) => recipient.userId),
+        },
         { kind: "role", role: "admin" },
       ],
       context: {
@@ -210,11 +217,9 @@ export class NotificationEventService implements INotificationEventService {
     params: ShiftReminderParams,
     tx?: Transaction,
   ): Promise<void> {
-    if (params.volunteerUserIds.length === 0) return;
-
     await this.notificationService.notify({
       type: "shift.reminder",
-      audience: { kind: "users", userIds: params.volunteerUserIds },
+      audience: { kind: "shift-volunteers", shiftId: params.shiftId },
       context: {
         shiftId: params.shiftId,
         className: params.className,

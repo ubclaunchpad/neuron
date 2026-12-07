@@ -318,7 +318,21 @@ export class ClassService implements IClassService {
     const term = await this.termService.getTerm(classToPublish.termId);
 
     return await this.db.transaction(async (tx: Transaction) => {
+      const [publication] = await tx
+        .select({ published: course.published })
+        .from(course)
+        .where(eq(course.id, classId))
+        .for("update");
+      if (!publication) {
+        throw new NeuronError(
+          `Could not find Class with id ${classId}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      if (publication.published) return;
+
       const schedulesToPublish = classToPublish.schedules;
+      if (schedulesToPublish.length === 0) return;
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
@@ -362,21 +376,12 @@ export class ClassService implements IClassService {
             tx,
           );
         }
-
-        // update class to published
-        const row = await tx
-          .update(course)
-          .set({ published: true })
-          .where(eq(course.id, classId))
-          .returning({ id: course.id });
-
-        if (row.length !== 1) {
-          throw new NeuronError(
-            "Failed to update Class",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-          );
-        }
       }
+
+      await tx
+        .update(course)
+        .set({ published: true })
+        .where(eq(course.id, classId));
     });
   }
 

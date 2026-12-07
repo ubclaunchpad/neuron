@@ -87,6 +87,7 @@ export class JobService implements IJobService {
   }
 
   async start(): Promise<void> {
+    if (sharedBossState.startPromise) return sharedBossState.startPromise;
     if (sharedBossState.isStarted) return;
 
     sharedBossState.startPromise ??= this.bootstrap().catch((error) => {

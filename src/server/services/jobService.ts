@@ -49,8 +49,6 @@ type SharedBossState = {
   pendingWorkerRegistrations: Map<string, Promise<void>>;
   recurringQueuesByJob: Map<KnownJobName, Set<string>>;
   startPromise?: Promise<void>;
-  startupRetryTimer?: ReturnType<typeof setTimeout>;
-  stopping?: boolean;
 };
 
 type GlobalWithBoss = typeof globalThis & {
@@ -89,50 +87,20 @@ export class JobService implements IJobService {
   }
 
   async start(): Promise<void> {
-    // Queue registration must finish even after pg-boss itself has connected.
-    if (sharedBossState.startPromise) return sharedBossState.startPromise;
     if (sharedBossState.isStarted) return;
-    sharedBossState.stopping = false;
-    sharedBossState.startPromise ??= this.bootstrap()
-      .then(() => {
-        this.clearStartupRetry();
-      })
-      .catch((error) => {
-        sharedBossState.startPromise = undefined;
-        if (!sharedBossState.stopping) this.scheduleStartupRetry(error);
-        throw error;
-      });
+
+    sharedBossState.startPromise ??= this.bootstrap().catch((error) => {
+      sharedBossState.startPromise = undefined;
+      throw error;
+    });
     return sharedBossState.startPromise;
   }
 
-  private clearStartupRetry(): void {
-    if (sharedBossState.startupRetryTimer)
-      clearTimeout(sharedBossState.startupRetryTimer);
-    sharedBossState.startupRetryTimer = undefined;
-  }
-
-  private scheduleStartupRetry(error: unknown): void {
-    if (sharedBossState.startupRetryTimer) return;
-    console.error("[pg-boss] startup failed; retry scheduled", {
-      errorType: error instanceof Error ? error.name : "UnknownError",
-    });
-    sharedBossState.startupRetryTimer = setTimeout(() => {
-      sharedBossState.startupRetryTimer = undefined;
-      if (sharedBossState.stopping) return;
-      // start() owns diagnostics and rescheduling on failure.
-      void this.start().catch(() => {});
-    }, 30_000);
-    sharedBossState.startupRetryTimer.unref?.();
-  }
-
   async stop(): Promise<void> {
-    sharedBossState.stopping = true;
-    this.clearStartupRetry();
     try {
-      // An in-flight bootstrap must settle before shutdown completes.
-      await sharedBossState.startPromise?.catch(() => {});
-      if (sharedBossState.boss && sharedBossState.isStarted)
+      if (sharedBossState.boss && sharedBossState.isStarted) {
         await this.boss.stop();
+      }
     } finally {
       sharedBossState.boss = undefined;
       sharedBossState.isStarted = false;
@@ -149,22 +117,6 @@ export class JobService implements IJobService {
     data?: JobPayload<TJobName>,
     options?: RunJobOptions,
   ): Promise<string | null> {
-    if (
-      options?.cron &&
-      (options.transaction || options.replacePending || options.idempotencyKey)
-    ) {
-      throw new Error(
-        "Transactional and idempotent enqueueing supports one-off jobs only",
-      );
-    }
-    if (
-      options?.replacePending &&
-      (!options.transaction || !options.singletonKey?.trim())
-    ) {
-      throw new Error(
-        "Replacing pending jobs requires a transaction and singletonKey",
-      );
-    }
     await this.start();
     return this.runWithStartedBoss(jobName, data, options);
   }
@@ -175,30 +127,52 @@ export class JobService implements IJobService {
     { transaction }: { transaction: Transaction },
   ): Promise<void> {
     this.getJobDefinition(jobName);
-    if (!singletonKey.trim()) throw new Error("singletonKey must be non-empty");
-    await this.start();
-    await this.cancelMatchingJobs(
-      jobName,
-      singletonKey,
-      this.transactionDb(transaction),
+    const db = transaction ? this.transactionDb(transaction) : undefined;
+    await this.cancelMatchingJobs(jobName, singletonKey, db);
+  }
+
+  private async lockJobKey(
+    jobName: RunnableJobName,
+    key: string,
+    db: PgBossDatabase,
+  ): Promise<void> {
+    // Serialize transactional keyed producers until commit, including enqueue vs. cancel.
+    // Job transitions and storage remain entirely owned by pg-boss.
+    await db.executeSql(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [JSON.stringify(["neuron.jobs", jobName, key])],
     );
   }
 
   private async cancelMatchingJobs(
     jobName: RunnableJobName,
-    key: string,
-    db: PgBossDatabase,
+    key: string | undefined,
+    db: PgBossDatabase | undefined,
   ): Promise<void> {
-    const jobs = await this.boss.findJobs(jobName, { key, db });
-    const ids = jobs
-      .filter(
-        (job) =>
-          job.state === "created" ||
-          job.state === "retry" ||
-          job.state === "active",
-      )
-      .map((job) => job.id);
-    if (ids.length > 0) await this.boss.cancel(jobName, ids, { db });
+    if (!db || !key?.trim())
+      throw new Error("Cancellation requires a transaction and singletonKey");
+    await this.start();
+    await this.lockJobKey(jobName, key, db);
+    for (let attempt = 0; attempt <= 3; attempt++) {
+      const jobs = await this.boss.findJobs(jobName, { key, db });
+      const ids = jobs
+        .filter(
+          (job) =>
+            job.state === "created" ||
+            job.state === "retry" ||
+            job.state === "active",
+        )
+        .map((job) => job.id);
+      if (ids.length === 0) return;
+      if (attempt === 3)
+        throw new Error(
+          "Pending jobs changed during cancellation; retry transaction",
+        );
+      const result = await this.boss.cancel(jobName, ids, { db });
+      if ("affected" in result && result.affected === ids.length) return;
+      // Native retries delete/reinsert rows. A cancel waiting on that delete
+      // can miss the replacement tuple, so re-read with a fresh snapshot.
+    }
   }
 
   private transactionDb(transaction: Transaction): PgBossDatabase {
@@ -284,25 +258,12 @@ export class JobService implements IJobService {
   ): Promise<string | null> {
     const definition = this.getJobDefinition(jobName);
     const mergedOptions = mergeRetryOptions(definition.retryOpts, options);
-    const cron = mergedOptions?.cron;
-
-    if (cron) {
-      const correlationId = mergedOptions?.correlationId;
+    if (mergedOptions?.cron !== undefined) {
+      const { cron, correlationId, ...scheduleOptions } = mergedOptions;
       const queueName = this.getQueueName(jobName, correlationId);
-
-      if (mergedOptions?.runAt || mergedOptions?.startAfter) {
-        throw new Error("Recurring runs cannot include runAt/startAfter.");
-      }
 
       await this.ensureWorkerRegistered(queueName, definition);
 
-      const {
-        cron: _cron,
-        runAt: _runAt,
-        startAfter: _startAfter,
-        correlationId: _correlationId,
-        ...scheduleOptions
-      } = mergedOptions;
       await this.boss.schedule(
         queueName,
         cron,
@@ -313,58 +274,35 @@ export class JobService implements IJobService {
       return null;
     }
 
-    if (mergedOptions?.correlationId) {
-      throw new Error(
-        "correlationId is only supported for recurring (cron) runs.",
-      );
-    }
-    if (mergedOptions?.startAt || mergedOptions?.endAt) {
-      throw new Error("startAt/endAt require cron for recurring runs.");
-    }
-
-    const { transaction, replacePending, idempotencyKey, ...queueOptions } =
-      mergedOptions ?? {};
+    const {
+      transaction,
+      replacePending,
+      idempotencyKey,
+      runAt,
+      startAfter = runAt,
+      ...queueOptions
+    } = mergedOptions ?? {};
     const db = transaction ? this.transactionDb(transaction) : undefined;
     if (replacePending)
-      await this.cancelMatchingJobs(jobName, queueOptions.singletonKey!, db!);
-    const digest = idempotencyKey
-      ? createHash("sha256")
-          .update(`${jobName}:${idempotencyKey}`)
-          .digest("hex")
-          .slice(0, 32)
-      : undefined;
+      await this.cancelMatchingJobs(jobName, queueOptions.singletonKey, db);
+    else if (db && queueOptions.singletonKey !== undefined)
+      await this.lockJobKey(jobName, queueOptions.singletonKey, db);
+    const digest =
+      idempotencyKey !== undefined
+        ? createHash("sha256")
+            .update(`${jobName}:${idempotencyKey}`)
+            .digest("hex")
+            .slice(0, 32)
+        : undefined;
     const id = digest
       ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20)}`
       : undefined;
-    const sendOptions = mergedOptions
-      ? (() => {
-          const {
-            cron: _cron,
-            startAt: _startAt,
-            endAt: _endAt,
-            correlationId: _correlationId,
-            runAt,
-            startAfter: rawStartAfter,
-            ...rest
-          } = queueOptions;
-          if (runAt !== undefined && rawStartAfter !== undefined) {
-            throw new Error("Provide either runAt or startAfter, not both.");
-          }
-          const startAfter = runAt ?? rawStartAfter;
-          return {
-            ...rest,
-            ...(db ? { db } : {}),
-            ...(id ? { id } : {}),
-            ...(startAfter !== undefined ? { startAfter } : {}),
-          };
-        })()
-      : undefined;
-
-    return this.boss.send(
-      jobName,
-      (data ?? null) as object | null,
-      sendOptions as any,
-    );
+    return this.boss.send(jobName, (data ?? null) as object | null, {
+      ...queueOptions,
+      ...(db ? { db } : {}),
+      ...(id ? { id } : {}),
+      ...(startAfter !== undefined ? { startAfter } : {}),
+    });
   }
 
   private async bootstrap(): Promise<void> {
@@ -416,13 +354,14 @@ export class JobService implements IJobService {
     for (const definition of registeredJobs) {
       const startup = definition.startup;
       if (!startup) continue;
+      const options: RunJobOptions =
+        startup.cron !== undefined
+          ? { ...startup.options, cron: startup.cron }
+          : (startup.options ?? {});
       await this.runWithStartedBoss(
         definition.name as KnownJobName,
         startup.data,
-        {
-          ...(startup.options ?? {}),
-          cron: startup.cron,
-        },
+        options,
       );
     }
   }
@@ -589,7 +528,9 @@ function mergeRetryOptions<TOptions extends JobRetryOptions>(
   if (!defaults && !options) return undefined;
   return {
     ...(defaults ?? {}),
-    ...(options ?? {}),
+    ...Object.fromEntries(
+      Object.entries(options ?? {}).filter(([, value]) => value !== undefined),
+    ),
   } as TOptions;
 }
 

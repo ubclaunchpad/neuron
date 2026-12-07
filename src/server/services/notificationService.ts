@@ -19,8 +19,9 @@ import type {
 import type { IJobService } from "@/server/services/jobService";
 import type { IPreferenceService } from "@/server/services/preferenceService";
 import { UserStatus } from "@/models/interfaces";
+import { parseNotificationCursor } from "@/models/api/notification";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { RunnableJobName } from "@/server/jobs/registry";
 
 interface ResolvedRecipient {
@@ -162,38 +163,39 @@ export class NotificationService implements INotificationService {
     conditions.push(
       eq(notification.archived, archived !== undefined ? archived : false),
     );
-    if (cursor) {
-      const [cursorTs, cursorId] = cursor.split("|");
-      if (cursorTs && cursorId) {
-        conditions.push(
-          or(
-            lt(notification.createdAt, new Date(cursorTs)),
-            and(
-              eq(notification.createdAt, new Date(cursorTs)),
-              lt(notification.id, cursorId),
-            ),
-          )!,
+    if (cursor !== undefined) {
+      const parsed = parseNotificationCursor(cursor);
+      if (!parsed) {
+        throw new NeuronError(
+          "Invalid notification cursor",
+          NeuronErrorCodes.BAD_REQUEST,
         );
       }
+
+      conditions.push(
+        sql`(${notification.createdAt}, ${notification.id}) < (${parsed.createdAt}::timestamptz, ${parsed.id}::uuid)`,
+      );
     }
 
-    const items = await this.db
-      .select()
+    const rows = await this.db
+      .select({
+        notification,
+        createdAtIso: sql<string>`to_char(${notification.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
       .from(notification)
       .where(and(...conditions))
       .orderBy(desc(notification.createdAt), desc(notification.id))
       .limit(limit + 1);
 
-    const hasMore = items.length > limit;
-    if (hasMore) items.pop();
+    const hasMore = rows.length > limit;
+    if (hasMore) rows.pop();
 
-    const lastItem =
-      hasMore && items.length > 0 ? items[items.length - 1]! : null;
-    const nextCursor = lastItem
-      ? `${lastItem.createdAt.toISOString()}|${lastItem.id}`
+    const lastRow = hasMore && rows.length > 0 ? rows[rows.length - 1]! : null;
+    const nextCursor = lastRow
+      ? `${lastRow.createdAtIso}|${lastRow.notification.id}`
       : null;
 
-    return { items, nextCursor };
+    return { items: rows.map((row) => row.notification), nextCursor };
   }
 
   async getUnreadCount(userId: string): Promise<number> {
@@ -335,7 +337,7 @@ export class NotificationService implements INotificationService {
   }): Promise<void> {
     // Check idempotency — per-user keys are stored as `${baseKey}:${userId}`,
     // so we check for any row whose key starts with the base key.
-    if (idempotencyKey) {
+    if (idempotencyKey !== undefined) {
       const [existing] = await this.db
         .select({ id: notification.id })
         .from(notification)
@@ -421,9 +423,10 @@ export class NotificationService implements INotificationService {
           sourceType,
           sourceId,
           actorId,
-          idempotencyKey: idempotencyKey
-            ? `${idempotencyKey}:${r.userId}`
-            : undefined,
+          idempotencyKey:
+            idempotencyKey !== undefined
+              ? `${idempotencyKey}:${r.userId}`
+              : undefined,
         }));
 
         await tx
@@ -443,9 +446,10 @@ export class NotificationService implements INotificationService {
           },
           {
             transaction: tx,
-            idempotencyKey: idempotencyKey
-              ? `${idempotencyKey}:${recipient.userId}`
-              : undefined,
+            idempotencyKey:
+              idempotencyKey !== undefined
+                ? `${idempotencyKey}:${recipient.userId}`
+                : undefined,
           },
         );
       }

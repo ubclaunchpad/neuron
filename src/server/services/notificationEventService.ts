@@ -1,15 +1,8 @@
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
-import { getShiftNotificationRecipients } from "@/server/services/entity/shiftRoster";
-import {
-  schedule,
-  volunteerToSchedule,
-  instructorToSchedule,
-} from "@/server/db/schema/schedule";
-import { shift } from "@/server/db/schema/shift";
-import { user } from "@/server/db/schema/user";
-import { UserStatus } from "@/models/interfaces";
-import { and, eq, inArray, lt, gt } from "drizzle-orm";
+import { getClassInstructorUserIds } from "@/server/services/entity/classQueries";
+import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
+import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
 
 interface ShiftCancelledParams {
   shiftId: string;
@@ -144,9 +137,9 @@ export class NotificationEventService implements INotificationEventService {
     tx?: Transaction,
   ): Promise<void> {
     // 1. Notify admins + class instructors (with reason)
-    const instructorIds = await this.getClassInstructorUserIds(
+    const instructorIds = await getClassInstructorUserIds(
+      tx ?? this.db,
       params.classId,
-      tx,
     );
 
     await this.notificationService.notify({
@@ -180,13 +173,12 @@ export class NotificationEventService implements INotificationEventService {
     tx?: Transaction,
   ): Promise<void> {
     // 2. Notify eligible volunteers (without reason)
-    const eligibleIds = await this.getEligibleVolunteerUserIds(
-      params.classId,
-      params.shiftStartAt,
-      params.shiftEndAt,
-      params.requestingVolunteerUserId,
-      tx,
-    );
+    const eligibleIds = await getEligibleCoverageVolunteerIds(tx ?? this.db, {
+      classId: params.classId,
+      shiftStartAt: params.shiftStartAt,
+      shiftEndAt: params.shiftEndAt,
+      excludeUserId: params.requestingVolunteerUserId,
+    });
 
     if (eligibleIds.length > 0) {
       await this.notificationService.notify({
@@ -250,9 +242,9 @@ export class NotificationEventService implements INotificationEventService {
     tx?: Transaction,
   ): Promise<void> {
     // 1. Notify admins + class instructors
-    const instructorIds = await this.getClassInstructorUserIds(
+    const instructorIds = await getClassInstructorUserIds(
+      tx ?? this.db,
       params.classId,
-      tx,
     );
 
     await this.notificationService.notify({
@@ -299,87 +291,5 @@ export class NotificationEventService implements INotificationEventService {
       idempotencyKey: `coverage-filled-personal-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
       transaction: tx,
     });
-  }
-
-  /**
-   * Get instructor user IDs for all schedules of a class.
-   */
-  private async getClassInstructorUserIds(
-    classId: string,
-    tx?: Transaction,
-  ): Promise<string[]> {
-    const db = tx ?? this.db;
-    const schedules = await db
-      .select({ id: schedule.id })
-      .from(schedule)
-      .where(eq(schedule.courseId, classId));
-
-    const scheduleIds = schedules.map((s) => s.id);
-    if (scheduleIds.length === 0) return [];
-
-    const instructors = await db
-      .select({ userId: instructorToSchedule.instructorUserId })
-      .from(instructorToSchedule)
-      .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-      .where(
-        and(
-          inArray(instructorToSchedule.scheduleId, scheduleIds),
-          eq(user.status, UserStatus.active),
-        ),
-      );
-
-    return [...new Set(instructors.map((i) => i.userId))];
-  }
-
-  /**
-   * Get volunteer user IDs for a class who do NOT have a conflicting shift
-   * overlapping with the given time window.
-   */
-  private async getEligibleVolunteerUserIds(
-    classId: string,
-    shiftStartAt: Date,
-    shiftEndAt: Date,
-    excludeUserId: string,
-    tx?: Transaction,
-  ): Promise<string[]> {
-    const db = tx ?? this.db;
-    // Get all schedules for the class
-    const schedules = await db
-      .select({ id: schedule.id })
-      .from(schedule)
-      .where(eq(schedule.courseId, classId));
-
-    const scheduleIds = schedules.map((s) => s.id);
-    if (scheduleIds.length === 0) return [];
-
-    // Get all volunteers for the class
-    const volunteers = await db
-      .select({ userId: volunteerToSchedule.volunteerUserId })
-      .from(volunteerToSchedule)
-      .where(inArray(volunteerToSchedule.scheduleId, scheduleIds));
-
-    const allVolunteerIds = [
-      ...new Set(volunteers.map((v) => v.userId)),
-    ].filter((id) => id !== excludeUserId);
-
-    if (allVolunteerIds.length === 0) return [];
-
-    // Find volunteers with a conflicting shift (overlapping time window)
-    // Two shifts overlap when: shift.startAt < shiftEndAt AND shift.endAt > shiftStartAt
-    const conflicting = await db
-      .selectDistinct({ userId: volunteerToSchedule.volunteerUserId })
-      .from(volunteerToSchedule)
-      .innerJoin(shift, eq(shift.scheduleId, volunteerToSchedule.scheduleId))
-      .where(
-        and(
-          inArray(volunteerToSchedule.volunteerUserId, allVolunteerIds),
-          lt(shift.startAt, shiftEndAt),
-          gt(shift.endAt, shiftStartAt),
-          eq(shift.canceled, false),
-        ),
-      );
-
-    const conflictingIds = new Set(conflicting.map((c) => c.userId));
-    return allVolunteerIds.filter((id) => !conflictingIds.has(id));
   }
 }

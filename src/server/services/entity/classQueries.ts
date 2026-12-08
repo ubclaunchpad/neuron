@@ -1,0 +1,85 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { UserStatus } from "@/models/interfaces";
+import type { Drizzle, Transaction } from "@/server/db";
+import {
+  instructorToSchedule,
+  schedule,
+  volunteerToSchedule,
+} from "@/server/db/schema/schedule";
+import { user } from "@/server/db/schema/user";
+import type { UserRecipient } from "./userQueries";
+
+async function getScheduleIdsForClass(
+  db: Drizzle | Transaction,
+  classId: string,
+): Promise<string[]> {
+  const schedules = await db
+    .select({ id: schedule.id })
+    .from(schedule)
+    .where(eq(schedule.courseId, classId));
+  return schedules.map((s) => s.id);
+}
+
+/**
+ * Get active instructor user IDs for all schedules of a class.
+ */
+export async function getClassInstructorUserIds(
+  db: Drizzle | Transaction,
+  classId: string,
+): Promise<string[]> {
+  const scheduleIds = await getScheduleIdsForClass(db, classId);
+  if (scheduleIds.length === 0) return [];
+
+  const instructors = await db
+    .select({ userId: instructorToSchedule.instructorUserId })
+    .from(instructorToSchedule)
+    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
+    .where(
+      and(
+        inArray(instructorToSchedule.scheduleId, scheduleIds),
+        eq(user.status, UserStatus.active),
+      ),
+    );
+
+  return [...new Set(instructors.map((i) => i.userId))];
+}
+
+/**
+ * Get active volunteers and instructors across all schedules of a class.
+ */
+export async function getClassNotificationRecipients(
+  db: Drizzle | Transaction,
+  classId: string,
+): Promise<UserRecipient[]> {
+  const scheduleIds = await getScheduleIdsForClass(db, classId);
+  if (scheduleIds.length === 0) return [];
+
+  const volunteers = await db
+    .select({ userId: user.id, email: user.email })
+    .from(volunteerToSchedule)
+    .innerJoin(user, eq(user.id, volunteerToSchedule.volunteerUserId))
+    .where(
+      and(
+        inArray(volunteerToSchedule.scheduleId, scheduleIds),
+        eq(user.status, UserStatus.active),
+      ),
+    );
+
+  const instructors = await db
+    .select({ userId: user.id, email: user.email })
+    .from(instructorToSchedule)
+    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
+    .where(
+      and(
+        inArray(instructorToSchedule.scheduleId, scheduleIds),
+        eq(user.status, UserStatus.active),
+      ),
+    );
+
+  const seen = new Set<string>();
+  return [...volunteers, ...instructors].filter((recipient) => {
+    if (seen.has(recipient.userId)) return false;
+    seen.add(recipient.userId);
+    return true;
+  });
+}

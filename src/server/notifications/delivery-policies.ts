@@ -1,15 +1,12 @@
-import { and, eq } from "drizzle-orm";
 import { formatDate } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
-import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
-import { course, term } from "@/server/db/schema/course";
-import { coverageRequest, shift } from "@/server/db/schema/shift";
-import { user } from "@/server/db/schema/user";
+import { lockCoverageRequestForShare } from "@/server/services/entity/coverageQueries";
 import {
   getEffectiveShiftVolunteers,
   getMissingShiftVolunteerNames,
-} from "@/server/services/entity/shiftRoster";
+  lockShiftForShare,
+} from "@/server/services/entity/shiftQueries";
 import type { NotificationContextMap, NotificationType } from "./registry";
 import type { Audience } from "./types";
 
@@ -57,18 +54,6 @@ export type NotificationDeliveryPolicyMap = {
   >;
 };
 
-export async function isActiveRecipient(
-  tx: Transaction,
-  userId: string,
-): Promise<boolean> {
-  const [recipient] = await tx
-    .select({ status: user.status })
-    .from(user)
-    .where(eq(user.id, userId))
-    .limit(1);
-  return recipient?.status === UserStatus.active;
-}
-
 export function shallowEqualRecord(
   a: Record<string, unknown> | null | undefined,
   b: Record<string, unknown> | null | undefined,
@@ -83,26 +68,8 @@ export function shallowEqualRecord(
   );
 }
 
-async function loadShiftForShare(tx: Transaction, shiftId: unknown) {
-  if (typeof shiftId !== "string") return undefined;
-  const [row] = await tx
-    .select({
-      canceled: shift.canceled,
-      scheduleId: shift.scheduleId,
-      startAt: shift.startAt,
-      className: course.name,
-      termPublished: term.published,
-    })
-    .from(shift)
-    .innerJoin(course, eq(course.id, shift.courseId))
-    .innerJoin(term, eq(term.id, course.termId))
-    .where(eq(shift.id, shiftId))
-    .for("share", { of: shift });
-  return row;
-}
-
 async function loadValidReminderShift(tx: Transaction, shiftId: unknown) {
-  const shiftRow = await loadShiftForShare(tx, shiftId);
+  const shiftRow = await lockShiftForShare(tx, shiftId);
   if (
     !shiftRow ||
     shiftRow.canceled ||
@@ -112,30 +79,6 @@ async function loadValidReminderShift(tx: Transaction, shiftId: unknown) {
     return undefined;
   }
   return shiftRow;
-}
-
-async function loadCoverageRequestForShare(
-  tx: Transaction,
-  coverageRequestId: unknown,
-  shiftId: string,
-) {
-  if (typeof coverageRequestId !== "string") return undefined;
-  const [request] = await tx
-    .select({
-      status: coverageRequest.status,
-      version: coverageRequest.version,
-      requestingVolunteerUserId: coverageRequest.requestingVolunteerUserId,
-      coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
-    })
-    .from(coverageRequest)
-    .where(
-      and(
-        eq(coverageRequest.id, coverageRequestId),
-        eq(coverageRequest.shiftId, shiftId),
-      ),
-    )
-    .for("share");
-  return request;
 }
 
 function versionMatches(expected: unknown, actual: number): boolean {
@@ -155,10 +98,10 @@ async function validateCoverageFilled<
   actorId: string | undefined,
   fallbackRequesterId: string | undefined,
 ): Promise<{ context: TContext } | null> {
-  const shiftRow = await loadShiftForShare(tx, context.shiftId);
+  const shiftRow = await lockShiftForShare(tx, context.shiftId);
   if (!shiftRow || shiftRow.canceled) return null;
 
-  const request = await loadCoverageRequestForShare(
+  const request = await lockCoverageRequestForShare(
     tx,
     context.coverageRequestId,
     context.shiftId,
@@ -186,7 +129,7 @@ async function validateCoverageFilled<
 export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
   "shift.cancelled": {
     async prepareFanout(tx, { context }) {
-      const shiftRow = await loadShiftForShare(tx, context.shiftId);
+      const shiftRow = await lockShiftForShare(tx, context.shiftId);
       if (!shiftRow?.canceled) return null;
       return { context };
     },
@@ -227,7 +170,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       };
     },
     async prepareFanout(tx, { context }) {
-      const shiftRow = await loadShiftForShare(tx, context.shiftId);
+      const shiftRow = await lockShiftForShare(tx, context.shiftId);
       if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) {
         return null;
       }
@@ -251,9 +194,9 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
 
   "coverage.requested": {
     async prepareFanout(tx, { context, actorId }) {
-      const shiftRow = await loadShiftForShare(tx, context.shiftId);
+      const shiftRow = await lockShiftForShare(tx, context.shiftId);
       if (!shiftRow || shiftRow.canceled) return null;
-      const request = await loadCoverageRequestForShare(
+      const request = await lockCoverageRequestForShare(
         tx,
         context.coverageRequestId,
         context.shiftId,
@@ -271,11 +214,11 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
 
   "coverage.available": {
     async prepareFanout(tx, { context, actorId }) {
-      const shiftRow = await loadShiftForShare(tx, context.shiftId);
+      const shiftRow = await lockShiftForShare(tx, context.shiftId);
       if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) {
         return null;
       }
-      const request = await loadCoverageRequestForShare(
+      const request = await lockCoverageRequestForShare(
         tx,
         context.coverageRequestId,
         context.shiftId,

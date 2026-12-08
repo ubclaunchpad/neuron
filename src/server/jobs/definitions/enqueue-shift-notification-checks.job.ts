@@ -1,7 +1,7 @@
-import { and, eq, gt, lte, notExists, sql } from "drizzle-orm";
-import { course, term } from "@/server/db/schema/course";
-import { notificationEvent } from "@/server/db/schema/notification";
-import { shift } from "@/server/db/schema/shift";
+import {
+  findDueShiftNoCheckins,
+  findDueShiftReminders,
+} from "@/server/services/entity/shiftQueries";
 import type { RegisteredJob } from "../types";
 
 export const SHIFT_REMINDER_LEAD_MS = 60 * 60 * 1000;
@@ -28,33 +28,10 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
     const reminderDeadline = new Date(
       now.getTime() + SHIFT_REMINDER_LEAD_MS + SHIFT_CHECK_HORIZON_MS,
     );
-    const dueReminderShifts = await db
-      .select({
-        id: shift.id,
-        startAt: shift.startAt,
-      })
-      .from(shift)
-      .innerJoin(course, eq(course.id, shift.courseId))
-      .innerJoin(term, eq(term.id, course.termId))
-      .where(
-        and(
-          eq(term.published, true),
-          eq(shift.canceled, false),
-          gt(shift.startAt, now),
-          lte(shift.startAt, reminderDeadline),
-          notExists(
-            db
-              .select({ eventKey: notificationEvent.eventKey })
-              .from(notificationEvent)
-              .where(
-                eq(
-                  notificationEvent.eventKey,
-                  sql`'shift-reminder-' || ${shift.id}::text`,
-                ),
-              ),
-          ),
-        ),
-      );
+    const dueReminderShifts = await findDueShiftReminders(db, {
+      now,
+      deadline: reminderDeadline,
+    });
 
     for (const row of dueReminderShifts) {
       const reminderAt = new Date(
@@ -74,33 +51,10 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
       now.getTime() - SHIFT_NO_CHECKIN_LOOKBACK_MS,
     );
     const noCheckinDeadline = new Date(now.getTime() + SHIFT_CHECK_HORIZON_MS);
-    const dueNoCheckinShifts = await db
-      .select({
-        id: shift.id,
-        endAt: shift.endAt,
-      })
-      .from(shift)
-      .innerJoin(course, eq(course.id, shift.courseId))
-      .innerJoin(term, eq(term.id, course.termId))
-      .where(
-        and(
-          eq(term.published, true),
-          eq(shift.canceled, false),
-          gt(shift.endAt, noCheckinEarliest),
-          lte(shift.endAt, noCheckinDeadline),
-          notExists(
-            db
-              .select({ eventKey: notificationEvent.eventKey })
-              .from(notificationEvent)
-              .where(
-                eq(
-                  notificationEvent.eventKey,
-                  sql`'shift-no-checkin-' || ${shift.id}::text`,
-                ),
-              ),
-          ),
-        ),
-      );
+    const dueNoCheckinShifts = await findDueShiftNoCheckins(db, {
+      earliest: noCheckinEarliest,
+      deadline: noCheckinDeadline,
+    });
 
     for (const row of dueNoCheckinShifts) {
       await jobService.run(

@@ -1,20 +1,20 @@
+import { getClassNotificationRecipients } from "@/server/services/entity/classQueries";
 import {
-  getEffectiveShiftVolunteers,
   getShiftNotificationRecipients,
-} from "@/server/services/entity/shiftRoster";
+  getShiftVolunteerRecipients,
+} from "@/server/services/entity/shiftQueries";
+import {
+  getActiveUserRecipient,
+  getActiveUserRecipientsByIds,
+  getActiveUserRecipientsByRole,
+  type UserRecipient,
+} from "@/server/services/entity/userQueries";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
   notification,
   notificationEvent,
   type NotificationDB,
 } from "@/server/db/schema/notification";
-import { user } from "@/server/db/schema/user";
-import {
-  schedule,
-  volunteerToSchedule,
-  instructorToSchedule,
-} from "@/server/db/schema/schedule";
-import { shift } from "@/server/db/schema/shift";
 import {
   getNotificationDeliveryPolicy,
   shallowEqualRecord,
@@ -27,15 +27,9 @@ import type {
 } from "@/server/notifications/types";
 import type { IJobService } from "@/server/services/jobService";
 import type { IPreferenceService } from "@/server/services/preferenceService";
-import { UserStatus } from "@/models/interfaces";
 import { parseNotificationCursor } from "@/models/api/notification";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
-
-interface ResolvedRecipient {
-  userId: string;
-  email: string;
-}
+import { and, count, desc, eq, sql } from "drizzle-orm";
 
 interface ProcessNotificationParams {
   type: string;
@@ -372,7 +366,7 @@ export class NotificationService implements INotificationService {
       const audiences = Array.isArray(effectiveAudience)
         ? effectiveAudience
         : [effectiveAudience];
-      const allRecipients: ResolvedRecipient[] = [];
+      const allRecipients: UserRecipient[] = [];
       for (const aud of audiences) {
         const resolved = await this.resolveAudience(tx, aud);
         allRecipients.push(...resolved);
@@ -470,103 +464,32 @@ export class NotificationService implements INotificationService {
   private async resolveAudience(
     tx: Transaction,
     audience: Audience,
-  ): Promise<ResolvedRecipient[]> {
+  ): Promise<UserRecipient[]> {
     switch (audience.kind) {
       case "user": {
-        const [result] = await tx
-          .select({ userId: user.id, email: user.email })
-          .from(user)
-          .where(
-            and(
-              eq(user.id, audience.userId),
-              eq(user.status, UserStatus.active),
-            ),
-          );
+        const result = await getActiveUserRecipient(tx, audience.userId);
         return result ? [result] : [];
       }
 
-      case "users": {
-        if (audience.userIds.length === 0) return [];
-        return tx
-          .select({ userId: user.id, email: user.email })
-          .from(user)
-          .where(
-            and(
-              inArray(user.id, audience.userIds),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-      }
+      case "users":
+        return getActiveUserRecipientsByIds(tx, audience.userIds);
 
-      case "role": {
-        return tx
-          .select({ userId: user.id, email: user.email })
-          .from(user)
-          .where(
-            and(
-              eq(user.role, audience.role),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-      }
+      case "role":
+        return getActiveUserRecipientsByRole(tx, audience.role);
 
       case "shift":
         return getShiftNotificationRecipients(tx, audience.shiftId);
 
-      case "shift-volunteers": {
-        const [shiftRow] = await tx
-          .select({ scheduleId: shift.scheduleId })
-          .from(shift)
-          .where(eq(shift.id, audience.shiftId));
-        if (!shiftRow) return [];
-        return getEffectiveShiftVolunteers(
-          tx,
-          shiftRow.scheduleId,
-          audience.shiftId,
-        );
-      }
+      case "shift-volunteers":
+        return getShiftVolunteerRecipients(tx, audience.shiftId);
 
-      case "class": {
-        // Get all volunteers and instructors across all schedules for a class
-        const schedules = await tx
-          .select({ id: schedule.id })
-          .from(schedule)
-          .where(eq(schedule.courseId, audience.classId));
-
-        const scheduleIds = schedules.map((s) => s.id);
-        if (scheduleIds.length === 0) return [];
-
-        const volunteers = await tx
-          .select({ userId: user.id, email: user.email })
-          .from(volunteerToSchedule)
-          .innerJoin(user, eq(user.id, volunteerToSchedule.volunteerUserId))
-          .where(
-            and(
-              inArray(volunteerToSchedule.scheduleId, scheduleIds),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-
-        const instructors = await tx
-          .select({ userId: user.id, email: user.email })
-          .from(instructorToSchedule)
-          .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-          .where(
-            and(
-              inArray(instructorToSchedule.scheduleId, scheduleIds),
-              eq(user.status, UserStatus.active),
-            ),
-          );
-
-        return deduplicateRecipients([...volunteers, ...instructors]);
-      }
+      case "class":
+        return getClassNotificationRecipients(tx, audience.classId);
     }
   }
 }
 
-function deduplicateRecipients(
-  recipients: ResolvedRecipient[],
-): ResolvedRecipient[] {
+function deduplicateRecipients(recipients: UserRecipient[]): UserRecipient[] {
   const seen = new Set<string>();
   return recipients.filter((r) => {
     if (seen.has(r.userId)) return false;

@@ -49,7 +49,7 @@ import {
 } from "drizzle-orm";
 import type { IVolunteerService } from "./volunteerService";
 import type { IShiftService } from "./shiftService";
-import { getEffectiveShiftVolunteers } from "./shiftRoster";
+import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import type { ICurrentSessionService } from "../currentSessionService";
 import type { INotificationEventService } from "../notificationEventService";
 

@@ -1,4 +1,4 @@
-import { getEffectiveShiftVolunteers } from "./shiftRoster";
+import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/lib/constants";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";

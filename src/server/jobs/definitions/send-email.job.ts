@@ -1,9 +1,9 @@
 import {
   getNotificationDeliveryPolicy,
-  isActiveRecipient,
   shallowEqualRecord,
 } from "@/server/notifications/delivery-policies";
 import { getNotificationTypeDefinition } from "@/server/notifications/registry";
+import { isActiveUser } from "@/server/services/entity/userQueries";
 import type { RegisteredJob } from "../types";
 
 export interface SendEmailPayload {
@@ -33,7 +33,7 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
 
     if (delivery) {
       const prepared = await cradle.db.transaction(async (tx) => {
-        if (!(await isActiveRecipient(tx, delivery.recipientUserId))) {
+        if (!(await isActiveUser(tx, delivery.recipientUserId))) {
           return null;
         }
         const policy = getNotificationDeliveryPolicy(delivery.type);

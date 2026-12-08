@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
+import { course } from "@/server/db/schema/course";
 import {
   instructorToSchedule,
   schedule,
@@ -82,4 +83,16 @@ export async function getClassNotificationRecipients(
     seen.add(recipient.userId);
     return true;
   });
+}
+
+export async function isClassImageReferenced(
+  db: Drizzle | Transaction,
+  imageKey: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: course.id })
+    .from(course)
+    .where(eq(course.image, imageKey))
+    .limit(1);
+  return row !== undefined;
 }

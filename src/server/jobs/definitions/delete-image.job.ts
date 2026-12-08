@@ -1,6 +1,5 @@
-import { sql } from "drizzle-orm";
-
-import { course, user } from "@/server/db/schema";
+import { isClassImageReferenced } from "@/server/services/entity/classQueries";
+import { isUserImageReferenced } from "@/server/services/entity/userQueries";
 import type { RegisteredJob } from "../types";
 
 export const DELETE_IMAGE_JOB_NAME = "jobs.delete-image" as const;
@@ -22,14 +21,10 @@ export const deleteImageJob: RegisteredJob<DeleteImagePayload> = {
       return;
     }
 
-    const [ref] = await cradle.db.execute<{ referenced: boolean }>(sql`
-      SELECT (
-        EXISTS (SELECT 1 FROM ${course} WHERE ${course.image} = ${imageKey})
-        OR EXISTS (SELECT 1 FROM ${user} WHERE ${user.image} = ${imageKey})
-      ) AS referenced
-    `);
-
-    if (ref?.referenced) {
+    if (
+      (await isClassImageReferenced(cradle.db, imageKey)) ||
+      (await isUserImageReferenced(cradle.db, imageKey))
+    ) {
       return;
     }
 

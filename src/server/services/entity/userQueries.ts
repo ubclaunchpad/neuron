@@ -52,3 +52,15 @@ export async function getActiveUserRecipientsByRole(
     .from(user)
     .where(and(eq(user.role, role), eq(user.status, UserStatus.active)));
 }
+
+export async function isUserImageReferenced(
+  db: Drizzle | Transaction,
+  imageKey: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.image, imageKey))
+    .limit(1);
+  return row !== undefined;
+}

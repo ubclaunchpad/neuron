@@ -29,6 +29,7 @@ import type { IJobService } from "@/server/services/jobService";
 import type { IPreferenceService } from "@/server/services/preferenceService";
 import { parseNotificationCursor } from "@/models/api/notification";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
+import { instantToJSDate } from "@/server/lib/temporal";
 import { and, count, desc, eq, sql } from "drizzle-orm";
 
 interface ProcessNotificationParams {
@@ -193,7 +194,7 @@ export class NotificationService implements INotificationService {
   async markAsRead(notificationId: string, userId: string): Promise<void> {
     const rows = await this.db
       .update(notification)
-      .set({ read: true, readAt: new Date() })
+      .set({ read: true, readAt: instantToJSDate(Temporal.Now.instant()) })
       .where(
         and(
           eq(notification.id, notificationId),
@@ -231,7 +232,7 @@ export class NotificationService implements INotificationService {
   async markAllAsRead(userId: string): Promise<void> {
     await this.db
       .update(notification)
-      .set({ read: true, readAt: new Date() })
+      .set({ read: true, readAt: instantToJSDate(Temporal.Now.instant()) })
       .where(
         and(
           eq(notification.userId, userId),
@@ -242,13 +243,14 @@ export class NotificationService implements INotificationService {
   }
 
   async archive(notificationId: string, userId: string): Promise<void> {
+    const now = instantToJSDate(Temporal.Now.instant());
     const rows = await this.db
       .update(notification)
       .set({
         archived: true,
-        archivedAt: new Date(),
+        archivedAt: now,
         read: true,
-        readAt: new Date(),
+        readAt: now,
       })
       .where(
         and(
@@ -285,13 +287,14 @@ export class NotificationService implements INotificationService {
   }
 
   async archiveAll(userId: string): Promise<void> {
+    const now = instantToJSDate(Temporal.Now.instant());
     await this.db
       .update(notification)
       .set({
         archived: true,
-        archivedAt: new Date(),
+        archivedAt: now,
         read: true,
-        readAt: new Date(),
+        readAt: now,
       })
       .where(
         and(eq(notification.userId, userId), eq(notification.archived, false)),

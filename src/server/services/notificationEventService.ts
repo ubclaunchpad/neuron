@@ -20,8 +20,8 @@ interface CoverageRequestedParams {
   classId: string;
   className: string;
   shiftDate: string;
-  shiftStartAt: Date;
-  shiftEndAt: Date;
+  shiftStartAt: Temporal.Instant;
+  shiftEndAt: Temporal.Instant;
   requestingVolunteerUserId: string;
   requestingVolunteerName: string;
   reason: string;

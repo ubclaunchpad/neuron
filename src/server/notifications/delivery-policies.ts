@@ -1,4 +1,4 @@
-import { formatDate } from "@/lib/constants";
+import { formatDate } from "@/server/lib/temporal";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { lockCoverageRequestForShare } from "@/server/services/entity/coverageQueries";
@@ -74,7 +74,7 @@ async function loadValidReminderShift(tx: Transaction, shiftId: unknown) {
     !shiftRow ||
     shiftRow.canceled ||
     !shiftRow.termPublished ||
-    shiftRow.startAt <= new Date()
+    Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
   ) {
     return undefined;
   }

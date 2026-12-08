@@ -3,7 +3,6 @@ import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { IUserService } from "@/server/services/entity/userService";
 import type { IVolunteerService } from "@/server/services/entity/volunteerService";
-import { Temporal } from "@js-temporal/polyfill";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { and, asc, eq, inArray, SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
@@ -361,21 +360,13 @@ export class ClassService implements IClassService {
         const durationMinutes = schedule.durationMinutes;
 
         for (const dt of occurrences) {
-          const shiftDate = dt.toPlainDate();
-
-          const startAt = dt.toInstant().toString();
-          const endAt = dt
-            .add({ minutes: durationMinutes })
-            .toInstant()
-            .toString();
-
           // store start/end times in UTC
           await this.shiftService.createShift(
             {
               scheduleId: schedule.id,
-              date: shiftDate.toString(),
-              startAt,
-              endAt,
+              date: dt.toPlainDate(),
+              startAt: dt.toInstant(),
+              endAt: dt.add({ minutes: durationMinutes }).toInstant(),
             },
             tx,
           );

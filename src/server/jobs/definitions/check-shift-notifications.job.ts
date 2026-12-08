@@ -3,7 +3,7 @@ import {
   getMissingShiftVolunteerNames,
   lockShiftForShare,
 } from "@/server/services/entity/shiftQueries";
-import { formatDate, formatTime } from "@/lib/constants";
+import { formatDate, formatTime } from "@/server/lib/temporal";
 import type { RegisteredJob } from "../types";
 
 export type CheckShiftNotificationsPayload = {
@@ -30,7 +30,14 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
 
         switch (checkType) {
           case "reminder": {
-            if (shiftRow.startAt <= new Date()) return;
+            if (
+              Temporal.Instant.compare(
+                shiftRow.startAt,
+                Temporal.Now.instant(),
+              ) <= 0
+            ) {
+              return;
+            }
             const roster = await getEffectiveShiftVolunteers(
               tx,
               shiftRow.scheduleId,

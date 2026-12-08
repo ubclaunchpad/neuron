@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { shift, user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
@@ -260,14 +259,14 @@ describe("CoverageService", () => {
         details: "Need coverage",
       });
 
-      const openResult = await coverageService.listCoverageRequests(
-        { status: "open" },
-      );
+      const openResult = await coverageService.listCoverageRequests({
+        status: "open",
+      });
       expect(openResult.data).toHaveLength(1);
 
-      const withdrawnResult = await coverageService.listCoverageRequests(
-        { status: "withdrawn" },
-      );
+      const withdrawnResult = await coverageService.listCoverageRequests({
+        status: "withdrawn",
+      });
       expect(withdrawnResult.data).toHaveLength(0);
     });
 
@@ -320,18 +319,18 @@ describe("CoverageService", () => {
       });
 
       it("should return results in ascending order when sortOrder is asc", async () => {
-        const result = await coverageService.listCoverageRequests(
-          { sortOrder: "asc" },
-        );
+        const result = await coverageService.listCoverageRequests({
+          sortOrder: "asc",
+        });
 
         const resultShiftIds = result.data.map((item) => item.shift.id);
         expect(resultShiftIds).toEqual(shiftIds);
       });
 
       it("should return results in descending order when sortOrder is desc", async () => {
-        const result = await coverageService.listCoverageRequests(
-          { sortOrder: "desc" },
-        );
+        const result = await coverageService.listCoverageRequests({
+          sortOrder: "desc",
+        });
 
         const resultShiftIds = result.data.map((item) => item.shift.id);
         expect(resultShiftIds).toEqual([...shiftIds].reverse());

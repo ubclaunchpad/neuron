@@ -29,16 +29,16 @@ type OneOffJobOptions = SharedJobOptions & {
   /** Any supplied key, including an empty string, maps to a stable job ID while pg-boss retains it. */
   idempotencyKey?: string;
 } & (
-    | { runAt: Date | string; startAfter?: never }
-    | { runAt?: never; startAfter?: Date | string | number }
+    | { runAt: Temporal.Instant; startAfter?: never }
+    | { runAt?: never; startAfter?: Temporal.Instant | Temporal.Duration }
   );
 
 type RecurringJobOptions = SharedJobOptions & {
   cron: string;
   // Logical identifier used to target specific schedule instances.
   correlationId?: string;
-  startAt?: Date | string;
-  endAt?: Date | string;
+  startAt?: Temporal.Instant;
+  endAt?: Temporal.Instant;
   tz?: string;
   runAt?: never;
   startAfter?: never;

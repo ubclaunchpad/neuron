@@ -23,6 +23,7 @@ import {
   shiftAttendance,
 } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
+import { instantToJSDate, jsDateToInstant } from "@/server/lib/temporal";
 
 export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
   if (typeof shiftId !== "string") return undefined;
@@ -39,7 +40,7 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
     .innerJoin(term, eq(term.id, course.termId))
     .where(eq(shift.id, shiftId))
     .for("share", { of: shift });
-  return row;
+  return row ? { ...row, startAt: jsDateToInstant(row.startAt) } : undefined;
 }
 
 /**
@@ -202,9 +203,9 @@ export async function getShiftNotificationRecipients(
 
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
-  { now, deadline }: { now: Date; deadline: Date },
+  { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
 ) {
-  return db
+  const rows = await db
     .select({
       id: shift.id,
       startAt: shift.startAt,
@@ -216,8 +217,8 @@ export async function findDueShiftReminders(
       and(
         eq(term.published, true),
         eq(shift.canceled, false),
-        gt(shift.startAt, now),
-        lte(shift.startAt, deadline),
+        gt(shift.startAt, instantToJSDate(now)),
+        lte(shift.startAt, instantToJSDate(deadline)),
         notExists(
           db
             .select({ eventKey: notificationEvent.eventKey })
@@ -231,13 +232,20 @@ export async function findDueShiftReminders(
         ),
       ),
     );
+  return rows.map((row) => ({
+    id: row.id,
+    startAt: jsDateToInstant(row.startAt),
+  }));
 }
 
 export async function findDueShiftNoCheckins(
   db: Drizzle | Transaction,
-  { earliest, deadline }: { earliest: Date; deadline: Date },
+  {
+    earliest,
+    deadline,
+  }: { earliest: Temporal.Instant; deadline: Temporal.Instant },
 ) {
-  return db
+  const rows = await db
     .select({
       id: shift.id,
       endAt: shift.endAt,
@@ -249,8 +257,8 @@ export async function findDueShiftNoCheckins(
       and(
         eq(term.published, true),
         eq(shift.canceled, false),
-        gt(shift.endAt, earliest),
-        lte(shift.endAt, deadline),
+        gt(shift.endAt, instantToJSDate(earliest)),
+        lte(shift.endAt, instantToJSDate(deadline)),
         notExists(
           db
             .select({ eventKey: notificationEvent.eventKey })
@@ -264,4 +272,8 @@ export async function findDueShiftNoCheckins(
         ),
       ),
     );
+  return rows.map((row) => ({
+    id: row.id,
+    endAt: jsDateToInstant(row.endAt),
+  }));
 }

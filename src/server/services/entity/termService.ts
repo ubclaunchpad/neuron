@@ -5,6 +5,7 @@ import {
   type UpdatedHoliday,
 } from "@/models/api/term";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
 import { blackout, term } from "@/server/db/schema/course";
@@ -13,7 +14,7 @@ import type { ICurrentSessionService } from "@/server/services/currentSessionSer
 import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
 export interface ITermService {
-  getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
+  getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
   getTerm(id: string, tx?: Transaction): Promise<Term>;
@@ -54,15 +55,16 @@ export class TermService implements ITermService {
   }
 
   async getCurrentTerm(
-    nowDate: string = new Date().toISOString(),
+    nowDate: Temporal.PlainDate = Temporal.Now.plainDateISO(NEURON_TIMEZONE),
   ): Promise<Term | undefined> {
+    const targetDate = nowDate.toString();
     const publishedCondition = this.publishedFilter();
 
     // Active term if one contains today
     const active = await this.db.query.term.findFirst({
       where: and(
-        lte(term.startDate, nowDate),
-        gte(term.endDate, nowDate),
+        lte(term.startDate, targetDate),
+        gte(term.endDate, targetDate),
         publishedCondition,
       ),
       with: { blackouts: true },
@@ -72,7 +74,7 @@ export class TermService implements ITermService {
 
     // Most recent past term
     const past = await this.db.query.term.findFirst({
-      where: and(lte(term.endDate, nowDate), publishedCondition),
+      where: and(lte(term.endDate, targetDate), publishedCondition),
       orderBy: [desc(term.endDate)],
     });
     if (past) return buildTerm(past);

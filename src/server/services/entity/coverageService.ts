@@ -12,7 +12,7 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate } from "@/lib/constants";
+import { formatDate, jsDateToInstant } from "@/server/lib/temporal";
 import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { buildUser } from "@/models/user";
@@ -460,6 +460,8 @@ export class CoverageService implements ICoverageService {
 
       if (shiftInfo) {
         const currentUser = this.currentSessionService.getUser();
+        const shiftStartAt = jsDateToInstant(shiftInfo.startAt);
+        const shiftEndAt = jsDateToInstant(shiftInfo.endAt);
         await this.notificationEventService.notifyCoverageRequested(
           {
             coverageRequestId,
@@ -467,9 +469,9 @@ export class CoverageService implements ICoverageService {
             shiftId: requestData.shiftId,
             classId: shiftInfo.courseId,
             className: shiftInfo.courseName,
-            shiftDate: formatDate(shiftInfo.startAt),
-            shiftStartAt: shiftInfo.startAt,
-            shiftEndAt: shiftInfo.endAt,
+            shiftDate: formatDate(shiftStartAt),
+            shiftStartAt,
+            shiftEndAt,
             requestingVolunteerUserId,
             requestingVolunteerName: currentUser
               ? `${currentUser.name} ${currentUser.lastName}`
@@ -521,7 +523,10 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (!shiftRow || shiftRow.startAt <= new Date()) {
+      if (
+        !shiftRow ||
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not cancel a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -597,7 +602,9 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (shiftRow.startAt <= new Date()) {
+      if (
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not fulfill a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -692,7 +699,10 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (!shiftRow || shiftRow.startAt <= new Date()) {
+      if (
+        !shiftRow ||
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not unassign coverage to a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -769,7 +779,13 @@ export class CoverageService implements ICoverageService {
       .where(eq(coverageRequest.id, coverageRequestId))
       .for("update", { of: shift });
 
-    return shiftRow;
+    return shiftRow
+      ? {
+          ...shiftRow,
+          startAt: jsDateToInstant(shiftRow.startAt),
+          endAt: jsDateToInstant(shiftRow.endAt),
+        }
+      : undefined;
   }
 
   private async loadCoverageRequestModels(

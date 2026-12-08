@@ -77,6 +77,59 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      "src/server/**/*.ts",
+      "src/server/**/*.tsx",
+      "src/app/api/**/*.ts",
+      "src/test/**/*.ts",
+      "src/test/**/*.tsx",
+      "src/models/schedule.ts",
+      "src/models/extensions/Transformations.ts",
+      "src/models/extensions/ZonedDateTime.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@js-temporal/polyfill",
+              message:
+                "Use Node.js 26 built-in global Temporal on the server instead of @js-temporal/polyfill.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      "src/app/**/*.ts",
+      "src/app/**/*.tsx",
+      "src/components/**/*.ts",
+      "src/components/**/*.tsx",
+      "src/hooks/**/*.ts",
+      "src/hooks/**/*.tsx",
+      "src/providers/**/*.ts",
+      "src/providers/**/*.tsx",
+      "src/lib/**/*.ts",
+      "src/lib/**/*.tsx",
+      "src/utils/**/*.ts",
+      "src/utils/**/*.tsx",
+    ],
+    ignores: ["src/app/api/**"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "Temporal",
+          message:
+            "Safari does not support native Temporal yet; import Temporal from '@js-temporal/polyfill' in browser/shared code.",
+        },
+      ],
+    },
+  },
+  {
     linterOptions: {
       reportUnusedDisableDirectives: true,
     },

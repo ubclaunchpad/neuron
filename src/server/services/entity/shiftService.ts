@@ -1,8 +1,10 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate } from "@/lib/constants";
-import { instantToJSDate, jsDateToInstant } from "@/lib/temporal-conversions";
+import {
+  formatDate,
+  instantToJSDate,
+  jsDateToInstant,
+} from "@/server/lib/temporal";
 
 const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
 const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
@@ -10,7 +12,6 @@ import type { ICurrentSessionService } from "@/server/services/currentSessionSer
 import { CoverageStatus } from "@/models/api/coverage";
 import type {
   CancelShiftInput,
-  CreateShiftInput,
   GetShiftsInput,
   ShiftIdInput,
 } from "@/models/api/shift";
@@ -63,7 +64,7 @@ import {
   getViewSelectedFields,
   gte,
   inArray,
-  lte,
+  lt,
   or,
   sql,
   type SQL,
@@ -91,6 +92,13 @@ const coverageStatusPriority = {
   [CoverageStatus.withdrawn]: 2,
 } as const;
 
+export interface CreateShiftParams {
+  scheduleId: string;
+  date: Temporal.PlainDate;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
+}
+
 export interface IShiftService {
   checkIn(
     shiftId: string,
@@ -104,7 +112,7 @@ export interface IShiftService {
   }>;
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
-  createShift(input: CreateShiftInput, tx?: Transaction): Promise<string>;
+  createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
   cancelShift(input: CancelShiftInput): Promise<void>;
   assertValidShift(
@@ -624,14 +632,14 @@ export class ShiftService implements IShiftService {
     const {
       cursor: normalizedCursor,
       windowStart,
-      windowEnd,
+      windowEndExclusive,
       prevCursor,
       nextCursor,
     } = this.resolveMonthWindow(cursor);
 
     const conditions: (SQL<unknown> | undefined)[] = [
-      gte(shift.startAt, windowStart),
-      lte(shift.startAt, windowEnd),
+      gte(shift.startAt, instantToJSDate(windowStart)),
+      lt(shift.startAt, instantToJSDate(windowEndExclusive)),
     ];
 
     if (courseId) {
@@ -734,7 +742,7 @@ export class ShiftService implements IShiftService {
   }
 
   async createShift(
-    input: CreateShiftInput,
+    input: CreateShiftParams,
     tx?: Transaction,
   ): Promise<string> {
     const executor = tx ?? this.db;
@@ -753,17 +761,14 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const startAt = new Date(input.startAt);
-    const endAt = new Date(input.endAt);
-
     const [row] = await executor
       .insert(shift)
       .values({
         courseId: scheduleRow.courseId,
         scheduleId: input.scheduleId,
-        date: input.date,
-        startAt,
-        endAt,
+        date: input.date.toString(),
+        startAt: instantToJSDate(input.startAt),
+        endAt: instantToJSDate(input.endAt),
       })
       .returning({ id: shift.id });
 
@@ -816,7 +821,9 @@ export class ShiftService implements IShiftService {
         return;
       }
 
-      if (shiftRow.startAt <= new Date()) {
+      const shiftStart = jsDateToInstant(shiftRow.startAt);
+      const now = Temporal.Now.instant();
+      if (Temporal.Instant.compare(shiftStart, now) <= 0) {
         throw new NeuronError(
           "Cannot cancel a shift that has already started",
           NeuronErrorCodes.BAD_REQUEST,
@@ -843,7 +850,7 @@ export class ShiftService implements IShiftService {
         .set({
           canceled: true,
           cancelledByUserId: currentUserId ?? null,
-          canceledAt: new Date(),
+          canceledAt: instantToJSDate(now),
           cancelReason,
         })
         .where(eq(shift.id, shiftId))
@@ -861,7 +868,7 @@ export class ShiftService implements IShiftService {
         {
           shiftId,
           className: courseRow.name,
-          shiftDate: formatDate(shiftRow.startAt),
+          shiftDate: formatDate(shiftStart),
           cancelReason,
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser
@@ -906,7 +913,12 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    if (shiftRow.startAt <= new Date()) {
+    if (
+      Temporal.Instant.compare(
+        jsDateToInstant(shiftRow.startAt),
+        Temporal.Now.instant(),
+      ) <= 0
+    ) {
       throw new NeuronError(
         "Coverage request can not be created for a past shift.",
         NeuronErrorCodes.BAD_REQUEST,
@@ -921,18 +933,10 @@ export class ShiftService implements IShiftService {
     }
   }
 
-  private formatCursor(date: Date): string {
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth() + 1;
-    return `${year.toString().padStart(4, "0")}-${month
-      .toString()
-      .padStart(2, "0")}`;
-  }
-
   private resolveMonthWindow(cursor: string): {
     cursor: string;
-    windowStart: Date;
-    windowEnd: Date;
+    windowStart: Temporal.Instant;
+    windowEndExclusive: Temporal.Instant;
     prevCursor: string;
     nextCursor: string;
   } {
@@ -944,26 +948,24 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const normalizedCursor = `${year.toString().padStart(4, "0")}-${month
-      .toString()
-      .padStart(2, "0")}`;
-
-    const windowStart = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-    const windowEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-
-    const prevMonth = new Date(Date.UTC(year, month - 1, 1));
-    prevMonth.setUTCMonth(prevMonth.getUTCMonth() - 1);
-    const nextMonth = new Date(Date.UTC(year, month - 1, 1));
-    nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+    const yearMonth = Temporal.PlainYearMonth.from({
+      year: Number(match[1]),
+      month: Number(match[2]),
+    });
+    const nextMonth = yearMonth.add({ months: 1 });
 
     return {
-      cursor: normalizedCursor,
-      windowStart,
-      windowEnd,
-      prevCursor: this.formatCursor(prevMonth),
-      nextCursor: this.formatCursor(nextMonth),
+      cursor: yearMonth.toString(),
+      windowStart: yearMonth
+        .toPlainDate({ day: 1 })
+        .toZonedDateTime("UTC")
+        .toInstant(),
+      windowEndExclusive: nextMonth
+        .toPlainDate({ day: 1 })
+        .toZonedDateTime("UTC")
+        .toInstant(),
+      prevCursor: yearMonth.subtract({ months: 1 }).toString(),
+      nextCursor: nextMonth.toString(),
     };
   }
 }

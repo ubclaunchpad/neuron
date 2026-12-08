@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { RRuleTemporal } from "rrule-temporal";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import {
+  formatDate,
+  formatTime,
+  instantToJSDate,
+  jsDateToInstant,
+} from "@/server/lib/temporal";
+
+describe("server native Temporal helpers", () => {
+  it("uses Node.js 26 built-in global Temporal", () => {
+    expect(Temporal).toBe(globalThis.Temporal);
+    expect(typeof new Date().toTemporalInstant).toBe("function");
+  });
+
+  it("round-trips JS Date and Temporal.Instant at external boundaries", () => {
+    const jsDate = new Date("2026-07-15T18:45:12.345Z");
+    const instant = jsDateToInstant(jsDate);
+
+    expect(instant).toBeInstanceOf(Temporal.Instant);
+    expect(instant.epochMilliseconds).toBe(jsDate.getTime());
+
+    const roundTripped = instantToJSDate(instant);
+    expect(roundTripped).toBeInstanceOf(Date);
+    expect(roundTripped.getTime()).toBe(jsDate.getTime());
+  });
+
+  it("formats dates and times in America/Vancouver across PST and PDT", () => {
+    const pstDate = new Date("2026-01-15T22:30:00.000Z"); // 14:30 PST
+    const pdtDate = new Date("2026-07-15T21:30:00.000Z"); // 14:30 PDT
+
+    for (const date of [pstDate, pdtDate]) {
+      const instant = jsDateToInstant(date);
+
+      expect(formatDate(instant)).toBe(
+        date.toLocaleDateString("en-CA", {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          timeZone: NEURON_TIMEZONE,
+        }),
+      );
+      expect(formatTime(instant)).toBe(
+        date.toLocaleTimeString("en-CA", {
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: NEURON_TIMEZONE,
+        }),
+      );
+    }
+  });
+
+  it("produces native Temporal.ZonedDateTime instances from RRuleTemporal", () => {
+    const dtstart = Temporal.PlainDate.from("2026-05-01").toZonedDateTime({
+      timeZone: NEURON_TIMEZONE,
+      plainTime: Temporal.PlainTime.from("10:00:00"),
+    });
+    const until = Temporal.PlainDate.from("2026-05-22").toZonedDateTime({
+      timeZone: NEURON_TIMEZONE,
+      plainTime: Temporal.PlainTime.from("10:00:00"),
+    });
+
+    const rule = new RRuleTemporal({
+      freq: "WEEKLY",
+      byDay: ["FR"],
+      interval: 1,
+      byHour: [10],
+      byMinute: [0],
+      bySecond: [0],
+      tzid: NEURON_TIMEZONE,
+      dtstart,
+      until,
+    });
+
+    const occurrences = rule.all();
+    expect(occurrences.length).toBeGreaterThan(0);
+    for (const occ of occurrences) {
+      expect(occ).toBeInstanceOf(Temporal.ZonedDateTime);
+    }
+  });
+});

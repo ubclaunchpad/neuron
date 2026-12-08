@@ -14,7 +14,10 @@ import {
 import type { ShiftNoCheckinContext } from "./registry";
 
 export type NotificationDeliverySource =
-  | { type: "shift.reminder" | "shift.no-checkin"; shiftId: string }
+  | {
+      type: "shift.reminder" | "shift.no-checkin" | "shift.cancelled";
+      shiftId: string;
+    }
   | {
       type:
         | "coverage.requested"
@@ -40,6 +43,7 @@ export function getNotificationDeliverySource({
   switch (type) {
     case "shift.reminder":
     case "shift.no-checkin":
+    case "shift.cancelled":
       return typeof shiftId === "string" ? { type, shiftId } : null;
     case "coverage.requested":
     case "coverage.available":
@@ -74,7 +78,9 @@ export async function notificationSourceStillApplies(
     .from(shift)
     .where(eq(shift.id, shiftId))
     .for("share");
-  if (!shiftRow || shiftRow.canceled) return false;
+  if (!shiftRow) return false;
+  if (type === "shift.cancelled") return shiftRow.canceled;
+  if (shiftRow.canceled) return false;
   if (!("coverageRequestId" in source)) {
     if (!delivery || type !== "shift.reminder") return true;
     const roster = await getEffectiveShiftVolunteers(
@@ -104,7 +110,10 @@ export async function notificationSourceStillApplies(
   if (!request) return false;
 
   if (type === "coverage.requested") {
-    return request.status !== CoverageStatus.withdrawn;
+    return (
+      request.status !== CoverageStatus.withdrawn &&
+      request.requestingVolunteerUserId === actorId
+    );
   }
   if (type === "coverage.available") {
     return (

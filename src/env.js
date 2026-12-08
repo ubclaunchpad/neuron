@@ -12,6 +12,9 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
+    NEURON_WORKER_MODE: z
+      .enum(["normal", "drain-notifications"])
+      .default("normal"),
     BETTER_AUTH_SECRET: z.string().min(32),
     NEURON_BASE_URL: z.url(),
     SMTP_HOST: z.string(),
@@ -44,6 +47,7 @@ export const env = createEnv({
   runtimeEnv: {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
+    NEURON_WORKER_MODE: process.env.NEURON_WORKER_MODE,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     NEURON_BASE_URL: process.env.NEURON_BASE_URL,
     SMTP_HOST: process.env.SMTP_HOST,

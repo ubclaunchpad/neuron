@@ -736,6 +736,10 @@ export class CoverageService implements ICoverageService {
         coverageRequestId,
         tx,
       );
+      await this.notificationEventService.cancelCoverageRequested(
+        coverageRequestId,
+        tx,
+      );
     });
   }
 

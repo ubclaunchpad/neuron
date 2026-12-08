@@ -104,13 +104,20 @@ Their payloads cannot reliably identify the shift or coverage request to validat
 after cancellation. Mixing old and new workers also mixes event deduplication
 rules.
 
-1. Pause user mutations and scheduled producers on the old deployment.
-2. Keep its workers running until `jobs.process-notification` and `jobs.send-email`
+1. Put traffic into maintenance mode and stop every old application replica and
+   worker. Wait for shutdown so an old shift-check handler cannot enqueue more work.
+2. Start one new-version instance without public traffic, using the production
+   environment with `NEURON_WORKER_MODE=drain-notifications`. With the standalone
+   image, run `NEURON_WORKER_MODE=drain-notifications node server.js`. This mode
+   registers only the notification and email consumers and skips startup schedules.
+3. Keep this instance running until `jobs.process-notification` and `jobs.send-email`
    have no `created`, `retry`, or `active` jobs. Resolve failed jobs before proceeding.
-3. Stop every old application replica and worker, then deploy the new version.
-4. Verify startup migrations, worker registration, and a test notification before
-   reopening traffic. Future shift check jobs can stay queued because the new
-   handlers accept their existing payloads and validate the source state.
+   After a forced old-worker shutdown, wait for active jobs to expire and retry.
+4. Stop the drain instance, then start the new deployment with
+   `NEURON_WORKER_MODE=normal` (the default). Verify startup, worker registration,
+   and a test notification before reopening traffic. Future shift check jobs can
+   stay queued because the new handlers accept their existing payloads and validate
+   the source state.
 
 Queue state can be inspected without exposing email content.
 
@@ -122,8 +129,8 @@ GROUP BY name, state
 ORDER BY name, state;
 ```
 
-For rollback, pause mutations, drain notification and email jobs with the current
-workers, and stop those workers before starting the previous version. SMTP
+For rollback, use the same process to drain with the current version before
+starting the previous version. SMTP
 delivery remains at least once. A worker crash after SMTP acceptance can cause a
 duplicate on retry.
 

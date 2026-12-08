@@ -2,7 +2,12 @@ import { createHash } from "crypto";
 import { sql, type SQL } from "drizzle-orm";
 import type { Transaction } from "@/server/db";
 import { asValue } from "awilix";
-import { PgBoss, type Schedule, type Db as PgBossDatabase } from "pg-boss";
+import {
+  PgBoss,
+  type JobWithMetadata,
+  type Schedule,
+  type Db as PgBossDatabase,
+} from "pg-boss";
 
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
@@ -335,10 +340,14 @@ export class JobService implements IJobService {
     try {
       if (!sharedBossState.isWorkersRegistered) {
         await this.registerWorkers();
-        await this.registerWorkersForPersistedCorrelationSchedules();
+        if (this.env.NEURON_WORKER_MODE !== "drain-notifications") {
+          await this.registerWorkersForPersistedCorrelationSchedules();
+        }
         sharedBossState.isWorkersRegistered = true;
       }
-      await this.registerStartupSchedules();
+      if (this.env.NEURON_WORKER_MODE !== "drain-notifications") {
+        await this.registerStartupSchedules();
+      }
     } catch (error) {
       sharedBossState.isStarted = false;
       sharedBossState.isWorkersRegistered = false;
@@ -361,6 +370,12 @@ export class JobService implements IJobService {
 
   private async registerWorkers(): Promise<void> {
     for (const definition of registeredJobs) {
+      if (
+        this.env.NEURON_WORKER_MODE === "drain-notifications" &&
+        definition.name !== "jobs.process-notification" &&
+        definition.name !== "jobs.send-email"
+      )
+        continue;
       await this.ensureWorkerRegistered(definition.name, definition);
     }
   }
@@ -445,7 +460,7 @@ export class JobService implements IJobService {
         });
       }
 
-      const worker = async (job: any) => {
+      const worker = async (job: JobWithMetadata | JobWithMetadata[]) => {
         const jobItems = Array.isArray(job) ? job : [job];
 
         for (const jobItem of jobItems) {
@@ -462,11 +477,17 @@ export class JobService implements IJobService {
                 container: scope,
                 cradle: scope.cradle,
                 isCancelled: async (tx) => {
+                  if (jobItem.signal?.aborted) return true;
                   const [current] = await this.boss.findJobs(queueName, {
                     id: jobItem.id,
                     db: tx ? this.transactionDb(tx) : undefined,
                   });
-                  return !current || current.state !== "active";
+                  return (
+                    jobItem.signal?.aborted ||
+                    !current ||
+                    current.state !== "active" ||
+                    current.retryCount !== jobItem.retryCount
+                  );
                 },
               },
             );
@@ -487,11 +508,14 @@ export class JobService implements IJobService {
         }
       };
 
-      if (definition.workOptions) {
-        await this.boss.work(queueName, definition.workOptions as any, worker);
-      } else {
-        await this.boss.work(queueName, worker);
-      }
+      await this.boss.work(
+        queueName,
+        {
+          ...definition.workOptions,
+          includeMetadata: true,
+        },
+        worker,
+      );
 
       sharedBossState.registeredWorkerQueues.add(queueName);
     })();

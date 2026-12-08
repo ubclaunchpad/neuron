@@ -642,6 +642,53 @@ describe("JobService", () => {
         release();
       }
     });
+
+    it("treats an expired attempt as cancelled while its retry is active", async () => {
+      let releaseFirst!: () => void;
+      const firstGate = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      let releaseRetry!: () => void;
+      const retryGate = new Promise<void>((resolve) => {
+        releaseRetry = resolve;
+      });
+      let attempts = 0;
+      let expiredAttemptCancelled: boolean | undefined;
+      vi.spyOn(testJob, "handler").mockImplementation(
+        async (_payload, context) => {
+          attempts += 1;
+          if (attempts === 1) {
+            await firstGate;
+            expiredAttemptCancelled = await context.isCancelled?.();
+          } else {
+            await retryGate;
+          }
+        },
+      );
+      const errors = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      try {
+        await jobService.run(
+          "jobs.integration-test",
+          { message: "expire" },
+          {
+            expireInSeconds: 1,
+            retryLimit: 1,
+            retryDelay: 0,
+          },
+        );
+        await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 10_000 });
+        const [active] = await boss().findJobs("jobs.integration-test");
+        expect(active?.state).toBe("active");
+        releaseFirst();
+        await vi.waitFor(() => expect(expiredAttemptCancelled).toBe(true));
+      } finally {
+        releaseFirst();
+        releaseRetry();
+        errors.mockRestore();
+      }
+    });
   });
 
   describe("transactional email producers", () => {

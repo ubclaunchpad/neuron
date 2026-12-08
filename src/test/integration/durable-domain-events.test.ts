@@ -71,7 +71,10 @@ import { MockImageService } from "../mocks/mock-image-service";
 
 const fixtureYear = Temporal.Now.plainDateISO("UTC").add({ years: 1 }).year;
 
-function createRealEventContainer(db: Drizzle): {
+function createRealEventContainer(
+  db: Drizzle,
+  workerMode = env.NEURON_WORKER_MODE,
+): {
   container: NeuronContainer;
   mockSession: MockCurrentSessionService;
   emailService: MockEmailService;
@@ -84,10 +87,11 @@ function createRealEventContainer(db: Drizzle): {
 
   const mockSession = new MockCurrentSessionService();
   const emailService = new MockEmailService();
-  const jobService = new JobService({ container, env });
+  const workerEnv = { ...env, NEURON_WORKER_MODE: workerMode };
+  const jobService = new JobService({ container, env: workerEnv });
 
   container.register({
-    env: asValue(env),
+    env: asValue(workerEnv),
     container: asValue(container),
     db: asValue(db),
     session: asValue(undefined),
@@ -1010,6 +1014,42 @@ describe("durable transactional domain events", () => {
   });
 
   describe("dispatch boundary", () => {
+    it("suppresses original requester notices after coverage reopens under the coverer", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      const coverageService = container.resolve("coverageService");
+      const requestId = await coverageService.createCoverageRequest(
+        volunteer1Id,
+        {
+          shiftId,
+          category: "conflict",
+          details: "Original reason",
+        },
+      );
+      const [requested] = await boss().findJobs("jobs.process-notification", {
+        key: `coverage-requested-${requestId}`,
+      });
+      await coverageService.fulfillCoverageRequest(volunteer3Id, requestId);
+      await coverageService.unassignCoverage(volunteer3Id, requestId);
+      expect(
+        (
+          await boss().findJobs("jobs.process-notification", {
+            id: requested!.id,
+          })
+        )[0]?.state,
+      ).toBe("cancelled");
+      await processNotificationJob.handler(
+        requested!.data as Parameters<typeof processNotificationJob.handler>[0],
+        { container, cradle: container.cradle },
+      );
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "coverage.requested")),
+      ).toHaveLength(0);
+    });
+
     it("serializes attendance with an in-flight no-checkin fan-out", async () => {
       const { shiftId } = await createPublishedClassWithShift();
       deferNotificationJobs({ email: true });
@@ -1550,6 +1590,73 @@ describe("durable transactional domain events", () => {
   });
 
   describe("parent deletion", () => {
+    it("serializes deletion with an active cancellation-notice fan-out", async () => {
+      const { classId, shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      await container
+        .resolve("shiftService")
+        .cancelShift({ shiftId, cancelReason: "Weather" });
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-cancelled-${shiftId}`,
+      });
+      let notifyLocked!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        notifyLocked = resolve;
+      });
+      let releaseDispatch!: () => void;
+      const canDispatch = new Promise<void>((resolve) => {
+        releaseDispatch = resolve;
+      });
+      const isCancelled = vi
+        .fn<() => Promise<boolean>>()
+        .mockResolvedValueOnce(false)
+        .mockImplementationOnce(async () => {
+          notifyLocked();
+          await canDispatch;
+          return false;
+        });
+      const context = { container, cradle: container.cradle };
+      const payload = job!.data as Parameters<
+        typeof processNotificationJob.handler
+      >[0];
+      const dispatch = processNotificationJob.handler(payload, {
+        ...context,
+        isCancelled,
+      });
+      await locked;
+      const deletion = container.resolve("classService").deleteClass(classId);
+      try {
+        await vi.waitFor(async () => {
+          const [row] = await db.execute<{ blocked: boolean }>(
+            sql`select exists (select 1 from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+              and query like '%for update%') as blocked`,
+          );
+          expect(row?.blocked).toBe(true);
+        });
+      } finally {
+        releaseDispatch();
+        await Promise.all([dispatch, deletion]);
+      }
+      const emails = await boss().findJobs("jobs.send-email", {
+        key: `shift-cancelled-${shiftId}`,
+      });
+      expect(emails).toHaveLength(3);
+      for (const email of emails) {
+        expect(email.state).toBe("cancelled");
+        await sendEmailJob.handler(
+          email.data as Parameters<typeof sendEmailJob.handler>[0],
+          context,
+        );
+      }
+      const before = await db.select().from(notification);
+      await processNotificationJob.handler(
+        { ...payload, idempotencyKey: "deleted-shift" },
+        context,
+      );
+      expect(await db.select().from(notification)).toHaveLength(before.length);
+      expect(emailService.sentEmails).toHaveLength(0);
+    });
     it.each(["class", "term"] as const)(
       "cancels pending checks and notification jobs when deleting a %s",
       async (parent) => {
@@ -1589,6 +1696,31 @@ describe("durable transactional domain events", () => {
   });
 
   describe("restart boundary", () => {
+    it("drains legacy email jobs while due shift checks stay queued", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      await jobService.stop();
+      await container.dispose();
+      const drain = createRealEventContainer(db, "drain-notifications");
+      ({ container, jobService, emailService } = drain);
+      await jobService.start();
+      await db.execute(sql`update pgboss.job set start_after = now()
+        where name = 'jobs.check-shift-notifications'`);
+      await jobService.run("jobs.send-email", {
+        to: "legacy@example.test",
+        subject: "Legacy queued email",
+        text: "Legacy content",
+      });
+      await vi.waitFor(() => expect(emailService.sentEmails).toHaveLength(1), {
+        timeout: 10_000,
+      });
+      const checks = await boss().findJobs("jobs.check-shift-notifications");
+      expect(
+        checks.filter(
+          ({ data }) => (data as { shiftId: string }).shiftId === shiftId,
+        ),
+      ).toHaveLength(2);
+      expect(checks.every(({ state }) => state === "created")).toBe(true);
+    });
     it("recovers committed shift creation, coverage request, coverage fulfillment, and cancellation events after worker restart", async () => {
       // Delay notification dispatch so jobs remain pending across the simulated crash/restart.
       deferNotificationJobs();

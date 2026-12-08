@@ -1,6 +1,8 @@
+import { pgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { RRuleTemporal } from "rrule-temporal";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { instant } from "@/server/db/custom-types";
 import {
   formatDate,
   formatTime,
@@ -78,5 +80,32 @@ describe("server native Temporal helpers", () => {
     for (const occ of occurrences) {
       expect(occ).toBeInstanceOf(Temporal.ZonedDateTime);
     }
+  });
+
+  it("maps PostgreSQL timestamptz values to and from Temporal.Instant via Drizzle customType", () => {
+    const testTable = pgTable("test_temporal", {
+      occurredAt: instant("occurred_at").notNull(),
+    });
+    const col = testTable.occurredAt;
+
+    expect(col.getSQLType()).toBe("timestamp with time zone");
+
+    const value = Temporal.Instant.from("2026-05-10T12:00:00.123456Z");
+    expect(col.mapToDriverValue(value)).toBe("2026-05-10T12:00:00.123456Z");
+
+    const sourceDate = new Date("2026-05-10T12:00:00.123Z");
+    const fromDate: unknown = col.mapFromDriverValue(sourceDate);
+    if (!(fromDate instanceof Temporal.Instant)) {
+      throw new Error("Expected Temporal.Instant from Date driver value");
+    }
+    expect(fromDate.epochMilliseconds).toBe(sourceDate.getTime());
+
+    const fromPgString: unknown = col.mapFromDriverValue(
+      "2026-05-10 12:00:00.123456+00",
+    );
+    if (!(fromPgString instanceof Temporal.Instant)) {
+      throw new Error("Expected Temporal.Instant from timestamptz string");
+    }
+    expect(fromPgString.toString()).toBe("2026-05-10T12:00:00.123456Z");
   });
 });

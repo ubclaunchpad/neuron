@@ -2,7 +2,6 @@ import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import type { Drizzle, Transaction } from "@/server/db";
 import { schedule, volunteerToSchedule } from "@/server/db/schema/schedule";
 import { coverageRequest, shift } from "@/server/db/schema/shift";
-import { instantToJSDate } from "@/server/lib/temporal";
 
 export async function lockCoverageRequestForShare(
   tx: Transaction,
@@ -73,8 +72,8 @@ export async function getEligibleCoverageVolunteerIds(
     .where(
       and(
         inArray(volunteerToSchedule.volunteerUserId, allVolunteerIds),
-        lt(shift.startAt, instantToJSDate(shiftEndAt)),
-        gt(shift.endAt, instantToJSDate(shiftStartAt)),
+        lt(shift.startAt, shiftEndAt),
+        gt(shift.endAt, shiftStartAt),
         eq(shift.canceled, false),
       ),
     );

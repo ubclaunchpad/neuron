@@ -1,5 +1,6 @@
 import type { LocationType } from "@/models/api/class";
 import type { CourseDB } from "@/server/db/schema";
+import { instantToJSDate } from "@/server/lib/temporal";
 import {
   getEmbeddedSchedule,
   getSingleSchedule,
@@ -43,8 +44,8 @@ export function buildClass(
     lowerLevel: classDB.lowerLevel,
     upperLevel: classDB.upperLevel,
     schedules: schedules,
-    createdAt: classDB.createdAt,
-    updatedAt: classDB.updatedAt,
+    createdAt: instantToJSDate(classDB.createdAt),
+    updatedAt: instantToJSDate(classDB.updatedAt),
   } as const;
 }
 

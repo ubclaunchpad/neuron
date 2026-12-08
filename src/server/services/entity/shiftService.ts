@@ -1,10 +1,6 @@
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import {
-  formatDate,
-  instantToJSDate,
-  jsDateToInstant,
-} from "@/server/lib/temporal";
+import { formatDate, instantToJSDate } from "@/server/lib/temporal";
 
 const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
 const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
@@ -368,7 +364,9 @@ export class ShiftService implements IShiftService {
         shiftId: record.shiftId,
         volunteerUserId: record.userId,
         status: record.status,
-        checkedInAt: record.checkedInAt,
+        checkedInAt: record.checkedInAt
+          ? instantToJSDate(record.checkedInAt)
+          : null,
         minutesWorked: record.minutesWorked,
       });
     }
@@ -393,7 +391,7 @@ export class ShiftService implements IShiftService {
       const shiftCoverage = {
         id: record.id,
         shiftId: record.shiftId,
-        requestedAt: record.requestedAt,
+        requestedAt: instantToJSDate(record.requestedAt),
         status: record.status,
         category: record.category,
         details: record.details,
@@ -562,10 +560,9 @@ export class ShiftService implements IShiftService {
       }
 
       const now = Temporal.Now.instant();
-      const shiftStart = jsDateToInstant(shiftRow.startAt);
-      const earliestOnTime = shiftStart.subtract(CHECK_IN_ON_TIME_WINDOW);
-      const latestOnTime = shiftStart.add(CHECK_IN_ON_TIME_WINDOW);
-      const latestLate = shiftStart.add(CHECK_IN_LATE_WINDOW);
+      const earliestOnTime = shiftRow.startAt.subtract(CHECK_IN_ON_TIME_WINDOW);
+      const latestOnTime = shiftRow.startAt.add(CHECK_IN_ON_TIME_WINDOW);
+      const latestLate = shiftRow.startAt.add(CHECK_IN_LATE_WINDOW);
 
       let attendanceStatus: AttendanceStatus;
 
@@ -590,20 +587,19 @@ export class ShiftService implements IShiftService {
         attendanceStatus = AttendanceStatus.excused;
       }
 
-      const checkedInAt = instantToJSDate(now);
       const [attendance] = await tx
         .insert(shiftAttendance)
         .values({
           shiftId: shiftId,
           userId: volunteerId,
           status: attendanceStatus,
-          checkedInAt,
+          checkedInAt: now,
         })
         .onConflictDoUpdate({
           target: [shiftAttendance.shiftId, shiftAttendance.userId],
           set: {
             status: attendanceStatus,
-            checkedInAt,
+            checkedInAt: now,
           },
         })
         .returning({
@@ -616,7 +612,7 @@ export class ShiftService implements IShiftService {
         shiftId,
         volunteerUserId: volunteerId,
         status: attendance?.status ?? attendanceStatus,
-        checkedInAt: attendance?.checkedInAt ?? checkedInAt,
+        checkedInAt: instantToJSDate(attendance?.checkedInAt ?? now),
         minutesWorked: attendance?.minutesWorked ?? undefined,
       };
     });
@@ -638,8 +634,8 @@ export class ShiftService implements IShiftService {
     } = this.resolveMonthWindow(cursor);
 
     const conditions: (SQL<unknown> | undefined)[] = [
-      gte(shift.startAt, instantToJSDate(windowStart)),
-      lt(shift.startAt, instantToJSDate(windowEndExclusive)),
+      gte(shift.startAt, windowStart),
+      lt(shift.startAt, windowEndExclusive),
     ];
 
     if (courseId) {
@@ -767,8 +763,8 @@ export class ShiftService implements IShiftService {
         courseId: scheduleRow.courseId,
         scheduleId: input.scheduleId,
         date: input.date.toString(),
-        startAt: instantToJSDate(input.startAt),
-        endAt: instantToJSDate(input.endAt),
+        startAt: input.startAt,
+        endAt: input.endAt,
       })
       .returning({ id: shift.id });
 
@@ -821,9 +817,8 @@ export class ShiftService implements IShiftService {
         return;
       }
 
-      const shiftStart = jsDateToInstant(shiftRow.startAt);
       const now = Temporal.Now.instant();
-      if (Temporal.Instant.compare(shiftStart, now) <= 0) {
+      if (Temporal.Instant.compare(shiftRow.startAt, now) <= 0) {
         throw new NeuronError(
           "Cannot cancel a shift that has already started",
           NeuronErrorCodes.BAD_REQUEST,
@@ -850,7 +845,7 @@ export class ShiftService implements IShiftService {
         .set({
           canceled: true,
           cancelledByUserId: currentUserId ?? null,
-          canceledAt: instantToJSDate(now),
+          canceledAt: now,
           cancelReason,
         })
         .where(eq(shift.id, shiftId))
@@ -868,7 +863,7 @@ export class ShiftService implements IShiftService {
         {
           shiftId,
           className: courseRow.name,
-          shiftDate: formatDate(shiftStart),
+          shiftDate: formatDate(shiftRow.startAt),
           cancelReason,
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser
@@ -914,10 +909,7 @@ export class ShiftService implements IShiftService {
     }
 
     if (
-      Temporal.Instant.compare(
-        jsDateToInstant(shiftRow.startAt),
-        Temporal.Now.instant(),
-      ) <= 0
+      Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
     ) {
       throw new NeuronError(
         "Coverage request can not be created for a past shift.",

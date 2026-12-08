@@ -12,7 +12,11 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate, jsDateToInstant } from "@/server/lib/temporal";
+import {
+  formatDate,
+  instantToJSDate,
+  jsDateToInstant,
+} from "@/server/lib/temporal";
 import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { buildUser } from "@/models/user";
@@ -141,12 +145,12 @@ export class CoverageService implements ICoverageService {
 
     // Optional lower bound date filter (coerced to Date by Zod)
     if (from) {
-      whereConditions.push(gte(shift.startAt, from as Date));
+      whereConditions.push(gte(shift.startAt, jsDateToInstant(from as Date)));
     }
 
     // Optional upper bound date filter (coerced to Date by Zod)
     if (to) {
-      whereConditions.push(lte(shift.startAt, to as Date));
+      whereConditions.push(lte(shift.startAt, jsDateToInstant(to as Date)));
     }
 
     // Optional course filter
@@ -320,8 +324,8 @@ export class CoverageService implements ICoverageService {
       const embeddedShift: EmbeddedShift = {
         id: row.shift.id,
         date: row.shift.date,
-        startAt: row.shift.startAt,
-        endAt: row.shift.endAt,
+        startAt: instantToJSDate(row.shift.startAt),
+        endAt: instantToJSDate(row.shift.endAt),
         class: {
           id: row.course.id,
           name: row.course.name,
@@ -460,8 +464,6 @@ export class CoverageService implements ICoverageService {
 
       if (shiftInfo) {
         const currentUser = this.currentSessionService.getUser();
-        const shiftStartAt = jsDateToInstant(shiftInfo.startAt);
-        const shiftEndAt = jsDateToInstant(shiftInfo.endAt);
         await this.notificationEventService.notifyCoverageRequested(
           {
             coverageRequestId,
@@ -469,9 +471,9 @@ export class CoverageService implements ICoverageService {
             shiftId: requestData.shiftId,
             classId: shiftInfo.courseId,
             className: shiftInfo.courseName,
-            shiftDate: formatDate(shiftStartAt),
-            shiftStartAt,
-            shiftEndAt,
+            shiftDate: formatDate(shiftInfo.startAt),
+            shiftStartAt: shiftInfo.startAt,
+            shiftEndAt: shiftInfo.endAt,
             requestingVolunteerUserId,
             requestingVolunteerName: currentUser
               ? `${currentUser.name} ${currentUser.lastName}`
@@ -779,13 +781,7 @@ export class CoverageService implements ICoverageService {
       .where(eq(coverageRequest.id, coverageRequestId))
       .for("update", { of: shift });
 
-    return shiftRow
-      ? {
-          ...shiftRow,
-          startAt: jsDateToInstant(shiftRow.startAt),
-          endAt: jsDateToInstant(shiftRow.endAt),
-        }
-      : undefined;
+    return shiftRow;
   }
 
   private async loadCoverageRequestModels(

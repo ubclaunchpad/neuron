@@ -1,3 +1,4 @@
+import { instant } from "../custom-types";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
@@ -5,7 +6,6 @@ import {
   pgEnum,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -34,12 +34,12 @@ export const notification = pgTable(
       onDelete: "set null",
     }),
     read: boolean("read").notNull().default(false),
-    readAt: timestamp("read_at", { withTimezone: true }),
+    readAt: instant("read_at"),
     archived: boolean("archived").notNull().default(false),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    archivedAt: instant("archived_at"),
+    createdAt: instant("created_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`),
     idempotencyKey: text("idempotency_key").unique(),
   },
   (table) => [
@@ -55,9 +55,9 @@ export type NotificationDB = typeof notification.$inferSelect;
 export const notificationEvent = pgTable("notification_event", {
   eventKey: text("event_key").primaryKey(),
   type: text("type").notNull(),
-  processedAt: timestamp("processed_at", { withTimezone: true })
+  processedAt: instant("processed_at")
     .notNull()
-    .defaultNow(),
+    .default(sql`now()`),
 });
 export type NotificationEventDB = typeof notificationEvent.$inferSelect;
 
@@ -84,9 +84,9 @@ export const notificationPreference = pgTable(
     type: text("type").notNull(),
     channel: notificationChannel("channel").notNull(),
     enabled: boolean("enabled").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: instant("updated_at")
       .notNull()
-      .defaultNow()
+      .default(sql`now()`)
       .$onUpdate(() => sql`now()`),
   },
   (table) => [

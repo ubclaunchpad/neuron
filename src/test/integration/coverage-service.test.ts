@@ -305,7 +305,7 @@ describe("CoverageService", () => {
           .where(eq(shift.courseId, multiShiftClassId));
 
         // Sort by startAt ascending so shiftIds[0] is earliest, [2] is latest
-        shifts.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+        shifts.sort((a, b) => Temporal.Instant.compare(a.startAt, b.startAt));
         shiftIds = shifts.map((s) => s.id);
 
         // Create coverage requests on each shift

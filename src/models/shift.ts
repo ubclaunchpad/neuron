@@ -1,4 +1,5 @@
 import type { CourseDB, ShiftDB } from "@/server/db/schema";
+import { instantToJSDate } from "@/server/lib/temporal";
 import type { AttendanceStatus } from "./interfaces";
 import { type EmbeddedClass } from "./class";
 import { getEmbeddedUser, type User } from "./user";
@@ -121,13 +122,15 @@ export function buildShift(
   return {
     id: shiftDB.id,
     date: shiftDB.date,
-    startAt: shiftDB.startAt,
-    endAt: shiftDB.endAt,
+    startAt: instantToJSDate(shiftDB.startAt),
+    endAt: instantToJSDate(shiftDB.endAt),
     canceled: shiftDB.canceled,
     status: getShiftStatus(shiftDB),
     cancelledByUser: cancelledByUser,
     cancelReason: shiftDB.cancelReason ?? undefined,
-    canceledAt: shiftDB.canceledAt ?? undefined,
+    canceledAt: shiftDB.canceledAt
+      ? instantToJSDate(shiftDB.canceledAt)
+      : undefined,
     class: {
       id: classDB.id,
       name: classDB.name,
@@ -146,12 +149,20 @@ export function buildShift(
 }
 
 function getShiftStatus(
-  shift: { canceled: boolean; startAt: Date; endAt: Date },
-  now: Date = new Date(),
+  shift: {
+    canceled: boolean;
+    startAt: Temporal.Instant;
+    endAt: Temporal.Instant;
+  },
+  now: Temporal.Instant = Temporal.Now.instant(),
 ): ShiftStatus {
   if (shift.canceled) return ShiftStatus.cancelled;
-  if (now >= shift.endAt) return ShiftStatus.finished;
-  if (now >= shift.startAt) return ShiftStatus.inprogress;
+  if (Temporal.Instant.compare(now, shift.endAt) >= 0) {
+    return ShiftStatus.finished;
+  }
+  if (Temporal.Instant.compare(now, shift.startAt) >= 0) {
+    return ShiftStatus.inprogress;
+  }
   return ShiftStatus.scheduled;
 }
 

@@ -6,7 +6,7 @@ import type { PgBoss } from "pg-boss";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/env";
-import { instantToJSDate, jsDateToInstant } from "@/server/lib/temporal";
+import { jsDateToInstant } from "@/server/lib/temporal";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 import type { Drizzle } from "@/server/db";
 import * as schema from "@/server/db/schema";
@@ -414,12 +414,7 @@ describe("durable transactional domain events", () => {
       .select()
       .from(shift)
       .where(eq(shift.courseId, classId));
-    shifts.sort((a, b) =>
-      Temporal.Instant.compare(
-        jsDateToInstant(a.startAt),
-        jsDateToInstant(b.startAt),
-      ),
-    );
+    shifts.sort((a, b) => Temporal.Instant.compare(a.startAt, b.startAt));
     const primaryShift = shifts[0]!;
 
     return {
@@ -632,9 +627,7 @@ describe("durable transactional domain events", () => {
         .where(eq(shift.courseId, rollbackClassId));
       expect(
         publishedShifts.map(({ startAt, endAt }) =>
-          jsDateToInstant(endAt)
-            .since(jsDateToInstant(startAt))
-            .total({ unit: "hours" }),
+          endAt.since(startAt).total({ unit: "hours" }),
         ),
       ).toEqual([2, 2]);
       expect(await findShiftCheckJobs()).toHaveLength(0);
@@ -1497,8 +1490,8 @@ describe("durable transactional domain events", () => {
       await db
         .update(shift)
         .set({
-          startAt: instantToJSDate(now.subtract({ hours: 2 })),
-          endAt: instantToJSDate(now.subtract({ hours: 1 })),
+          startAt: now.subtract({ hours: 2 }),
+          endAt: now.subtract({ hours: 1 }),
         })
         .where(eq(shift.id, shiftId));
       await sendEmailJob.handler(email!.data as SendEmailPayload, context);
@@ -1823,7 +1816,7 @@ describe("durable transactional domain events", () => {
         shiftId,
         userId: volunteer1Id,
         status: "present",
-        checkedInAt: instantToJSDate(Temporal.Now.instant()),
+        checkedInAt: Temporal.Now.instant(),
       });
       await sendEmailJob.handler(emailJob!.data as SendEmailPayload, context);
       expect(emailService.sentEmails).toHaveLength(0);
@@ -2154,7 +2147,7 @@ describe("durable transactional domain events", () => {
         shiftId: checkedInShiftId,
         userId: volunteer1Id,
         status: "present",
-        checkedInAt: instantToJSDate(Temporal.Now.instant()),
+        checkedInAt: Temporal.Now.instant(),
       });
 
       // Inject failure on first reminder check attempt, then verify retry succeeds idempotently.

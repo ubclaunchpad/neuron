@@ -1,4 +1,5 @@
 import type { CoverageRequestDB } from "@/server/db/schema";
+import { instantToJSDate } from "@/server/lib/temporal";
 import type { CoverageRequestCategory, CoverageStatus } from "./api/coverage";
 import type { EmbeddedShift } from "./shift";
 import { getEmbeddedVolunteer, type Volunteer } from "./volunteer";
@@ -24,7 +25,7 @@ export function buildCoverageRequest(
   return {
     id: coverageDB.id,
     shift,
-    requestedAt: coverageDB.requestedAt,
+    requestedAt: instantToJSDate(coverageDB.requestedAt),
     status: coverageDB.status,
     category: coverageDB.category,
     details: coverageDB.details,

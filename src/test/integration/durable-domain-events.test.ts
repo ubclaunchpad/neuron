@@ -2193,12 +2193,16 @@ describe("durable transactional domain events", () => {
         });
         expect(emails).toHaveLength(3);
 
-        if (parent === "shift") {
-          await container.resolve("shiftService").deleteShift({ shiftId });
-        } else if (parent === "class") {
-          await container.resolve("classService").deleteClass(classId);
-        } else {
-          await container.resolve("termService").deleteTerm(termId);
+        switch (parent) {
+          case "shift":
+            await container.resolve("shiftService").deleteShift({ shiftId });
+            break;
+          case "class":
+            await container.resolve("classService").deleteClass(classId);
+            break;
+          case "term":
+            await container.resolve("termService").deleteTerm(termId);
+            break;
         }
         expect(
           await db.select().from(shift).where(eq(shift.id, shiftId)),

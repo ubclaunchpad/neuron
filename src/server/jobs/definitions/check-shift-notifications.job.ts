@@ -28,41 +28,46 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
 
         if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) return;
 
-        if (checkType === "reminder") {
-          if (shiftRow.startAt <= new Date()) return;
-          const roster = await getEffectiveShiftVolunteers(
-            tx,
-            shiftRow.scheduleId,
-            shiftId,
-          );
-          if (roster.length === 0) return;
-          await notificationEventService.notifyShiftReminder(
-            {
+        switch (checkType) {
+          case "reminder": {
+            if (shiftRow.startAt <= new Date()) return;
+            const roster = await getEffectiveShiftVolunteers(
+              tx,
+              shiftRow.scheduleId,
               shiftId,
-              className: shiftRow.className,
-              shiftDate: formatDate(shiftRow.startAt),
-              shiftTime: formatTime(shiftRow.startAt),
-            },
-            tx,
-          );
-        } else {
-          const missingNames = await getMissingShiftVolunteerNames(
-            tx,
-            shiftId,
-            shiftRow.scheduleId,
-          );
-          if (missingNames.length === 0) return;
+            );
+            if (roster.length === 0) return;
+            await notificationEventService.notifyShiftReminder(
+              {
+                shiftId,
+                className: shiftRow.className,
+                shiftDate: formatDate(shiftRow.startAt),
+                shiftTime: formatTime(shiftRow.startAt),
+              },
+              tx,
+            );
+            return;
+          }
+          case "no-checkin": {
+            const missingNames = await getMissingShiftVolunteerNames(
+              tx,
+              shiftId,
+              shiftRow.scheduleId,
+            );
+            if (missingNames.length === 0) return;
 
-          await notificationEventService.notifyShiftNoCheckin(
-            {
-              shiftId,
-              className: shiftRow.className,
-              shiftDate: formatDate(shiftRow.startAt),
-              volunteerNames: missingNames.join(", "),
-              volunteerCount: missingNames.length,
-            },
-            tx,
-          );
+            await notificationEventService.notifyShiftNoCheckin(
+              {
+                shiftId,
+                className: shiftRow.className,
+                shiftDate: formatDate(shiftRow.startAt),
+                volunteerNames: missingNames.join(", "),
+                volunteerCount: missingNames.length,
+              },
+              tx,
+            );
+            return;
+          }
         }
       });
     },

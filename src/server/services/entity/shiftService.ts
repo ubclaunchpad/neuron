@@ -50,11 +50,9 @@ import {
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { INotificationEventService } from "@/server/services/notificationEventService";
-import type { IJobService } from "@/server/services/jobService";
 import { term } from "@/server/db/schema/course";
 import {
   and,
-  asc,
   eq,
   exists,
   getViewSelectedFields,
@@ -103,7 +101,6 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftInput, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
-  cancelClassShiftJobs(classIds: string[], tx: Transaction): Promise<void>;
   cancelShift(input: CancelShiftInput): Promise<void>;
   assertValidShift(
     volunteerId: string,
@@ -125,23 +122,19 @@ export class ShiftService implements IShiftService {
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
   private readonly notificationEventService: INotificationEventService;
-  private readonly jobService: IJobService;
 
   constructor({
     db,
     currentSessionService,
     notificationEventService,
-    jobService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
     notificationEventService: INotificationEventService;
-    jobService: IJobService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
     this.notificationEventService = notificationEventService;
-    this.jobService = jobService;
   }
 
   private async getViewer(
@@ -736,19 +729,8 @@ export class ShiftService implements IShiftService {
     input: CreateShiftInput,
     tx?: Transaction,
   ): Promise<string> {
-    if (tx) {
-      return this.createShiftInTransaction(input, tx);
-    }
-    return this.db.transaction((newTx) =>
-      this.createShiftInTransaction(input, newTx),
-    );
-  }
-
-  private async createShiftInTransaction(
-    input: CreateShiftInput,
-    tx: Transaction,
-  ): Promise<string> {
-    const scheduleRow = await tx.query.schedule.findFirst({
+    const executor = tx ?? this.db;
+    const scheduleRow = await executor.query.schedule.findFirst({
       where: eq(schedule.id, input.scheduleId),
       columns: {
         id: true,
@@ -766,7 +748,7 @@ export class ShiftService implements IShiftService {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
 
-    const [row] = await tx
+    const [row] = await executor
       .insert(shift)
       .values({
         courseId: scheduleRow.courseId,
@@ -777,39 +759,7 @@ export class ShiftService implements IShiftService {
       })
       .returning({ id: shift.id });
 
-    const shiftId = row!.id;
-    const now = new Date();
-
-    // Schedule shift reminder (1 hour before start) atomically with shift creation.
-    const reminderAt = new Date(startAt.getTime() - 60 * 60 * 1000);
-    if (reminderAt > now) {
-      await this.jobService.run(
-        "jobs.check-shift-notifications",
-        { shiftId, checkType: "reminder" },
-        {
-          transaction: tx,
-          startAfter: reminderAt,
-          singletonKey: `reminder:${shiftId}`,
-          idempotencyKey: `reminder:${shiftId}`,
-        },
-      );
-    }
-
-    // Schedule no-checkin check (at shift end) atomically with shift creation.
-    if (endAt > now) {
-      await this.jobService.run(
-        "jobs.check-shift-notifications",
-        { shiftId, checkType: "no-checkin" },
-        {
-          transaction: tx,
-          startAfter: endAt,
-          singletonKey: `no-checkin:${shiftId}`,
-          idempotencyKey: `no-checkin:${shiftId}`,
-        },
-      );
-    }
-
-    return shiftId;
+    return row!.id;
   }
 
   async deleteShift(input: ShiftIdInput): Promise<void> {
@@ -827,8 +777,6 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      await this.cancelShiftNotifications(input.shiftId, tx);
-      await this.cancelShiftCancellationNotice(input.shiftId, tx);
       await tx.delete(shift).where(eq(shift.id, input.shiftId));
     });
   }
@@ -900,8 +848,6 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      await this.cancelShiftNotifications(shiftId, tx);
-
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
         {
@@ -917,76 +863,6 @@ export class ShiftService implements IShiftService {
         tx,
       );
     });
-  }
-
-  private async cancelShiftNotifications(shiftId: string, tx: Transaction) {
-    for (const checkType of ["reminder", "no-checkin"]) {
-      await this.jobService.cancelPending(
-        "jobs.check-shift-notifications",
-        `${checkType}:${shiftId}`,
-        { transaction: tx },
-      );
-    }
-    await this.notificationEventService.cancelShiftCheckNotifications(
-      shiftId,
-      tx,
-    );
-    const requests = await tx
-      .select({ id: coverageRequest.id, status: coverageRequest.status })
-      .from(coverageRequest)
-      .where(
-        and(
-          eq(coverageRequest.shiftId, shiftId),
-          inArray(coverageRequest.status, [
-            CoverageStatus.open,
-            CoverageStatus.resolved,
-          ]),
-        ),
-      );
-    for (const request of requests) {
-      await this.notificationEventService.cancelCoverageRequested(
-        request.id,
-        tx,
-      );
-      if (request.status === CoverageStatus.resolved) {
-        await this.notificationEventService.cancelCoverageFilled(
-          request.id,
-          tx,
-        );
-      }
-    }
-  }
-
-  // Parent rows are locked by the caller so no shift can be added during deletion.
-  private async cancelShiftCancellationNotice(
-    shiftId: string,
-    tx: Transaction,
-  ) {
-    for (const name of [
-      "jobs.process-notification",
-      "jobs.send-email",
-    ] as const) {
-      await this.jobService.cancelPending(name, `shift-cancelled-${shiftId}`, {
-        transaction: tx,
-      });
-    }
-  }
-
-  async cancelClassShiftJobs(
-    classIds: string[],
-    tx: Transaction,
-  ): Promise<void> {
-    if (classIds.length === 0) return;
-    const shifts = await tx
-      .select({ id: shift.id })
-      .from(shift)
-      .where(inArray(shift.courseId, classIds))
-      .orderBy(asc(shift.id))
-      .for("update");
-    for (const { id } of shifts) {
-      await this.cancelShiftNotifications(id, tx);
-      await this.cancelShiftCancellationNotice(id, tx);
-    }
   }
 
   async assertValidShift(

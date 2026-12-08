@@ -1,5 +1,6 @@
 import {
   getCurrentNoCheckinContext,
+  isActiveRecipient,
   notificationSourceStillApplies,
   type NotificationDeliverySource,
 } from "@/server/notifications/domain-notifications";
@@ -25,15 +26,18 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
     retryDelay: 30,
     retryBackoff: true,
   },
-  handler: async (payload, { cradle, isCancelled }) => {
+  handler: async (payload, { cradle }) => {
     const { emailService } = cradle;
     const delivery = payload.notification;
     let { subject, text, html } = payload;
     if (delivery?.source.type === "shift.no-checkin") {
       const { shiftId } = delivery.source;
-      const context = await cradle.db.transaction((tx) =>
-        getCurrentNoCheckinContext(tx, shiftId),
-      );
+      const context = await cradle.db.transaction(async (tx) => {
+        if (!(await isActiveRecipient(tx, delivery.recipientUserId))) {
+          return undefined;
+        }
+        return getCurrentNoCheckinContext(tx, shiftId);
+      });
       if (!context) return;
       if (!html || context.volunteerNames !== delivery.missingVolunteerNames) {
         const template = notificationTypes["shift.no-checkin"];
@@ -56,7 +60,6 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
       );
       if (!applies) return;
     }
-    if (await isCancelled?.()) return;
     if (html) {
       await emailService.send(payload.to, subject, text, html);
     } else {

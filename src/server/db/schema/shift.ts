@@ -9,6 +9,7 @@ import {
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -52,6 +53,7 @@ export const shift = pgTable(
       .on(table.date, table.courseId)
       .where(not(table.canceled)),
     index("idx_shift_start").on(table.startAt).where(not(table.canceled)),
+    index("idx_shift_end").on(table.endAt).where(not(table.canceled)),
     index("idx_shift_slot").on(table.scheduleId),
     check("chk_shift_time", sql`${table.endAt} > ${table.startAt}`),
   ],
@@ -85,6 +87,7 @@ export const coverageRequest = pgTable(
       .notNull()
       .defaultNow(),
     status: coverageStatus("status").notNull().default(CoverageStatus.open),
+    version: integer("version").notNull().default(1),
     requestingVolunteerUserId: uuid("requesting_volunteer_user_id")
       .notNull()
       .references(() => volunteer.userId, { onDelete: "cascade" }),

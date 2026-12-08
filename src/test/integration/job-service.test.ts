@@ -2,14 +2,13 @@ import { UserService } from "@/server/services/entity/userService";
 import { NotificationService } from "@/server/services/notificationService";
 import type { IJobService } from "@/server/services/jobService";
 import { MockPreferenceService } from "../mocks/mock-notification-services";
-import { notification } from "@/server/db/schema";
+import { notification, notificationEvent, user } from "@/server/db/schema";
 import { randomUUID } from "crypto";
-import { user } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
-import { PgBoss } from "pg-boss";
+import type { PgBoss } from "pg-boss";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   createContainer,
@@ -37,11 +36,6 @@ interface TestableJobService {
     data?: unknown,
     options?: RunJobOptions,
   ): Promise<string | null>;
-  cancelPending(
-    name: string,
-    key: string,
-    options: { transaction: import("@/server/db").Transaction },
-  ): Promise<void>;
   unschedule(
     jobName: string,
     options?: { correlationId?: string },
@@ -52,43 +46,58 @@ interface TestableJobService {
 
 type TestPayload = { message: string };
 
-const { testJob, failingJob, emailJob, handlerCalls } = vi.hoisted(() => {
-  const handlerCalls: { payload: TestPayload; context: JobRuntimeContext }[] =
-    [];
+const { testJob, noRetryOptsJob, failingJob, emailJob, handlerCalls } =
+  vi.hoisted(() => {
+    const handlerCalls: {
+      payload: TestPayload;
+      context: JobRuntimeContext;
+    }[] = [];
 
-  const testJob: RegisteredJob<TestPayload> = {
-    name: "jobs.integration-test",
-    retryOpts: { retryLimit: 0 },
-    handler: async (payload: TestPayload, context: JobRuntimeContext) => {
-      handlerCalls.push({ payload, context });
-    },
-  };
+    const testJob: RegisteredJob<TestPayload> = {
+      name: "jobs.integration-test",
+      retryOpts: { retryLimit: 0 },
+      handler: async (payload: TestPayload, context: JobRuntimeContext) => {
+        handlerCalls.push({ payload, context });
+      },
+    };
 
-  const failingJob: RegisteredJob<TestPayload> = {
-    name: "jobs.integration-test-fail",
-    retryOpts: { retryLimit: 0 },
-    handler: async () => {
-      throw new Error("Intentional test failure");
-    },
-  };
+    const noRetryOptsJob: RegisteredJob<TestPayload> = {
+      name: "jobs.integration-test-no-retry",
+      handler: async (payload: TestPayload, context: JobRuntimeContext) => {
+        handlerCalls.push({ payload, context });
+      },
+    };
 
-  const emailJob: RegisteredJob<{
-    to: string;
-    subject: string;
-    text: string;
-    html?: string;
-  }> = {
-    name: "jobs.send-email",
-    retryOpts: { retryLimit: 0 },
-    handler: async () => {},
-  };
-  return { testJob, failingJob, emailJob, handlerCalls };
-});
+    const failingJob: RegisteredJob<TestPayload> = {
+      name: "jobs.integration-test-fail",
+      retryOpts: { retryLimit: 0 },
+      handler: async () => {
+        throw new Error("Intentional test failure");
+      },
+    };
+
+    const emailJob: RegisteredJob<{
+      to: string;
+      subject: string;
+      text: string;
+      html?: string;
+    }> = {
+      name: "jobs.send-email",
+      retryOpts: { retryLimit: 0 },
+      handler: async () => {},
+    };
+    return { testJob, noRetryOptsJob, failingJob, emailJob, handlerCalls };
+  });
 
 // Mock the job registry so JobService sees our test jobs
 
 vi.mock("@/server/jobs/registry", () => {
-  const jobs: RegisteredJob<any>[] = [testJob, failingJob, emailJob];
+  const jobs: RegisteredJob<any>[] = [
+    testJob,
+    noRetryOptsJob,
+    failingJob,
+    emailJob,
+  ];
   const byName = new Map(jobs.map((j) => [j.name, j]));
   const knownNames: Set<string> = new Set(jobs.map((j) => j.name));
 
@@ -319,480 +328,66 @@ describe("JobService", () => {
       },
     );
 
-    it("atomically cancels superseded jobs and enqueues a replacement (array parameters)", async () => {
+    it("allows transactional singletonSeconds throttling without throwing or rolling back", async () => {
       await jobService.start();
-      const options = { singletonKey: "assignment", startAfter: 3600 };
-      const first = await jobService.run(
-        "jobs.integration-test",
-        { message: "old1" },
-        options,
-      );
-      const second = await jobService.run(
-        "jobs.integration-test",
-        { message: "old2" },
-        options,
-      );
-      const find = vi.spyOn(boss(), "findJobs");
-      const replacement = await getTestDb().transaction((transaction) =>
-        jobService.run(
-          "jobs.integration-test",
-          { message: "latest" },
-          { ...options, transaction, replacePending: true },
-        ),
-      );
-      expect(find).toHaveBeenCalledTimes(1);
-      const jobs = await boss().findJobs("jobs.integration-test", {
-        key: "assignment",
-      });
-      expect(jobs.find((job) => job.id === first)?.state).toBe("cancelled");
-      expect(jobs.find((job) => job.id === second)?.state).toBe("cancelled");
-      expect(jobs.find((job) => job.id === replacement)?.state).toBe("created");
-    });
-
-    it("rolls back cancellation and replacement together", async () => {
-      await jobService.start();
-      const options = { singletonKey: "assignment", startAfter: 3600 };
-      const original = await jobService.run(
-        "jobs.integration-test",
-        { message: "original" },
-        options,
-      );
-      let replacement: string | null = null;
-      await expect(
-        getTestDb().transaction(async (transaction) => {
-          replacement = await jobService.run(
+      const userId = randomUUID();
+      try {
+        await getTestDb().transaction(async (transaction) => {
+          await transaction.insert(user).values({
+            id: userId,
+            name: "Throttle",
+            lastName: "Test",
+            email: `${userId}@test.com`,
+            role: "volunteer",
+            status: "active",
+          });
+          const first = await jobService.run(
             "jobs.integration-test",
-            { message: "rolled back" },
-            { ...options, transaction, replacePending: true },
-          );
-          throw new Error("rollback");
-        }),
-      ).rejects.toThrow("rollback");
-      expect(
-        (await boss().findJobs("jobs.integration-test", { id: original! }))[0]
-          ?.state,
-      ).toBe("created");
-      expect(
-        await boss().findJobs("jobs.integration-test", { id: replacement! }),
-      ).toHaveLength(0);
-    });
-
-    it("rolls back replacement when pg-boss rejects a native option", async () => {
-      const options = { singletonKey: "invalid-retry", startAfter: 3600 };
-      const original = await jobService.run(
-        "jobs.integration-test",
-        {},
-        options,
-      );
-      await expect(
-        getTestDb().transaction((transaction) =>
-          jobService.run(
-            "jobs.integration-test",
-            {},
+            { message: "first" },
             {
-              ...options,
               transaction,
-              replacePending: true,
-              retryLimit: -1,
+              singletonKey: "throttle-key",
+              singletonSeconds: 60,
+              startAfter: 3600,
             },
-          ),
-        ),
-      ).rejects.toThrow("retryLimit must be an integer >= 0");
-      const jobs = await boss().findJobs("jobs.integration-test", {
-        key: options.singletonKey,
-      });
-      expect(jobs).toHaveLength(1);
-      expect(jobs[0]).toMatchObject({ id: original, state: "created" });
-    });
-
-    it("supports native cancellation inside an application transaction", async () => {
-      await jobService.start();
-      const id = await jobService.run(
-        "jobs.integration-test",
-        { message: "cancel me" },
-        { singletonKey: "hidden", startAfter: 3600 },
-      );
-      await getTestDb().transaction((transaction) =>
-        jobService.cancelPending("jobs.integration-test", "hidden", {
-          transaction,
-        }),
-      );
-      expect(
-        (await boss().findJobs("jobs.integration-test", { id: id! }))[0]?.state,
-      ).toBe("cancelled");
-    });
-
-    it("cancels a retry reinserted while native cancellation waits on its old row", async () => {
-      await jobService.start();
-      await boss().offWork("jobs.integration-test");
-      const id = await jobService.run(
-        "jobs.integration-test",
-        { message: "retry race" },
-        { singletonKey: "retry-race", retryLimit: 3, retryDelay: 3600 },
-      );
-      expect((await boss().fetch("jobs.integration-test"))[0]?.id).toBe(id);
-      const cancel = vi.spyOn(boss(), "cancel");
-
-      const connection = postgres(testEnv.DATABASE_URL, { max: 3 });
-      let release!: () => void;
-      let failed!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const ready = new Promise<void>((resolve) => {
-        failed = resolve;
-      });
-      const failure = connection.begin(async (tx) => {
-        await boss().fail(
-          "jobs.integration-test",
-          id!,
-          {},
-          {
-            db: {
-              executeSql: async (text, values = []) => ({
-                rows: Array.from(
-                  await tx.unsafe(
-                    text,
-                    values as Parameters<typeof tx.unsafe>[1],
-                  ),
-                ),
-              }),
-            },
-          },
-        );
-        failed();
-        await gate;
-      });
-      let cancellation: Promise<void> | undefined;
-      try {
-        await ready;
-        cancellation = getTestDb().transaction((transaction) =>
-          jobService.cancelPending("jobs.integration-test", "retry-race", {
-            transaction,
-          }),
-        );
-        await vi.waitFor(async () => {
-          const [row] = await connection`
-            SELECT count(*)::int AS waiting FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'
-              AND query LIKE '%completed_on = now()%'
-          `;
-          expect(row!.waiting).toBeGreaterThan(0);
-        });
-        release();
-        await failure;
-        await cancellation;
-        const [current] = await boss().findJobs("jobs.integration-test", {
-          id: id!,
-        });
-        expect(current?.state).toBe("cancelled");
-        expect(cancel).toHaveBeenCalledTimes(2);
-      } finally {
-        release();
-        await Promise.allSettled([failure, cancellation]);
-        await connection.end();
-      }
-    });
-
-    it("serializes concurrent replacements and keyed enqueues until transaction commit", async () => {
-      await jobService.start();
-      const connection = postgres(testEnv.DATABASE_URL, { max: 3 });
-      const db = drizzle(connection, { schema });
-      let release!: () => void;
-      let enqueued!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const ready = new Promise<void>((resolve) => {
-        enqueued = resolve;
-      });
-      const options = { singletonKey: "concurrent", startAfter: 3600 };
-      const first = getTestDb().transaction(async (transaction) => {
-        const id = await jobService.run(
-          "jobs.integration-test",
-          { message: "first" },
-          { ...options, transaction },
-        );
-        enqueued();
-        await gate;
-        return id;
-      });
-      let replacement: Promise<string | null> | undefined;
-      try {
-        await ready;
-        replacement = db.transaction((transaction) =>
-          jobService.run(
+          );
+          const throttled = await jobService.run(
             "jobs.integration-test",
-            { message: "latest" },
-            { ...options, transaction, replacePending: true },
-          ),
-        );
-        await vi.waitFor(async () => {
-          const [row] = await connection`
-            SELECT count(*)::int AS waiting FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event = 'advisory'
-          `;
-          expect(row!.waiting).toBeGreaterThan(0);
-        });
-        // Other keys can still progress while the same-key producer waits.
-        await db.transaction((transaction) =>
-          jobService.run(
-            "jobs.integration-test",
-            {},
-            { transaction, singletonKey: "independent", startAfter: 3600 },
-          ),
-        );
-        release();
-        const [originalId, latestId] = await Promise.all([first, replacement]);
-        const jobs = await boss().findJobs("jobs.integration-test", {
-          key: options.singletonKey,
-        });
-        expect(jobs.find((job) => job.id === originalId)?.state).toBe(
-          "cancelled",
-        );
-        expect(jobs.find((job) => job.id === latestId)?.state).toBe("created");
-      } finally {
-        release();
-        await Promise.allSettled([first, replacement]);
-        await connection.end();
-      }
-    });
-
-    it("aborts replacement if native cancellation cannot settle", async () => {
-      await jobService.start();
-      const id = await jobService.run(
-        "jobs.integration-test",
-        {},
-        {
-          singletonKey: "unsettled",
-          startAfter: 3600,
-        },
-      );
-      const cancel = vi.spyOn(boss(), "cancel").mockResolvedValue({});
-      await expect(
-        getTestDb().transaction((transaction) =>
-          jobService.run(
-            "jobs.integration-test",
-            {},
-            { transaction, singletonKey: "unsettled", replacePending: true },
-          ),
-        ),
-      ).rejects.toThrow("retry transaction");
-      expect(cancel).toHaveBeenCalledTimes(3);
-      const jobs = await boss().findJobs("jobs.integration-test", {
-        key: "unsettled",
-      });
-      expect(jobs).toHaveLength(1);
-      expect(jobs[0]).toMatchObject({ id, state: "created" });
-    });
-
-    it("rejects empty cancellation keys before starting pg-boss", async () => {
-      const start = vi.spyOn(jobService, "start");
-      const find = vi.spyOn(boss(), "findJobs");
-      const cancel = vi.spyOn(boss(), "cancel");
-      for (const key of ["", "  "]) {
-        await expect(
-          getTestDb().transaction((transaction) =>
-            jobService.cancelPending("jobs.integration-test", key, {
+            { message: "throttled" },
+            {
               transaction,
-            }),
-          ),
-        ).rejects.toThrow("requires a transaction and singletonKey");
-      }
-      expect(start).not.toHaveBeenCalled();
-      expect(find).not.toHaveBeenCalled();
-      expect(cancel).not.toHaveBeenCalled();
-    });
-
-    it("lets a running handler detect native cancellation before its side effect", async () => {
-      let entered = false;
-      let observed: boolean | undefined;
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      vi.spyOn(testJob, "handler").mockImplementationOnce(
-        async (_payload, context) => {
-          entered = true;
-          await gate;
-          observed = await context.isCancelled?.();
-        },
-      );
-      try {
-        await jobService.run(
-          "jobs.integration-test",
-          { message: "old" },
-          { singletonKey: "active" },
-        );
-        await vi.waitFor(() => expect(entered).toBe(true), { timeout: 10_000 });
-        await getTestDb().transaction((transaction) =>
-          jobService.run(
-            "jobs.integration-test",
-            { message: "latest" },
-            { transaction, singletonKey: "active", replacePending: true },
-          ),
-        );
-        release();
-        await vi.waitFor(() => expect(observed).toBe(true), {
-          timeout: 10_000,
-        });
-        await waitForHandlerCalls();
-        expect(handlerCalls[0]?.payload.message).toBe("latest");
-      } finally {
-        release();
-      }
-    });
-
-    it("treats an expired attempt as cancelled while its retry is active", async () => {
-      let releaseFirst!: () => void;
-      const firstGate = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
-      let releaseRetry!: () => void;
-      const retryGate = new Promise<void>((resolve) => {
-        releaseRetry = resolve;
-      });
-      let attempts = 0;
-      let expiredAttemptCancelled: boolean | undefined;
-      vi.spyOn(testJob, "handler").mockImplementation(
-        async (_payload, context) => {
-          attempts += 1;
-          if (attempts === 1) {
-            await firstGate;
-            expiredAttemptCancelled = await context.isCancelled?.();
-          } else {
-            await retryGate;
-          }
-        },
-      );
-      const errors = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
-      try {
-        await jobService.run(
-          "jobs.integration-test",
-          { message: "expire" },
-          {
-            expireInSeconds: 1,
-            retryLimit: 1,
-            retryDelay: 0,
-          },
-        );
-        await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 10_000 });
-        const [active] = await boss().findJobs("jobs.integration-test");
-        expect(active?.state).toBe("active");
-        releaseFirst();
-        await vi.waitFor(() => expect(expiredAttemptCancelled).toBe(true));
-      } finally {
-        releaseFirst();
-        releaseRetry();
-        errors.mockRestore();
-      }
-    });
-
-    it.each(["complete", "fail"] as const)(
-      "does not let a reclaimed attempt %s its active replacement",
-      async (outcome) => {
-        await jobService.start();
-        await boss().offWork("jobs.integration-test");
-        const connection = postgres(testEnv.DATABASE_URL, { max: 4 });
-        let releaseFirst!: () => void;
-        const firstGate = new Promise<void>((resolve) => {
-          releaseFirst = resolve;
-        });
-        let releaseRetry!: () => void;
-        const retryGate = new Promise<void>((resolve) => {
-          releaseRetry = resolve;
-        });
-        let acknowledged!: () => void;
-        const oldAttemptAcknowledged = new Promise<void>((resolve) => {
-          acknowledged = resolve;
-        });
-        let attempts = 0;
-        const native = new PgBoss({
-          db: {
-            executeSql: async (text, values = []) => {
-              const rows = Array.from(
-                await connection.unsafe(
-                  text,
-                  values as Parameters<typeof connection.unsafe>[1],
-                ),
-              );
-              if (
-                values.length === 4 &&
-                values[3] === 0 &&
-                (text.includes("SET completed_on = now()") ||
-                  text.includes("WITH deleted_jobs"))
-              ) {
-                acknowledged();
-              }
-              return { rows };
-            },
-          },
-          migrate: false,
-          supervise: false,
-          schedule: false,
-        });
-        native.on("error", () => undefined);
-        await native.start();
-        const errors = vi
-          .spyOn(console, "error")
-          .mockImplementation(() => undefined);
-        try {
-          await native.work(
-            "jobs.integration-test",
-            {
-              includeMetadata: true,
-              localConcurrency: 2,
-              pollingIntervalSeconds: 0.5,
-            },
-            async () => {
-              attempts += 1;
-              if (attempts === 1) {
-                await firstGate;
-                if (outcome === "fail") throw new Error("old attempt failed");
-              } else {
-                await retryGate;
-              }
+              singletonKey: "throttle-key",
+              singletonSeconds: 60,
+              startAfter: 3600,
             },
           );
-          const id = await jobService.run(
-            "jobs.integration-test",
-            { message: "reclaim" },
-            {
-              expireInSeconds: 60,
-              retryLimit: 1,
-              retryDelay: 0,
-            },
-          );
-          await vi.waitFor(() => expect(attempts).toBe(1), { timeout: 10_000 });
-          await boss().fail("jobs.integration-test", id!, {
-            message: "reclaimed",
-          });
-          await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 10_000 });
-          releaseFirst();
-          await oldAttemptAcknowledged;
-          const [replacement] = await boss().findJobs("jobs.integration-test", {
-            id: id!,
-          });
-          expect(replacement?.state).toBe("active");
-          expect(replacement?.retryCount).toBe(1);
-          releaseRetry();
-          await vi.waitFor(async () => {
-            expect(
-              (await boss().findJobs("jobs.integration-test", { id: id! }))[0]
-                ?.state,
-            ).toBe("completed");
-          });
-        } finally {
-          releaseFirst();
-          releaseRetry();
-          await native.stop();
-          await connection.end();
-          errors.mockRestore();
-        }
-      },
-    );
+          expect(first).toBeTypeOf("string");
+          expect(throttled).toBeNull();
+        });
+        expect(
+          await getTestDb().select().from(user).where(eq(user.id, userId)),
+        ).toHaveLength(1);
+        expect(await boss().findJobs("jobs.integration-test")).toHaveLength(1);
+      } finally {
+        await getTestDb().delete(user).where(eq(user.id, userId));
+      }
+    });
+
+    it("registers jobs with omitted retryOpts across repeated start() calls", async () => {
+      await jobService.start();
+      await jobService.stop();
+
+      jobService = new JobService({
+        container: container as any,
+        env: testEnv,
+      }) as unknown as TestableJobService;
+      await jobService.start();
+
+      const id = await jobService.run("jobs.integration-test-no-retry", {
+        message: "no-retry-opts",
+      });
+      expect(id).toBeTypeOf("string");
+    });
   });
 
   describe("transactional email producers", () => {
@@ -922,8 +517,8 @@ describe("JobService", () => {
           expect(
             await getTestDb()
               .select()
-              .from(notification)
-              .where(eq(notification.userId, id)),
+              .from(notificationEvent)
+              .where(eq(notificationEvent.eventKey, params.idempotencyKey)),
           ).toHaveLength(0);
           await service.processNotification(params);
           await service.processNotification(params);
@@ -933,9 +528,18 @@ describe("JobService", () => {
               .from(notification)
               .where(eq(notification.userId, id)),
           ).toHaveLength(inApp ? 1 : 0);
-          expect(send).toHaveBeenCalledTimes(inApp ? 2 : 3);
+          expect(
+            await getTestDb()
+              .select()
+              .from(notificationEvent)
+              .where(eq(notificationEvent.eventKey, params.idempotencyKey)),
+          ).toHaveLength(1);
+          expect(send).toHaveBeenCalledTimes(2);
           expect(await boss().findJobs("jobs.send-email")).toHaveLength(1);
         } finally {
+          await getTestDb()
+            .delete(notificationEvent)
+            .where(eq(notificationEvent.eventKey, params.idempotencyKey));
           await getTestDb().delete(user).where(eq(user.id, id));
         }
       },

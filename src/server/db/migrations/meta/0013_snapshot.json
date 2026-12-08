@@ -1,5 +1,5 @@
 {
-  "id": "2fdb6b6f-7461-47e3-996a-dd60d8b76ead",
+  "id": "9a7f640e-b368-4ace-a71d-d81506b6f675",
   "prevId": "7d4100a6-2cb2-4edd-9518-cc62c5f2e468",
   "version": "7",
   "dialect": "postgresql",
@@ -1261,6 +1261,13 @@
           "notNull": true,
           "default": "'open'"
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "requesting_volunteer_user_id": {
           "name": "requesting_volunteer_user_id",
           "type": "uuid",
@@ -1506,6 +1513,22 @@
           "columns": [
             {
               "expression": "start_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "not \"shift\".\"canceled\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_shift_end": {
+          "name": "idx_shift_end",
+          "columns": [
+            {
+              "expression": "end_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2207,21 +2230,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "idx_notification_event_key": {
-          "name": "idx_notification_event_key",
-          "columns": [
-            {
-              "expression": "regexp_replace(\"idempotency_key\", ':[^:]*$', '')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2262,6 +2270,38 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.notification_event": {
+      "name": "notification_event",
+      "schema": "",
+      "columns": {
+        "event_key": {
+          "name": "event_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "processed_at": {
+          "name": "processed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

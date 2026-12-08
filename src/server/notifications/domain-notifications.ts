@@ -3,7 +3,7 @@ import { formatDate } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
-import { course } from "@/server/db/schema/course";
+import { course, term } from "@/server/db/schema/course";
 import { coverageRequest, shift } from "@/server/db/schema/shift";
 import { instructorToSchedule } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
@@ -27,6 +27,7 @@ export type NotificationDeliverySource =
         | "coverage.filled-personal";
       shiftId: string;
       coverageRequestId: string;
+      coverageRequestVersion?: number;
       actorId?: string;
       requestingVolunteerUserId?: string;
     };
@@ -42,7 +43,12 @@ export function getNotificationDeliverySource({
   actorId?: string;
   audience?: Audience | Audience[];
 }): NotificationDeliverySource | null | undefined {
-  const { shiftId, coverageRequestId, requestingVolunteerUserId } = context;
+  const {
+    shiftId,
+    coverageRequestId,
+    coverageRequestVersion,
+    requestingVolunteerUserId,
+  } = context;
   switch (type) {
     case "shift.reminder":
     case "shift.no-checkin":
@@ -58,6 +64,10 @@ export function getNotificationDeliverySource({
             type,
             shiftId,
             coverageRequestId,
+            coverageRequestVersion:
+              typeof coverageRequestVersion === "number"
+                ? coverageRequestVersion
+                : undefined,
             actorId,
             requestingVolunteerUserId:
               typeof requestingVolunteerUserId === "string"
@@ -75,24 +85,54 @@ export function getNotificationDeliverySource({
   }
 }
 
+export async function isActiveRecipient(
+  tx: Transaction,
+  userId: string,
+): Promise<boolean> {
+  const [recipient] = await tx
+    .select({ status: user.status })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return recipient?.status === UserStatus.active;
+}
+
 export async function notificationSourceStillApplies(
   tx: Transaction,
   source: NotificationDeliverySource,
   delivery?: { recipientUserId: string },
 ): Promise<boolean> {
+  if (
+    delivery?.recipientUserId &&
+    !(await isActiveRecipient(tx, delivery.recipientUserId))
+  ) {
+    return false;
+  }
+
   const { type, shiftId } = source;
   const [shiftRow] = await tx
     .select({
       canceled: shift.canceled,
       scheduleId: shift.scheduleId,
       startAt: shift.startAt,
+      termPublished: term.published,
     })
     .from(shift)
+    .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(term, eq(term.id, course.termId))
     .where(eq(shift.id, shiftId))
-    .for("share");
+    .for("share", { of: shift });
   if (!shiftRow) return false;
   if (type === "shift.cancelled") return shiftRow.canceled;
   if (shiftRow.canceled) return false;
+  if (
+    (type === "shift.reminder" ||
+      type === "shift.no-checkin" ||
+      type === "coverage.available") &&
+    !shiftRow.termPublished
+  ) {
+    return false;
+  }
   if (type === "shift.reminder" && shiftRow.startAt <= new Date()) return false;
   if (!("coverageRequestId" in source)) {
     if (!delivery || type !== "shift.reminder") return true;
@@ -105,10 +145,11 @@ export async function notificationSourceStillApplies(
       (volunteer) => volunteer.userId === delivery.recipientUserId,
     );
   }
-  const { coverageRequestId, actorId } = source;
+  const { coverageRequestId, actorId, coverageRequestVersion } = source;
   const [request] = await tx
     .select({
       status: coverageRequest.status,
+      version: coverageRequest.version,
       requestingVolunteerUserId: coverageRequest.requestingVolunteerUserId,
       coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
     })
@@ -131,7 +172,9 @@ export async function notificationSourceStillApplies(
   if (type === "coverage.available") {
     return (
       request.status === CoverageStatus.open &&
-      request.requestingVolunteerUserId === actorId
+      request.requestingVolunteerUserId === actorId &&
+      (coverageRequestVersion === undefined ||
+        request.version === coverageRequestVersion)
     );
   }
   const requester =
@@ -142,7 +185,10 @@ export async function notificationSourceStillApplies(
   return (
     request.status === CoverageStatus.resolved &&
     request.coveredByVolunteerUserId === actorId &&
-    (requester === undefined || request.requestingVolunteerUserId === requester)
+    (requester === undefined ||
+      request.requestingVolunteerUserId === requester) &&
+    (coverageRequestVersion === undefined ||
+      request.version === coverageRequestVersion)
   );
 }
 
@@ -156,12 +202,14 @@ export async function getCurrentNoCheckinContext(
       canceled: shift.canceled,
       scheduleId: shift.scheduleId,
       className: course.name,
+      termPublished: term.published,
     })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(term, eq(term.id, course.termId))
     .where(eq(shift.id, shiftId))
     .for("share", { of: shift });
-  if (!row || row.canceled) return;
+  if (!row || row.canceled || !row.termPublished) return;
 
   const missing = await getMissingShiftVolunteerNames(
     tx,

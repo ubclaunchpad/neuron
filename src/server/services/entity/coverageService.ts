@@ -432,7 +432,10 @@ export class CoverageService implements ICoverageService {
           requestingVolunteerUserId: requestingVolunteerUserId,
         })
         .onConflictDoNothing()
-        .returning({ id: coverageRequest.id });
+        .returning({
+          id: coverageRequest.id,
+          version: coverageRequest.version,
+        });
 
       if (!created) {
         throw new NeuronError(
@@ -460,6 +463,7 @@ export class CoverageService implements ICoverageService {
         await this.notificationEventService.notifyCoverageRequested(
           {
             coverageRequestId,
+            coverageRequestVersion: created.version,
             shiftId: requestData.shiftId,
             classId: shiftInfo.courseId,
             className: shiftInfo.courseName,
@@ -528,6 +532,7 @@ export class CoverageService implements ICoverageService {
         .update(coverageRequest)
         .set({
           status: CoverageStatus.withdrawn,
+          version: sql`${coverageRequest.version} + 1`,
         })
         .where(eq(coverageRequest.id, coverageRequestId))
         .returning();
@@ -538,11 +543,6 @@ export class CoverageService implements ICoverageService {
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
-
-      await this.notificationEventService.cancelCoverageRequested(
-        coverageRequestId,
-        tx,
-      );
     });
   }
 
@@ -622,9 +622,10 @@ export class CoverageService implements ICoverageService {
         .set({
           status: CoverageStatus.resolved,
           coveredByVolunteerUserId: coveredByVolunteerUserId,
+          version: sql`${coverageRequest.version} + 1`,
         })
         .where(eq(coverageRequest.id, coverageRequestId))
-        .returning();
+        .returning({ version: coverageRequest.version });
 
       if (affected.length < 1) {
         throw new NeuronError(
@@ -640,13 +641,10 @@ export class CoverageService implements ICoverageService {
         .where(eq(user.id, request.requestingVolunteerUserId))
         .limit(1);
 
-      await this.notificationEventService.cancelCoverageAvailability(
-        coverageRequestId,
-        tx,
-      );
       await this.notificationEventService.notifyCoverageFilled(
         {
           coverageRequestId,
+          coverageRequestVersion: affected[0]!.version,
           shiftId: shiftRow.id,
           classId: shiftRow.courseId,
           className: shiftRow.courseName,
@@ -714,9 +712,10 @@ export class CoverageService implements ICoverageService {
           status: CoverageStatus.open,
           requestingVolunteerUserId: coveredByVolunteerUserId,
           coveredByVolunteerUserId: null,
+          version: sql`${coverageRequest.version} + 1`,
         })
         .where(eq(coverageRequest.id, coverageRequestId))
-        .returning()
+        .returning({ version: coverageRequest.version })
         .catch((error: unknown) => {
           if (!isUniqueViolation(error)) throw error;
           throw new NeuronError(
@@ -732,17 +731,10 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      await this.notificationEventService.cancelCoverageFilled(
-        coverageRequestId,
-        tx,
-      );
-      await this.notificationEventService.cancelCoverageRequested(
-        coverageRequestId,
-        tx,
-      );
       await this.notificationEventService.notifyCoverageAvailable(
         {
           coverageRequestId,
+          coverageRequestVersion: affected[0]!.version,
           shiftId: shiftRow.id,
           classId: shiftRow.courseId,
           className: shiftRow.courseName,

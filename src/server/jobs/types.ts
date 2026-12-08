@@ -10,7 +10,6 @@ export interface JobRetryOptions {
 }
 
 interface SharedJobOptions extends JobRetryOptions {
-  /** All producers for a replaceable key must use a transaction to serialize with cancellation. */
   singletonKey?: string;
   singletonSeconds?: number;
   singletonMinutes?: number;
@@ -25,25 +24,13 @@ type OneOffJobOptions = SharedJobOptions & {
   startAt?: never;
   endAt?: never;
   tz?: never;
+  /** Insert the job in the caller's PostgreSQL transaction. */
+  transaction?: Transaction;
+  /** Any supplied key, including an empty string, maps to a stable job ID while pg-boss retains it. */
+  idempotencyKey?: string;
 } & (
     | { runAt: Date | string; startAfter?: never }
     | { runAt?: never; startAfter?: Date | string | number }
-  ) &
-  (
-    | {
-        /** Cancel matching pending/active jobs atomically before inserting a fresh job. */
-        replacePending: true;
-        transaction: Transaction;
-        singletonKey: string;
-        idempotencyKey?: never;
-      }
-    | {
-        replacePending?: false;
-        /** Insert the job in the caller's PostgreSQL transaction. */
-        transaction?: Transaction;
-        /** Any supplied key, including an empty string, maps to a stable job ID while pg-boss retains it. */
-        idempotencyKey?: string;
-      }
   );
 
 type RecurringJobOptions = SharedJobOptions & {
@@ -56,7 +43,6 @@ type RecurringJobOptions = SharedJobOptions & {
   runAt?: never;
   startAfter?: never;
   transaction?: never;
-  replacePending?: never;
   idempotencyKey?: never;
 };
 
@@ -72,18 +58,12 @@ export interface WorkRegistrationOptions {
 export interface JobRuntimeContext {
   container: NeuronContainer;
   cradle: NeuronCradle;
-  /** Cooperative cancellation: check immediately before an external side effect. */
-  isCancelled?: (tx?: Transaction) => Promise<boolean>;
 }
 
 type StartupRecurringOptions = Omit<RecurringJobOptions, "cron">;
-type StartupOneOffOptions = Omit<
-  OneOffJobOptions,
-  "runAt" | "transaction" | "replacePending"
-> & {
+type StartupOneOffOptions = Omit<OneOffJobOptions, "runAt" | "transaction"> & {
   runAt?: never;
   transaction?: never;
-  replacePending?: never;
 };
 
 export type StartupSchedule<TPayload extends object> =

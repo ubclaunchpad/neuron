@@ -18,8 +18,6 @@ export class MockNotificationService implements INotificationService {
 
   async cancel(): Promise<void> {}
 
-  async cancelPending(): Promise<void> {}
-
   async getNotifications(): Promise<{
     items: NotificationDB[];
     nextCursor: string | null;
@@ -75,20 +73,6 @@ export class MockNotificationEventService implements INotificationEventService {
     this.calls.push({ method: "notifyCoverageAvailable", params });
   }
 
-  async cancelCoverageRequested(coverageRequestId: string): Promise<void> {
-    this.calls.push({
-      method: "cancelCoverageRequested",
-      params: { coverageRequestId },
-    });
-  }
-
-  async cancelCoverageAvailability(coverageRequestId: string): Promise<void> {
-    this.calls.push({
-      method: "cancelCoverageAvailability",
-      params: { coverageRequestId },
-    });
-  }
-
   async notifyShiftReminder(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyShiftReminder", params });
   }
@@ -97,22 +81,8 @@ export class MockNotificationEventService implements INotificationEventService {
     this.calls.push({ method: "notifyShiftNoCheckin", params });
   }
 
-  async cancelShiftCheckNotifications(shiftId: string): Promise<void> {
-    this.calls.push({
-      method: "cancelShiftCheckNotifications",
-      params: { shiftId },
-    });
-  }
-
   async notifyCoverageFilled(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyCoverageFilled", params });
-  }
-
-  async cancelCoverageFilled(coverageRequestId: string): Promise<void> {
-    this.calls.push({
-      method: "cancelCoverageFilled",
-      params: { coverageRequestId },
-    });
   }
 
   clear() {

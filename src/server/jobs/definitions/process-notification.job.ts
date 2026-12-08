@@ -8,7 +8,6 @@ export type ProcessNotificationPayload = {
   context: Record<string, unknown>;
   actorId?: string;
   idempotencyKey?: string;
-  singletonKey?: string;
   excludeUserIds?: string[];
 };
 
@@ -20,8 +19,7 @@ export const processNotificationJob: RegisteredJob<ProcessNotificationPayload> =
       retryDelay: 30,
       retryBackoff: true,
     },
-    handler: async (payload, { cradle, isCancelled }) => {
-      if (await isCancelled?.()) return;
+    handler: async (payload, { cradle }) => {
       const deliverySource = getNotificationDeliverySource(payload);
       if (deliverySource === null) return;
       await cradle.notificationService.processNotification({
@@ -31,7 +29,6 @@ export const processNotificationJob: RegisteredJob<ProcessNotificationPayload> =
             ? { kind: "shift-volunteers", shiftId: deliverySource.shiftId }
             : payload.audience,
         deliverySource,
-        isCancelled,
       });
     },
   };

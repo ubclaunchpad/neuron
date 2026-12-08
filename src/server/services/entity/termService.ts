@@ -7,11 +7,10 @@ import {
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
-import { blackout, course, term } from "@/server/db/schema/course";
+import { blackout, term } from "@/server/db/schema/course";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import type { IShiftService } from "./shiftService";
-import { and, asc, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
 export interface ITermService {
   getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
@@ -28,20 +27,16 @@ export interface ITermService {
 export class TermService implements ITermService {
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
-  private readonly shiftService: IShiftService;
 
   constructor({
     db,
     currentSessionService,
-    shiftService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
-    shiftService: IShiftService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
-    this.shiftService = shiftService;
   }
 
   private canSeeUnpublished(): boolean {
@@ -244,16 +239,6 @@ export class TermService implements ITermService {
         );
       }
 
-      const classes = await tx
-        .select({ id: course.id })
-        .from(course)
-        .where(eq(course.termId, id))
-        .orderBy(asc(course.id))
-        .for("update");
-      await this.shiftService.cancelClassShiftJobs(
-        classes.map(({ id }) => id),
-        tx,
-      );
       await tx.delete(term).where(eq(term.id, id));
     });
   }

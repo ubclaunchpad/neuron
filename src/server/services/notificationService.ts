@@ -5,6 +5,7 @@ import {
 import type { Drizzle, Transaction } from "@/server/db";
 import {
   notification,
+  notificationEvent,
   type NotificationDB,
 } from "@/server/db/schema/notification";
 import { user } from "@/server/db/schema/user";
@@ -37,26 +38,19 @@ interface ResolvedRecipient {
   email: string;
 }
 
-type NotificationAudience =
-  | Audience
-  | { kind: "shift-volunteers"; shiftId: string };
-
 interface ProcessNotificationParams {
   type: string;
-  audience: NotificationAudience | NotificationAudience[];
+  audience: Audience | Audience[];
   context: Record<string, unknown>;
   actorId?: string;
   idempotencyKey?: string;
-  singletonKey?: string;
   excludeUserIds?: string[];
   deliverySource?: NotificationDeliverySource;
-  isCancelled?: (tx?: Transaction) => Promise<boolean>;
 }
 
 export interface INotificationService {
   notify(params: NotifyParams): Promise<string | null>;
   cancel(jobId: string): Promise<void>;
-  cancelPending(singletonKey: string, transaction: Transaction): Promise<void>;
 
   getNotifications(params: {
     userId: string;
@@ -105,7 +99,6 @@ export class NotificationService implements INotificationService {
       actorId,
       deliverAt,
       idempotencyKey,
-      singletonKey = idempotencyKey,
       excludeUserIds,
       transaction,
     } = params;
@@ -116,13 +109,11 @@ export class NotificationService implements INotificationService {
       context,
       actorId,
       idempotencyKey,
-      singletonKey,
       excludeUserIds,
     };
 
     return this.jobService.run("jobs.process-notification", payload, {
       startAfter: deliverAt,
-      singletonKey,
       idempotencyKey,
       transaction,
     });
@@ -130,20 +121,6 @@ export class NotificationService implements INotificationService {
 
   async cancel(jobId: string): Promise<void> {
     await this.jobService.cancelJob("jobs.process-notification", jobId);
-  }
-
-  async cancelPending(
-    singletonKey: string,
-    transaction: Transaction,
-  ): Promise<void> {
-    for (const jobName of [
-      "jobs.process-notification",
-      "jobs.send-email",
-    ] as const) {
-      await this.jobService.cancelPending(jobName, singletonKey, {
-        transaction,
-      });
-    }
   }
 
   async getNotifications({
@@ -334,10 +311,8 @@ export class NotificationService implements INotificationService {
     context: eventContext,
     actorId,
     idempotencyKey,
-    singletonKey = idempotencyKey,
     excludeUserIds,
     deliverySource,
-    isCancelled,
   }: ProcessNotificationParams): Promise<void> {
     const typeDef = getNotificationTypeDefinition(type);
     if (!typeDef) {
@@ -384,25 +359,21 @@ export class NotificationService implements INotificationService {
         !(await notificationSourceStillApplies(tx, deliverySource))
       )
         return;
-      if (idempotencyKey !== undefined) {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["neuron.notification", idempotencyKey])}, 0))`,
-        );
-
-        const [existing] = await tx
-          .select({ id: notification.id })
-          .from(notification)
-          .where(
-            sql`regexp_replace(${notification.idempotencyKey}, ':[^:]*$', '') = ${idempotencyKey}`,
-          )
-          .limit(1);
-        if (existing) return;
-      }
 
       const context = noCheckinShiftId
         ? await contextForDelivery(tx)
         : eventContext;
       if (!context) return;
+
+      if (idempotencyKey !== undefined) {
+        const [claimed] = await tx
+          .insert(notificationEvent)
+          .values({ eventKey: idempotencyKey, type })
+          .onConflictDoNothing({ target: notificationEvent.eventKey })
+          .returning({ eventKey: notificationEvent.eventKey });
+        if (!claimed) return;
+      }
+
       // If attendance changed during rendering, use the corrected plaintext.
       const email =
         context.volunteerNames === preliminaryContext?.volunteerNames
@@ -453,7 +424,6 @@ export class NotificationService implements INotificationService {
       const emailRecipients = recipients.filter(
         (recipient) => preferences.get(recipient.userId)?.get("email") === true,
       );
-      if (await isCancelled?.(tx)) return;
 
       if (inAppRecipients.length > 0) {
         // Use the same idempotency key base but append userId for per-user uniqueness
@@ -499,7 +469,6 @@ export class NotificationService implements INotificationService {
           },
           {
             transaction: tx,
-            singletonKey,
             idempotencyKey:
               idempotencyKey !== undefined
                 ? `${idempotencyKey}:${recipient.userId}`
@@ -512,14 +481,19 @@ export class NotificationService implements INotificationService {
 
   private async resolveAudience(
     tx: Transaction,
-    audience: NotificationAudience,
+    audience: Audience,
   ): Promise<ResolvedRecipient[]> {
     switch (audience.kind) {
       case "user": {
         const [result] = await tx
           .select({ userId: user.id, email: user.email })
           .from(user)
-          .where(eq(user.id, audience.userId));
+          .where(
+            and(
+              eq(user.id, audience.userId),
+              eq(user.status, UserStatus.active),
+            ),
+          );
         return result ? [result] : [];
       }
 

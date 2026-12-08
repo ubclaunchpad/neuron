@@ -302,7 +302,6 @@ export class ClassService implements IClassService {
         );
       }
 
-      await this.shiftService.cancelClassShiftJobs([classId], tx);
       await tx.delete(course).where(eq(course.id, classId));
 
       const deletedImageKey = row.image;

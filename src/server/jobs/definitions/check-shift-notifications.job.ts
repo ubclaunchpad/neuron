@@ -4,7 +4,7 @@ import {
 } from "@/server/services/entity/shiftRoster";
 import { eq } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
-import { course } from "@/server/db/schema/course";
+import { course, term } from "@/server/db/schema/course";
 import { formatDate, formatTime } from "@/lib/constants";
 import type { RegisteredJob } from "../types";
 
@@ -21,11 +21,9 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
       retryDelay: 60,
       retryBackoff: true,
     },
-    handler: async (payload, { cradle, isCancelled }) => {
+    handler: async (payload, { cradle }) => {
       const { shiftId, checkType } = payload;
       const { db, notificationEventService } = cradle;
-
-      if (await isCancelled?.()) return;
 
       await db.transaction(async (tx) => {
         // Fetch shift details
@@ -35,13 +33,15 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
             canceled: shift.canceled,
             scheduleId: shift.scheduleId,
             className: course.name,
+            termPublished: term.published,
           })
           .from(shift)
           .innerJoin(course, eq(course.id, shift.courseId))
+          .innerJoin(term, eq(term.id, course.termId))
           .where(eq(shift.id, shiftId))
           .for("share", { of: shift });
 
-        if (!shiftRow || shiftRow.canceled) return;
+        if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) return;
 
         if (checkType === "reminder") {
           if (shiftRow.startAt <= new Date()) return;
@@ -50,14 +50,13 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
             shiftRow.scheduleId,
             shiftId,
           );
-          if (await isCancelled?.(tx)) return;
+          if (roster.length === 0) return;
           await notificationEventService.notifyShiftReminder(
             {
               shiftId,
               className: shiftRow.className,
               shiftDate: formatDate(shiftRow.startAt),
               shiftTime: formatTime(shiftRow.startAt),
-              volunteerUserIds: roster.map(({ userId }) => userId),
             },
             tx,
           );
@@ -69,7 +68,6 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
           );
           if (missingNames.length === 0) return;
 
-          if (await isCancelled?.(tx)) return;
           await notificationEventService.notifyShiftNoCheckin(
             {
               shiftId,

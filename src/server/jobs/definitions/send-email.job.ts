@@ -1,10 +1,9 @@
 import {
-  getCurrentNoCheckinContext,
+  getNotificationDeliveryPolicy,
   isActiveRecipient,
-  notificationSourceStillApplies,
-  type NotificationDeliverySource,
-} from "@/server/notifications/domain-notifications";
-import { notificationTypes } from "@/server/notifications/registry";
+  shallowEqualRecord,
+} from "@/server/notifications/delivery-policies";
+import { getNotificationTypeDefinition } from "@/server/notifications/registry";
 import type { RegisteredJob } from "../types";
 
 export interface SendEmailPayload {
@@ -13,9 +12,10 @@ export interface SendEmailPayload {
   text: string;
   html?: string;
   notification?: {
-    source: NotificationDeliverySource;
+    type: string;
+    context: Record<string, unknown>;
+    actorId?: string;
     recipientUserId: string;
-    missingVolunteerNames?: string;
   };
 }
 
@@ -30,36 +30,51 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
     const { emailService } = cradle;
     const delivery = payload.notification;
     let { subject, text, html } = payload;
-    if (delivery?.source.type === "shift.no-checkin") {
-      const { shiftId } = delivery.source;
-      const context = await cradle.db.transaction(async (tx) => {
+
+    if (delivery) {
+      const prepared = await cradle.db.transaction(async (tx) => {
         if (!(await isActiveRecipient(tx, delivery.recipientUserId))) {
-          return undefined;
+          return null;
         }
-        return getCurrentNoCheckinContext(tx, shiftId);
+        const policy = getNotificationDeliveryPolicy(delivery.type);
+        if (!policy) return null;
+        return policy.prepareEmail
+          ? policy.prepareEmail(tx, {
+              context: delivery.context,
+              actorId: delivery.actorId,
+              recipientUserId: delivery.recipientUserId,
+            })
+          : policy.prepareFanout(tx, {
+              context: delivery.context,
+              actorId: delivery.actorId,
+              audience: { kind: "user", userId: delivery.recipientUserId },
+            });
       });
-      if (!context) return;
-      if (!html || context.volunteerNames !== delivery.missingVolunteerNames) {
-        const template = notificationTypes["shift.no-checkin"];
-        subject = template.title(context);
-        text = template.body(context);
+      if (!prepared) return;
+
+      const typeDef = getNotificationTypeDefinition(delivery.type);
+      const contextChanged = !shallowEqualRecord(
+        prepared.context,
+        delivery.context,
+      );
+      if (typeDef && (contextChanged || (!html && typeDef.renderEmail))) {
+        subject = typeDef.title(prepared.context);
+        text = typeDef.body(prepared.context);
         html = undefined;
-        try {
-          const rendered = await template.renderEmail(context);
-          ({ text, html } = rendered);
-        } catch (error) {
-          console.error(
-            "[notification] Failed to refresh missed check-in email",
-            error,
-          );
+        if (typeDef.renderEmail) {
+          try {
+            const rendered = await typeDef.renderEmail(prepared.context);
+            ({ text, html } = rendered);
+          } catch (error) {
+            console.error(
+              `[notification] Failed to refresh email for ${delivery.type}:`,
+              error,
+            );
+          }
         }
       }
-    } else if (delivery) {
-      const applies = await cradle.db.transaction((tx) =>
-        notificationSourceStillApplies(tx, delivery.source, delivery),
-      );
-      if (!applies) return;
     }
+
     if (html) {
       await emailService.send(payload.to, subject, text, html);
     } else {

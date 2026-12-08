@@ -203,19 +203,18 @@ describe("durable transactional domain events", () => {
     const jobs = await boss().findJobs("jobs.send-email");
     return jobs.filter((job) => {
       const data = job.data as SendEmailPayload;
-      const source = data.notification?.source;
-      if (filter?.type && source?.type !== filter.type) return false;
-      if (filter?.shiftId && source?.shiftId !== filter.shiftId) return false;
+      const notif = data.notification;
+      if (filter?.type && notif?.type !== filter.type) return false;
+      if (filter?.shiftId && notif?.context?.shiftId !== filter.shiftId)
+        return false;
       if (
         filter?.coverageRequestId &&
-        (!source ||
-          !("coverageRequestId" in source) ||
-          source.coverageRequestId !== filter.coverageRequestId)
+        notif?.context?.coverageRequestId !== filter.coverageRequestId
       )
         return false;
       if (
         filter?.recipientUserId &&
-        data.notification?.recipientUserId !== filter.recipientUserId
+        notif?.recipientUserId !== filter.recipientUserId
       )
         return false;
       return true;

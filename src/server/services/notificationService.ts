@@ -1,6 +1,6 @@
 import {
   getEffectiveShiftVolunteers,
-  getMissingShiftVolunteerNames,
+  getShiftNotificationRecipients,
 } from "@/server/services/entity/shiftRoster";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
@@ -16,10 +16,9 @@ import {
 } from "@/server/db/schema/schedule";
 import { shift } from "@/server/db/schema/shift";
 import {
-  getShiftNotificationRecipients,
-  notificationSourceStillApplies,
-  type NotificationDeliverySource,
-} from "@/server/notifications/domain-notifications";
+  getNotificationDeliveryPolicy,
+  shallowEqualRecord,
+} from "@/server/notifications/delivery-policies";
 import { getNotificationTypeDefinition } from "@/server/notifications/registry";
 import type {
   Audience,
@@ -45,7 +44,7 @@ interface ProcessNotificationParams {
   actorId?: string;
   idempotencyKey?: string;
   excludeUserIds?: string[];
-  deliverySource?: NotificationDeliverySource;
+  validateDelivery?: boolean;
 }
 
 export interface INotificationService {
@@ -312,7 +311,7 @@ export class NotificationService implements INotificationService {
     actorId,
     idempotencyKey,
     excludeUserIds,
-    deliverySource,
+    validateDelivery,
   }: ProcessNotificationParams): Promise<void> {
     const typeDef = getNotificationTypeDefinition(type);
     if (!typeDef) {
@@ -320,30 +319,18 @@ export class NotificationService implements INotificationService {
       return;
     }
 
-    const noCheckinShiftId =
-      deliverySource?.type === "shift.no-checkin"
-        ? deliverySource.shiftId
-        : undefined;
-    const contextForDelivery = async (db: Drizzle | Transaction) => {
-      if (!noCheckinShiftId) return eventContext;
+    const policy = validateDelivery
+      ? getNotificationDeliveryPolicy(type)
+      : undefined;
+    if (validateDelivery && !policy) return;
 
-      const missingNames = await getMissingShiftVolunteerNames(
-        db,
-        noCheckinShiftId,
-      );
-      if (missingNames.length === 0) return undefined;
-      return {
-        ...eventContext,
-        volunteerNames: missingNames.join(", "),
-        volunteerCount: missingNames.length,
-      };
-    };
-
-    const preliminaryContext = await contextForDelivery(this.db);
+    const previewContext = policy?.preparePreviewContext
+      ? await policy.preparePreviewContext(this.db, eventContext)
+      : eventContext;
     let renderedEmail: { html: string; text: string } | undefined;
-    if (preliminaryContext && typeDef.renderEmail) {
+    if (previewContext && typeDef.renderEmail) {
       try {
-        renderedEmail = await typeDef.renderEmail(preliminaryContext);
+        renderedEmail = await typeDef.renderEmail(previewContext);
       } catch (error) {
         console.error(
           `[notification] Failed to render email template for ${type}:`,
@@ -354,16 +341,18 @@ export class NotificationService implements INotificationService {
 
     await this.db.transaction(async (tx) => {
       // Keep source validation and the audience snapshot valid through fan-out.
-      if (
-        deliverySource &&
-        !(await notificationSourceStillApplies(tx, deliverySource))
-      )
-        return;
-
-      const context = noCheckinShiftId
-        ? await contextForDelivery(tx)
-        : eventContext;
-      if (!context) return;
+      let context = eventContext;
+      let effectiveAudience = audience;
+      if (policy) {
+        const prepared = await policy.prepareFanout(tx, {
+          context: eventContext,
+          actorId,
+          audience,
+        });
+        if (!prepared) return;
+        context = prepared.context;
+        effectiveAudience = prepared.audience ?? audience;
+      }
 
       if (idempotencyKey !== undefined) {
         const [claimed] = await tx
@@ -374,14 +363,15 @@ export class NotificationService implements INotificationService {
         if (!claimed) return;
       }
 
-      // If attendance changed during rendering, use the corrected plaintext.
-      const email =
-        context.volunteerNames === preliminaryContext?.volunteerNames
-          ? renderedEmail
-          : undefined;
+      // If dynamic context changed during rendering, let send-email render fresh HTML.
+      const email = shallowEqualRecord(context, previewContext)
+        ? renderedEmail
+        : undefined;
 
       // Resolve audience(s) to recipients
-      const audiences = Array.isArray(audience) ? audience : [audience];
+      const audiences = Array.isArray(effectiveAudience)
+        ? effectiveAudience
+        : [effectiveAudience];
       const allRecipients: ResolvedRecipient[] = [];
       for (const aud of audiences) {
         const resolved = await this.resolveAudience(tx, aud);
@@ -456,14 +446,12 @@ export class NotificationService implements INotificationService {
             subject: title,
             text: email?.text ?? body,
             ...(email?.html ? { html: email.html } : {}),
-            ...(deliverySource && {
+            ...(validateDelivery && {
               notification: {
-                source: deliverySource,
+                type,
+                context,
+                ...(actorId !== undefined ? { actorId } : {}),
                 recipientUserId: recipient.userId,
-                ...(noCheckinShiftId &&
-                typeof context.volunteerNames === "string"
-                  ? { missingVolunteerNames: context.volunteerNames }
-                  : {}),
               },
             }),
           },

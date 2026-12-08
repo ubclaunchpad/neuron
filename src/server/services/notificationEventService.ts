@@ -1,6 +1,6 @@
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
-import { getShiftNotificationRecipients } from "@/server/notifications/domain-notifications";
+import { getShiftNotificationRecipients } from "@/server/services/entity/shiftRoster";
 import {
   schedule,
   volunteerToSchedule,

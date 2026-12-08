@@ -1,4 +1,3 @@
-import { getNotificationDeliverySource } from "@/server/notifications/domain-notifications";
 import type { Audience } from "@/server/notifications/types";
 import type { RegisteredJob } from "../types";
 
@@ -20,15 +19,9 @@ export const processNotificationJob: RegisteredJob<ProcessNotificationPayload> =
       retryBackoff: true,
     },
     handler: async (payload, { cradle }) => {
-      const deliverySource = getNotificationDeliverySource(payload);
-      if (deliverySource === null) return;
       await cradle.notificationService.processNotification({
         ...payload,
-        audience:
-          deliverySource?.type === "shift.reminder"
-            ? { kind: "shift-volunteers", shiftId: deliverySource.shiftId }
-            : payload.audience,
-        deliverySource,
+        validateDelivery: true,
       });
     },
   };

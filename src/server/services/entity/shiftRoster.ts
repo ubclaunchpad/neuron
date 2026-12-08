@@ -7,7 +7,10 @@ import {
   shift,
   shiftAttendance,
 } from "@/server/db/schema/shift";
-import { volunteerToSchedule } from "@/server/db/schema/schedule";
+import {
+  instructorToSchedule,
+  volunteerToSchedule,
+} from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
 
 /**
@@ -126,4 +129,32 @@ export async function getMissingShiftVolunteerNames(
     .filter(({ userId }) => !checkedIn.has(userId))
     .map(({ name }) => name)
     .sort();
+}
+
+export async function getShiftNotificationRecipients(
+  db: Drizzle | Transaction,
+  shiftId: string,
+) {
+  const [shiftRow] = await db
+    .select({ scheduleId: shift.scheduleId })
+    .from(shift)
+    .where(eq(shift.id, shiftId));
+  if (!shiftRow) return [];
+
+  const volunteers = await getEffectiveShiftVolunteers(
+    db,
+    shiftRow.scheduleId,
+    shiftId,
+  );
+  const instructors = await db
+    .select({ userId: user.id, email: user.email })
+    .from(instructorToSchedule)
+    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
+    .where(
+      and(
+        eq(instructorToSchedule.scheduleId, shiftRow.scheduleId),
+        eq(user.status, UserStatus.active),
+      ),
+    );
+  return [...volunteers, ...instructors];
 }

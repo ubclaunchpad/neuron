@@ -22,6 +22,7 @@ export interface ShiftCancelledContext {
 
 export interface CoverageRequestedContext {
   coverageRequestId: string;
+  coverageRequestVersion?: number;
   shiftId: string;
   className: string;
   shiftDate: string;
@@ -31,6 +32,7 @@ export interface CoverageRequestedContext {
 
 export interface CoverageAvailableContext {
   coverageRequestId: string;
+  coverageRequestVersion?: number;
   shiftId: string;
   className: string;
   shiftDate: string;
@@ -53,19 +55,23 @@ export interface ShiftNoCheckinContext {
 
 export interface CoverageFilledContext {
   coverageRequestId: string;
+  coverageRequestVersion?: number;
   shiftId: string;
   className: string;
   shiftDate: string;
   coveredByVolunteerName: string;
   requestingVolunteerName: string;
+  requestingVolunteerUserId?: string;
 }
 
 export interface CoverageFilledPersonalContext {
   coverageRequestId: string;
+  coverageRequestVersion?: number;
   shiftId: string;
   className: string;
   shiftDate: string;
   coveredByVolunteerName: string;
+  requestingVolunteerUserId?: string;
 }
 
 export const notificationTypes = {
@@ -231,6 +237,14 @@ export const notificationTypes = {
 } as const;
 
 export type NotificationType = keyof typeof notificationTypes;
+
+export type NotificationContextMap = {
+  [K in NotificationType]: (typeof notificationTypes)[K] extends NotificationTypeDefinition<
+    infer TContext
+  >
+    ? TContext
+    : never;
+};
 
 export const getNotificationTypeDefinition = (
   type: string,

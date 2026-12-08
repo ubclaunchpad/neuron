@@ -16,7 +16,7 @@ export interface ITermService {
   getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
-  getTerm(id: string): Promise<Term>;
+  getTerm(id: string, tx?: Transaction): Promise<Term>;
   createTerm(input: CreateTermInput): Promise<string>;
   updateTerm(input: UpdateTermInput): Promise<string>;
   deleteTerm(id: string): Promise<void>;
@@ -115,8 +115,8 @@ export class TermService implements ITermService {
     return data.map((d) => buildTerm(d));
   }
 
-  async getTerm(id: string): Promise<Term> {
-    const termData = await this.db.query.term.findFirst({
+  async getTerm(id: string, tx?: Transaction): Promise<Term> {
+    const termData = await (tx ?? this.db).query.term.findFirst({
       where: and(eq(term.id, id), this.publishedFilter()),
       with: { blackouts: true },
     });
@@ -226,16 +226,21 @@ export class TermService implements ITermService {
   }
 
   async deleteTerm(id: string): Promise<void> {
-    const deleted = await this.db
-      .delete(term)
-      .where(eq(term.id, id))
-      .returning();
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: term.id })
+        .from(term)
+        .where(eq(term.id, id))
+        .for("update");
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find Term with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
 
-    if (deleted.length === 0)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+      await tx.delete(term).where(eq(term.id, id));
+    });
   }
 
   private async insertHolidays(

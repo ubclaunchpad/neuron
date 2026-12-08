@@ -58,9 +58,7 @@ export class MockPreferenceService implements IPreferenceService {
   }
 }
 
-export class MockNotificationEventService
-  implements INotificationEventService
-{
+export class MockNotificationEventService implements INotificationEventService {
   public calls: { method: string; params: unknown }[] = [];
 
   async notifyShiftCancelled(params: unknown): Promise<void> {
@@ -69,6 +67,10 @@ export class MockNotificationEventService
 
   async notifyCoverageRequested(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyCoverageRequested", params });
+  }
+
+  async notifyCoverageAvailable(params: unknown): Promise<void> {
+    this.calls.push({ method: "notifyCoverageAvailable", params });
   }
 
   async notifyShiftReminder(params: unknown): Promise<void> {

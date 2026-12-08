@@ -1,3 +1,9 @@
+import {
+  getNotificationDeliveryPolicy,
+  shallowEqualRecord,
+} from "@/server/notifications/delivery-policies";
+import { getNotificationTypeDefinition } from "@/server/notifications/registry";
+import { isActiveUser } from "@/server/services/entity/userQueries";
 import type { RegisteredJob } from "../types";
 
 export interface SendEmailPayload {
@@ -5,6 +11,12 @@ export interface SendEmailPayload {
   subject: string;
   text: string;
   html?: string;
+  notification?: {
+    type: string;
+    context: Record<string, unknown>;
+    actorId?: string;
+    recipientUserId: string;
+  };
 }
 
 export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
@@ -16,10 +28,57 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
   },
   handler: async (payload, { cradle }) => {
     const { emailService } = cradle;
-    if (payload.html) {
-      await emailService.send(payload.to, payload.subject, payload.text, payload.html);
+    const delivery = payload.notification;
+    let { subject, text, html } = payload;
+
+    if (delivery) {
+      const prepared = await cradle.db.transaction(async (tx) => {
+        if (!(await isActiveUser(tx, delivery.recipientUserId))) {
+          return null;
+        }
+        const policy = getNotificationDeliveryPolicy(delivery.type);
+        if (!policy) return null;
+        return policy.prepareEmail
+          ? policy.prepareEmail(tx, {
+              context: delivery.context,
+              actorId: delivery.actorId,
+              recipientUserId: delivery.recipientUserId,
+            })
+          : policy.prepareFanout(tx, {
+              context: delivery.context,
+              actorId: delivery.actorId,
+              audience: { kind: "user", userId: delivery.recipientUserId },
+            });
+      });
+      if (!prepared) return;
+
+      const typeDef = getNotificationTypeDefinition(delivery.type);
+      const contextChanged = !shallowEqualRecord(
+        prepared.context,
+        delivery.context,
+      );
+      if (typeDef && (contextChanged || (!html && typeDef.renderEmail))) {
+        subject = typeDef.title(prepared.context);
+        text = typeDef.body(prepared.context);
+        html = undefined;
+        if (typeDef.renderEmail) {
+          try {
+            const rendered = await typeDef.renderEmail(prepared.context);
+            ({ text, html } = rendered);
+          } catch (error) {
+            console.error(
+              `[notification] Failed to refresh email for ${delivery.type}:`,
+              error,
+            );
+          }
+        }
+      }
+    }
+
+    if (html) {
+      await emailService.send(payload.to, subject, text, html);
     } else {
-      await emailService.send(payload.to, payload.subject, payload.text);
+      await emailService.send(payload.to, subject, text);
     }
   },
 };

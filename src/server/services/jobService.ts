@@ -2,7 +2,12 @@ import { createHash } from "crypto";
 import { sql, type SQL } from "drizzle-orm";
 import type { Transaction } from "@/server/db";
 import { asValue } from "awilix";
-import { PgBoss, type Schedule, type Db as PgBossDatabase } from "pg-boss";
+import {
+  PgBoss,
+  type Job,
+  type Schedule,
+  type Db as PgBossDatabase,
+} from "pg-boss";
 
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
@@ -29,11 +34,6 @@ export interface IJobService {
     data?: JobPayload<TJobName>,
     options?: RunJobOptions,
   ): Promise<string | null>;
-  cancelPending(
-    jobName: RunnableJobName,
-    singletonKey: string,
-    options: { transaction: Transaction },
-  ): Promise<void>;
   unschedule(
     jobName: RunnableJobName,
     options?: { correlationId?: string },
@@ -87,6 +87,7 @@ export class JobService implements IJobService {
   }
 
   async start(): Promise<void> {
+    if (sharedBossState.startPromise) return sharedBossState.startPromise;
     if (sharedBossState.isStarted) return;
 
     sharedBossState.startPromise ??= this.bootstrap().catch((error) => {
@@ -119,60 +120,6 @@ export class JobService implements IJobService {
   ): Promise<string | null> {
     await this.start();
     return this.runWithStartedBoss(jobName, data, options);
-  }
-
-  async cancelPending(
-    jobName: RunnableJobName,
-    singletonKey: string,
-    { transaction }: { transaction: Transaction },
-  ): Promise<void> {
-    this.getJobDefinition(jobName);
-    const db = transaction ? this.transactionDb(transaction) : undefined;
-    await this.cancelMatchingJobs(jobName, singletonKey, db);
-  }
-
-  private async lockJobKey(
-    jobName: RunnableJobName,
-    key: string,
-    db: PgBossDatabase,
-  ): Promise<void> {
-    // Serialize transactional keyed producers until commit, including enqueue vs. cancel.
-    // Job transitions and storage remain entirely owned by pg-boss.
-    await db.executeSql(
-      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [JSON.stringify(["neuron.jobs", jobName, key])],
-    );
-  }
-
-  private async cancelMatchingJobs(
-    jobName: RunnableJobName,
-    key: string | undefined,
-    db: PgBossDatabase | undefined,
-  ): Promise<void> {
-    if (!db || !key?.trim())
-      throw new Error("Cancellation requires a transaction and singletonKey");
-    await this.start();
-    await this.lockJobKey(jobName, key, db);
-    for (let attempt = 0; attempt <= 3; attempt++) {
-      const jobs = await this.boss.findJobs(jobName, { key, db });
-      const ids = jobs
-        .filter(
-          (job) =>
-            job.state === "created" ||
-            job.state === "retry" ||
-            job.state === "active",
-        )
-        .map((job) => job.id);
-      if (ids.length === 0) return;
-      if (attempt === 3)
-        throw new Error(
-          "Pending jobs changed during cancellation; retry transaction",
-        );
-      const result = await this.boss.cancel(jobName, ids, { db });
-      if ("affected" in result && result.affected === ids.length) return;
-      // Native retries delete/reinsert rows. A cancel waiting on that delete
-      // can miss the replacement tuple, so re-read with a fresh snapshot.
-    }
   }
 
   private transactionDb(transaction: Transaction): PgBossDatabase {
@@ -276,17 +223,12 @@ export class JobService implements IJobService {
 
     const {
       transaction,
-      replacePending,
       idempotencyKey,
       runAt,
       startAfter = runAt,
       ...queueOptions
     } = mergedOptions ?? {};
     const db = transaction ? this.transactionDb(transaction) : undefined;
-    if (replacePending)
-      await this.cancelMatchingJobs(jobName, queueOptions.singletonKey, db);
-    else if (db && queueOptions.singletonKey !== undefined)
-      await this.lockJobKey(jobName, queueOptions.singletonKey, db);
     const digest =
       idempotencyKey !== undefined
         ? createHash("sha256")
@@ -297,12 +239,34 @@ export class JobService implements IJobService {
     const id = digest
       ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20)}`
       : undefined;
-    return this.boss.send(jobName, (data ?? null) as object | null, {
-      ...queueOptions,
-      ...(db ? { db } : {}),
-      ...(id ? { id } : {}),
-      ...(startAfter !== undefined ? { startAfter } : {}),
-    });
+    const jobId = await this.boss.send(
+      jobName,
+      (data ?? null) as object | null,
+      {
+        ...queueOptions,
+        ...(db ? { db } : {}),
+        ...(id ? { id } : {}),
+        ...(startAfter !== undefined ? { startAfter } : {}),
+      },
+    );
+    if (jobId !== null || !db) return jobId;
+
+    // A transactional caller needs either a new job, proof of deduplication, or throttling.
+    if (id !== undefined) {
+      const [existing] = await this.boss.findJobs(jobName, { id, db });
+      if (existing) {
+        return null;
+      }
+    }
+    if (
+      queueOptions.singletonSeconds !== undefined ||
+      queueOptions.singletonMinutes !== undefined ||
+      queueOptions.singletonHours !== undefined ||
+      queueOptions.singletonDays !== undefined
+    ) {
+      return null;
+    }
+    throw new Error(`Could not enqueue required job: ${jobName}`);
   }
 
   private async bootstrap(): Promise<void> {
@@ -420,17 +384,20 @@ export class JobService implements IJobService {
     }
 
     const registrationPromise = (async () => {
+      const queueOptions = Object.fromEntries(
+        Object.entries(definition.retryOpts ?? {}).filter(
+          ([, value]) => value !== undefined,
+        ),
+      );
       if (await this.boss.getQueue(queueName)) {
-        await this.boss.updateQueue(queueName, {
-          ...definition.retryOpts,
-        });
+        if (Object.keys(queueOptions).length > 0) {
+          await this.boss.updateQueue(queueName, queueOptions);
+        }
       } else {
-        await this.boss.createQueue(queueName, {
-          ...definition.retryOpts,
-        });
+        await this.boss.createQueue(queueName, queueOptions);
       }
 
-      const worker = async (job: any) => {
+      const worker = async (job: Job | Job[]) => {
         const jobItems = Array.isArray(job) ? job : [job];
 
         for (const jobItem of jobItems) {
@@ -446,12 +413,6 @@ export class JobService implements IJobService {
               {
                 container: scope,
                 cradle: scope.cradle,
-                isCancelled: async () => {
-                  const [current] = await this.boss.findJobs(queueName, {
-                    id: jobItem.id,
-                  });
-                  return !current || current.state !== "active";
-                },
               },
             );
           } catch (error) {
@@ -492,11 +453,17 @@ export class JobService implements IJobService {
   }
 
   private getOrCreateBoss(): PgBoss {
-    sharedBossState.boss ??= new PgBoss({
-      connectionString: this.env.DATABASE_URL,
-      schema: "pgboss",
-      migrate: true,
-    });
+    if (!sharedBossState.boss) {
+      const boss = new PgBoss({
+        connectionString: this.env.DATABASE_URL,
+        schema: "pgboss",
+        migrate: true,
+      });
+      boss.on("error", (error) => {
+        console.error("[pg-boss] error:", error);
+      });
+      sharedBossState.boss = boss;
+    }
     return sharedBossState.boss;
   }
 

@@ -248,7 +248,7 @@ export class ClassService implements IClassService {
               s.effectiveEnd !== undefined ||
               s.effectiveStart !== undefined ||
               s.rule !== undefined ||
-              s.localEndTime !== undefined ||
+              s.localStartTime !== undefined ||
               s.localEndTime !== undefined,
           ))
       ) {
@@ -259,7 +259,7 @@ export class ClassService implements IClassService {
       }
 
       // Update schedules
-      await this.updateSchedules(tx, updatedSchedules);
+      await this.updateSchedules(tx, id, updatedSchedules);
 
       // Insert schedules
       await this.insertSchedules(tx, id, addedSchedules);
@@ -289,20 +289,22 @@ export class ClassService implements IClassService {
 
   async deleteClass(classId: string): Promise<void> {
     await this.db.transaction(async (tx: Transaction) => {
-      // Cascade will delete schedules and volunteerToSchedules
-      const row = await tx
-        .delete(course)
+      const [row] = await tx
+        .select({ image: course.image })
+        .from(course)
         .where(eq(course.id, classId))
-        .returning({ id: course.id, image: course.image });
+        .for("update");
 
-      if (row.length !== 1) {
+      if (!row) {
         throw new NeuronError(
           "Failed to delete Class",
           NeuronErrorCodes.INTERNAL_SERVER_ERROR,
         );
       }
 
-      const deletedImageKey = row[0]!.image;
+      await tx.delete(course).where(eq(course.id, classId));
+
+      const deletedImageKey = row.image;
       if (deletedImageKey) {
         await this.jobService.run(
           DELETE_IMAGE_JOB_NAME,
@@ -314,17 +316,33 @@ export class ClassService implements IClassService {
   }
 
   async publishClass(classId: string): Promise<void> {
-    const classToPublish = await this.getClass(classId);
-    const term = await this.termService.getTerm(classToPublish.termId);
-
     return await this.db.transaction(async (tx: Transaction) => {
-      const schedulesToPublish = classToPublish.schedules;
+      const [publication] = await tx
+        .select({ published: course.published, termId: course.termId })
+        .from(course)
+        .where(eq(course.id, classId))
+        .for("update");
+      if (!publication) {
+        throw new NeuronError(
+          `Could not find Class with id ${classId}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      const term = await this.termService.getTerm(publication.termId, tx);
+      if (publication.published) return;
+
+      const schedulesToPublish = await tx
+        .select()
+        .from(schedule)
+        .where(eq(schedule.courseId, classId))
+        .orderBy(asc(schedule.id));
+      if (schedulesToPublish.length === 0) return;
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = schedule.rule;
+        const rule = this.buildScheduleRuleFromRRule(schedule.rrule);
         const dtstart = this.toTemporalZonedDateTime(startDate, rule);
         const until = this.toTemporalZonedDateTime(endDate, rule);
 
@@ -362,21 +380,12 @@ export class ClassService implements IClassService {
             tx,
           );
         }
-
-        // update class to published
-        const row = await tx
-          .update(course)
-          .set({ published: true })
-          .where(eq(course.id, classId))
-          .returning({ id: course.id });
-
-        if (row.length !== 1) {
-          throw new NeuronError(
-            "Failed to update Class",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-          );
-        }
       }
+
+      await tx
+        .update(course)
+        .set({ published: true })
+        .where(eq(course.id, classId));
     });
   }
 
@@ -418,7 +427,19 @@ export class ClassService implements IClassService {
 
     if (courseIds.length === 0) return;
 
-    await Promise.allSettled(courseIds.map(({ id }) => this.publishClass(id)));
+    const outcomes = await Promise.allSettled(
+      courseIds.map(({ id }) => this.publishClass(id)),
+    );
+    const failures = outcomes.filter(
+      (outcome) => outcome.status === "rejected",
+    );
+    if (failures.length > 0) {
+      throw new NeuronError(
+        `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+        new AggregateError(failures.map((failure) => failure.reason)),
+      );
+    }
   }
 
   async retrieveFullClasses({
@@ -518,6 +539,7 @@ export class ClassService implements IClassService {
 
   private async updateSchedules(
     tx: Transaction,
+    classId: string,
     schedules: UpdateScheduleInput[],
   ): Promise<void> {
     if (schedules.length === 0) return;
@@ -526,9 +548,12 @@ export class ClassService implements IClassService {
       .select()
       .from(schedule)
       .where(
-        inArray(
-          schedule.id,
-          schedules.map((s) => s.id),
+        and(
+          eq(schedule.courseId, classId),
+          inArray(
+            schedule.id,
+            schedules.map((s) => s.id),
+          ),
         ),
       );
 

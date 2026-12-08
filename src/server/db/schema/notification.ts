@@ -52,6 +52,15 @@ export const notification = pgTable(
 );
 export type NotificationDB = typeof notification.$inferSelect;
 
+export const notificationEvent = pgTable("notification_event", {
+  eventKey: text("event_key").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+export type NotificationEventDB = typeof notificationEvent.$inferSelect;
+
 export const notificationRelations = relations(notification, ({ one }) => ({
   user: one(user, {
     fields: [notification.userId],

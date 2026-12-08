@@ -1,6 +1,11 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/lib/constants";
+import { instantToJSDate, jsDateToInstant } from "@/lib/temporal-conversions";
+
+const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
+const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type {
@@ -548,21 +553,23 @@ export class ShiftService implements IShiftService {
         );
       }
 
-      const now = new Date();
-      const checkInTime = now.getTime();
-      const shiftStart = shiftRow.startAt.getTime();
-      const fifteenMinutes = 15 * 60 * 1000;
-      const thirtyMinutes = 30 * 60 * 1000;
-
-      const earliestOnTime = shiftStart - fifteenMinutes;
-      const latestOnTime = shiftStart + fifteenMinutes;
-      const latestLate = shiftStart + thirtyMinutes;
+      const now = Temporal.Now.instant();
+      const shiftStart = jsDateToInstant(shiftRow.startAt);
+      const earliestOnTime = shiftStart.subtract(CHECK_IN_ON_TIME_WINDOW);
+      const latestOnTime = shiftStart.add(CHECK_IN_ON_TIME_WINDOW);
+      const latestLate = shiftStart.add(CHECK_IN_LATE_WINDOW);
 
       let attendanceStatus: AttendanceStatus;
 
-      if (checkInTime >= earliestOnTime && checkInTime <= latestOnTime) {
+      if (
+        Temporal.Instant.compare(now, earliestOnTime) >= 0 &&
+        Temporal.Instant.compare(now, latestOnTime) <= 0
+      ) {
         attendanceStatus = AttendanceStatus.present;
-      } else if (checkInTime > latestOnTime && checkInTime <= latestLate) {
+      } else if (
+        Temporal.Instant.compare(now, latestOnTime) > 0 &&
+        Temporal.Instant.compare(now, latestLate) <= 0
+      ) {
         attendanceStatus = AttendanceStatus.late;
       } else {
         if (!hasOverride) {
@@ -575,19 +582,20 @@ export class ShiftService implements IShiftService {
         attendanceStatus = AttendanceStatus.excused;
       }
 
+      const checkedInAt = instantToJSDate(now);
       const [attendance] = await tx
         .insert(shiftAttendance)
         .values({
           shiftId: shiftId,
           userId: volunteerId,
           status: attendanceStatus,
-          checkedInAt: now,
+          checkedInAt,
         })
         .onConflictDoUpdate({
           target: [shiftAttendance.shiftId, shiftAttendance.userId],
           set: {
             status: attendanceStatus,
-            checkedInAt: now,
+            checkedInAt,
           },
         })
         .returning({
@@ -600,7 +608,7 @@ export class ShiftService implements IShiftService {
         shiftId,
         volunteerUserId: volunteerId,
         status: attendance?.status ?? attendanceStatus,
-        checkedInAt: attendance?.checkedInAt ?? now,
+        checkedInAt: attendance?.checkedInAt ?? checkedInAt,
         minutesWorked: attendance?.minutesWorked ?? undefined,
       };
     });

@@ -1,12 +1,14 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { instantToJSDate, jsDateToInstant } from "@/lib/temporal-conversions";
 import {
   findDueShiftNoCheckins,
   findDueShiftReminders,
 } from "@/server/services/entity/shiftQueries";
 import type { RegisteredJob } from "../types";
 
-export const SHIFT_REMINDER_LEAD_MS = 60 * 60 * 1000;
-export const SHIFT_CHECK_HORIZON_MS = 15 * 60 * 1000;
-export const SHIFT_NO_CHECKIN_LOOKBACK_MS = 2 * 60 * 60 * 1000;
+export const SHIFT_REMINDER_LEAD = Temporal.Duration.from({ hours: 1 });
+export const SHIFT_CHECK_HORIZON = Temporal.Duration.from({ minutes: 15 });
+export const SHIFT_NO_CHECKIN_LOOKBACK = Temporal.Duration.from({ hours: 2 });
 
 export const enqueueShiftNotificationChecksJob: RegisteredJob<
   Record<string, never>
@@ -23,37 +25,37 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
   },
   handler: async (_payload, { cradle }) => {
     const { db, jobService } = cradle;
-    const now = new Date();
+    const now = Temporal.Now.instant();
 
-    const reminderDeadline = new Date(
-      now.getTime() + SHIFT_REMINDER_LEAD_MS + SHIFT_CHECK_HORIZON_MS,
-    );
+    const reminderDeadline = now
+      .add(SHIFT_REMINDER_LEAD)
+      .add(SHIFT_CHECK_HORIZON);
     const dueReminderShifts = await findDueShiftReminders(db, {
-      now,
-      deadline: reminderDeadline,
+      now: instantToJSDate(now),
+      deadline: instantToJSDate(reminderDeadline),
     });
 
     for (const row of dueReminderShifts) {
-      const reminderAt = new Date(
-        row.startAt.getTime() - SHIFT_REMINDER_LEAD_MS,
+      const reminderAt = jsDateToInstant(row.startAt).subtract(
+        SHIFT_REMINDER_LEAD,
       );
       await jobService.run(
         "jobs.check-shift-notifications",
         { shiftId: row.id, checkType: "reminder" },
         {
-          ...(reminderAt > now ? { startAfter: reminderAt } : {}),
+          ...(Temporal.Instant.compare(reminderAt, now) > 0
+            ? { startAfter: instantToJSDate(reminderAt) }
+            : {}),
           idempotencyKey: `reminder:${row.id}`,
         },
       );
     }
 
-    const noCheckinEarliest = new Date(
-      now.getTime() - SHIFT_NO_CHECKIN_LOOKBACK_MS,
-    );
-    const noCheckinDeadline = new Date(now.getTime() + SHIFT_CHECK_HORIZON_MS);
+    const noCheckinEarliest = now.subtract(SHIFT_NO_CHECKIN_LOOKBACK);
+    const noCheckinDeadline = now.add(SHIFT_CHECK_HORIZON);
     const dueNoCheckinShifts = await findDueShiftNoCheckins(db, {
-      earliest: noCheckinEarliest,
-      deadline: noCheckinDeadline,
+      earliest: instantToJSDate(noCheckinEarliest),
+      deadline: instantToJSDate(noCheckinDeadline),
     });
 
     for (const row of dueNoCheckinShifts) {
@@ -61,7 +63,9 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
         "jobs.check-shift-notifications",
         { shiftId: row.id, checkType: "no-checkin" },
         {
-          ...(row.endAt > now ? { startAfter: row.endAt } : {}),
+          ...(Temporal.Instant.compare(jsDateToInstant(row.endAt), now) > 0
+            ? { startAfter: row.endAt }
+            : {}),
           idempotencyKey: `no-checkin:${row.id}`,
         },
       );

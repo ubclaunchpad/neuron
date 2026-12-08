@@ -11,10 +11,7 @@ import { useEffect, useState } from "react";
 export function ScheduleCalendarView() {
   const { calendarApi } = useFullCalendarContext();
   const { selectedDate, setSelectedDate, openAsideFor } = useSchedulePage();
-  const [dateRange, setDateRange] = useState<{
-    start: Temporal.Instant;
-    end: Temporal.Instant;
-  }>(() => {
+  const [dateRange, setDateRange] = useState(() => {
     const now = Temporal.Now.instant();
     return { start: now, end: now };
   });

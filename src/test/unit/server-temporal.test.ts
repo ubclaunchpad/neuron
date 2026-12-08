@@ -97,13 +97,13 @@ describe("server native Temporal helpers", () => {
     expect(col.mapToDriverValue(value)).toBe("2026-05-10T12:00:00.123456Z");
 
     const sourceDate = new Date("2026-05-10T12:00:00.123Z");
-    const fromDate: unknown = col.mapFromDriverValue(sourceDate);
+    const fromDate = col.mapFromDriverValue(sourceDate);
     if (!(fromDate instanceof Temporal.Instant)) {
       throw new Error("Expected Temporal.Instant from Date driver value");
     }
     expect(fromDate.epochMilliseconds).toBe(sourceDate.getTime());
 
-    const fromPgString: unknown = col.mapFromDriverValue(
+    const fromPgString = col.mapFromDriverValue(
       "2026-05-10 12:00:00.123456+00",
     );
     if (!(fromPgString instanceof Temporal.Instant)) {

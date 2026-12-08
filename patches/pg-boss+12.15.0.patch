@@ -1,0 +1,78 @@
+diff --git a/node_modules/pg-boss/dist/manager.js b/node_modules/pg-boss/dist/manager.js
+--- a/node_modules/pg-boss/dist/manager.js
++++ b/node_modules/pg-boss/dist/manager.js
+@@ -199,11 +199,15 @@
+         }
+         try {
+             const result = await resolveWithinSeconds(callback(jobs), maxExpiration, `handler execution exceeded ${maxExpiration}s`, ac);
+-            await this.complete(name, jobIds, jobIds.length === 1 ? result : undefined);
++            for (const job of jobs) {
++                await this.complete(name, job.id, jobIds.length === 1 ? result : undefined, { retryCount: job.retryCount });
++            }
+             this.#trackJobsCompleted(name, jobs, result);
+         }
+         catch (err) {
+-            await this.fail(name, jobIds, err);
++            for (const job of jobs) {
++                await this.fail(name, job.id, err, { retryCount: job.retryCount });
++            }
+             this.#trackJobsFailed(name, jobs, err);
+         }
+         finally {
+@@ -570,8 +574,10 @@
+         const db = this.assertDb(options);
+         const ids = this.mapCompletionIdArg(id, 'complete');
+         const { table } = await this.getQueueCache(name);
+-        const sql = plans.completeJobs(this.config.schema, table, options.includeQueued);
+-        const result = await db.executeSql(sql, [name, ids, this.mapCompletionDataArg(data)]);
++        const sql = plans.completeJobs(this.config.schema, table, options.includeQueued, options.retryCount !== undefined);
++        const values = [name, ids, this.mapCompletionDataArg(data)];
++        if (options.retryCount !== undefined) values.push(options.retryCount);
++        const result = await db.executeSql(sql, values);
+         return this.mapCommandResponse(ids, result);
+     }
+     async fail(name, id, data, options = {}) {
+@@ -579,8 +585,10 @@
+         const db = this.assertDb(options);
+         const ids = this.mapCompletionIdArg(id, 'fail');
+         const { table } = await this.getQueueCache(name);
+-        const sql = plans.failJobsById(this.config.schema, table);
+-        const result = await db.executeSql(sql, [name, ids, this.mapCompletionDataArg(data)]);
++        const sql = plans.failJobsById(this.config.schema, table, options.retryCount !== undefined);
++        const values = [name, ids, this.mapCompletionDataArg(data)];
++        if (options.retryCount !== undefined) values.push(options.retryCount);
++        const result = await db.executeSql(sql, values);
+         return this.mapCommandResponse(ids, result);
+     }
+     async deleteJob(name, id, options = {}) {
+diff --git a/node_modules/pg-boss/dist/plans.js b/node_modules/pg-boss/dist/plans.js
+--- a/node_modules/pg-boss/dist/plans.js
++++ b/node_modules/pg-boss/dist/plans.js
+@@ -842,7 +842,7 @@
+         values: params.values
+     };
+ }
+-function completeJobs(schema, table, includeQueued) {
++function completeJobs(schema, table, includeQueued, matchAttempt = false) {
+     const stateFilter = includeQueued
+         ? `state < '${JOB_STATES.completed}'`
+         : `state = '${JOB_STATES.active}'`;
+@@ -855,6 +855,7 @@
+       WHERE name = $1
+         AND id IN (SELECT UNNEST($2::uuid[]))
+         AND ${stateFilter}
++        ${matchAttempt ? 'AND retry_count = $4' : ''}
+       RETURNING *
+     )
+     SELECT COUNT(*) FROM results
+@@ -975,8 +976,8 @@
+   `;
+     return sql;
+ }
+-function failJobsById(schema, table) {
+-    const where = `name = $1 AND id IN (SELECT UNNEST($2::uuid[])) AND state < '${JOB_STATES.completed}'`;
++function failJobsById(schema, table, matchAttempt = false) {
++    const where = `name = $1 AND id IN (SELECT UNNEST($2::uuid[])) AND state < '${JOB_STATES.completed}' ${matchAttempt ? "AND state = 'active' AND retry_count = $4" : ''}`;
+     const output = '$3::jsonb';
+     return failJobs(schema, table, where, output);
+ }

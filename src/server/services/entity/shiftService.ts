@@ -828,6 +828,7 @@ export class ShiftService implements IShiftService {
       }
 
       await this.cancelShiftNotifications(input.shiftId, tx);
+      await this.cancelShiftCancellationNotice(input.shiftId, tx);
       await tx.delete(shift).where(eq(shift.id, input.shiftId));
     });
   }
@@ -957,6 +958,20 @@ export class ShiftService implements IShiftService {
   }
 
   // Parent rows are locked by the caller so no shift can be added during deletion.
+  private async cancelShiftCancellationNotice(
+    shiftId: string,
+    tx: Transaction,
+  ) {
+    for (const name of [
+      "jobs.process-notification",
+      "jobs.send-email",
+    ] as const) {
+      await this.jobService.cancelPending(name, `shift-cancelled-${shiftId}`, {
+        transaction: tx,
+      });
+    }
+  }
+
   async cancelClassShiftJobs(
     classIds: string[],
     tx: Transaction,
@@ -970,16 +985,7 @@ export class ShiftService implements IShiftService {
       .for("update");
     for (const { id } of shifts) {
       await this.cancelShiftNotifications(id, tx);
-      await this.jobService.cancelPending(
-        "jobs.process-notification",
-        `shift-cancelled-${id}`,
-        { transaction: tx },
-      );
-      await this.jobService.cancelPending(
-        "jobs.send-email",
-        `shift-cancelled-${id}`,
-        { transaction: tx },
-      );
+      await this.cancelShiftCancellationNotice(id, tx);
     }
   }
 

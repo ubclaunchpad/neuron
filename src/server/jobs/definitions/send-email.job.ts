@@ -35,7 +35,7 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
         getCurrentNoCheckinContext(tx, shiftId),
       );
       if (!context) return;
-      if (context.volunteerNames !== delivery.missingVolunteerNames) {
+      if (!html || context.volunteerNames !== delivery.missingVolunteerNames) {
         const template = notificationTypes["shift.no-checkin"];
         subject = template.title(context);
         text = template.body(context);

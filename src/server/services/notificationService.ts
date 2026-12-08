@@ -345,19 +345,6 @@ export class NotificationService implements INotificationService {
       return;
     }
 
-    // Dedupe and render before locking the source. Unique per-recipient keys
-    // also protect against duplicate attempts that reach the write transaction.
-    if (idempotencyKey !== undefined) {
-      const [existing] = await this.db
-        .select({ id: notification.id })
-        .from(notification)
-        .where(
-          sql`regexp_replace(${notification.idempotencyKey}, ':[^:]*$', '') = ${idempotencyKey}`,
-        )
-        .limit(1);
-      if (existing) return;
-    }
-
     const noCheckinShiftId =
       deliverySource?.type === "shift.no-checkin"
         ? deliverySource.shiftId
@@ -397,6 +384,21 @@ export class NotificationService implements INotificationService {
         !(await notificationSourceStillApplies(tx, deliverySource))
       )
         return;
+      if (idempotencyKey !== undefined) {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["neuron.notification", idempotencyKey])}, 0))`,
+        );
+
+        const [existing] = await tx
+          .select({ id: notification.id })
+          .from(notification)
+          .where(
+            sql`regexp_replace(${notification.idempotencyKey}, ':[^:]*$', '') = ${idempotencyKey}`,
+          )
+          .limit(1);
+        if (existing) return;
+      }
+
       const context = noCheckinShiftId
         ? await contextForDelivery(tx)
         : eventContext;
@@ -414,7 +416,9 @@ export class NotificationService implements INotificationService {
         const resolved = await this.resolveAudience(tx, aud);
         allRecipients.push(...resolved);
       }
-      const deduplicated = deduplicateRecipients(allRecipients);
+      const deduplicated = deduplicateRecipients(allRecipients).sort(
+        (first, second) => first.userId.localeCompare(second.userId),
+      );
 
       // Apply exclusions
       const excludeSet = new Set(excludeUserIds ?? []);

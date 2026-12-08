@@ -740,6 +740,19 @@ export class CoverageService implements ICoverageService {
         coverageRequestId,
         tx,
       );
+      await this.notificationEventService.notifyCoverageAvailable(
+        {
+          coverageRequestId,
+          shiftId: shiftRow.id,
+          classId: shiftRow.courseId,
+          className: shiftRow.courseName,
+          shiftDate: formatDate(shiftRow.startAt),
+          shiftStartAt: shiftRow.startAt,
+          shiftEndAt: shiftRow.endAt,
+          requestingVolunteerUserId: coveredByVolunteerUserId,
+        },
+        tx,
+      );
     });
   }
 
@@ -751,6 +764,7 @@ export class CoverageService implements ICoverageService {
         id: shift.id,
         scheduleId: shift.scheduleId,
         startAt: shift.startAt,
+        endAt: shift.endAt,
         canceled: shift.canceled,
         courseId: shift.courseId,
         courseName: course.name,

@@ -1014,8 +1014,42 @@ describe("durable transactional domain events", () => {
   });
 
   describe("dispatch boundary", () => {
-    it("suppresses original requester notices after coverage reopens under the coverer", async () => {
+    it("serializes duplicate event fan-outs and uses the event-key lookup index", async () => {
       const { shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      await container
+        .resolve("shiftService")
+        .cancelShift({ shiftId, cancelReason: "Weather" });
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-cancelled-${shiftId}`,
+      });
+      const payload = job!.data as Parameters<
+        typeof processNotificationJob.handler
+      >[0];
+      const context = { container, cradle: container.cradle };
+      await Promise.all([
+        processNotificationJob.handler(payload, context),
+        processNotificationJob.handler(payload, context),
+      ]);
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "shift.cancelled")),
+      ).toHaveLength(3);
+      expect(await boss().findJobs("jobs.send-email")).toHaveLength(3);
+      const plan = await db.transaction(async (tx) => {
+        await tx.execute(sql`set local enable_seqscan = off`);
+        return tx.execute(sql`explain (format json) select id from notification
+          where regexp_replace(idempotency_key, ':[^:]*$', '') = ${payload.idempotencyKey}`);
+      });
+      expect(JSON.stringify(plan)).toContain("idx_notification_event_key");
+    });
+
+    it("suppresses original requester notices after coverage reopens under the coverer", async () => {
+      const { shiftId } = await createPublishedClassWithShift({
+        includeSecondScheduleForEligibleVolunteer: true,
+      });
       deferNotificationJobs({ email: true });
       const coverageService = container.resolve("coverageService");
       const requestId = await coverageService.createCoverageRequest(
@@ -1030,6 +1064,20 @@ describe("durable transactional domain events", () => {
         key: `coverage-requested-${requestId}`,
       });
       await coverageService.fulfillCoverageRequest(volunteer3Id, requestId);
+      vi.spyOn(boss(), "send").mockRejectedValueOnce(
+        new Error("reopen enqueue failed"),
+      );
+      await expect(
+        coverageService.unassignCoverage(volunteer3Id, requestId),
+      ).rejects.toThrow("reopen enqueue failed");
+      expect(
+        (
+          await db
+            .select()
+            .from(coverageRequest)
+            .where(eq(coverageRequest.id, requestId))
+        )[0]?.status,
+      ).toBe("resolved");
       await coverageService.unassignCoverage(volunteer3Id, requestId);
       expect(
         (
@@ -1048,6 +1096,79 @@ describe("durable transactional domain events", () => {
           .from(notification)
           .where(eq(notification.type, "coverage.requested")),
       ).toHaveLength(0);
+      const opportunities = await boss().findJobs("jobs.process-notification", {
+        key: `coverage-available-${requestId}`,
+      });
+      expect(
+        opportunities.filter(({ state }) => state === "created"),
+      ).toHaveLength(1);
+      const reopened = opportunities.find(({ state }) => state === "created")!;
+      const payload = reopened.data as Parameters<
+        typeof processNotificationJob.handler
+      >[0];
+      expect(payload.actorId).toBe(volunteer3Id);
+      expect(payload.context).not.toHaveProperty("reason");
+      await processNotificationJob.handler(payload, {
+        container,
+        cradle: container.cradle,
+      });
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "coverage.available")),
+      ).toHaveLength(1);
+    });
+
+    it("drops reminders when the shift has started before check, fan-out, or email delivery", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      const context = { container, cradle: container.cradle };
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-reminder-${shiftId}`,
+      });
+      const payload = job!.data as Parameters<
+        typeof processNotificationJob.handler
+      >[0];
+      await processNotificationJob.handler(payload, context);
+      const [email] = await boss().findJobs("jobs.send-email", {
+        key: `shift-reminder-${shiftId}`,
+      });
+      await db
+        .update(shift)
+        .set({
+          startAt: new Date(Date.now() - 7_200_000),
+          endAt: new Date(Date.now() - 3_600_000),
+        })
+        .where(eq(shift.id, shiftId));
+      await sendEmailJob.handler(
+        email!.data as Parameters<typeof sendEmailJob.handler>[0],
+        context,
+      );
+      expect(emailService.sentEmails).toHaveLength(0);
+      await processNotificationJob.handler(
+        { ...payload, idempotencyKey: "overdue-reminder" },
+        context,
+      );
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "shift.reminder")),
+      ).toHaveLength(1);
+      expect(
+        await boss().findJobs("jobs.process-notification", {
+          key: `shift-reminder-${shiftId}`,
+        }),
+      ).toHaveLength(1);
     });
 
     it("serializes attendance with an in-flight no-checkin fan-out", async () => {
@@ -1657,7 +1778,7 @@ describe("durable transactional domain events", () => {
       expect(await db.select().from(notification)).toHaveLength(before.length);
       expect(emailService.sentEmails).toHaveLength(0);
     });
-    it.each(["class", "term"] as const)(
+    it.each(["shift", "class", "term"] as const)(
       "cancels pending checks and notification jobs when deleting a %s",
       async (parent) => {
         const { classId, termId, shiftId } =
@@ -1673,7 +1794,9 @@ describe("durable transactional domain events", () => {
           cancel!.data as Parameters<typeof processNotificationJob.handler>[0],
           { container, cradle: container.cradle },
         );
-        if (parent === "class") {
+        if (parent === "shift") {
+          await container.resolve("shiftService").deleteShift({ shiftId });
+        } else if (parent === "class") {
           await container.resolve("classService").deleteClass(classId);
         } else {
           await container.resolve("termService").deleteTerm(termId);

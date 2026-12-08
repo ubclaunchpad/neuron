@@ -1,0 +1,1 @@
+CREATE INDEX "idx_notification_event_key" ON "notification" USING btree (regexp_replace("idempotency_key", ':[^:]*$', ''));

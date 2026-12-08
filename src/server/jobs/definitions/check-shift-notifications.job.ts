@@ -44,6 +44,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
         if (!shiftRow || shiftRow.canceled) return;
 
         if (checkType === "reminder") {
+          if (shiftRow.startAt <= new Date()) return;
           const roster = await getEffectiveShiftVolunteers(
             tx,
             shiftRow.scheduleId,

@@ -48,6 +48,9 @@ export const notification = pgTable(
     index("idx_notification_type").on(table.type),
     index("idx_notification_source").on(table.sourceType, table.sourceId),
     index("idx_notification_user_archived").on(table.userId, table.archived),
+    index("idx_notification_event_key").on(
+      sql`regexp_replace(${table.idempotencyKey}, ':[^:]*$', '')`,
+    ),
   ],
 );
 export type NotificationDB = typeof notification.$inferSelect;

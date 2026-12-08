@@ -34,6 +34,11 @@ interface CoverageRequestedParams {
   reason: string;
 }
 
+type CoverageAvailableParams = Omit<
+  CoverageRequestedParams,
+  "reason" | "requestingVolunteerName"
+>;
+
 interface ShiftReminderParams {
   shiftId: string;
   className: string;
@@ -69,6 +74,10 @@ export interface INotificationEventService {
   ): Promise<void>;
   notifyCoverageRequested(
     params: CoverageRequestedParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyCoverageAvailable(
+    params: CoverageAvailableParams,
     tx?: Transaction,
   ): Promise<void>;
   cancelCoverageRequested(
@@ -178,6 +187,13 @@ export class NotificationEventService implements INotificationEventService {
       transaction: tx,
     });
 
+    await this.notifyCoverageAvailable(params, tx);
+  }
+
+  async notifyCoverageAvailable(
+    params: CoverageAvailableParams,
+    tx?: Transaction,
+  ): Promise<void> {
     // 2. Notify eligible volunteers (without reason)
     const eligibleIds = await this.getEligibleVolunteerUserIds(
       params.classId,
@@ -198,7 +214,8 @@ export class NotificationEventService implements INotificationEventService {
           shiftDate: params.shiftDate,
         },
         actorId: params.requestingVolunteerUserId,
-        idempotencyKey: `coverage-available-${params.coverageRequestId}`,
+        singletonKey: `coverage-available-${params.coverageRequestId}`,
+        idempotencyKey: `coverage-opportunity-${randomUUID()}`,
         transaction: tx,
       });
     }
@@ -299,7 +316,7 @@ export class NotificationEventService implements INotificationEventService {
         params.requestingVolunteerUserId,
       ],
       singletonKey: filledKey,
-      idempotencyKey: `${filledKey}:${fulfillmentId}`,
+      idempotencyKey: `coverage-fulfillment-${fulfillmentId}`,
       transaction: tx,
     });
 
@@ -317,7 +334,7 @@ export class NotificationEventService implements INotificationEventService {
       },
       actorId: params.coveredByVolunteerUserId,
       singletonKey: personalKey,
-      idempotencyKey: `${personalKey}:${fulfillmentId}`,
+      idempotencyKey: `coverage-fulfillment-personal-${fulfillmentId}`,
       transaction: tx,
     });
   }

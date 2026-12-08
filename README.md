@@ -130,9 +130,14 @@ ORDER BY name, state;
 ```
 
 For rollback, use the same process to drain with the current version before
-starting the previous version. SMTP
-delivery remains at least once. A worker crash after SMTP acceptance can cause a
-duplicate on retry.
+starting the previous version. SMTP delivery remains at least once. A worker crash
+after SMTP acceptance can cause a duplicate on retry. Cancellation can commit after
+the final source check while a message is already being sent.
+
+The pinned pg-boss version uses the local patch in `patches/pg-boss+12.15.0.patch`
+to match worker completion and failure acknowledgements to the retry attempt.
+Worker registration enables metadata so those acknowledgements include the retry
+count. Preserve this behavior when upgrading pg-boss.
 
 ---
 

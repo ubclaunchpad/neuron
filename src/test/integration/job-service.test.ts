@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
-import type { PgBoss } from "pg-boss";
+import { PgBoss } from "pg-boss";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   createContainer,
@@ -689,6 +689,110 @@ describe("JobService", () => {
         errors.mockRestore();
       }
     });
+
+    it.each(["complete", "fail"] as const)(
+      "does not let a reclaimed attempt %s its active replacement",
+      async (outcome) => {
+        await jobService.start();
+        await boss().offWork("jobs.integration-test");
+        const connection = postgres(testEnv.DATABASE_URL, { max: 4 });
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+        let releaseRetry!: () => void;
+        const retryGate = new Promise<void>((resolve) => {
+          releaseRetry = resolve;
+        });
+        let acknowledged!: () => void;
+        const oldAttemptAcknowledged = new Promise<void>((resolve) => {
+          acknowledged = resolve;
+        });
+        let attempts = 0;
+        const native = new PgBoss({
+          db: {
+            executeSql: async (text, values = []) => {
+              const rows = Array.from(
+                await connection.unsafe(
+                  text,
+                  values as Parameters<typeof connection.unsafe>[1],
+                ),
+              );
+              if (
+                values.length === 4 &&
+                values[3] === 0 &&
+                (text.includes("SET completed_on = now()") ||
+                  text.includes("WITH deleted_jobs"))
+              ) {
+                acknowledged();
+              }
+              return { rows };
+            },
+          },
+          migrate: false,
+          supervise: false,
+          schedule: false,
+        });
+        native.on("error", () => undefined);
+        await native.start();
+        const errors = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => undefined);
+        try {
+          await native.work(
+            "jobs.integration-test",
+            {
+              includeMetadata: true,
+              localConcurrency: 2,
+              pollingIntervalSeconds: 0.5,
+            },
+            async () => {
+              attempts += 1;
+              if (attempts === 1) {
+                await firstGate;
+                if (outcome === "fail") throw new Error("old attempt failed");
+              } else {
+                await retryGate;
+              }
+            },
+          );
+          const id = await jobService.run(
+            "jobs.integration-test",
+            { message: "reclaim" },
+            {
+              expireInSeconds: 60,
+              retryLimit: 1,
+              retryDelay: 0,
+            },
+          );
+          await vi.waitFor(() => expect(attempts).toBe(1), { timeout: 10_000 });
+          await boss().fail("jobs.integration-test", id!, {
+            message: "reclaimed",
+          });
+          await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 10_000 });
+          releaseFirst();
+          await oldAttemptAcknowledged;
+          const [replacement] = await boss().findJobs("jobs.integration-test", {
+            id: id!,
+          });
+          expect(replacement?.state).toBe("active");
+          expect(replacement?.retryCount).toBe(1);
+          releaseRetry();
+          await vi.waitFor(async () => {
+            expect(
+              (await boss().findJobs("jobs.integration-test", { id: id! }))[0]
+                ?.state,
+            ).toBe("completed");
+          });
+        } finally {
+          releaseFirst();
+          releaseRetry();
+          await native.stop();
+          await connection.end();
+          errors.mockRestore();
+        }
+      },
+    );
   });
 
   describe("transactional email producers", () => {

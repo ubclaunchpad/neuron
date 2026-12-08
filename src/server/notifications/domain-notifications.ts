@@ -12,6 +12,7 @@ import {
   getMissingShiftVolunteerNames,
 } from "@/server/services/entity/shiftRoster";
 import type { ShiftNoCheckinContext } from "./registry";
+import type { Audience } from "./types";
 
 export type NotificationDeliverySource =
   | {
@@ -34,10 +35,12 @@ export function getNotificationDeliverySource({
   type,
   context,
   actorId,
+  audience,
 }: {
   type: string;
   context: Record<string, unknown>;
   actorId?: string;
+  audience?: Audience | Audience[];
 }): NotificationDeliverySource | null | undefined {
   const { shiftId, coverageRequestId, requestingVolunteerUserId } = context;
   switch (type) {
@@ -59,7 +62,12 @@ export function getNotificationDeliverySource({
             requestingVolunteerUserId:
               typeof requestingVolunteerUserId === "string"
                 ? requestingVolunteerUserId
-                : undefined,
+                : type === "coverage.filled-personal" &&
+                    audience &&
+                    !Array.isArray(audience) &&
+                    audience.kind === "user"
+                  ? audience.userId
+                  : undefined,
           }
         : null;
     default:
@@ -74,13 +82,18 @@ export async function notificationSourceStillApplies(
 ): Promise<boolean> {
   const { type, shiftId } = source;
   const [shiftRow] = await tx
-    .select({ canceled: shift.canceled, scheduleId: shift.scheduleId })
+    .select({
+      canceled: shift.canceled,
+      scheduleId: shift.scheduleId,
+      startAt: shift.startAt,
+    })
     .from(shift)
     .where(eq(shift.id, shiftId))
     .for("share");
   if (!shiftRow) return false;
   if (type === "shift.cancelled") return shiftRow.canceled;
   if (shiftRow.canceled) return false;
+  if (type === "shift.reminder" && shiftRow.startAt <= new Date()) return false;
   if (!("coverageRequestId" in source)) {
     if (!delivery || type !== "shift.reminder") return true;
     const roster = await getEffectiveShiftVolunteers(

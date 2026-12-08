@@ -1155,6 +1155,72 @@ describe("durable transactional domain events", () => {
       );
     });
 
+    it("delivers catch-up reminder when volunteers are assigned after an empty-roster check", async () => {
+      await boss().offWork("jobs.check-shift-notifications");
+      const { scheduleId } = await createPublishedClassWithShift();
+      await db
+        .delete(volunteerToSchedule)
+        .where(eq(volunteerToSchedule.scheduleId, scheduleId));
+
+      const startAt = Temporal.Now.instant().add({ minutes: 30 });
+      const endAt = startAt.add({ hours: 1 });
+      const catchupShiftId = await container
+        .resolve("shiftService")
+        .createShift({
+          scheduleId,
+          date: startAt.toZonedDateTimeISO("UTC").toPlainDate().toString(),
+          startAt: startAt.toString(),
+          endAt: endAt.toString(),
+        });
+
+      const context = { container, cradle: container.cradle };
+      await enqueueShiftNotificationChecksJob.handler({}, context);
+      await checkShiftNotificationsJob.handler(
+        { shiftId: catchupShiftId, checkType: "reminder" },
+        context,
+      );
+      expect(
+        await db
+          .select()
+          .from(notificationEvent)
+          .where(
+            eq(notificationEvent.eventKey, `shift-reminder-${catchupShiftId}`),
+          ),
+      ).toHaveLength(0);
+
+      // Assign volunteer and simulate advancing past the throttle window.
+      await db
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId: volunteer1Id });
+      await db.execute(
+        sql`UPDATE pgboss.job SET singleton_on = singleton_on - interval '1 hour' WHERE name = 'jobs.check-shift-notifications'`,
+      );
+
+      await enqueueShiftNotificationChecksJob.handler({}, context);
+      expect(await findShiftCheckJobs(catchupShiftId, "reminder")).toHaveLength(
+        2,
+      );
+
+      await checkShiftNotificationsJob.handler(
+        { shiftId: catchupShiftId, checkType: "reminder" },
+        context,
+      );
+      const [reminderJob] = await findNotificationJobs({
+        idempotencyKey: `shift-reminder-${catchupShiftId}`,
+      });
+      expect(reminderJob).toBeDefined();
+
+      await processNotificationJob.handler(
+        reminderJob!.data as ProcessNotificationPayload,
+        context,
+      );
+      const sent = await db
+        .select()
+        .from(notification)
+        .where(eq(notification.type, "shift.reminder"));
+      expect(sent.map((row) => row.userId)).toEqual([volunteer1Id]);
+    });
+
     it("enqueues no-checkin checks within the 15-minute horizon and 2-hour lookback", async () => {
       await boss().offWork("jobs.check-shift-notifications");
       const { scheduleId } = await createPublishedClassWithShift();
@@ -1552,6 +1618,25 @@ describe("durable transactional domain events", () => {
       expect(await boss().findJobs("jobs.process-notification")).toHaveLength(
         jobsBefore,
       );
+
+      // Cancelling a shift in an unpublished term suppresses shift.cancelled fan-out.
+      await container
+        .resolve("shiftService")
+        .cancelShift({ shiftId, cancelReason: "Draft change" });
+      const [cancelJob] = await findNotificationJobs({
+        idempotencyKey: `shift-cancelled-${shiftId}`,
+      });
+      expect(cancelJob).toBeDefined();
+      await processNotificationJob.handler(
+        cancelJob!.data as ProcessNotificationPayload,
+        context,
+      );
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "shift.cancelled")),
+      ).toHaveLength(0);
     });
 
     it("suppresses queued email delivery and user fan-out when recipient is deactivated", async () => {

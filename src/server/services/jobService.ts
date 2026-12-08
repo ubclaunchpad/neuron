@@ -453,11 +453,17 @@ export class JobService implements IJobService {
   }
 
   private getOrCreateBoss(): PgBoss {
-    sharedBossState.boss ??= new PgBoss({
-      connectionString: this.env.DATABASE_URL,
-      schema: "pgboss",
-      migrate: true,
-    });
+    if (!sharedBossState.boss) {
+      const boss = new PgBoss({
+        connectionString: this.env.DATABASE_URL,
+        schema: "pgboss",
+        migrate: true,
+      });
+      boss.on("error", (error) => {
+        console.error("[pg-boss] error:", error);
+      });
+      sharedBossState.boss = boss;
+    }
     return sharedBossState.boss;
   }
 

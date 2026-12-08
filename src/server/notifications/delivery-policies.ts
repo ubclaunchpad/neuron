@@ -130,7 +130,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
   "shift.cancelled": {
     async prepareFanout(tx, { context }) {
       const shiftRow = await lockShiftForShare(tx, context.shiftId);
-      if (!shiftRow?.canceled) return null;
+      if (!shiftRow?.canceled || !shiftRow.termPublished) return null;
       return { context };
     },
   },

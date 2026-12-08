@@ -46,7 +46,8 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
           ...(Temporal.Instant.compare(reminderAt, now) > 0
             ? { startAfter: instantToJSDate(reminderAt) }
             : {}),
-          idempotencyKey: `reminder:${row.id}`,
+          singletonKey: `reminder:${row.id}`,
+          singletonSeconds: SHIFT_CHECK_HORIZON.total({ unit: "seconds" }),
         },
       );
     }

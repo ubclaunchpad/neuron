@@ -95,7 +95,11 @@ export async function getEffectiveShiftVolunteers(
     }
   }
 
-  return effectiveVolunteers;
+  return Array.from(
+    new Map(
+      effectiveVolunteers.map((volunteer) => [volunteer.userId, volunteer]),
+    ).values(),
+  );
 }
 
 export async function getMissingShiftVolunteerNames(

@@ -226,6 +226,7 @@ export class NotificationEventService implements INotificationEventService {
     params: ShiftReminderParams,
     tx?: Transaction,
   ): Promise<void> {
+    if (params.volunteerUserIds.length === 0) return;
     await this.notificationService.notify({
       type: "shift.reminder",
       audience: { kind: "users", userIds: params.volunteerUserIds },

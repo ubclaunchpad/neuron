@@ -1,3 +1,4 @@
+import { getEffectiveShiftVolunteers } from "./shiftRoster";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/lib/constants";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
@@ -53,6 +54,7 @@ import type { IJobService } from "@/server/services/jobService";
 import { term } from "@/server/db/schema/course";
 import {
   and,
+  asc,
   eq,
   exists,
   getViewSelectedFields,
@@ -101,6 +103,7 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftInput, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
+  cancelClassShiftJobs(classIds: string[], tx: Transaction): Promise<void>;
   cancelShift(input: CancelShiftInput): Promise<void>;
   assertValidShift(
     volunteerId: string,
@@ -515,81 +518,99 @@ export class ShiftService implements IShiftService {
       permission: { shifts: ["override-check-in"] },
     });
 
-    const [shiftModel] = await this.loadShiftModels(eq(shift.id, shiftId));
+    return this.db.transaction(async (tx) => {
+      // Serialize with coverage changes and the no-checkin fan-out snapshot.
+      const [shiftRow] = await tx
+        .select({ startAt: shift.startAt, scheduleId: shift.scheduleId })
+        .from(shift)
+        .innerJoin(course, eq(shift.courseId, course.id))
+        .innerJoin(term, eq(course.termId, term.id))
+        .where(
+          and(
+            eq(shift.id, shiftId),
+            this.canSeeUnpublishedTerms()
+              ? undefined
+              : eq(term.published, true),
+          ),
+        )
+        .for("no key update", { of: shift });
 
-    if (!shiftModel) {
-      throw new NeuronError(
-        `Shift with id ${shiftId} was not found`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    const rosterVolunteer = shiftModel.volunteers.find(
-      (volunteer) => volunteer.id === volunteerId,
-    );
-
-    if (!rosterVolunteer) {
-      throw new NeuronError(
-        "Volunteer is not assigned to this shift",
-        NeuronErrorCodes.FORBIDDEN,
-      );
-    }
-
-    const now = new Date();
-    const checkInTime = now.getTime();
-    const shiftStart = shiftModel.startAt.getTime();
-    const fifteenMinutes = 15 * 60 * 1000;
-    const thirtyMinutes = 30 * 60 * 1000;
-
-    const earliestOnTime = shiftStart - fifteenMinutes;
-    const latestOnTime = shiftStart + fifteenMinutes;
-    const latestLate = shiftStart + thirtyMinutes;
-
-    let attendanceStatus: AttendanceStatus;
-
-    if (checkInTime >= earliestOnTime && checkInTime <= latestOnTime) {
-      attendanceStatus = AttendanceStatus.present;
-    } else if (checkInTime > latestOnTime && checkInTime <= latestLate) {
-      attendanceStatus = AttendanceStatus.late;
-    } else {
-      if (!hasOverride) {
+      if (!shiftRow) {
         throw new NeuronError(
-          "Check-in is not allowed at this time",
+          `Shift with id ${shiftId} was not found`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      const roster = await getEffectiveShiftVolunteers(
+        tx,
+        shiftRow.scheduleId,
+        shiftId,
+        { activeOnly: false },
+      );
+      if (!roster.some(({ userId }) => userId === volunteerId)) {
+        throw new NeuronError(
+          "Volunteer is not assigned to this shift",
           NeuronErrorCodes.FORBIDDEN,
         );
       }
 
-      attendanceStatus = AttendanceStatus.excused;
-    }
+      const now = new Date();
+      const checkInTime = now.getTime();
+      const shiftStart = shiftRow.startAt.getTime();
+      const fifteenMinutes = 15 * 60 * 1000;
+      const thirtyMinutes = 30 * 60 * 1000;
 
-    const [attendance] = await this.db
-      .insert(shiftAttendance)
-      .values({
-        shiftId: shiftId,
-        userId: volunteerId,
-        status: attendanceStatus,
-        checkedInAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [shiftAttendance.shiftId, shiftAttendance.userId],
-        set: {
+      const earliestOnTime = shiftStart - fifteenMinutes;
+      const latestOnTime = shiftStart + fifteenMinutes;
+      const latestLate = shiftStart + thirtyMinutes;
+
+      let attendanceStatus: AttendanceStatus;
+
+      if (checkInTime >= earliestOnTime && checkInTime <= latestOnTime) {
+        attendanceStatus = AttendanceStatus.present;
+      } else if (checkInTime > latestOnTime && checkInTime <= latestLate) {
+        attendanceStatus = AttendanceStatus.late;
+      } else {
+        if (!hasOverride) {
+          throw new NeuronError(
+            "Check-in is not allowed at this time",
+            NeuronErrorCodes.FORBIDDEN,
+          );
+        }
+
+        attendanceStatus = AttendanceStatus.excused;
+      }
+
+      const [attendance] = await tx
+        .insert(shiftAttendance)
+        .values({
+          shiftId: shiftId,
+          userId: volunteerId,
           status: attendanceStatus,
           checkedInAt: now,
-        },
-      })
-      .returning({
-        status: shiftAttendance.status,
-        checkedInAt: shiftAttendance.checkedInAt,
-        minutesWorked: shiftAttendance.minutesWorked,
-      });
+        })
+        .onConflictDoUpdate({
+          target: [shiftAttendance.shiftId, shiftAttendance.userId],
+          set: {
+            status: attendanceStatus,
+            checkedInAt: now,
+          },
+        })
+        .returning({
+          status: shiftAttendance.status,
+          checkedInAt: shiftAttendance.checkedInAt,
+          minutesWorked: shiftAttendance.minutesWorked,
+        });
 
-    return {
-      shiftId,
-      volunteerUserId: volunteerId,
-      status: attendance?.status ?? attendanceStatus,
-      checkedInAt: attendance?.checkedInAt ?? now,
-      minutesWorked: attendance?.minutesWorked ?? undefined,
-    };
+      return {
+        shiftId,
+        volunteerUserId: volunteerId,
+        status: attendance?.status ?? attendanceStatus,
+        checkedInAt: attendance?.checkedInAt ?? now,
+        minutesWorked: attendance?.minutesWorked ?? undefined,
+      };
+    });
   }
 
   async listWindow(input: GetShiftsInput): Promise<{
@@ -932,6 +953,33 @@ export class ShiftService implements IShiftService {
           tx,
         );
       }
+    }
+  }
+
+  // Parent rows are locked by the caller so no shift can be added during deletion.
+  async cancelClassShiftJobs(
+    classIds: string[],
+    tx: Transaction,
+  ): Promise<void> {
+    if (classIds.length === 0) return;
+    const shifts = await tx
+      .select({ id: shift.id })
+      .from(shift)
+      .where(inArray(shift.courseId, classIds))
+      .orderBy(asc(shift.id))
+      .for("update");
+    for (const { id } of shifts) {
+      await this.cancelShiftNotifications(id, tx);
+      await this.jobService.cancelPending(
+        "jobs.process-notification",
+        `shift-cancelled-${id}`,
+        { transaction: tx },
+      );
+      await this.jobService.cancelPending(
+        "jobs.send-email",
+        `shift-cancelled-${id}`,
+        { transaction: tx },
+      );
     }
   }
 

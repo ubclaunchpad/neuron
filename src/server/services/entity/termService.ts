@@ -7,10 +7,11 @@ import {
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
-import { blackout, term } from "@/server/db/schema/course";
+import { blackout, course, term } from "@/server/db/schema/course";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import type { IShiftService } from "./shiftService";
+import { and, asc, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
 export interface ITermService {
   getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
@@ -27,16 +28,20 @@ export interface ITermService {
 export class TermService implements ITermService {
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
+  private readonly shiftService: IShiftService;
 
   constructor({
     db,
     currentSessionService,
+    shiftService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
+    shiftService: IShiftService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
+    this.shiftService = shiftService;
   }
 
   private canSeeUnpublished(): boolean {
@@ -226,16 +231,31 @@ export class TermService implements ITermService {
   }
 
   async deleteTerm(id: string): Promise<void> {
-    const deleted = await this.db
-      .delete(term)
-      .where(eq(term.id, id))
-      .returning();
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: term.id })
+        .from(term)
+        .where(eq(term.id, id))
+        .for("update");
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find Term with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
 
-    if (deleted.length === 0)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
+      const classes = await tx
+        .select({ id: course.id })
+        .from(course)
+        .where(eq(course.termId, id))
+        .orderBy(asc(course.id))
+        .for("update");
+      await this.shiftService.cancelClassShiftJobs(
+        classes.map(({ id }) => id),
+        tx,
       );
+      await tx.delete(term).where(eq(term.id, id));
+    });
   }
 
   private async insertHolidays(

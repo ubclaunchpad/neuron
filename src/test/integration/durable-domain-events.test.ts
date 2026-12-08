@@ -517,6 +517,10 @@ describe("durable transactional domain events", () => {
       await expect(classService.publishClass(rollbackClassId)).rejects.toThrow(
         "publish enqueue failure",
       );
+      publishSendCalls = 0;
+      await expect(classService.publishAllClasses()).rejects.toThrow(
+        "Failed to publish 1 of 1 classes.",
+      );
 
       const [unpublishedCourse] = await db
         .select({ published: course.published })
@@ -1006,6 +1010,104 @@ describe("durable transactional domain events", () => {
   });
 
   describe("dispatch boundary", () => {
+    it("serializes attendance with an in-flight no-checkin fan-out", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      const context = { container, cradle: container.cradle };
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "no-checkin" },
+        context,
+      );
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-no-checkin-${shiftId}`,
+      });
+      let releaseDispatch!: () => void;
+      const canDispatch = new Promise<void>((resolve) => {
+        releaseDispatch = resolve;
+      });
+      let notifyLocked!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        notifyLocked = resolve;
+      });
+      const preferenceService = container.resolve("preferenceService");
+      const preferences =
+        preferenceService.getPreferencesForRecipients.bind(preferenceService);
+      vi.spyOn(
+        preferenceService,
+        "getPreferencesForRecipients",
+      ).mockImplementationOnce(async (params) => {
+        notifyLocked();
+        await canDispatch;
+        return preferences(params);
+      });
+      const dispatch = processNotificationJob.handler(
+        job!.data as Parameters<typeof processNotificationJob.handler>[0],
+        context,
+      );
+      await locked;
+      const checkIn = container
+        .resolve("shiftService")
+        .checkIn(shiftId, volunteer1Id);
+      try {
+        await vi.waitFor(async () => {
+          const [result] = await db.execute<{ blocked: boolean }>(
+            sql`select exists (
+              select 1 from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+              and query like '%for no key update%'
+            ) as blocked`,
+          );
+          expect(result?.blocked).toBe(true);
+        });
+        expect(
+          await db
+            .select()
+            .from(shiftAttendance)
+            .where(eq(shiftAttendance.shiftId, shiftId)),
+        ).toHaveLength(0);
+      } finally {
+        releaseDispatch();
+        await Promise.all([dispatch, checkIn]);
+      }
+      expect(
+        await db
+          .select()
+          .from(shiftAttendance)
+          .where(eq(shiftAttendance.shiftId, shiftId)),
+      ).toHaveLength(1);
+    });
+
+    it("refreshes a no-checkin email when one volunteer checks in and another is still missing", async () => {
+      const { shiftId, scheduleId } = await createPublishedClassWithShift();
+      await db
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId: volunteer2Id });
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs({ email: true });
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "no-checkin" },
+        context,
+      );
+      const [job] = await boss().findJobs("jobs.process-notification", {
+        key: `shift-no-checkin-${shiftId}`,
+      });
+      await processNotificationJob.handler(
+        job!.data as Parameters<typeof processNotificationJob.handler>[0],
+        context,
+      );
+      const [email] = await boss().findJobs("jobs.send-email", {
+        key: `shift-no-checkin-${shiftId}`,
+      });
+      await container.resolve("shiftService").checkIn(shiftId, volunteer1Id);
+      await sendEmailJob.handler(
+        email!.data as Parameters<typeof sendEmailJob.handler>[0],
+        context,
+      );
+      expect(emailService.sentEmails).toHaveLength(1);
+      expect(emailService.sentEmails[0]?.text).toContain("Vol Two");
+      expect(emailService.sentEmails[0]?.text).not.toContain("Vol One");
+    });
+
     it("drops queued no-checkin alerts if attendance has since been recorded", async () => {
       const { shiftId } = await createPublishedClassWithShift();
       const context = { container, cradle: container.cradle };
@@ -1445,6 +1547,45 @@ describe("durable transactional domain events", () => {
         }),
       ).toHaveLength(1);
     });
+  });
+
+  describe("parent deletion", () => {
+    it.each(["class", "term"] as const)(
+      "cancels pending checks and notification jobs when deleting a %s",
+      async (parent) => {
+        const { classId, termId, shiftId } =
+          await createPublishedClassWithShift();
+        deferNotificationJobs({ email: true });
+        await container
+          .resolve("shiftService")
+          .cancelShift({ shiftId, cancelReason: "Weather" });
+        const [cancel] = await boss().findJobs("jobs.process-notification", {
+          key: `shift-cancelled-${shiftId}`,
+        });
+        await processNotificationJob.handler(
+          cancel!.data as Parameters<typeof processNotificationJob.handler>[0],
+          { container, cradle: container.cradle },
+        );
+        if (parent === "class") {
+          await container.resolve("classService").deleteClass(classId);
+        } else {
+          await container.resolve("termService").deleteTerm(termId);
+        }
+        expect(
+          await db.select().from(shift).where(eq(shift.id, shiftId)),
+        ).toHaveLength(0);
+        for (const name of [
+          "jobs.process-notification",
+          "jobs.send-email",
+        ] as const) {
+          const jobs = await boss().findJobs(name, {
+            key: `shift-cancelled-${shiftId}`,
+          });
+          expect(jobs.length).toBeGreaterThan(0);
+          expect(jobs.every(({ state }) => state === "cancelled")).toBe(true);
+        }
+      },
+    );
   });
 
   describe("restart boundary", () => {

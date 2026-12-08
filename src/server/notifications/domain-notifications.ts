@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
+import { formatDate } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
+import { course } from "@/server/db/schema/course";
 import { coverageRequest, shift } from "@/server/db/schema/shift";
 import { instructorToSchedule } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
@@ -9,6 +11,7 @@ import {
   getEffectiveShiftVolunteers,
   getMissingShiftVolunteerNames,
 } from "@/server/services/entity/shiftRoster";
+import type { ShiftNoCheckinContext } from "./registry";
 
 export type NotificationDeliverySource =
   | { type: "shift.reminder" | "shift.no-checkin"; shiftId: string }
@@ -63,7 +66,7 @@ export function getNotificationDeliverySource({
 export async function notificationSourceStillApplies(
   tx: Transaction,
   source: NotificationDeliverySource,
-  delivery?: { recipientUserId: string; missingVolunteerNames?: string },
+  delivery?: { recipientUserId: string },
 ): Promise<boolean> {
   const { type, shiftId } = source;
   const [shiftRow] = await tx
@@ -73,19 +76,7 @@ export async function notificationSourceStillApplies(
     .for("share");
   if (!shiftRow || shiftRow.canceled) return false;
   if (!("coverageRequestId" in source)) {
-    if (!delivery) return true;
-    if (type === "shift.no-checkin") {
-      const missing = await getMissingShiftVolunteerNames(
-        tx,
-        shiftId,
-        shiftRow.scheduleId,
-      );
-      return (
-        missing.length > 0 &&
-        (delivery.missingVolunteerNames === undefined ||
-          missing.join(", ") === delivery.missingVolunteerNames)
-      );
-    }
+    if (!delivery || type !== "shift.reminder") return true;
     const roster = await getEffectiveShiftVolunteers(
       tx,
       shiftRow.scheduleId,
@@ -131,6 +122,38 @@ export async function notificationSourceStillApplies(
     request.coveredByVolunteerUserId === actorId &&
     (requester === undefined || request.requestingVolunteerUserId === requester)
   );
+}
+
+export async function getCurrentNoCheckinContext(
+  tx: Transaction,
+  shiftId: string,
+): Promise<ShiftNoCheckinContext | undefined> {
+  const [row] = await tx
+    .select({
+      startAt: shift.startAt,
+      canceled: shift.canceled,
+      scheduleId: shift.scheduleId,
+      className: course.name,
+    })
+    .from(shift)
+    .innerJoin(course, eq(course.id, shift.courseId))
+    .where(eq(shift.id, shiftId))
+    .for("share", { of: shift });
+  if (!row || row.canceled) return;
+
+  const missing = await getMissingShiftVolunteerNames(
+    tx,
+    shiftId,
+    row.scheduleId,
+  );
+  if (missing.length === 0) return;
+  return {
+    shiftId,
+    className: row.className,
+    shiftDate: formatDate(row.startAt),
+    volunteerNames: missing.join(", "),
+    volunteerCount: missing.length,
+  };
 }
 
 export async function getShiftNotificationRecipients(

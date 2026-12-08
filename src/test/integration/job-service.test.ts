@@ -268,6 +268,7 @@ describe("JobService", () => {
             transaction,
             idempotencyKey,
             startAfter: 3600,
+            retryLimit: 0,
           };
           expect(
             await jobService.run(
@@ -289,6 +290,29 @@ describe("JobService", () => {
             "jobs.integration-test",
             { message: "retry" },
             { idempotencyKey, startAfter: 3600 },
+          ),
+        ).toBeNull();
+        expect(await boss().findJobs("jobs.integration-test")).toHaveLength(1);
+        const [enqueued] = await boss().findJobs("jobs.integration-test");
+        await boss().fail("jobs.integration-test", enqueued!.id, {
+          message: "failed delivery",
+        });
+        expect(
+          (
+            await boss().findJobs("jobs.integration-test", { id: enqueued!.id })
+          )[0]?.state,
+        ).toBe("failed");
+        expect(
+          await getTestDb().transaction((transaction) =>
+            jobService.run(
+              "jobs.integration-test",
+              { message: "replayed intent" },
+              {
+                transaction,
+                idempotencyKey,
+                startAfter: 3600,
+              },
+            ),
           ),
         ).toBeNull();
         expect(await boss().findJobs("jobs.integration-test")).toHaveLength(1);

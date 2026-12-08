@@ -352,7 +352,7 @@ export class NotificationService implements INotificationService {
         .select({ id: notification.id })
         .from(notification)
         .where(
-          sql`starts_with(${notification.idempotencyKey}, ${idempotencyKey + ":"})`,
+          sql`regexp_replace(${notification.idempotencyKey}, ':[^:]*$', '') = ${idempotencyKey}`,
         )
         .limit(1);
       if (existing) return;

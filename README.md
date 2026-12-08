@@ -96,6 +96,37 @@ pnpm dev
 
 This launches the Next.js app (frontend + tRPC backend) in development mode
 
+## Upgrading transactional shift and coverage delivery
+
+The first deployment of transactional shift and coverage delivery requires a
+maintenance cutover. Old email jobs contain only rendered content and recipients.
+Their payloads cannot reliably identify the shift or coverage request to validate
+after cancellation. Mixing old and new workers also mixes event deduplication
+rules.
+
+1. Pause user mutations and scheduled producers on the old deployment.
+2. Keep its workers running until `jobs.process-notification` and `jobs.send-email`
+   have no `created`, `retry`, or `active` jobs. Resolve failed jobs before proceeding.
+3. Stop every old application replica and worker, then deploy the new version.
+4. Verify startup migrations, worker registration, and a test notification before
+   reopening traffic. Future shift check jobs can stay queued because the new
+   handlers accept their existing payloads and validate the source state.
+
+Queue state can be inspected without exposing email content.
+
+```sql
+SELECT name, state, count(*)
+FROM pgboss.job
+WHERE name IN ('jobs.process-notification', 'jobs.send-email')
+GROUP BY name, state
+ORDER BY name, state;
+```
+
+For rollback, pause mutations, drain notification and email jobs with the current
+workers, and stop those workers before starting the previous version. SMTP
+delivery remains at least once. A worker crash after SMTP acceptance can cause a
+duplicate on retry.
+
 ---
 
 ## Clean Up (Optional)

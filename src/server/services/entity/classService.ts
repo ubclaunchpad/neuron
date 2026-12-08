@@ -289,20 +289,23 @@ export class ClassService implements IClassService {
 
   async deleteClass(classId: string): Promise<void> {
     await this.db.transaction(async (tx: Transaction) => {
-      // Cascade will delete schedules and volunteerToSchedules
-      const row = await tx
-        .delete(course)
+      const [row] = await tx
+        .select({ image: course.image })
+        .from(course)
         .where(eq(course.id, classId))
-        .returning({ id: course.id, image: course.image });
+        .for("update");
 
-      if (row.length !== 1) {
+      if (!row) {
         throw new NeuronError(
           "Failed to delete Class",
           NeuronErrorCodes.INTERNAL_SERVER_ERROR,
         );
       }
 
-      const deletedImageKey = row[0]!.image;
+      await this.shiftService.cancelClassShiftJobs([classId], tx);
+      await tx.delete(course).where(eq(course.id, classId));
+
+      const deletedImageKey = row.image;
       if (deletedImageKey) {
         await this.jobService.run(
           DELETE_IMAGE_JOB_NAME,
@@ -425,7 +428,19 @@ export class ClassService implements IClassService {
 
     if (courseIds.length === 0) return;
 
-    await Promise.allSettled(courseIds.map(({ id }) => this.publishClass(id)));
+    const outcomes = await Promise.allSettled(
+      courseIds.map(({ id }) => this.publishClass(id)),
+    );
+    const failures = outcomes.filter(
+      (outcome) => outcome.status === "rejected",
+    );
+    if (failures.length > 0) {
+      throw new NeuronError(
+        `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+        new AggregateError(failures.map((failure) => failure.reason)),
+      );
+    }
   }
 
   async retrieveFullClasses({

@@ -313,11 +313,7 @@ export class JobService implements IJobService {
     // A transactional caller needs either a new job or proof of deduplication.
     if (id) {
       const [existing] = await this.boss.findJobs(jobName, { id, db });
-      if (
-        existing &&
-        existing.state !== "failed" &&
-        existing.state !== "cancelled"
-      ) {
+      if (existing) {
         return null;
       }
     }

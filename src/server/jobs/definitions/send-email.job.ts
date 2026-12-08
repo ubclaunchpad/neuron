@@ -1,7 +1,9 @@
 import {
+  getCurrentNoCheckinContext,
   notificationSourceStillApplies,
   type NotificationDeliverySource,
 } from "@/server/notifications/domain-notifications";
+import { notificationTypes } from "@/server/notifications/registry";
 import type { RegisteredJob } from "../types";
 
 export interface SendEmailPayload {
@@ -26,22 +28,39 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
   handler: async (payload, { cradle, isCancelled }) => {
     const { emailService } = cradle;
     const delivery = payload.notification;
-    if (delivery) {
+    let { subject, text, html } = payload;
+    if (delivery?.source.type === "shift.no-checkin") {
+      const { shiftId } = delivery.source;
+      const context = await cradle.db.transaction((tx) =>
+        getCurrentNoCheckinContext(tx, shiftId),
+      );
+      if (!context) return;
+      if (context.volunteerNames !== delivery.missingVolunteerNames) {
+        const template = notificationTypes["shift.no-checkin"];
+        subject = template.title(context);
+        text = template.body(context);
+        html = undefined;
+        try {
+          const rendered = await template.renderEmail(context);
+          ({ text, html } = rendered);
+        } catch (error) {
+          console.error(
+            "[notification] Failed to refresh missed check-in email",
+            error,
+          );
+        }
+      }
+    } else if (delivery) {
       const applies = await cradle.db.transaction((tx) =>
         notificationSourceStillApplies(tx, delivery.source, delivery),
       );
       if (!applies) return;
     }
     if (await isCancelled?.()) return;
-    if (payload.html) {
-      await emailService.send(
-        payload.to,
-        payload.subject,
-        payload.text,
-        payload.html,
-      );
+    if (html) {
+      await emailService.send(payload.to, subject, text, html);
     } else {
-      await emailService.send(payload.to, payload.subject, payload.text);
+      await emailService.send(payload.to, subject, text);
     }
   },
 };

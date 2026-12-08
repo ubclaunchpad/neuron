@@ -1,5 +1,4 @@
 import type { NotificationDB } from "@/server/db/schema/notification";
-import { instantToJSDate } from "@/server/lib/temporal";
 
 export function getListNotification(n: NotificationDB) {
   return {
@@ -10,7 +9,7 @@ export function getListNotification(n: NotificationDB) {
     linkUrl: n.linkUrl ?? undefined,
     read: n.read,
     archived: n.archived,
-    createdAt: instantToJSDate(n.createdAt),
+    createdAt: n.createdAt,
   } as const;
 }
 

@@ -45,11 +45,6 @@ export function ShiftDetailsAside() {
     return <SkeletonAside />;
   }
 
-  const startAt =
-    shift.startAt instanceof Date ? shift.startAt : new Date(shift.startAt);
-  const endAt =
-    shift.endAt instanceof Date ? shift.endAt : new Date(shift.endAt);
-
   const dateOptions: Intl.DateTimeFormatOptions = {
     weekday: "long",
     month: "long",
@@ -62,9 +57,9 @@ export function ShiftDetailsAside() {
     hour12: true,
   };
 
-  const day = startAt.toLocaleDateString("en-US", dateOptions);
-  const startTime = startAt.toLocaleTimeString("en-US", timeOptions);
-  const endTime = endAt.toLocaleTimeString("en-US", timeOptions);
+  const day = shift.startAt.toLocaleString("en-US", dateOptions);
+  const startTime = shift.startAt.toLocaleString("en-US", timeOptions);
+  const endTime = shift.endAt.toLocaleString("en-US", timeOptions);
 
   const instructors = "instructors" in shift ? shift.instructors : [];
   const volunteers = "volunteers" in shift ? shift.volunteers : [];

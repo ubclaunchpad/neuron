@@ -27,17 +27,17 @@ import { Button } from "@/components/ui/button";
 import { clientApi } from "@/trpc/client";
 import { SkeletonAside } from "@/components/ui/skeleton";
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
+const dateOptions: Intl.DateTimeFormatOptions = {
   month: "long",
   day: "numeric",
   year: "numeric",
-});
+};
 
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
+const timeOptions: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
   hour12: true,
-});
+};
 
 export function CoverageAside() {
   const { selectedCoverageId, goToNext, goToPrev, hasNext, hasPrev } =
@@ -57,17 +57,19 @@ export function CoverageAside() {
     return <SkeletonAside />;
   }
 
-  const shiftDate: string = dateFormatter.format(
-    coverateRequestData.shift.startAt,
+  const shiftDate: string = coverateRequestData.shift.startAt.toLocaleString(
+    "en-US",
+    dateOptions,
   );
-  const shiftStartTime: string = timeFormatter.format(
-    coverateRequestData.shift.startAt,
+  const shiftStartTime: string =
+    coverateRequestData.shift.startAt.toLocaleString("en-US", timeOptions);
+  const shiftEndTime: string = coverateRequestData.shift.endAt.toLocaleString(
+    "en-US",
+    timeOptions,
   );
-  const shiftEndTime: string = timeFormatter.format(
-    coverateRequestData.shift.endAt,
-  );
-  const requestedOn: string = dateFormatter.format(
-    coverateRequestData.requestedAt,
+  const requestedOn: string = coverateRequestData.requestedAt.toLocaleString(
+    "en-US",
+    dateOptions,
   );
 
   const instructors = coverateRequestData.shift.instructors;

@@ -1,5 +1,6 @@
 "use client";
 
+import { Temporal, jsDateToInstant } from "@/lib/temporal";
 import { FullCalendar } from "@/components/fullcalendar";
 import { useFullCalendarContext } from "@/components/fullcalendar/fullcalendar-context";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
@@ -10,9 +11,12 @@ import { useEffect, useState } from "react";
 export function ScheduleCalendarView() {
   const { calendarApi } = useFullCalendarContext();
   const { selectedDate, setSelectedDate, openAsideFor } = useSchedulePage();
-  const [dateRange, setDateRange] = useState({
-    start: new Date(),
-    end: new Date(),
+  const [dateRange, setDateRange] = useState<{
+    start: Temporal.Instant;
+    end: Temporal.Instant;
+  }>(() => {
+    const now = Temporal.Now.instant();
+    return { start: now, end: now };
   });
 
   // Render calendar in appropriate view
@@ -40,11 +44,14 @@ export function ScheduleCalendarView() {
       events={scheduleShifts.map((shift) => ({
         id: shift.id,
         title: shift.className,
-        start: shift.startAt,
-        end: shift.endAt,
+        start: shift.startAt.toString(),
+        end: shift.endAt.toString(),
       }))}
       datesSet={({ start, end }) => {
-        setDateRange({ start, end });
+        setDateRange({
+          start: jsDateToInstant(start),
+          end: jsDateToInstant(end),
+        });
         setSelectedDate(start);
       }}
     />

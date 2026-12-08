@@ -1,23 +1,21 @@
 "use client";
 
+import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientApi } from "@/trpc/client";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { AttendanceStatus } from "@/models/interfaces";
-import { differenceInSeconds, format, subMinutes } from "date-fns";
-import { startOfMonth, endOfMonth } from "date-fns";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
-function toDate(value: Date | string) {
-  return value instanceof Date ? value : new Date(value);
-}
-
-function useCountdownToDate(target: Date) {
+function useCountdownToInstant(target: Temporal.Instant) {
   const now = useCurrentTime();
-  const totalSeconds = Math.max(0, differenceInSeconds(target, now));
+  const totalSeconds = Math.max(
+    0,
+    Math.floor(now.until(target).total({ unit: "seconds" })),
+  );
   const days = Math.floor(totalSeconds / (60 * 60 * 24));
   const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / (60 * 60));
   const minutes = Math.floor((totalSeconds % (60 * 60)) / 60);
@@ -44,11 +42,18 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
     },
   });
 
-  const startAt = toDate(shift.startAt);
-  const endAt = toDate(shift.endAt);
   const hasCheckedIn =
     shift.attendance?.status === AttendanceStatus.present ||
     shift.attendance?.status === AttendanceStatus.late;
+  const timeRange = `${shift.startAt.toLocaleString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })}–${shift.endAt.toLocaleString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })}`;
 
   if (hasCheckedIn) {
     return (
@@ -58,7 +63,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
         </div>
         <p className="font-semibold text-success">Checked In!</p>
         <p className="text-xs text-muted-foreground truncate max-w-full">
-          {shift.className} • {format(startAt, "h:mm a")}–{format(endAt, "h:mm a")}
+          {shift.className} • {timeRange}
         </p>
       </div>
     );
@@ -73,7 +78,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
       <div className="text-left">
         <p className="font-display text-xl leading-tight">Check In</p>
         <p className="text-sm text-primary-foreground/80 mt-1 truncate max-w-55">
-          {shift.className} • {format(startAt, "h:mm a")}–{format(endAt, "h:mm a")}
+          {shift.className} • {timeRange}
         </p>
       </div>
       <ChevronRight className="size-6 shrink-0 opacity-80 group-hover:translate-x-1 transition-transform" />
@@ -82,12 +87,11 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 }
 
 function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const startAt = toDate(shift.startAt);
-  const checkInOpensAt = subMinutes(startAt, 15);
-  const { days, hours, minutes, now } = useCountdownToDate(checkInOpensAt);
+  const checkInOpensAt = shift.startAt.subtract({ minutes: 15 });
+  const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
 
   // Switch to check-in card once window opens
-  if (now >= checkInOpensAt) {
+  if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) {
     return <CheckInActiveCard shift={shift} />;
   }
 
@@ -100,7 +104,14 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
         <CountdownUnit value={minutes} label="minutes" />
       </div>
       <p className="text-xs text-muted-foreground truncate">
-        {shift.className} • {format(startAt, "MMM d, h:mm a")}
+        {shift.className} •{" "}
+        {shift.startAt.toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        })}
       </p>
     </div>
   );
@@ -108,8 +119,18 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 
 export function DashboardCheckInWidget() {
   const now = useCurrentTime();
-  const rangeStart = useMemo(() => startOfMonth(now), [now]);
-  const rangeEnd = useMemo(() => endOfMonth(now), [now]);
+  const { rangeStart, rangeEnd } = useMemo(() => {
+    const tz = Temporal.Now.timeZoneId();
+    const zdt = now.toZonedDateTimeISO(tz);
+    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
+    const endOfMonth = startOfMonth
+      .add({ months: 1 })
+      .subtract({ milliseconds: 1 });
+    return {
+      rangeStart: startOfMonth.toInstant(),
+      rangeEnd: endOfMonth.toInstant(),
+    };
+  }, [now]);
 
   const { shifts, query } = useShiftRange({
     start: rangeStart,
@@ -122,10 +143,11 @@ export function DashboardCheckInWidget() {
     const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
     return (shifts as ListShiftWithPersonalStatus[]).find((s) => {
       if (!("attendance" in s)) return false;
-      const start = toDate(s.startAt);
-      const end = toDate(s.endAt);
-      const msUntilStart = start.getTime() - now.getTime();
-      return end > now && msUntilStart < TWELVE_HOURS_MS;
+      const msUntilStart = s.startAt.epochMilliseconds - now.epochMilliseconds;
+      return (
+        Temporal.Instant.compare(s.endAt, now) > 0 &&
+        msUntilStart < TWELVE_HOURS_MS
+      );
     });
   }, [shifts, now]);
 
@@ -137,7 +159,9 @@ export function DashboardCheckInWidget() {
     return (
       <div className="h-full min-h-40 bg-muted rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
         <Clock className="size-7 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">No upcoming shifts today</p>
+        <p className="text-sm text-muted-foreground">
+          No upcoming shifts today
+        </p>
       </div>
     );
   }

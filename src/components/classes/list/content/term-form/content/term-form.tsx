@@ -4,7 +4,7 @@ import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
 import { getUpcomingSemester } from "@/utils/miscUtils";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/temporal";
 import { useTermForm } from "../term-form-provider";
 import { TermDangerZone } from "./term-danger-zone";
 import { TermHolidaysSection } from "./term-holidays-section";

@@ -1,17 +1,17 @@
-import { format } from "date-fns";
+import { Temporal } from "@/lib/temporal";
 import type { CoverageListItem } from "./coverage-page-context";
 
-export function toDate(value: Date | string) {
-  return value instanceof Date ? value : new Date(value);
-}
-
 export function groupCoverageItemsByDay(items: CoverageListItem[]) {
-  const groups = new Map<string, { date: Date; items: CoverageListItem[] }>();
+  const tz = Temporal.Now.timeZoneId();
+  const groups = new Map<
+    string,
+    { date: Temporal.PlainDate; items: CoverageListItem[] }
+  >();
 
   items.forEach((item) => {
-    const start = toDate(item.shift.startAt);
-    const key = format(start, "yyyy-MM-dd");
-    const group = groups.get(key) ?? { date: start, items: [] };
+    const day = item.shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
+    const key = day.toString();
+    const group = groups.get(key) ?? { date: day, items: [] };
     group.items.push(item);
     groups.set(key, group);
   });

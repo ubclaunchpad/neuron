@@ -13,14 +13,13 @@ import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import type { ListShift } from "@/models/shift";
 import { createPrng } from "@/utils/prngUtils";
-import { differenceInMinutes, format } from "date-fns";
 import { useContext, useMemo } from "react";
 import { backgroundColors } from "../ui/avatar";
 import { WithPermission } from "../utils/with-permission";
 import { CheckInButton } from "./check-in-button";
 
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
+function formatDuration(start: Temporal.Instant, end: Temporal.Instant) {
+  const minutes = Math.trunc(start.until(end).total({ unit: "minutes" }));
 
   if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
 
@@ -81,7 +80,11 @@ export function ShiftItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
+            {startAt.toLocaleString("en-US", {
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}

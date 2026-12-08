@@ -12,11 +12,7 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import {
-  formatDate,
-  instantToJSDate,
-  jsDateToInstant,
-} from "@/server/lib/temporal";
+import { formatDate } from "@/server/lib/temporal";
 import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { buildUser } from "@/models/user";
@@ -143,14 +139,14 @@ export class CoverageService implements ICoverageService {
       whereConditions.push(eq(coverageRequest.status, status));
     }
 
-    // Optional lower bound date filter (coerced to Date by Zod)
+    // Optional lower bound date filter
     if (from) {
-      whereConditions.push(gte(shift.startAt, jsDateToInstant(from as Date)));
+      whereConditions.push(gte(shift.startAt, from));
     }
 
-    // Optional upper bound date filter (coerced to Date by Zod)
+    // Optional upper bound date filter
     if (to) {
-      whereConditions.push(lte(shift.startAt, jsDateToInstant(to as Date)));
+      whereConditions.push(lte(shift.startAt, to));
     }
 
     // Optional course filter
@@ -324,8 +320,8 @@ export class CoverageService implements ICoverageService {
       const embeddedShift: EmbeddedShift = {
         id: row.shift.id,
         date: row.shift.date,
-        startAt: instantToJSDate(row.shift.startAt),
-        endAt: instantToJSDate(row.shift.endAt),
+        startAt: row.shift.startAt,
+        endAt: row.shift.endAt,
         class: {
           id: row.course.id,
           name: row.course.name,

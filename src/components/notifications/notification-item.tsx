@@ -115,7 +115,7 @@ export function NotificationItem({
       <div className="relative z-10 shrink-0 flex items-start">
         {/* Date — hidden on hover */}
         <span className="flex items-center gap-1 text-xs text-muted-foreground group-hover/item:invisible">
-          {timeAgo(new Date(notification.createdAt))}
+          {timeAgo(notification.createdAt)}
           <span
             className={cn(
               "size-2 rounded-full bg-blue-500",

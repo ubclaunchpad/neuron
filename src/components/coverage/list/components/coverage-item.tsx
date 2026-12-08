@@ -16,7 +16,6 @@ import { CoverageStatus } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { createPrng } from "@/utils/prngUtils";
 import { backgroundColors } from "@/components/ui/avatar";
-import { differenceInMinutes, format } from "date-fns";
 import { useMemo } from "react";
 import {
   useCoveragePage,
@@ -25,8 +24,8 @@ import {
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
+function formatDuration(start: Temporal.Instant, end: Temporal.Instant) {
+  const minutes = Math.trunc(start.until(end).total({ unit: "minutes" }));
   if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
@@ -75,7 +74,11 @@ export function CoverageItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
+            {startAt.toLocaleString("en-US", {
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
@@ -112,7 +115,12 @@ export function CoverageItem({
               </span>
             </ItemTitle>
             <ItemDescription className="text-xs leading-snug line-clamp-1">
-              Requested on: {format(coverageRequest.requestedAt, "MMM d, yyyy")}
+              Requested on:{" "}
+              {coverageRequest.requestedAt.toLocaleString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
             </ItemDescription>
           </ItemContent>
         </ItemContent>

@@ -122,9 +122,9 @@ export const CancelShiftModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = shift.startAt.toLocaleDateString("en-US", dateOptions);
-    const startTime = shift.startAt.toLocaleTimeString("en-US", timeOptions);
-    const endTime = shift.endAt.toLocaleTimeString("en-US", timeOptions);
+    const day = shift.startAt.toLocaleString("en-US", dateOptions);
+    const startTime = shift.startAt.toLocaleString("en-US", timeOptions);
+    const endTime = shift.endAt.toLocaleString("en-US", timeOptions);
 
     return (
       <Dialog

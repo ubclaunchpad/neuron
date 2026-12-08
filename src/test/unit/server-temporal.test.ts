@@ -1,7 +1,9 @@
+import cleanDeep from "clean-deep";
 import { pgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { RRuleTemporal } from "rrule-temporal";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { TemporalInstant } from "@/models/extensions/Instant";
 import { instant } from "@/server/db/custom-types";
 import {
   formatDate,
@@ -9,6 +11,7 @@ import {
   instantToJSDate,
   jsDateToInstant,
 } from "@/server/lib/temporal";
+import { superjson } from "@/trpc/superjson";
 
 describe("server native Temporal helpers", () => {
   it("uses Node.js 26 built-in global Temporal", () => {
@@ -107,5 +110,47 @@ describe("server native Temporal helpers", () => {
       throw new Error("Expected Temporal.Instant from timestamptz string");
     }
     expect(fromPgString.toString()).toBe("2026-05-10T12:00:00.123456Z");
+  });
+
+  it("round-trips Temporal.Instant and Temporal.PlainDate via shared superjson", () => {
+    const inst = Temporal.Instant.from("2026-05-10T17:30:00.123456Z");
+    const pd = Temporal.PlainDate.from("2026-05-10");
+
+    const serialized = superjson.serialize({
+      instant: inst,
+      date: pd,
+      nested: [inst, pd],
+    });
+    const deserialized = superjson.deserialize<{
+      instant: Temporal.Instant;
+      date: Temporal.PlainDate;
+      nested: [Temporal.Instant, Temporal.PlainDate];
+    }>(serialized);
+
+    expect(deserialized.instant).toBeInstanceOf(Temporal.Instant);
+    expect(deserialized.instant.toString()).toBe(inst.toString());
+    expect(deserialized.date).toBeInstanceOf(Temporal.PlainDate);
+    expect(deserialized.date.toString()).toBe(pd.toString());
+    expect(deserialized.nested[0]).toBeInstanceOf(Temporal.Instant);
+    expect(deserialized.nested[1]).toBeInstanceOf(Temporal.PlainDate);
+  });
+
+  it("preserves Temporal instances in cleanDeep and validates TemporalInstant", () => {
+    const inst = Temporal.Instant.from("2026-05-10T17:30:00Z");
+    const pd = Temporal.PlainDate.from("2026-05-10");
+
+    const cleaned = cleanDeep(
+      { instant: inst, date: pd, omit: undefined, keepNull: null },
+      { nullValues: false, emptyStrings: false },
+    );
+
+    expect(cleaned.instant).toBe(inst);
+    expect(cleaned.date).toBe(pd);
+    expect(cleaned.keepNull).toBeNull();
+    expect("omit" in cleaned).toBe(false);
+
+    expect(TemporalInstant.safeParse(inst).success).toBe(true);
+    expect(TemporalInstant.safeParse(new Date()).success).toBe(false);
+    expect(TemporalInstant.safeParse(inst.toString()).success).toBe(false);
   });
 });

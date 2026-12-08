@@ -4,7 +4,7 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { httpBatchLink, loggerLink, TRPCClientError } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
 import { useState } from "react";
-import superjson from "superjson";
+import { superjson } from "./superjson";
 import cleanDeep from "clean-deep";
 
 import { createQueryClient } from "./query-client";

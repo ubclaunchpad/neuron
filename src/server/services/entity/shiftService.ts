@@ -1,6 +1,6 @@
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate, instantToJSDate } from "@/server/lib/temporal";
+import { formatDate } from "@/server/lib/temporal";
 
 const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
 const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
@@ -354,7 +354,7 @@ export class ShiftService implements IShiftService {
         shiftId: string;
         volunteerUserId: string;
         status: (typeof attendanceRecords)[number]["status"];
-        checkedInAt: Date | null;
+        checkedInAt: Temporal.Instant | null;
         minutesWorked: number | null;
       }
     >();
@@ -364,9 +364,7 @@ export class ShiftService implements IShiftService {
         shiftId: record.shiftId,
         volunteerUserId: record.userId,
         status: record.status,
-        checkedInAt: record.checkedInAt
-          ? instantToJSDate(record.checkedInAt)
-          : null,
+        checkedInAt: record.checkedInAt,
         minutesWorked: record.minutesWorked,
       });
     }
@@ -391,7 +389,7 @@ export class ShiftService implements IShiftService {
       const shiftCoverage = {
         id: record.id,
         shiftId: record.shiftId,
-        requestedAt: instantToJSDate(record.requestedAt),
+        requestedAt: record.requestedAt,
         status: record.status,
         category: record.category,
         details: record.details,
@@ -612,7 +610,7 @@ export class ShiftService implements IShiftService {
         shiftId,
         volunteerUserId: volunteerId,
         status: attendance?.status ?? attendanceStatus,
-        checkedInAt: instantToJSDate(attendance?.checkedInAt ?? now),
+        checkedInAt: attendance?.checkedInAt ?? now,
         minutesWorked: attendance?.minutesWorked ?? undefined,
       };
     });

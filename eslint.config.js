@@ -116,6 +116,8 @@ export default tseslint.config(
       "src/lib/**/*.tsx",
       "src/utils/**/*.ts",
       "src/utils/**/*.tsx",
+      "src/trpc/**/*.ts",
+      "src/trpc/**/*.tsx",
     ],
     ignores: ["src/app/api/**"],
     rules: {
@@ -124,7 +126,40 @@ export default tseslint.config(
         {
           name: "Temporal",
           message:
-            "Safari does not support native Temporal yet; import Temporal from '@js-temporal/polyfill' in browser/shared code.",
+            "Safari does not support native Temporal yet; import { Temporal } from '@/lib/temporal' in browser/shared code.",
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      "src/app/**/*.ts",
+      "src/app/**/*.tsx",
+      "src/components/**/*.ts",
+      "src/components/**/*.tsx",
+      "src/hooks/**/*.ts",
+      "src/hooks/**/*.tsx",
+      "src/providers/**/*.ts",
+      "src/providers/**/*.tsx",
+      "src/lib/**/*.ts",
+      "src/lib/**/*.tsx",
+      "src/utils/**/*.ts",
+      "src/utils/**/*.tsx",
+      "src/trpc/**/*.ts",
+      "src/trpc/**/*.tsx",
+    ],
+    ignores: ["src/app/api/**", "src/lib/temporal.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@js-temporal/polyfill",
+              message:
+                "Import { Temporal } from '@/lib/temporal' instead of importing '@js-temporal/polyfill' directly.",
+            },
+          ],
         },
       ],
     },

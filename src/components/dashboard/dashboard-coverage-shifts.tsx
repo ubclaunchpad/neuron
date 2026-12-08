@@ -18,9 +18,9 @@ import { backgroundColors } from "@/components/ui/avatar";
 import { clientApi } from "@/trpc/client";
 import { createPrng } from "@/utils/prngUtils";
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { CoverageStatus } from "@/models/api/coverage";
-import { differenceInMinutes, format, isToday } from "date-fns";
 import { ChevronRight, Plus, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,8 +29,8 @@ import { useCurrentTime } from "@/hooks/use-current-time";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
 
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
+function formatDuration(start: Temporal.Instant, end: Temporal.Instant) {
+  const minutes = Math.trunc(start.until(end).total({ unit: "minutes" }));
   if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
@@ -96,7 +96,11 @@ function DashboardCoverageItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
+            {startAt.toLocaleString("en-US", {
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
@@ -179,6 +183,7 @@ export function DashboardCoverageShifts() {
   );
 
   const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const today = Temporal.Now.plainDateISO();
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);
@@ -210,12 +215,15 @@ export function DashboardCoverageShifts() {
         ) : (
           <div className="space-y-3">
             {dayGroups.map((group) => (
-              <div key={group.date.toISOString()}>
+              <div key={group.date.toString()}>
                 <div className="flex items-center gap-2 mb-1 px-1">
                   <span className="text-xs font-medium text-muted-foreground">
-                    {format(group.date, "MMM d")}
+                    {group.date.toLocaleString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                    })}
                   </span>
-                  {isToday(group.date) && (
+                  {group.date.equals(today) && (
                     <span className="text-xs font-semibold text-primary">
                       Today
                     </span>

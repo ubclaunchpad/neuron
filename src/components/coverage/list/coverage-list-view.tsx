@@ -1,10 +1,10 @@
 "use client";
 
+import { Temporal } from "@/lib/temporal";
 import { CoverageItem } from "./components/coverage-item";
 import { ListLoadingState, ListStateWrapper } from "@/components/members/list";
 import { TypographyTitle } from "@/components/ui/typography";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { format, isToday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useMemo, useEffect, useRef } from "react";
 import { useCoveragePage } from "./coverage-page-context";
@@ -52,6 +52,8 @@ export function CoverageListView() {
   const showNoMoreResults =
     !isLoading && items.length > 0 && !infiniteQuery.hasNextPage;
 
+  const today = Temporal.Now.plainDateISO();
+
   return (
     <ScrollArea onScroll={handleScroll} className="w-full h-full">
       <div className="px-10 py-4 space-y-4">
@@ -73,16 +75,22 @@ export function CoverageListView() {
           const previousGroup = dayGroups[index - 1];
           const showMonth =
             !previousGroup ||
-            previousGroup.date.getMonth() !== group.date.getMonth() ||
-            previousGroup.date.getFullYear() !== group.date.getFullYear();
-          const groupIsToday = isToday(group.date);
+            previousGroup.date.month !== group.date.month ||
+            previousGroup.date.year !== group.date.year;
+          const groupIsToday = group.date.equals(today);
           return (
-            <section key={group.date.toISOString()} className="space-y-3">
+            <section key={group.date.toString()} className="space-y-3">
               <div className="pt-3 pb-2">
                 <TypographyTitle
                   className={cn("text-md", groupIsToday && "text-primary")}
                 >
-                  {format(group.date, showMonth ? "EEE, MMM d" : "EEE d")}
+                  {showMonth
+                    ? group.date.toLocaleString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })
+                    : `${group.date.toLocaleString("en-US", { weekday: "short" })} ${group.date.day}`}
                   {groupIsToday && " | Today"}
                 </TypographyTitle>
               </div>

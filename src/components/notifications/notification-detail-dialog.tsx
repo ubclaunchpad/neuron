@@ -31,7 +31,7 @@ export function NotificationDetailDialog({
         <DialogHeader>
           <DialogTitle>{notification.title}</DialogTitle>
           <DialogDescription className="text-xs">
-            {timeAgo(new Date(notification.createdAt))}
+            {timeAgo(notification.createdAt)}
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground whitespace-pre-wrap">

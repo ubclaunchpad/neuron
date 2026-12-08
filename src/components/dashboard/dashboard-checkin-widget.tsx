@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientApi } from "@/trpc/client";
@@ -45,15 +46,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   const hasCheckedIn =
     shift.attendance?.status === AttendanceStatus.present ||
     shift.attendance?.status === AttendanceStatus.late;
-  const timeRange = `${shift.startAt.toLocaleString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  })}–${shift.endAt.toLocaleString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  })}`;
+  const timeRange = formatTimeRange(shift.startAt, shift.endAt);
 
   if (hasCheckedIn) {
     return (
@@ -104,14 +97,7 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
         <CountdownUnit value={minutes} label="minutes" />
       </div>
       <p className="text-xs text-muted-foreground truncate">
-        {shift.className} •{" "}
-        {shift.startAt.toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        })}
+        {shift.className} • {formatDateTime(shift.startAt)}
       </p>
     </div>
   );

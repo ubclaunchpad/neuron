@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMonthDay } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
@@ -94,10 +95,7 @@ export function DashboardUpcomingShifts() {
               <div key={group.date.toString()}>
                 <div className="flex items-center gap-2 mb-1 px-1">
                   <span className="text-xs font-medium text-muted-foreground">
-                    {group.date.toLocaleString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {formatMonthDay(group.date)}
                   </span>
                   {group.date.equals(today) && (
                     <span className="text-xs font-semibold text-primary">

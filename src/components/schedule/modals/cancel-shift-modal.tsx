@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatTime, formatWeekdayDate } from "@/lib/date-format";
 import type { SingleShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
@@ -20,18 +21,6 @@ import { useForm } from "react-hook-form";
 import z from "zod";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { FieldGroup } from "../../ui/field";
-
-const dateOptions: Intl.DateTimeFormatOptions = {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-};
-
-const timeOptions: Intl.DateTimeFormatOptions = {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-};
 
 const ClassCancellationSchema = z.object({
   reason: z.string().nonempty("Please fill out this field."),
@@ -122,9 +111,9 @@ export const CancelShiftModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = shift.startAt.toLocaleString("en-US", dateOptions);
-    const startTime = shift.startAt.toLocaleString("en-US", timeOptions);
-    const endTime = shift.endAt.toLocaleString("en-US", timeOptions);
+    const day = formatWeekdayDate(shift.startAt);
+    const startTime = formatTime(shift.startAt);
+    const endTime = formatTime(shift.endAt);
 
     return (
       <Dialog

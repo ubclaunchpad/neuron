@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDayHeading } from "@/lib/date-format";
 import { Temporal, jsDateToInstant } from "@/lib/temporal";
 import { ListLoadingState, ListStateWrapper } from "@/components/members/list";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
@@ -99,7 +100,7 @@ export function ScheduleListView({ className }: { className?: string }) {
                   <TypographyTitle
                     className={cn("text-md", groupIsToday && "text-primary")}
                   >
-                    {`${group.date.toLocaleString("en-US", { weekday: "short" })} ${group.date.day}`}
+                    {formatDayHeading(group.date)}
                     {groupIsToday && " | Today"}
                   </TypographyTitle>
                 </div>

@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/primitives/button";
 import { Separator } from "@/components/ui/separator";
 import { UserList } from "@/components/users/user-list";
+import { formatTimeRange, formatWeekdayDate } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
 import { Video } from "lucide-react";
 import type { Route } from "next";
@@ -45,31 +46,15 @@ export function ShiftDetailsAside() {
     return <SkeletonAside />;
   }
 
-  const dateOptions: Intl.DateTimeFormatOptions = {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  };
-
-  const timeOptions: Intl.DateTimeFormatOptions = {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  };
-
-  const day = shift.startAt.toLocaleString("en-US", dateOptions);
-  const startTime = shift.startAt.toLocaleString("en-US", timeOptions);
-  const endTime = shift.endAt.toLocaleString("en-US", timeOptions);
-
   const instructors = "instructors" in shift ? shift.instructors : [];
   const volunteers = "volunteers" in shift ? shift.volunteers : [];
 
   return (
     <AsideContainer>
       <AsideHeader className="border-0">
-        <AsideDescription>{day}</AsideDescription>
+        <AsideDescription>{formatWeekdayDate(shift.startAt)}</AsideDescription>
         <AsideDescription>
-          {startTime} - {endTime}
+          {formatTimeRange(shift.startAt, shift.endAt)}
         </AsideDescription>
         <AsideTitle>{shift.class.name}</AsideTitle>
       </AsideHeader>

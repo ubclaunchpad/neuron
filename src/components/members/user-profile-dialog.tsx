@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate } from "@/lib/date-format";
 import { useImageUrl } from "@/lib/build-image-url";
 import { Role } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
@@ -43,13 +44,7 @@ export const UserProfileDialog = NiceModal.create(
 
     if (!user) return null;
 
-    const joinedDate =
-      user.createdAt &&
-      new Date(user.createdAt).toLocaleDateString(undefined, {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
+    const joinedDate = user.createdAt && formatDate(user.createdAt);
 
     return (
       <Dialog

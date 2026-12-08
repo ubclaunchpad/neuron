@@ -7,8 +7,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { formatMonthYear } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
@@ -30,9 +30,9 @@ export function MonthSelect({
             "w-45 justify-between rounded-b-none px-4 font-normal shadow-none",
             "hover:bg-accent hover:text-accent-foreground",
           )}
-          aria-label={`Choose month, ${format(value, "MMMM yyyy")}`}
+          aria-label={`Choose month, ${formatMonthYear(value)}`}
         >
-          <span>{format(value, "MMMM yyyy")}</span>
+          <span>{formatMonthYear(value)}</span>
           <ChevronDown
             className={cn(
               "size-4 text-muted-foreground transition-transform",

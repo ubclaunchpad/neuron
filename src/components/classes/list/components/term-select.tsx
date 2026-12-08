@@ -14,9 +14,9 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isoDateToJSDate } from "@/lib/temporal-conversions";
+import { formatDateRange } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
-import { formatDateRange } from "@/utils/dateUtils";
 import NiceModal from "@ebay/nice-modal-react";
 import { Check, ChevronDown, Edit, Plus } from "lucide-react";
 import { useClassesPage } from "../class-list-view";
@@ -63,8 +63,8 @@ export function TermSelect({
         content={
           selectedTerm
             ? formatDateRange(
-                isoDateToJSDate(selectedTerm.startDate)!,
-                isoDateToJSDate(selectedTerm.endDate)!,
+                Temporal.PlainDate.from(selectedTerm.startDate),
+                Temporal.PlainDate.from(selectedTerm.endDate),
               )
             : "Select a term"
         }
@@ -92,8 +92,8 @@ export function TermSelect({
             <div key={t.id} className="flex gap-0.5 items-center-safe">
               <Tooltip
                 content={formatDateRange(
-                  isoDateToJSDate(t.startDate)!,
-                  isoDateToJSDate(t.endDate)!,
+                  Temporal.PlainDate.from(t.startDate),
+                  Temporal.PlainDate.from(t.endDate),
                 )}
                 side="left"
                 sideOffset={6}

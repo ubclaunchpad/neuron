@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDayHeading } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { CoverageItem } from "./components/coverage-item";
 import { ListLoadingState, ListStateWrapper } from "@/components/members/list";
@@ -84,13 +85,7 @@ export function CoverageListView() {
                 <TypographyTitle
                   className={cn("text-md", groupIsToday && "text-primary")}
                 >
-                  {showMonth
-                    ? group.date.toLocaleString("en-US", {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                      })
-                    : `${group.date.toLocaleString("en-US", { weekday: "short" })} ${group.date.day}`}
+                  {formatDayHeading(group.date, { showMonth })}
                   {groupIsToday && " | Today"}
                 </TypographyTitle>
               </div>

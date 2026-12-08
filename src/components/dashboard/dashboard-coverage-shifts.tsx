@@ -18,6 +18,7 @@ import { backgroundColors } from "@/components/ui/avatar";
 import { clientApi } from "@/trpc/client";
 import { createPrng } from "@/utils/prngUtils";
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { formatDuration, formatMonthDay, formatTime } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -28,15 +29,6 @@ import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
-
-function formatDuration(start: Temporal.Instant, end: Temporal.Instant) {
-  const minutes = Math.trunc(start.until(end).total({ unit: "minutes" }));
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (mins === 0) return `${hours} hour${hours > 1 ? "s" : ""}`;
-  return `${hours} hr ${mins} min`;
-}
 
 function DashboardCoverageItem({
   item,
@@ -96,11 +88,7 @@ function DashboardCoverageItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {startAt.toLocaleString("en-US", {
-              hour: "numeric",
-              minute: "2-digit",
-              hour12: true,
-            })}
+            {formatTime(startAt)}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
@@ -218,10 +206,7 @@ export function DashboardCoverageShifts() {
               <div key={group.date.toString()}>
                 <div className="flex items-center gap-2 mb-1 px-1">
                   <span className="text-xs font-medium text-muted-foreground">
-                    {group.date.toLocaleString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {formatMonthDay(group.date)}
                   </span>
                   {group.date.equals(today) && (
                     <span className="text-xs font-semibold text-primary">

@@ -3,7 +3,6 @@
 import { CalendarView } from "@/components/fullcalendar";
 import { ListStateWrapper } from "@/components/members/list";
 import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
-import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -36,26 +35,18 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
 }
 
 export function ScheduleListView() {
-  const { selectedDate, dateSelectionId } = useScheduleNavigation();
-  const { shifts, isLoadingShifts, dateRange, isShiftsReady } =
-    useSchedulePage();
+  const { shifts, isLoadingShifts } = useSchedulePage();
 
   const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
   const dates = useMemo(
     () => dayGroups.map((group) => group.date),
     [dayGroups],
   );
-  const rootRef = useScheduleListScroll({
-    selectedDate,
-    selectionId: dateSelectionId,
-    dates,
-    dateRange,
-    isReady: isShiftsReady,
-  });
+  const rootRef = useScheduleListScroll(dates);
   const today = Temporal.Now.plainDateISO();
 
   return (
-    <div ref={rootRef} data-schedule-list className="w-full px-10">
+    <div ref={rootRef} className="w-full px-10">
       <div className="mx-auto max-w-3xl py-4">
         <div className="space-y-4 pb-18">
           {isLoadingShifts && (
@@ -78,7 +69,7 @@ export function ScheduleListView() {
               <section
                 key={group.date.toString()}
                 data-schedule-date={group.date.toString()}
-                className="space-y-3"
+                className="scroll-mt-4 space-y-3"
               >
                 <div className="pt-3 pb-2">
                   <TypographyTitle

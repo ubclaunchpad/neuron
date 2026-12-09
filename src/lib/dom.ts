@@ -27,3 +27,65 @@ export function preferredScrollBehavior(): ScrollBehavior {
     ? "instant"
     : "smooth";
 }
+
+/**
+ * Like `scrollIntoView`, but moves only the nearest vertical scroller so
+ * page-level `overflow-hidden` containers stay put. `start` honors the
+ * element's `scroll-margin-top`.
+ */
+export function scrollToElement(
+  element: HTMLElement,
+  {
+    block = "start",
+    behavior = preferredScrollBehavior(),
+    scroller = getScrollParent(element),
+  }: {
+    block?: "start" | "center";
+    behavior?: ScrollBehavior;
+    scroller?: HTMLElement | null;
+  } = {},
+) {
+  if (!scroller) return;
+  const offset = getOffsetWithin(element, scroller);
+  const top =
+    block === "center"
+      ? offset + (element.offsetHeight - scroller.clientHeight) / 2
+      : offset - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
+  scroller.scrollTo({ top: scroller.scrollTop + top, behavior });
+}
+
+/** Halts an in-flight smooth scroll at the current position. */
+export function stopScroll(scroller: HTMLElement) {
+  scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
+}
+
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+
+/**
+ * Calls `onScroll` when the user starts scrolling `scroller` themselves, so
+ * programmatic scrolls can yield. Returns an unsubscribe function.
+ */
+export function onUserScroll(scroller: HTMLElement, onScroll: () => void) {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (SCROLL_KEYS.has(event.key)) onScroll();
+  };
+  const passive = { passive: true };
+  scroller.addEventListener("wheel", onScroll, passive);
+  scroller.addEventListener("touchstart", onScroll, passive);
+  scroller.addEventListener("pointerdown", onScroll);
+  scroller.addEventListener("keydown", onKeyDown);
+  return () => {
+    scroller.removeEventListener("wheel", onScroll);
+    scroller.removeEventListener("touchstart", onScroll);
+    scroller.removeEventListener("pointerdown", onScroll);
+    scroller.removeEventListener("keydown", onKeyDown);
+  };
+}

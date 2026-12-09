@@ -68,6 +68,7 @@ const TODAY_COLUMN_CLASSES = [
 
 const GRID_COLUMN_BORDER =
   "border-l border-(--calendar-grid-border) first:border-l-0";
+const TIME_GRID_GUTTER_CLASS = "pl-7 pr-px";
 
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Month]: {
@@ -89,12 +90,12 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
     moreLinkInnerClass: "block",
   },
   [CalendarView.Week]: {
-    className: "pl-7 pr-px",
+    className: TIME_GRID_GUTTER_CLASS,
   },
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",
     tableHeaderClass: "[&_[role=cell]]:hidden!",
-    tableBodyClass: "calendar-body pl-4",
+    tableBodyClass: cn("calendar-body", TIME_GRID_GUTTER_CLASS),
   },
 };
 

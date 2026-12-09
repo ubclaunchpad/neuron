@@ -29,8 +29,9 @@ export function DayViewHeader({
             variant="ghost"
             onClick={() => controller.gotoDate(curDate.toString())}
             className={cn(
-              "block h-[unset]! flex-1 rounded-none border-border p-2! pt-3! text-center transition-none",
-              isSelected && "border-b-2 border-primary",
+              "relative block h-[unset]! flex-1 rounded-none p-2! pt-3! text-center transition-none",
+              isSelected &&
+                "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:content-['']",
             )}
           >
             <div

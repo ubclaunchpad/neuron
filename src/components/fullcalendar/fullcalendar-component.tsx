@@ -2,6 +2,8 @@
 
 import { backgroundColors } from "@/components/ui/avatar";
 import { formatWeekday } from "@/lib/date-format";
+import { getOffsetWithin, isVerticalScroller } from "@/lib/dom";
+import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import { createPrng } from "@/utils/prngUtils";
@@ -17,6 +19,7 @@ import type {
   PluginInput,
   SlotHeaderInfo,
   SlotLaneInfo,
+  ViewApi,
   ViewDisplayInfo,
 } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
@@ -36,6 +39,7 @@ import { DayViewHeader } from "./day-view-header";
 import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
+import { isTimeGridView, toPlainDate } from "./utils";
 
 // The calendar's axes and scroll position require browser measurements.
 const FullCalendarComponent = dynamic(() => import("@fullcalendar/react"), {
@@ -44,15 +48,19 @@ const FullCalendarComponent = dynamic(() => import("@fullcalendar/react"), {
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 
-const TODAY_SLOT_CLASSES = [
-  "calendar-today-column-0",
-  "calendar-today-column-1",
-  "calendar-today-column-2",
-  "calendar-today-column-3",
-  "calendar-today-column-4",
-  "calendar-today-column-5",
-  "calendar-today-column-6",
+// Literal class names so Tailwind generates them; consumed by .calendar-week-slot-lane.
+const TODAY_COLUMN_CLASSES = [
+  "[--calendar-today-column:0]",
+  "[--calendar-today-column:1]",
+  "[--calendar-today-column:2]",
+  "[--calendar-today-column:3]",
+  "[--calendar-today-column:4]",
+  "[--calendar-today-column:5]",
+  "[--calendar-today-column:6]",
 ];
+
+const GRID_COLUMN_BORDER =
+  "border-l border-(--calendar-grid-border) first:border-l-0";
 
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Month]: {
@@ -83,38 +91,73 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
 };
 
-function parseZonedDateTime(iso: string): Temporal.ZonedDateTime {
-  const tz = Temporal.Now.timeZoneId();
-  return /(?:Z|[+-]\d{2}:\d{2})$/.test(iso)
-    ? Temporal.Instant.from(iso).toZonedDateTimeISO(tz)
-    : Temporal.PlainDateTime.from(iso).toZonedDateTime(tz);
+const toHour12 = (hour: number) => hour % 12 || 12;
+
+const getEventColor = (title: string) =>
+  createPrng(title).shuffle(backgroundColors)[0]!;
+
+function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
+  return start && !allDay ? formatTimeRange(start, end ?? start) : "";
 }
 
-function formatCompactTimeRange(startStr: string, endStr: string): string {
-  if (!startStr.includes("T")) return "";
+function getDurationOption(view: ViewApi, name: string): number {
+  return (view.getOption(name) as { milliseconds: number }).milliseconds;
+}
 
-  const start = parseZonedDateTime(startStr);
-  const end = endStr.includes("T") ? parseZonedDateTime(endStr) : start;
+/** The time grid body is the widest vertical scroller in a view. */
+function findViewScroller(viewEl: HTMLElement) {
+  return Array.from(viewEl.querySelectorAll("div"))
+    .filter(isVerticalScroller)
+    .sort((a, b) => b.clientWidth - a.clientWidth)[0];
+}
 
-  if (start.epochMilliseconds === end.epochMilliseconds) {
-    const hour12 = start.hour % 12 || 12;
-    const min = String(start.minute).padStart(2, "0");
-    const period = start.hour >= 12 ? "PM" : "AM";
-    return `${hour12}:${min} ${period}`;
-  }
+/**
+ * Calls `onReady` once a newly mounted time grid has laid out and applied its
+ * initial `scrollTime`. Returns the observer still waiting on layout, if any.
+ */
+function watchTimeGridReady(
+  viewEl: HTMLElement,
+  view: ViewApi,
+  scroller: HTMLElement | undefined,
+  scrollBeforePaint: boolean,
+  onReady: () => void,
+) {
+  const scrollTime = getDurationOption(view, "scrollTime");
+  const slotMinTime = getDurationOption(view, "slotMinTime");
+  const needsScroll = scrollTime > slotMinTime;
+  let isReady = false;
 
-  const formatPart = (zdt: Temporal.ZonedDateTime, includePeriod: boolean) => {
-    const hour12 = zdt.hour % 12 || 12;
-    const min =
-      zdt.minute === 0 ? "" : `:${String(zdt.minute).padStart(2, "0")}`;
-    const period = includePeriod ? (zdt.hour >= 12 ? "PM" : "AM") : "";
-    return `${hour12}${min}${period}`;
+  const check = () => {
+    // New time grids already have CSS-sized slots. Position them before
+    // paint without blanking a calendar that has finished its first load.
+    if (scroller && scrollBeforePaint && needsScroll && !scroller.scrollTop) {
+      const slotDuration = getDurationOption(view, "slotDuration");
+      const slot = viewEl.querySelector(".calendar-slot-header");
+      const slotHeight = slot?.getBoundingClientRect().height ?? 0;
+      if (slot && slotHeight > 0 && slotDuration > 0) {
+        scroller.scrollTop =
+          getOffsetWithin(slot, scroller) +
+          ((scrollTime - slotMinTime) / slotDuration) * slotHeight;
+      }
+    }
+    if (
+      !isReady &&
+      (!scroller ||
+        (scroller.clientHeight > 0 &&
+          (!needsScroll ||
+            scroller.scrollTop > 0 ||
+            scroller.scrollHeight <= scroller.clientHeight)))
+    ) {
+      isReady = true;
+      onReady();
+    }
   };
 
-  const startIsPm = start.hour >= 12;
-  const endIsPm = end.hour >= 12;
-  const samePeriod = startIsPm === endIsPm;
-  return `${formatPart(start, !samePeriod)}–${formatPart(end, true)}`;
+  check();
+  if (isReady || !scroller) return null;
+  const observer = new ResizeObserver(check);
+  observer.observe(scroller);
+  return observer;
 }
 
 function getDayHeaderClass(info: DayHeaderInfo) {
@@ -122,17 +165,14 @@ function getDayHeaderClass(info: DayHeaderInfo) {
     return "overflow-hidden [&>[aria-hidden=true]]:w-full";
   }
   if (info.view.type === CalendarView.Month) {
-    return "border-l border-(--calendar-grid-border) first:border-l-0";
+    return GRID_COLUMN_BORDER;
   }
   return cn(
     "overflow-hidden",
-    info.view.type !== CalendarView.Day &&
-      cn(
-        "border-l border-(--calendar-grid-border) first:border-l-0",
-        info.isToday &&
-          "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
-        isOddDay(info.dow, FIRST_DAY_OF_WEEK) && "bg-muted",
-      ),
+    GRID_COLUMN_BORDER,
+    info.isToday &&
+      "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
+    isOddDay(info.dow, FIRST_DAY_OF_WEEK) && "bg-muted",
   );
 }
 
@@ -151,10 +191,7 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
 }
 
 function getDayLaneClass(info: DayLaneInfo) {
-  return cn(
-    info.view.type !== CalendarView.Day &&
-      "border-l border-(--calendar-grid-border) first:border-l-0",
-  );
+  return info.view.type === CalendarView.Day ? "" : GRID_COLUMN_BORDER;
 }
 
 function getDayCellClass(info: DayCellInfo) {
@@ -180,16 +217,14 @@ function renderDayCellTopContent(info: DayCellInfo) {
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {
-  const viewStart = Temporal.PlainDate.from(
-    info.view.calendar.formatIso(info.view.currentStart, true),
-  );
-  const todayIndex = viewStart.until(Temporal.Now.plainDateISO()).days;
+  const todayIndex = toPlainDate(info.view.calendar, info.view.currentStart)
+    .until(Temporal.Now.plainDateISO()).days;
 
   return cn(
     "min-h-(--calendar-slot-min-height)! border-t border-(--calendar-grid-border)",
     info.isMinor && "border-dotted",
     info.view.type === CalendarView.Week &&
-      cn("calendar-week-slot-lane", TODAY_SLOT_CLASSES[todayIndex]),
+      cn("calendar-week-slot-lane", TODAY_COLUMN_CLASSES[todayIndex]),
     info.view.type === CalendarView.Day &&
       todayIndex === 0 &&
       "calendar-day-slot-today",
@@ -197,25 +232,21 @@ function getSlotLaneClass(info: SlotLaneInfo) {
 }
 
 function renderSlotHeaderContent(info: SlotHeaderInfo) {
-  const totalMinutes = Math.floor((info.time?.milliseconds ?? 0) / 60_000);
-  const hour24 = Math.floor(totalMinutes / 60) % 24;
-  const hour12 = hour24 % 12 || 12;
-  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour = Math.floor((info.time?.milliseconds ?? 0) / 3_600_000) % 24;
 
   return (
     <div className="w-(--calendar-time-axis-width) pr-2 pl-2">
-      <span className="font-medium">{hour12}</span>
+      <span className="font-medium">{toHour12(hour)}</span>
       <span className="pl-0.5 align-[0.5px] text-xs text-muted-foreground">
-        {period}
+        {hour >= 12 ? "PM" : "AM"}
       </span>
     </div>
   );
 }
 
 function renderNowIndicatorHeaderContent(info: NowIndicatorHeaderInfo) {
-  const h = info.date.getHours() % 12 || 12;
-  const m = String(info.date.getMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
+  const minutes = String(info.date.getMinutes()).padStart(2, "0");
+  return `${toHour12(info.date.getHours())}:${minutes}`;
 }
 
 function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {
@@ -282,80 +313,23 @@ export function FullCalendar({
 
   const handleViewDidMount = useCallback(
     (info: ViewDisplayInfo & { el: HTMLElement }) => {
-      const scroller = Array.from(info.el.querySelectorAll("div"))
-        .filter((el) =>
-          ["auto", "scroll"].includes(getComputedStyle(el).overflowY),
-        )
-        .sort((a, b) => b.clientWidth - a.clientWidth)[0];
+      const scroller = findViewScroller(info.el);
       setIsScrolled((scroller?.scrollTop ?? 0) > 0);
       if (initializedViews.current.has(info.el)) {
         setIsCalendarReady(true);
       } else {
         initializingView.current = info.el;
         if (!hasInitializedCalendar.current) setIsCalendarReady(false);
-        if (
-          info.view.type !== CalendarView.Week &&
-          info.view.type !== CalendarView.Day
-        ) {
-          completeInitialization();
+        if (isTimeGridView(info.view.type)) {
+          initializationObserver.current = watchTimeGridReady(
+            info.el,
+            info.view,
+            scroller,
+            hasInitializedCalendar.current,
+            completeInitialization,
+          );
         } else {
-          const scrollTime = info.view.getOption("scrollTime") as {
-            milliseconds: number;
-          };
-          const slotMinTime = info.view.getOption("slotMinTime") as {
-            milliseconds: number;
-          };
-          const needsScroll =
-            scrollTime.milliseconds > slotMinTime.milliseconds;
-
-          const checkInitialScroll = () => {
-            // New time grids already have CSS-sized slots. Position them before
-            // paint without blanking a calendar that has finished its first load.
-            if (
-              hasInitializedCalendar.current &&
-              needsScroll &&
-              scroller?.scrollTop === 0
-            ) {
-              const slotDuration = info.view.getOption("slotDuration") as {
-                milliseconds: number;
-              };
-              const slotBounds = info.el
-                .querySelector(".calendar-slot-header")
-                ?.getBoundingClientRect();
-              if (
-                slotBounds &&
-                slotBounds.height > 0 &&
-                slotDuration.milliseconds > 0
-              ) {
-                const slotOrigin =
-                  slotBounds.top -
-                  scroller.getBoundingClientRect().top -
-                  scroller.clientTop;
-                scroller.scrollTop =
-                  slotOrigin +
-                  ((scrollTime.milliseconds - slotMinTime.milliseconds) /
-                    slotDuration.milliseconds) *
-                    slotBounds.height;
-              }
-            }
-            if (
-              !scroller ||
-              (scroller.clientHeight > 0 &&
-                (!needsScroll ||
-                  scroller.scrollTop > 0 ||
-                  scroller.scrollHeight <= scroller.clientHeight))
-            ) {
-              completeInitialization();
-            }
-          };
-
-          if (scroller) {
-            initializationObserver.current = new ResizeObserver(
-              checkInitialScroll,
-            );
-            initializationObserver.current.observe(scroller);
-          }
-          checkInitialScroll();
+          completeInitialization();
         }
       }
       onViewDidMount?.(info);
@@ -414,34 +388,19 @@ export function FullCalendar({
 
   const mergedViews = useMemo(() => {
     if (!views) return DEFAULT_VIEWS;
-    return {
-      ...DEFAULT_VIEWS,
-      ...views,
-      [CalendarView.Week]: {
-        ...DEFAULT_VIEWS[CalendarView.Week],
-        ...views[CalendarView.Week],
-      },
-      [CalendarView.Day]: {
-        ...DEFAULT_VIEWS[CalendarView.Day],
-        ...views[CalendarView.Day],
-      },
-      [CalendarView.Month]: {
-        ...DEFAULT_VIEWS[CalendarView.Month],
-        ...views[CalendarView.Month],
-      },
-    };
+    const merged = { ...DEFAULT_VIEWS, ...views };
+    for (const [name, defaults] of Object.entries(DEFAULT_VIEWS)) {
+      merged[name] = { ...defaults, ...views[name] };
+    }
+    return merged;
   }, [views]);
 
-  // Initialize the scroll position to 2 hours before the now indicator, clamped to 00:00:00.
+  // Start scrolled to 2 hours before now, clamped to midnight.
   const defaultScrollTime = useMemo(() => {
-    const now = Temporal.Now.zonedDateTimeISO();
-    const twoHoursAgo = now.subtract({ hours: 2 });
-    const clampedTime =
-      Temporal.PlainDate.compare(twoHoursAgo.toPlainDate(), now.toPlainDate()) <
-      0
-        ? new Temporal.PlainTime(0, 0, 0)
-        : twoHoursAgo.toPlainTime();
-    return clampedTime.toString({ smallestUnit: "second" });
+    const now = Temporal.Now.plainTimeISO();
+    return now.hour < 2
+      ? "00:00:00"
+      : now.subtract({ hours: 2 }).toString({ smallestUnit: "second" });
   }, []);
 
   // Let the selected view respond to the available calendar width.
@@ -449,15 +408,10 @@ export function FullCalendar({
     const container = calendarContainerRef.current;
     if (!container) return;
 
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
+    const observer = new ResizeObserver(([entry]) => {
       const width =
-        entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
-      if (!width) return;
-
-      const narrow = width < DAYVIEW_TRIGGER_WIDTH_PX;
-      setIsNarrow(narrow);
+        entry?.borderBoxSize[0]?.inlineSize ?? entry?.contentRect.width;
+      if (width) setIsNarrow(width < DAYVIEW_TRIGGER_WIDTH_PX);
     });
 
     observer.observe(container);
@@ -466,11 +420,8 @@ export function FullCalendar({
 
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
-      const isoDate = info.view.calendar.formatIso(
-        info.view.calendar.getDate(),
-        true,
-      );
-      const nextDate = Temporal.PlainDate.from(isoDate.slice(0, 10));
+      const { calendar } = info.view;
+      const nextDate = toPlainDate(calendar, calendar.getDate());
       setCurrentDate((prev) => (prev.equals(nextDate) ? prev : nextDate));
       onDatesSet?.(info);
     },
@@ -555,11 +506,9 @@ export function FullCalendar({
         viewWillUnmount={handleViewWillUnmount}
         {...opts}
       />
-      {isCalendarReady &&
-        nowMarker &&
-        (viewType === CalendarView.Day || viewType === CalendarView.Week) && (
-          <FullCalendarNowButton marker={nowMarker} />
-        )}
+      {isCalendarReady && nowMarker && isTimeGridView(viewType) && (
+        <FullCalendarNowButton marker={nowMarker} />
+      )}
     </div>
   );
 }
@@ -587,11 +536,8 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
 }
 
 function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
-  const color = useMemo(
-    () => createPrng(event.title).shuffle(backgroundColors)[0]!,
-    [event.title],
-  );
-  const timeRangeLabel = formatCompactTimeRange(event.startStr, event.endStr);
+  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const timeRangeLabel = getEventTimeLabel(event);
 
   return (
     <div
@@ -620,15 +566,8 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 }
 
 function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
-  const color = useMemo(() => {
-    const prng = createPrng(event.title);
-    return prng.shuffle(backgroundColors)[0]!;
-  }, [event.title]);
-
-  const timeRangeLabel = useMemo(
-    () => formatCompactTimeRange(event.startStr, event.endStr),
-    [event.startStr, event.endStr],
-  );
+  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const timeRangeLabel = getEventTimeLabel(event);
 
   const [innerEventRef, innerEventBounds] = useMeasure();
   const [titleRef, titleBounds] = useMeasure();

@@ -2,8 +2,9 @@
 
 import { CalendarView } from "@/components/fullcalendar";
 import { ListStateWrapper } from "@/components/members/list";
-import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
+import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
+import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
@@ -34,15 +35,10 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
   );
 }
 
-export function ScheduleListView({ className }: { className?: string }) {
-  const {
-    shifts,
-    isLoadingShifts,
-    selectedDate,
-    dateSelectionId,
-    dateRange,
-    isShiftsReady,
-  } = useSchedulePage();
+export function ScheduleListView() {
+  const { selectedDate, dateSelectionId } = useScheduleNavigation();
+  const { shifts, isLoadingShifts, dateRange, isShiftsReady } =
+    useSchedulePage();
 
   const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
   const dates = useMemo(
@@ -60,7 +56,7 @@ export function ScheduleListView({ className }: { className?: string }) {
 
   return (
     <div ref={rootRef} data-schedule-list className="w-full px-10">
-      <div className={cn("mx-auto max-w-3xl py-4", className)}>
+      <div className="mx-auto max-w-3xl py-4">
         <div className="space-y-4 pb-18">
           {isLoadingShifts && (
             <SkeletonListGroup
@@ -121,5 +117,3 @@ export const scheduleListPlugin: PluginInput = {
     },
   },
 };
-
-export default ScheduleListView;

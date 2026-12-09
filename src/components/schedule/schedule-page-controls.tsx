@@ -5,13 +5,13 @@ import {
   FullCalendarControls,
   FullCalendarToolbar,
   useFullCalendarContext,
-} from "../fullcalendar";
+} from "@/components/fullcalendar";
 import { Temporal } from "@/lib/temporal";
 import { ScheduleDateSelect } from "./schedule-date-select";
-import { useSchedulePage } from "./schedule-page-context";
+import { useScheduleNavigation } from "./schedule-navigation-context";
 
 export function SchedulePageControls() {
-  const { selectedDate, selectDate } = useSchedulePage();
+  const { selectedDate, selectDate } = useScheduleNavigation();
   const { viewType } = useFullCalendarContext();
 
   return (

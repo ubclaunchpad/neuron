@@ -12,3 +12,4 @@ export {
   FullCalendarControls,
   FullCalendarToolbar,
 } from "./fullcalendar-navbar";
+export { toPlainDate } from "./utils";

@@ -1,5 +1,6 @@
 "use client";
 
+import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -16,7 +17,6 @@ import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { FIRST_DAY_OF_WEEK } from "../fullcalendar";
 
 // react-day-picker consumes local JS dates; the schedule keeps plain dates.
 function toPickerDate(date: Temporal.PlainDate) {

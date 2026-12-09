@@ -2,10 +2,14 @@
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CalendarDays, Menu } from "lucide-react";
-import { useScheduleView, type SchedulePeriod } from "./use-schedule-view";
+import {
+  useScheduleNavigation,
+  type ScheduleLayout,
+  type SchedulePeriod,
+} from "./schedule-navigation-context";
 
 export function ScheduleViewControls() {
-  const { period, layout, setPeriod, setLayout } = useScheduleView();
+  const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
 
   return (
     <div className="self-justify-end mr-4 flex items-center gap-3">
@@ -42,7 +46,7 @@ export function ScheduleViewControls() {
         aria-label="Schedule layout"
         value={layout}
         onValueChange={(value) =>
-          value && void setLayout(value as "list" | "calendar")
+          value && void setLayout(value as ScheduleLayout)
         }
       >
         <ToggleGroupItem

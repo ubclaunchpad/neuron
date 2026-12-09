@@ -23,19 +23,14 @@ export type ShiftDateRange = {
 };
 
 type SchedulePageContextValue = {
-  selectedDate: Temporal.PlainDate;
-  dateSelectionId: number;
-  selectDate: (date: Temporal.PlainDate) => void;
-  syncCalendarDate: (date: Temporal.PlainDate) => void;
   dateRange: ShiftDateRange | null;
+  setDateRange: (range: ShiftDateRange) => void;
   isShiftsReady: boolean;
-  selectedShiftId: string | null;
-  openAsideFor: (shiftId: string) => void;
-  closeAside: () => void;
+  isLoadingShifts: boolean;
   shifts: ListShift[];
   calendarShifts: ListShift[];
-  isLoadingShifts: boolean;
-  setDateRange: (range: ShiftDateRange) => void;
+  selectedShiftId: string | null;
+  openAsideFor: (shiftId: string) => void;
 };
 
 export const SchedulePageContext =
@@ -60,18 +55,14 @@ export function SchedulePageProvider({
   children,
 }: SchedulePageProviderProps) {
   const { controller } = useFullCalendarContext();
-  const { selectedDate, dateSelectionId, selectDate, syncCalendarDate } =
-    useScheduleNavigation();
+  const { syncCalendarDate } = useScheduleNavigation();
   const [fallbackInstant] = useState(() => Temporal.Now.instant());
   const [dateRange, setDateRangeState] = useState<ShiftDateRange | null>(null);
 
   const setDateRange = useCallback((next: ShiftDateRange) => {
-    setDateRangeState((prev) => {
-      if (prev && prev.start.equals(next.start) && prev.end.equals(next.end)) {
-        return prev;
-      }
-      return next;
-    });
+    setDateRangeState((prev) =>
+      prev?.start.equals(next.start) && prev.end.equals(next.end) ? prev : next,
+    );
   }, []);
 
   const { shifts, monthShifts, query } = useShiftRange({
@@ -106,49 +97,33 @@ export function SchedulePageProvider({
   }, [shiftId, shiftData?.startAt, controller, syncCalendarDate]);
 
   const openAsideFor = useCallback(
-    (id: string) => {
-      void setShiftId(id);
-    },
+    (id: string) => void setShiftId(id),
     [setShiftId],
   );
-
-  const closeAside = useCallback(() => {
-    void setShiftId(null);
-  }, [setShiftId]);
 
   const isLoadingShifts = dateRange === null || query.isLoading;
   const isShiftsReady = dateRange !== null && query.isSuccess;
 
   const value = useMemo(
     () => ({
-      selectedDate,
-      dateSelectionId,
-      selectDate,
-      syncCalendarDate,
       dateRange,
+      setDateRange,
       isShiftsReady,
-      selectedShiftId: shiftId,
-      openAsideFor,
-      closeAside,
+      isLoadingShifts,
       shifts,
       calendarShifts: monthShifts,
-      isLoadingShifts,
-      setDateRange,
+      selectedShiftId: shiftId,
+      openAsideFor,
     }),
     [
-      selectedDate,
-      dateSelectionId,
-      selectDate,
-      syncCalendarDate,
       dateRange,
+      setDateRange,
       isShiftsReady,
-      shiftId,
-      openAsideFor,
-      closeAside,
+      isLoadingShifts,
       shifts,
       monthShifts,
-      isLoadingShifts,
-      setDateRange,
+      shiftId,
+      openAsideFor,
     ],
   );
 

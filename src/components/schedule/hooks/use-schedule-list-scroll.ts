@@ -1,20 +1,28 @@
 "use client";
 
+import {
+  getOffsetWithin,
+  getScrollParent,
+  preferredScrollBehavior,
+} from "@/lib/dom";
 import { closestScheduleDay } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { ShiftDateRange } from "../schedule-page-context";
 
-function getScrollContainer(element: HTMLElement) {
-  for (
-    let parent = element.parentElement;
-    parent;
-    parent = parent.parentElement
-  ) {
-    if (["auto", "scroll"].includes(getComputedStyle(parent).overflowY))
-      return parent;
-  }
-  return null;
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+
+function cancelFrame(frameRef: RefObject<number | null>) {
+  if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+  frameRef.current = null;
 }
 
 export function useScheduleListScroll({
@@ -35,31 +43,20 @@ export function useScheduleListScroll({
   const frameRef = useRef<number | null>(null);
   const requestKey = `${selectedDate.toString()}:${selectionId}`;
 
+  // Any user scroll input abandons the pending/in-flight programmatic scroll.
   useEffect(() => {
-    const root = rootRef.current;
-    const scroller = root && getScrollContainer(root);
+    const scroller = rootRef.current && getScrollParent(rootRef.current);
     if (!scroller) return;
-    const stopScroll = () =>
+    const stopScroll = () => {
+      cancelFrame(frameRef);
       scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
+    };
     const cancel = () => {
       lastHandled.current = requestKey;
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
       stopScroll();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        [
-          "ArrowUp",
-          "ArrowDown",
-          "PageUp",
-          "PageDown",
-          "Home",
-          "End",
-          " ",
-        ].includes(event.key)
-      )
-        cancel();
+      if (SCROLL_KEYS.has(event.key)) cancel();
     };
     scroller.addEventListener("wheel", cancel, { passive: true });
     scroller.addEventListener("touchstart", cancel, { passive: true });
@@ -70,8 +67,6 @@ export function useScheduleListScroll({
       scroller.removeEventListener("touchstart", cancel);
       scroller.removeEventListener("pointerdown", cancel);
       scroller.removeEventListener("keydown", onKeyDown);
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
       stopScroll();
     };
   }, [requestKey]);
@@ -96,7 +91,7 @@ export function useScheduleListScroll({
       frameRef.current = null;
       if (lastHandled.current === requestKey) return;
       const root = rootRef.current;
-      const scroller = root && getScrollContainer(root);
+      const scroller = root && getScrollParent(root);
       if (!root || !scroller) return;
       const targetDate = closestScheduleDay(dates, selectedDate);
       if (!targetDate) {
@@ -109,22 +104,12 @@ export function useScheduleListScroll({
       );
       if (!target) return;
       scroller.scrollTo({
-        top:
-          scroller.scrollTop +
-          target.getBoundingClientRect().top -
-          scroller.getBoundingClientRect().top -
-          scroller.clientTop -
-          16,
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+        top: scroller.scrollTop + getOffsetWithin(target, scroller) - 16,
+        behavior: preferredScrollBehavior(),
       });
       lastHandled.current = requestKey;
     });
-    return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    };
+    return () => cancelFrame(frameRef);
   }, [requestKey, selectedDate, dates, dateRange, isReady]);
 
   return rootRef;

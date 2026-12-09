@@ -21,7 +21,6 @@ type FullCalendarContextValue = {
   isNarrow: boolean;
   setIsNarrow: Dispatch<SetStateAction<boolean>>;
   viewType: string | undefined;
-  viewTitle: string | undefined;
 };
 
 const FullCalendarContext = createContext<FullCalendarContextValue | null>(
@@ -40,7 +39,6 @@ export function FullCalendarProvider({
   const [isNarrow, setIsNarrow] = useState(false);
 
   const viewType = controller.view?.type;
-  const viewTitle = controller.view?.title;
 
   const value = useMemo(
     () => ({
@@ -50,9 +48,8 @@ export function FullCalendarProvider({
       isNarrow,
       setIsNarrow,
       viewType,
-      viewTitle,
     }),
-    [controller, currentDate, isNarrow, viewType, viewTitle],
+    [controller, currentDate, isNarrow, viewType],
   );
 
   return (

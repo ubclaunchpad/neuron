@@ -13,7 +13,7 @@ import {
 } from "react";
 
 export type SchedulePeriod = "day" | "week" | "month";
-type ScheduleLayout = "calendar" | "list";
+export type ScheduleLayout = "calendar" | "list";
 
 const navigationParsers = {
   view: parseAsStringEnum<ScheduleLayout>(["calendar", "list"]).withDefault(

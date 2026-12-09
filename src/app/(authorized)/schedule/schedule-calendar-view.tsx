@@ -5,8 +5,8 @@ import {
   FullCalendar,
   useFullCalendarContext,
 } from "@/components/fullcalendar";
+import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
-import { useScheduleView } from "@/components/schedule/use-schedule-view";
 import { Temporal } from "@/lib/temporal";
 import type {
   DatesSetInfo,
@@ -21,15 +21,15 @@ const SCHEDULE_PLUGINS: PluginInput[] = [scheduleListPlugin, interactionPlugin];
 
 export function ScheduleCalendarView() {
   const { controller, isNarrow, viewType } = useFullCalendarContext();
-  const { layout, period, showCalendarDay } = useScheduleView();
   const {
-    calendarShifts,
-    openAsideFor,
-    setDateRange,
+    layout,
+    period,
+    showCalendarDay,
     selectedDate,
     selectDate,
     syncCalendarDate,
-  } = useSchedulePage();
+  } = useScheduleNavigation();
+  const { calendarShifts, openAsideFor, setDateRange } = useSchedulePage();
 
   const selectedView =
     layout === "list"

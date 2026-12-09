@@ -35,10 +35,11 @@
 .calendar-now-indicator:not([style]) {
   visibility: hidden;
 }
-/* Put day shading on the slot layer; native day/event stacking stays untouched. */
+/* Put day shading on the slot layer; native day/event stacking stays untouched.
+   --calendar-today-column (0-6) is set per lane; the -1 default puts today off-screen. */
 .calendar-week-slot-lane {
-  --calendar-today-start: 0%;
-  --calendar-today-end: 0%;
+  --calendar-today-start: calc(var(--calendar-today-column, -1) * 100% / 7);
+  --calendar-today-end: calc(var(--calendar-today-start) + 100% / 7);
   background-image:
     linear-gradient(
       to right,
@@ -54,35 +55,6 @@
       transparent calc(100% / 7),
       transparent calc(200% / 7)
     );
-}
-
-.calendar-today-column-0 {
-  --calendar-today-start: 0%;
-  --calendar-today-end: calc(100% / 7);
-}
-.calendar-today-column-1 {
-  --calendar-today-start: calc(100% / 7);
-  --calendar-today-end: calc(200% / 7);
-}
-.calendar-today-column-2 {
-  --calendar-today-start: calc(200% / 7);
-  --calendar-today-end: calc(300% / 7);
-}
-.calendar-today-column-3 {
-  --calendar-today-start: calc(300% / 7);
-  --calendar-today-end: calc(400% / 7);
-}
-.calendar-today-column-4 {
-  --calendar-today-start: calc(400% / 7);
-  --calendar-today-end: calc(500% / 7);
-}
-.calendar-today-column-5 {
-  --calendar-today-start: calc(500% / 7);
-  --calendar-today-end: calc(600% / 7);
-}
-.calendar-today-column-6 {
-  --calendar-today-start: calc(600% / 7);
-  --calendar-today-end: 100%;
 }
 
 .calendar-week-as-day .calendar-day-slot-today {

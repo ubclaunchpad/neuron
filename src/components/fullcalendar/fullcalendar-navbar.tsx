@@ -22,7 +22,8 @@ export function FullCalendarToolbar({
   );
 }
 
-export function FullCalendarControls({ onToday }: { onToday?: () => void }) {
+/** `onToday` owns the date selection, so it replaces `controller.today()`. */
+export function FullCalendarControls({ onToday }: { onToday: () => void }) {
   const { controller } = useFullCalendarContext();
   const buttons = controller.getButtonState();
 
@@ -44,12 +45,7 @@ export function FullCalendarControls({ onToday }: { onToday?: () => void }) {
       >
         <ChevronRight />
       </Button>
-      <Button
-        variant="ghost"
-        onClick={onToday ?? (() => controller.today())}
-        disabled={!onToday && buttons.today.isDisabled}
-        aria-label={onToday ? "Today" : buttons.today.hint || "Today"}
-      >
+      <Button variant="ghost" onClick={onToday}>
         Today
       </Button>
     </ButtonGroup>

@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { createPrng } from "@/utils/prngUtils";
 import type {
   CalendarOptions,
-  DatesSetInfo,
   DayCellInfo,
   DayHeaderInfo,
   DayLaneInfo,
@@ -267,15 +266,13 @@ function FullCalendarBody({
   initialView,
   initialScrollTime,
   slotMinHeight = 40,
-  datesSet: onDatesSet,
   viewDidMount: onViewDidMount,
   viewWillUnmount: onViewWillUnmount,
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
-  const { controller, setCurrentDate, setIsNarrow, viewType } =
-    useFullCalendarContext();
+  const { controller, setIsNarrow, viewType } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -375,16 +372,6 @@ function FullCalendarBody({
     return () => observer.disconnect();
   }, [setIsNarrow]);
 
-  const handleDatesSet = useCallback(
-    (info: DatesSetInfo) => {
-      const { calendar } = info.view;
-      const nextDate = toPlainDate(calendar, calendar.getDate());
-      setCurrentDate((prev) => (prev.equals(nextDate) ? prev : nextDate));
-      onDatesSet?.(info);
-    },
-    [setCurrentDate, onDatesSet],
-  );
-
   return (
     <div
       style={
@@ -448,7 +435,6 @@ function FullCalendarBody({
         columnEventClass="calendar-event calendar-event-card my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-accent"
         columnEventInnerClass="h-full p-0"
         eventContent={renderEventContent}
-        datesSet={handleDatesSet}
         viewDidMount={handleViewDidMount}
         viewWillUnmount={handleViewWillUnmount}
         {...opts}

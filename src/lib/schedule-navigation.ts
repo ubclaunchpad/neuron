@@ -1,5 +1,8 @@
 import { Temporal } from "./temporal";
 
+export type SchedulePeriod = "day" | "week" | "month";
+export type ScheduleLayout = "calendar" | "list";
+
 export function parseScheduleDate(value: string): Temporal.PlainDate | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   try {
@@ -9,10 +12,20 @@ export function parseScheduleDate(value: string): Temporal.PlainDate | null {
   }
 }
 
+/** The period on screen: the list shows a month and narrow weeks show a day. */
+export function getDisplayedSchedulePeriod(
+  layout: ScheduleLayout,
+  period: SchedulePeriod,
+  isNarrow: boolean,
+): SchedulePeriod {
+  if (layout === "list") return "month";
+  return period === "week" && isNarrow ? "day" : period;
+}
+
 /** FullCalendar's visible range, available before the calendar mounts. */
 export function getScheduleDateRange(
   date: Temporal.PlainDate,
-  period: "day" | "week" | "month",
+  period: SchedulePeriod,
   {
     monthGrid = false,
     firstDay = 0,

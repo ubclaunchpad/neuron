@@ -8,6 +8,12 @@ import {
   type SchedulePeriod,
 } from "./schedule-navigation-context";
 
+const PERIOD_OPTIONS = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+] as const satisfies { value: SchedulePeriod; label: string }[];
+
 export function ScheduleViewControls() {
   const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
 
@@ -23,13 +29,7 @@ export function ScheduleViewControls() {
             value && void setPeriod(value as SchedulePeriod)
           }
         >
-          {(
-            [
-              { value: "day", label: "Day" },
-              { value: "week", label: "Week" },
-              { value: "month", label: "Month" },
-            ] as const
-          ).map(({ value, label }) => (
+          {PERIOD_OPTIONS.map(({ value, label }) => (
             <ToggleGroupItem
               key={value}
               value={value}

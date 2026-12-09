@@ -1,6 +1,10 @@
 "use client";
 
-import { parseScheduleDate } from "@/lib/schedule-navigation";
+import {
+  parseScheduleDate,
+  type ScheduleLayout,
+  type SchedulePeriod,
+} from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 import { createParser, parseAsStringEnum, useQueryStates } from "nuqs";
 import {
@@ -12,8 +16,7 @@ import {
   type PropsWithChildren,
 } from "react";
 
-export type SchedulePeriod = "day" | "week" | "month";
-export type ScheduleLayout = "calendar" | "list";
+export type { ScheduleLayout, SchedulePeriod };
 
 const navigationParsers = {
   view: parseAsStringEnum<ScheduleLayout>(["calendar", "list"]).withDefault(

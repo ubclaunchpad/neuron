@@ -3,12 +3,16 @@
 import {
   CalendarView,
   FullCalendar,
+  toPlainDate,
   useFullCalendarContext,
 } from "@/components/fullcalendar";
 import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { Temporal } from "@/lib/temporal";
-import { scheduleScrollTime } from "@/lib/schedule-navigation";
+import {
+  getDisplayedSchedulePeriod,
+  scheduleScrollTime,
+} from "@/lib/schedule-navigation";
 import type {
   CalendarApi,
   DateClickInfo,
@@ -22,6 +26,12 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { scheduleListPlugin } from "./schedule-list-view";
 
 const SCHEDULE_PLUGINS: PluginInput[] = [scheduleListPlugin, interactionPlugin];
+
+const PERIOD_VIEWS = {
+  day: CalendarView.Day,
+  week: CalendarView.Week,
+  month: CalendarView.Month,
+} as const;
 
 export function ScheduleCalendarView() {
   const { controller, isNarrow, viewType } = useFullCalendarContext();
@@ -41,14 +51,9 @@ export function ScheduleCalendarView() {
     isLoadingSelectedShift,
   } = useSchedulePage();
 
+  const displayedPeriod = getDisplayedSchedulePeriod(layout, period, isNarrow);
   const selectedView =
-    layout === "list"
-      ? CalendarView.List
-      : {
-          day: CalendarView.Day,
-          week: isNarrow ? CalendarView.Day : CalendarView.Week,
-          month: CalendarView.Month,
-        }[period];
+    layout === "list" ? CalendarView.List : PERIOD_VIEWS[displayedPeriod];
   const [initialView] = useState(selectedView);
   const [initialDate] = useState(() => selectedDate.toString());
 
@@ -59,8 +64,9 @@ export function ScheduleCalendarView() {
       view.calendar.changeView(selectedView, selectedDate.toString());
       return;
     }
-    const currentDate = view.calendar.formatIso(view.calendar.getDate(), true);
-    if (currentDate !== selectedDate.toString()) {
+    if (
+      !toPlainDate(view.calendar, view.calendar.getDate()).equals(selectedDate)
+    ) {
       controller.gotoDate(selectedDate.toString());
     }
   }, [selectedDate, selectedView, controller, viewType]);
@@ -95,30 +101,23 @@ export function ScheduleCalendarView() {
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {
       openAsideFor(info.event.id);
-      if (info.event.startStr.includes("T")) {
-        const eventDate = Temporal.Instant.from(info.event.startStr)
-          .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-          .toPlainDate();
-        selectDate(eventDate);
-      }
+      const { start, allDay } = info.event;
+      if (start && !allDay) selectDate(toPlainDate(info.view.calendar, start));
     },
     [openAsideFor, selectDate],
   );
 
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
-      syncCalendarDate(
-        Temporal.PlainDate.from(
-          info.view.calendar.formatIso(info.view.calendar.getDate(), true),
-        ),
-      );
+      const { calendar } = info.view;
+      syncCalendarDate(toPlainDate(calendar, calendar.getDate()));
     },
     [syncCalendarDate],
   );
 
   const openCalendarDay = useCallback(
-    (date: string) => {
-      selectDate(Temporal.PlainDate.from(date));
+    (date: Temporal.PlainDate) => {
+      selectDate(date);
       void showCalendarDay();
     },
     [selectDate, showCalendarDay],
@@ -127,18 +126,19 @@ export function ScheduleCalendarView() {
   // these callbacks stable so list scroll state survives unrelated renders.
   const handleDateClick = useCallback(
     (info: DateClickInfo) => {
-      if (info.view.type === CalendarView.Month) openCalendarDay(info.dateStr);
+      if (info.view.type === CalendarView.Month)
+        openCalendarDay(toPlainDate(info.view.calendar, info.date));
     },
     [openCalendarDay],
   );
   const handleNavLinkDayClick = useCallback(
     function (this: CalendarApi, date: Date) {
-      openCalendarDay(this.formatIso(date, true));
+      openCalendarDay(toPlainDate(this, date));
     },
     [openCalendarDay],
   );
   const handleMoreLinkClick = useCallback<MoreLinkHandler>(
-    (info) => openCalendarDay(info.view.calendar.formatIso(info.date, true)),
+    (info) => openCalendarDay(toPlainDate(info.view.calendar, info.date)),
     [openCalendarDay],
   );
 

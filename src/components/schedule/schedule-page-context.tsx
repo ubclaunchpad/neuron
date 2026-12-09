@@ -4,7 +4,10 @@ import {
   FIRST_DAY_OF_WEEK,
   useFullCalendarContext,
 } from "@/components/fullcalendar";
-import { getScheduleDateRange } from "@/lib/schedule-navigation";
+import {
+  getDisplayedSchedulePeriod,
+  getScheduleDateRange,
+} from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
@@ -65,11 +68,7 @@ export function SchedulePageProvider({
     () =>
       getScheduleDateRange(
         selectedDate,
-        layout === "list"
-          ? "month"
-          : period === "week" && isNarrow
-            ? "day"
-            : period,
+        getDisplayedSchedulePeriod(layout, period, isNarrow),
         {
           firstDay: FIRST_DAY_OF_WEEK,
           monthGrid: layout === "calendar" && period === "month",

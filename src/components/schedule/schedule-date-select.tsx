@@ -69,18 +69,10 @@ export function ScheduleDateSelect({
           autoFocus
           captionLayout="dropdown"
           startMonth={toPickerDate(
-            value.with({
-              year: Math.max(0, value.year - 10),
-              month: 1,
-              day: 1,
-            }),
+            value.subtract({ years: 10 }).with({ month: 1, day: 1 }),
           )}
           endMonth={toPickerDate(
-            value.with({
-              year: Math.min(9999, value.year + 10),
-              month: 12,
-              day: 31,
-            }),
+            value.add({ years: 10 }).with({ month: 12, day: 31 }),
           )}
           className="[--cell-size:--spacing(9)]"
           onSelect={(date) => {

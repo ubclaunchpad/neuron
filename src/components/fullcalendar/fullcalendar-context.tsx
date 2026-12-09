@@ -1,6 +1,5 @@
 "use client";
 
-import { Temporal } from "@/lib/temporal";
 import {
   type CalendarController,
   useCalendarController,
@@ -16,8 +15,6 @@ import {
 
 type FullCalendarContextValue = {
   controller: CalendarController;
-  currentDate: Temporal.PlainDate;
-  setCurrentDate: Dispatch<SetStateAction<Temporal.PlainDate>>;
   isNarrow: boolean;
   setIsNarrow: Dispatch<SetStateAction<boolean>>;
   viewType: string | undefined;
@@ -33,9 +30,6 @@ export function FullCalendarProvider({
   children: React.ReactNode;
 }) {
   const controller = useCalendarController();
-  const [currentDate, setCurrentDate] = useState<Temporal.PlainDate>(() =>
-    Temporal.Now.plainDateISO(),
-  );
   const [isNarrow, setIsNarrow] = useState(false);
 
   const viewType = controller.view?.type;
@@ -43,13 +37,11 @@ export function FullCalendarProvider({
   const value = useMemo(
     () => ({
       controller,
-      currentDate,
-      setCurrentDate,
       isNarrow,
       setIsNarrow,
       viewType,
     }),
-    [controller, currentDate, isNarrow, viewType],
+    [controller, isNarrow, viewType],
   );
 
   return (

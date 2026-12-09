@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   closestScheduleDay,
+  getDisplayedSchedulePeriod,
   getScheduleDateRange,
   parseScheduleDate,
   scheduleScrollTime,
@@ -51,6 +52,20 @@ describe("schedule date navigation", () => {
 });
 
 describe("schedule range before the calendar mounts", () => {
+  it.each([
+    ["list", "day", false, "month"],
+    ["calendar", "week", true, "day"],
+    ["calendar", "week", false, "week"],
+    ["calendar", "month", true, "month"],
+  ] as const)(
+    "shows a %s %s layout (narrow: %s) as a %s",
+    (layout, period, isNarrow, expected) => {
+      expect(getDisplayedSchedulePeriod(layout, period, isNarrow)).toBe(
+        expected,
+      );
+    },
+  );
+
   const timeZone = "America/Vancouver";
   it.each([
     ["2026-12-04", "day", false, "2026-12-04", "2026-12-05"],

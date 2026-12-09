@@ -4,7 +4,8 @@ import { ListFilter } from "lucide-react";
 import { Button } from "@/components/primitives/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -34,21 +35,23 @@ export function NotificationFilterMenu({
           variant="ghost"
           size="icon-sm"
           tooltip="Filter"
+          aria-label="Filter notifications"
           startIcon={<ListFilter />}
         ></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>Filter</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {(["all", "unread", "archived"] as const).map((f) => (
-          <DropdownMenuCheckboxItem
-            key={f}
-            checked={filter === f}
-            onCheckedChange={() => onFilterChange(f)}
-          >
-            {filterLabels[f]}
-          </DropdownMenuCheckboxItem>
-        ))}
+        <DropdownMenuRadioGroup
+          value={filter}
+          onValueChange={(value) => onFilterChange(value as Filter)}
+        >
+          <DropdownMenuLabel>Filter</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {(["all", "unread", "archived"] as const).map((f) => (
+            <DropdownMenuRadioItem key={f} value={f}>
+              {filterLabels[f]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

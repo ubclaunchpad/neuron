@@ -144,7 +144,7 @@ export function NotificationInbox() {
           {isLoading ? (
             <NotificationInboxSkeleton />
           ) : items.length === 0 ? (
-            <div className="flex items-center justify-center py-8">
+            <div className="px-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">
                 {emptyMessages[filter]}
               </p>

@@ -1,27 +1,29 @@
 "use client";
 
 import { backgroundColors } from "@/components/ui/avatar";
-import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { formatWeekday } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import { createPrng } from "@/utils/prngUtils";
-import FullCalendarComponent, {
-  type CalendarOptions,
-  type DatesSetInfo,
-  type DayCellInfo,
-  type DayHeaderInfo,
-  type DayLaneInfo,
-  type EventDisplayInfo,
-  type NowIndicatorHeaderInfo,
-  type PluginInput,
-  type SlotHeaderInfo,
-  type SlotLaneInfo,
+import type {
+  CalendarOptions,
+  DatesSetInfo,
+  DayCellInfo,
+  DayHeaderInfo,
+  DayLaneInfo,
+  EventDisplayInfo,
+  NowIndicatorHeaderInfo,
+  NowIndicatorLineInfo,
+  PluginInput,
+  SlotHeaderInfo,
+  SlotLaneInfo,
+  ViewDisplayInfo,
 } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useMeasure from "react-use-measure";
 import {
@@ -32,16 +34,32 @@ import {
 } from "./constants";
 import { DayViewHeader } from "./day-view-header";
 import { useFullCalendarContext } from "./fullcalendar-context";
+import "./fullcalendar.css";
+
+// The calendar's axes and scroll position require browser measurements.
+const FullCalendarComponent = dynamic(() => import("@fullcalendar/react"), {
+  ssr: false,
+});
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 
+const TODAY_SLOT_CLASSES = [
+  "calendar-today-column-0",
+  "calendar-today-column-1",
+  "calendar-today-column-2",
+  "calendar-today-column-3",
+  "calendar-today-column-4",
+  "calendar-today-column-5",
+  "calendar-today-column-6",
+];
+
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Week]: {
-    className: "pl-7",
+    className: "pl-7 pr-px",
   },
   [CalendarView.Day]: {
     tableHeaderClass: "[&>div>div:first-child]:hidden",
-    tableBodyClass: "pl-4",
+    tableBodyClass: "calendar-body pl-4",
   },
 };
 
@@ -84,7 +102,7 @@ function getDayHeaderClass(info: DayHeaderInfo) {
     "overflow-hidden",
     info.view.type !== CalendarView.Day &&
       cn(
-        "border-l border-border first:border-l-0",
+        "border-l border-(--calendar-grid-border) first:border-l-0",
         info.isToday &&
           "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
         isOddDay(info.dow, FIRST_DAY_OF_WEEK) && "bg-muted",
@@ -105,21 +123,32 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
 function getDayLaneClass(info: DayLaneInfo) {
   return cn(
     info.view.type !== CalendarView.Day &&
-      "border-l border-border first:border-l-0",
-    info.isToday
-      ? "bg-primary/10"
-      : info.view.type !== CalendarView.Day &&
-          isOddDay(info.dow, FIRST_DAY_OF_WEEK) &&
-          "bg-muted",
+      "border-l border-(--calendar-grid-border) first:border-l-0",
   );
 }
 
 function getDayCellClass(info: DayCellInfo) {
-  return cn("border border-border", info.isToday && "bg-primary/10");
+  return cn(
+    "border border-(--calendar-grid-border)",
+    info.isToday && "bg-primary/10",
+  );
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {
-  return cn("border-t border-border", info.isMinor && "border-dotted");
+  const viewStart = Temporal.PlainDate.from(
+    info.view.calendar.formatIso(info.view.currentStart, true),
+  );
+  const todayIndex = viewStart.until(Temporal.Now.plainDateISO()).days;
+
+  return cn(
+    "min-h-(--calendar-slot-min-height)! border-t border-(--calendar-grid-border)",
+    info.isMinor && "border-dotted",
+    info.view.type === CalendarView.Week &&
+      cn("calendar-week-slot-lane", TODAY_SLOT_CLASSES[todayIndex]),
+    info.view.type === CalendarView.Day &&
+      todayIndex === 0 &&
+      "calendar-day-slot-today",
+  );
 }
 
 function renderSlotHeaderContent(info: SlotHeaderInfo) {
@@ -129,7 +158,7 @@ function renderSlotHeaderContent(info: SlotHeaderInfo) {
   const period = hour24 >= 12 ? "PM" : "AM";
 
   return (
-    <div className="pr-2 pl-2">
+    <div className="w-(--calendar-time-axis-width) pr-2 pl-2">
       <span className="font-medium">{hour12}</span>
       <span className="pl-0.5 align-[0.5px] text-xs text-muted-foreground">
         {period}
@@ -144,6 +173,24 @@ function renderNowIndicatorHeaderContent(info: NowIndicatorHeaderInfo) {
   return `${h}:${m}`;
 }
 
+function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {
+  if (info.view.type !== CalendarView.Week) return null;
+
+  const dayIndex =
+    (info.date.getDay() - info.view.currentStart.getDay() + 7) % 7;
+
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute -top-0.5 border-t-2 border-(--fc-now-indicator-color)/25"
+      style={{
+        left: `calc(${-dayIndex * 100}% - ${dayIndex}px)`,
+        width: "calc(700% + 6px)",
+      }}
+    />
+  );
+}
+
 function renderEventContent(info: EventDisplayInfo) {
   return <CalendarEventContent info={info} />;
 }
@@ -153,13 +200,112 @@ export function FullCalendar({
   plugins,
   views,
   initialView,
+  slotMinHeight = 40,
   datesSet: onDatesSet,
+  viewDidMount: onViewDidMount,
+  viewWillUnmount: onViewWillUnmount,
   ...opts
 }: Omit<CalendarOptions, "class" | "className"> & {
   className?: string;
 }) {
-  const { controller, setCurrentDate, setIsNarrow } = useFullCalendarContext();
+  const { controller, setCurrentDate, setIsNarrow, viewType } =
+    useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isCalendarReady, setIsCalendarReady] = useState(false);
+  const initializedViews = useRef(new WeakSet<HTMLElement>());
+  const initializingView = useRef<HTMLElement | null>(null);
+  const initializationObserver = useRef<ResizeObserver | null>(null);
+
+  const completeInitialization = useCallback(() => {
+    if (initializingView.current) {
+      initializedViews.current.add(initializingView.current);
+      initializingView.current = null;
+    }
+    initializationObserver.current?.disconnect();
+    initializationObserver.current = null;
+    setIsCalendarReady(true);
+  }, []);
+
+  const handleViewDidMount = useCallback(
+    (info: ViewDisplayInfo & { el: HTMLElement }) => {
+      if (initializedViews.current.has(info.el)) {
+        setIsCalendarReady(true);
+      } else {
+        initializingView.current = info.el;
+        setIsCalendarReady(false);
+        if (
+          info.view.type !== CalendarView.Week &&
+          info.view.type !== CalendarView.Day
+        ) {
+          completeInitialization();
+        } else {
+          const scroller = Array.from(info.el.querySelectorAll("div"))
+            .filter((el) =>
+              ["auto", "scroll"].includes(getComputedStyle(el).overflowY),
+            )
+            .sort((a, b) => b.clientWidth - a.clientWidth)[0];
+          const scrollTime = info.view.getOption("scrollTime") as {
+            milliseconds: number;
+          };
+          const slotMinTime = info.view.getOption("slotMinTime") as {
+            milliseconds: number;
+          };
+          const needsScroll =
+            scrollTime.milliseconds > slotMinTime.milliseconds;
+
+          const checkInitialScroll = () => {
+            if (
+              !scroller ||
+              (scroller.clientHeight > 0 &&
+                (!needsScroll ||
+                  scroller.scrollTop > 0 ||
+                  scroller.scrollHeight <= scroller.clientHeight))
+            ) {
+              completeInitialization();
+            }
+          };
+
+          if (scroller) {
+            initializationObserver.current = new ResizeObserver(
+              checkInitialScroll,
+            );
+            initializationObserver.current.observe(scroller);
+          }
+          checkInitialScroll();
+        }
+      }
+      onViewDidMount?.(info);
+    },
+    [completeInitialization, onViewDidMount],
+  );
+
+  const handleViewWillUnmount = useCallback(
+    (info: ViewDisplayInfo & { el: HTMLElement }) => {
+      initializationObserver.current?.disconnect();
+      initializationObserver.current = null;
+      if (initializingView.current === info.el) initializingView.current = null;
+      onViewWillUnmount?.(info);
+    },
+    [onViewWillUnmount],
+  );
+
+  const handleScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest(".calendar-body") &&
+        target.scrollHeight > target.clientHeight
+      ) {
+        setIsScrolled(target.scrollTop > 0);
+        if (initializingView.current && target.scrollTop > 0) {
+          completeInitialization();
+        }
+      }
+    },
+    [completeInitialization],
+  );
 
   const mergedPlugins = useMemo(
     () =>
@@ -220,7 +366,7 @@ export function FullCalendar({
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, [controller, setIsNarrow]);
+  }, [controller, setIsNarrow, viewType]);
 
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
@@ -240,12 +386,30 @@ export function FullCalendar({
       style={
         {
           "--fc-now-indicator-color": "#FF4146",
+          "--calendar-grid-border": "#ddd",
+          "--calendar-time-axis-width": "54px",
+          "--calendar-today-background":
+            "color-mix(in srgb, var(--primary) 10%, var(--background))",
+          // v7's numeric slotMinHeight is applied only after layout measurement.
+          "--calendar-slot-min-height": `${slotMinHeight}px`,
         } as React.CSSProperties
       }
-      className={cn("h-full", className)}
+      className={cn("relative h-full", className)}
       ref={calendarContainerRef}
+      data-calendar-scrolled={isScrolled}
+      aria-busy={!isCalendarReady}
+      onScrollCapture={handleScroll}
     >
+      {!isCalendarReady && (
+        <div
+          role="status"
+          className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
+        >
+          Loading calendar…
+        </div>
+      )}
       <FullCalendarComponent
+        className={isCalendarReady ? undefined : "invisible"}
         controller={controller}
         plugins={mergedPlugins}
         views={mergedViews}
@@ -257,33 +421,38 @@ export function FullCalendar({
         borderless
         allDaySlot={false}
         firstDay={FIRST_DAY_OF_WEEK}
-        slotMinHeight={40}
+        slotMinHeight={slotMinHeight}
         tableHeaderClass="bg-background"
-        dayHeaderDividerClass="border-b border-border"
+        tableBodyClass="calendar-body"
+        dayHeaderDividerClass="border-b border-(--calendar-grid-border)"
         dayHeaderAlign="start"
+        dayHeaderRowClass="calendar-header-row"
         dayHeaderInnerClass="block w-full max-w-full p-0"
         dayHeaderClass={getDayHeaderClass}
         dayHeaderContent={renderDayHeaderContent}
         dayLaneClass={getDayLaneClass}
         dayLaneInnerClass="m-0"
         dayCellClass={getDayCellClass}
-        slotHeaderClass="justify-start items-start border-none"
+        slotHeaderClass="calendar-slot-header min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
         slotHeaderInnerClass="p-0"
         slotHeaderDividerClass="border-none"
         slotLaneClass={getSlotLaneClass}
         slotHeaderContent={renderSlotHeaderContent}
         nowIndicator
-        nowIndicatorHeaderClass="right-1 -translate-y-1/2 whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-xs leading-5 font-medium text-white"
+        nowIndicatorHeaderClass="calendar-now-indicator left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground"
         nowIndicatorHeaderContent={renderNowIndicatorHeaderContent}
-        nowIndicatorLineClass="-mt-px border-t-2 border-(--fc-now-indicator-color)"
-        nowIndicatorDotClass="-ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
+        nowIndicatorLineClass="calendar-now-indicator -mt-px border-t-2 border-(--fc-now-indicator-color)"
+        nowIndicatorLineContent={renderNowIndicatorLineContent}
+        nowIndicatorDotClass="calendar-now-indicator -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
         eventColor="var(--card)"
         eventContrastColor="var(--card-foreground)"
         eventClass="cursor-pointer select-none focus-visible:outline-2 outline-ring/50"
-        columnEventClass="my-[1px] mr-[2px] rounded-sm border border-border bg-card text-card-foreground shadow-sm transition-colors hover:bg-accent/50"
+        columnEventClass="calendar-event my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-(--fc-event-color) focus:bg-(--fc-event-color)"
         columnEventInnerClass="h-full p-0"
         eventContent={renderEventContent}
         datesSet={handleDatesSet}
+        viewDidMount={handleViewDidMount}
+        viewWillUnmount={handleViewWillUnmount}
         {...opts}
       />
     </div>
@@ -291,8 +460,6 @@ export function FullCalendar({
 }
 
 function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
-  const isMdUp = useBreakpoint("md");
-
   const dayName = formatWeekday(info.date, "long");
   const dayNameShort = formatWeekday(info.date, "short");
 
@@ -307,7 +474,8 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
         {info.dayNumberText || info.date.getDate()}
       </div>
       <div className={cn("truncate", info.isToday && "font-bold text-primary")}>
-        {isMdUp ? dayName : dayNameShort}
+        <span className="hidden md:inline">{dayName}</span>
+        <span className="md:hidden">{dayNameShort}</span>
       </div>
     </div>
   );
@@ -365,7 +533,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
       />
       <div
         ref={innerEventRef}
-        className="@container-[size] flex w-full min-w-0 flex-col text-foreground"
+        className="@container-[size] flex w-full min-w-0 flex-col text-(--fc-event-contrast-color)"
       >
         <span
           ref={titleRef}

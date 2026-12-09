@@ -1,0 +1,90 @@
+/* Read-only events don't need FullCalendar's extra space for resize handles. */
+.calendar-body [role="listitem"]:has(> .calendar-event) {
+  margin-inline-end: 0 !important;
+}
+
+.calendar-body {
+  position: relative;
+}
+
+.calendar-body::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  inset-inline: 0;
+  height: 10px;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  box-shadow: var(--shadow-bottom);
+  transition: opacity 160ms ease;
+}
+
+[data-calendar-scrolled="true"] .calendar-body::before {
+  opacity: 1;
+}
+/* Reserve the same axis space before and after FullCalendar measures it. */
+.calendar-header-row > [role="cell"],
+.calendar-body [role="rowheader"],
+.calendar-slot-header {
+  min-width: var(--calendar-time-axis-width);
+  flex-shrink: 0;
+}
+
+/* An unmeasured now indicator has no inline position yet. Midnight is top: 0px. */
+.calendar-now-indicator:not([style]) {
+  visibility: hidden;
+}
+/* Put day shading on the slot layer; native day/event stacking stays untouched. */
+.calendar-week-slot-lane {
+  --calendar-today-start: 0%;
+  --calendar-today-end: 0%;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent var(--calendar-today-start),
+      var(--calendar-today-background) var(--calendar-today-start),
+      var(--calendar-today-background) var(--calendar-today-end),
+      transparent var(--calendar-today-end)
+    ),
+    repeating-linear-gradient(
+      to right,
+      var(--muted) 0,
+      var(--muted) calc(100% / 7),
+      transparent calc(100% / 7),
+      transparent calc(200% / 7)
+    );
+}
+
+.calendar-today-column-0 {
+  --calendar-today-start: 0%;
+  --calendar-today-end: calc(100% / 7);
+}
+.calendar-today-column-1 {
+  --calendar-today-start: calc(100% / 7);
+  --calendar-today-end: calc(200% / 7);
+}
+.calendar-today-column-2 {
+  --calendar-today-start: calc(200% / 7);
+  --calendar-today-end: calc(300% / 7);
+}
+.calendar-today-column-3 {
+  --calendar-today-start: calc(300% / 7);
+  --calendar-today-end: calc(400% / 7);
+}
+.calendar-today-column-4 {
+  --calendar-today-start: calc(400% / 7);
+  --calendar-today-end: calc(500% / 7);
+}
+.calendar-today-column-5 {
+  --calendar-today-start: calc(500% / 7);
+  --calendar-today-end: calc(600% / 7);
+}
+.calendar-today-column-6 {
+  --calendar-today-start: calc(600% / 7);
+  --calendar-today-end: 100%;
+}
+
+.calendar-day-slot-today {
+  background-color: var(--calendar-today-background);
+}

@@ -9,8 +9,11 @@ import { useScheduleNavigation } from "@/components/schedule/schedule-navigation
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { Temporal } from "@/lib/temporal";
 import type {
+  CalendarApi,
+  DateClickInfo,
   DatesSetInfo,
   EventClickInfo,
+  MoreLinkHandler,
   PluginInput,
 } from "@fullcalendar/react";
 import interactionPlugin from "@fullcalendar/react/interaction";
@@ -55,15 +58,19 @@ export function ScheduleCalendarView() {
     }
   }, [selectedDate, selectedView, controller, viewType]);
 
+  // The list reads shifts from context; unused event options would remount it
+  // whenever data loads or refreshes.
   const events = useMemo(
     () =>
-      calendarShifts.map((shift) => ({
-        id: shift.id,
-        title: shift.className,
-        start: shift.startAt.toString(),
-        end: shift.endAt.toString(),
-      })),
-    [calendarShifts],
+      layout === "list"
+        ? undefined
+        : calendarShifts.map((shift) => ({
+            id: shift.id,
+            title: shift.className,
+            start: shift.startAt.toString(),
+            end: shift.endAt.toString(),
+          })),
+    [layout, calendarShifts],
   );
 
   const handleEventClick = useCallback(
@@ -74,10 +81,9 @@ export function ScheduleCalendarView() {
           .toZonedDateTimeISO(Temporal.Now.timeZoneId())
           .toPlainDate();
         selectDate(eventDate);
-        controller.gotoDate(eventDate.toString());
       }
     },
-    [openAsideFor, controller, selectDate],
+    [openAsideFor, selectDate],
   );
 
   const handleDatesSet = useCallback(
@@ -96,11 +102,31 @@ export function ScheduleCalendarView() {
     [setDateRange, syncCalendarDate],
   );
 
-  const openCalendarDay = (date: string) => {
-    selectDate(Temporal.PlainDate.from(date));
-    controller.gotoDate(date);
-    void showCalendarDay();
-  };
+  const openCalendarDay = useCallback(
+    (date: string) => {
+      selectDate(Temporal.PlainDate.from(date));
+      void showCalendarDay();
+    },
+    [selectDate, showCalendarDay],
+  );
+  // FullCalendar rebuilds custom view components when options change. Keep
+  // these callbacks stable so list scroll state survives unrelated renders.
+  const handleDateClick = useCallback(
+    (info: DateClickInfo) => {
+      if (info.view.type === CalendarView.Month) openCalendarDay(info.dateStr);
+    },
+    [openCalendarDay],
+  );
+  const handleNavLinkDayClick = useCallback(
+    function (this: CalendarApi, date: Date) {
+      openCalendarDay(this.formatIso(date, true));
+    },
+    [openCalendarDay],
+  );
+  const handleMoreLinkClick = useCallback<MoreLinkHandler>(
+    (info) => openCalendarDay(info.view.calendar.formatIso(info.date, true)),
+    [openCalendarDay],
+  );
 
   return (
     <FullCalendar
@@ -115,17 +141,9 @@ export function ScheduleCalendarView() {
       events={events}
       eventClick={handleEventClick}
       datesSet={handleDatesSet}
-      dateClick={(info) => {
-        if (info.view.type === CalendarView.Month) {
-          openCalendarDay(info.dateStr);
-        }
-      }}
-      navLinkDayClick={function (date) {
-        openCalendarDay(this.formatIso(date, true));
-      }}
-      moreLinkClick={(info) => {
-        openCalendarDay(info.view.calendar.formatIso(info.date, true));
-      }}
+      dateClick={handleDateClick}
+      navLinkDayClick={handleNavLinkDayClick}
+      moreLinkClick={handleMoreLinkClick}
     />
   );
 }

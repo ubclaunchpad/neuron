@@ -46,9 +46,24 @@ function useNavigationState() {
   );
   const syncCalendarDate = useCallback(
     (date: Temporal.PlainDate) => {
-      if (!selectedDate.equals(date)) void setParams({ date });
+      // Read the latest URL selection without changing the calendar callback.
+      void setParams((prev) =>
+        (prev.date ?? today).equals(date) ? {} : { date },
+      );
     },
-    [selectedDate, setParams],
+    [today, setParams],
+  );
+  const setPeriod = useCallback(
+    (period: SchedulePeriod) => setParams({ period }),
+    [setParams],
+  );
+  const setLayout = useCallback(
+    (view: ScheduleLayout) => setParams({ view }),
+    [setParams],
+  );
+  const showCalendarDay = useCallback(
+    () => setParams({ view: "calendar", period: "day" }),
+    [setParams],
   );
 
   return useMemo(
@@ -59,9 +74,9 @@ function useNavigationState() {
       dateSelectionId,
       selectDate,
       syncCalendarDate,
-      setPeriod: (period: SchedulePeriod) => setParams({ period }),
-      setLayout: (view: ScheduleLayout) => setParams({ view }),
-      showCalendarDay: () => setParams({ view: "calendar", period: "day" }),
+      setPeriod,
+      setLayout,
+      showCalendarDay,
     }),
     [
       params.view,
@@ -70,7 +85,9 @@ function useNavigationState() {
       dateSelectionId,
       selectDate,
       syncCalendarDate,
-      setParams,
+      setPeriod,
+      setLayout,
+      showCalendarDay,
     ],
   );
 }

@@ -97,7 +97,12 @@ export function SchedulePageProvider({
   }, [shiftId, shiftData?.startAt, controller, syncCalendarDate]);
 
   const openAsideFor = useCallback(
-    (id: string) => void setShiftId(id),
+    (id: string) => {
+      // An item already in view needs only the aside. Reserve date navigation
+      // for shift links opened from elsewhere or entered in the URL.
+      lastNavigatedShiftIdRef.current = id;
+      void setShiftId(id);
+    },
     [setShiftId],
   );
 

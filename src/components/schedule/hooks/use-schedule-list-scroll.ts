@@ -7,7 +7,7 @@ import {
 } from "@/lib/dom";
 import { closestScheduleDay } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { ShiftDateRange } from "../schedule-page-context";
 
 const SCROLL_KEYS = new Set([
@@ -44,7 +44,7 @@ export function useScheduleListScroll({
   const requestKey = `${selectedDate.toString()}:${selectionId}`;
 
   // Any user scroll input abandons the pending/in-flight programmatic scroll.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scroller = rootRef.current && getScrollParent(rootRef.current);
     if (!scroller) return;
     const stopScroll = () => {
@@ -71,7 +71,7 @@ export function useScheduleListScroll({
     };
   }, [requestKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isReady || !dateRange || lastHandled.current === requestKey) return;
     const monthStart = selectedDate.with({ day: 1 });
     const timeZone = Temporal.Now.timeZoneId();
@@ -87,7 +87,7 @@ export function useScheduleListScroll({
     )
       return;
 
-    frameRef.current = requestAnimationFrame(() => {
+    const scrollToDate = () => {
       frameRef.current = null;
       if (lastHandled.current === requestKey) return;
       const root = rootRef.current;
@@ -105,10 +105,15 @@ export function useScheduleListScroll({
       if (!target) return;
       scroller.scrollTo({
         top: scroller.scrollTop + getOffsetWithin(target, scroller) - 16,
-        behavior: preferredScrollBehavior(),
+        behavior:
+          lastHandled.current === null ? "instant" : preferredScrollBehavior(),
       });
       lastHandled.current = requestKey;
-    });
+    };
+    // The first loaded list should already show the selected day when painted.
+    // Later date selections animate from the user's current scroll position.
+    if (lastHandled.current === null) scrollToDate();
+    else frameRef.current = requestAnimationFrame(scrollToDate);
     return () => cancelFrame(frameRef);
   }, [requestKey, selectedDate, dates, dateRange, isReady]);
 

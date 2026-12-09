@@ -27,7 +27,15 @@ import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import useMeasure from "react-use-measure";
 import {
   CalendarView,
@@ -47,6 +55,10 @@ const FullCalendarComponent = dynamic(() => import("@fullcalendar/react"), {
 });
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
+
+// Context updates the event content without changing FullCalendar options,
+// which would rebuild custom views and discard their scroll position.
+const SelectedEventContext = createContext<string | null>(null);
 
 // Literal class names so Tailwind generates them; consumed by .calendar-week-slot-lane.
 const TODAY_COLUMN_CLASSES = [
@@ -75,7 +87,7 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
     dayMaxEvents: true,
     fixedWeekCount: false,
     rowEventClass:
-      "@container mx-0 my-0.5 rounded-md bg-(--fc-event-color) text-(--fc-event-contrast-color) hover:bg-accent",
+      "calendar-event-card @container mx-0 my-0.5 rounded-md border border-transparent bg-(--fc-event-color) text-(--fc-event-contrast-color) hover:bg-accent",
     rowEventInnerClass: "min-w-0",
     moreLinkClass:
       "mx-1 my-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -217,8 +229,10 @@ function renderDayCellTopContent(info: DayCellInfo) {
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {
-  const todayIndex = toPlainDate(info.view.calendar, info.view.currentStart)
-    .until(Temporal.Now.plainDateISO()).days;
+  const todayIndex = toPlainDate(
+    info.view.calendar,
+    info.view.currentStart,
+  ).until(Temporal.Now.plainDateISO()).days;
 
   return cn(
     "min-h-(--calendar-slot-min-height)! border-t border-(--calendar-grid-border)",
@@ -274,7 +288,23 @@ function renderEventContent(info: EventDisplayInfo) {
   return <CalendarEventContent info={info} />;
 }
 
+type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
+  className?: string;
+  selectedEventId?: string | null;
+};
+
 export function FullCalendar({
+  selectedEventId = null,
+  ...props
+}: FullCalendarProps) {
+  return (
+    <SelectedEventContext value={selectedEventId}>
+      <FullCalendarBody {...props} />
+    </SelectedEventContext>
+  );
+}
+
+function FullCalendarBody({
   className,
   plugins,
   views,
@@ -286,9 +316,7 @@ export function FullCalendar({
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
-}: Omit<CalendarOptions, "class" | "className"> & {
-  className?: string;
-}) {
+}: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, setCurrentDate, setIsNarrow, viewType } =
     useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
@@ -498,7 +526,7 @@ export function FullCalendar({
         eventDisplay="block"
         eventContrastColor="var(--card-foreground)"
         eventClass="cursor-pointer select-none focus-visible:outline-2 outline-ring/50"
-        columnEventClass="calendar-event my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-(--fc-event-color) focus:bg-(--fc-event-color)"
+        columnEventClass="calendar-event calendar-event-card my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-accent"
         columnEventInnerClass="h-full p-0"
         eventContent={renderEventContent}
         datesSet={handleDatesSet}
@@ -536,11 +564,14 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
 }
 
 function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+  const selectedEventId = useContext(SelectedEventContext);
+  const isSelected = selectedEventId === event.id;
   const color = useMemo(() => getEventColor(event.title), [event.title]);
   const timeRangeLabel = getEventTimeLabel(event);
 
   return (
     <div
+      data-event-selected={isSelected}
       className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
       title={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
     >
@@ -550,6 +581,7 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
         style={{ backgroundColor: color }}
       />
       <span className="min-w-0 truncate font-medium">{event.title}</span>
+      {isSelected && <span className="sr-only">Selected</span>}
       {timeRangeLabel && (
         <>
           <span className="sr-only">{timeRangeLabel}</span>
@@ -566,6 +598,8 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 }
 
 function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+  const selectedEventId = useContext(SelectedEventContext);
+  const isSelected = selectedEventId === event.id;
   const color = useMemo(() => getEventColor(event.title), [event.title]);
   const timeRangeLabel = getEventTimeLabel(event);
 
@@ -594,11 +628,13 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 
   return (
     <div
+      data-event-selected={isSelected}
       className={cn(
         "flex h-full max-w-full flex-row gap-1 overflow-hidden px-1",
         mostTitleLines === 1 ? "py-0.5" : "pt-1 pb-3",
       )}
     >
+      {isSelected && <span className="sr-only">Selected</span>}
       <div
         style={{ "--avatar-bg": color } as React.CSSProperties}
         className={cn(

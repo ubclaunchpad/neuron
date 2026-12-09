@@ -32,7 +32,8 @@ export function ScheduleCalendarView() {
     selectDate,
     syncCalendarDate,
   } = useScheduleNavigation();
-  const { calendarShifts, openAsideFor, setDateRange } = useSchedulePage();
+  const { calendarShifts, openAsideFor, selectedShiftId, setDateRange } =
+    useSchedulePage();
 
   const selectedView =
     layout === "list"
@@ -138,6 +139,7 @@ export function ScheduleCalendarView() {
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}
       initialDate={initialDate}
+      selectedEventId={selectedShiftId}
       events={events}
       eventClick={handleEventClick}
       datesSet={handleDatesSet}

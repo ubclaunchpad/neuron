@@ -31,6 +31,7 @@ export function ShiftItem({
 }) {
   const schedulePage = useContext(SchedulePageContext);
   const handleOpen = onOpen ?? schedulePage?.openAsideFor ?? (() => {});
+  const isSelected = schedulePage?.selectedShiftId === shift.id;
 
   const { startAt, endAt } = shift;
 
@@ -44,6 +45,7 @@ export function ShiftItem({
       size="sm"
       className={cn(
         "gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent",
+        isSelected && "border-primary ring-1 ring-primary",
         className,
       )}
     >
@@ -52,6 +54,7 @@ export function ShiftItem({
         data-overlay
         unstyled
         aria-label={`Open ${shift.className}`}
+        aria-pressed={isSelected}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => handleOpen(shift.id)}
       />

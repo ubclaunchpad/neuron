@@ -3,6 +3,12 @@
   margin-inline-end: 0 !important;
 }
 
+/* Match only the card's own content without changing event geometry. */
+.calendar-event-card:has(> div > [data-event-selected="true"]) {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
 .calendar-body {
   position: relative;
 }

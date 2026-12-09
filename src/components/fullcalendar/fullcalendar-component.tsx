@@ -1,7 +1,7 @@
 "use client";
 
 import { backgroundColors } from "@/components/ui/avatar";
-import { formatWeekday } from "@/lib/date-format";
+import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
 import { isVerticalScroller } from "@/lib/dom";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
@@ -91,6 +91,15 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Week]: {
     className: TIME_GRID_GUTTER_CLASS,
+    titleFormat: ({ start, end }) => {
+      const asPlainDate = ({ year, month, day }: typeof start) =>
+        // FullCalendar's formatter uses zero-based months.
+        Temporal.PlainDate.from({ year, month: month + 1, day });
+      return formatMonthYearRange(
+        asPlainDate(start),
+        asPlainDate(end ?? start),
+      );
+    },
   },
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",

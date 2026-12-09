@@ -163,6 +163,16 @@ export function formatMonthYear(
   );
 }
 
+/** Avoid Intl.formatRange's runtime-dependent punctuation during hydration. */
+export function formatMonthYearRange(
+  start: Temporal.PlainDate,
+  end: Temporal.PlainDate,
+): string {
+  const startLabel = formatMonthYear(start);
+  const endLabel = formatMonthYear(end);
+  return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+}
+
 /** e.g. "Sat" or "Saturday" */
 export function formatWeekday(
   value: FormattableDate,

@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatMonthDay,
   formatMonthYear,
+  formatMonthYearRange,
   formatRelativeTime,
   formatShortDate,
   formatTime,
@@ -78,6 +79,22 @@ describe("shared en-CA date formatting helpers", () => {
       "September 5, 2026 – September 20, 2026",
     );
   });
+
+  it.each([
+    ["2026-12-06", "2026-12-12", "December 2026"],
+    ["2026-11-29", "2026-12-05", "November 2026 – December 2026"],
+    ["2026-12-27", "2027-01-02", "December 2026 – January 2027"],
+  ])(
+    "formats calendar month ranges with consistent spaces: %s to %s",
+    (start, end, expected) => {
+      const label = formatMonthYearRange(
+        Temporal.PlainDate.from(start),
+        Temporal.PlainDate.from(end),
+      );
+      expect(label).toBe(expected);
+      expect(label).not.toMatch(/[\u2009\u202f\u00a0]/);
+    },
+  );
 
   it("formats durations cleanly across minute and hour boundaries", () => {
     const start = Temporal.Instant.from("2026-09-05T10:00:00Z");

@@ -3,6 +3,7 @@
 import { CalendarView } from "@/components/fullcalendar";
 import { ListStateWrapper } from "@/components/members/list";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
+import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
@@ -34,13 +35,31 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
 }
 
 export function ScheduleListView({ className }: { className?: string }) {
-  const { shifts, isLoadingShifts } = useSchedulePage();
+  const {
+    shifts,
+    isLoadingShifts,
+    selectedDate,
+    dateSelectionId,
+    dateRange,
+    isShiftsReady,
+  } = useSchedulePage();
 
   const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
+  const dates = useMemo(
+    () => dayGroups.map((group) => group.date),
+    [dayGroups],
+  );
+  const rootRef = useScheduleListScroll({
+    selectedDate,
+    selectionId: dateSelectionId,
+    dates,
+    dateRange,
+    isReady: isShiftsReady,
+  });
   const today = Temporal.Now.plainDateISO();
 
   return (
-    <div className="w-full px-10">
+    <div ref={rootRef} data-schedule-list className="w-full px-10">
       <div className={cn("mx-auto max-w-3xl py-4", className)}>
         <div className="space-y-4 pb-18">
           {isLoadingShifts && (
@@ -60,7 +79,11 @@ export function ScheduleListView({ className }: { className?: string }) {
           {dayGroups.map((group) => {
             const groupIsToday = group.date.equals(today);
             return (
-              <section key={group.date.toString()} className="space-y-3">
+              <section
+                key={group.date.toString()}
+                data-schedule-date={group.date.toString()}
+                className="space-y-3"
+              >
                 <div className="pt-3 pb-2">
                   <TypographyTitle
                     className={cn("text-md", groupIsToday && "text-primary")}

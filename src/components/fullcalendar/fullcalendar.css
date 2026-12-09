@@ -85,6 +85,6 @@
   --calendar-today-end: 100%;
 }
 
-.calendar-day-slot-today {
+.calendar-week-as-day .calendar-day-slot-today {
   background-color: var(--calendar-today-background);
 }

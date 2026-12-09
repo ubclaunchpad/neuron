@@ -22,20 +22,12 @@ export function FullCalendarToolbar({
   );
 }
 
-export function FullCalendarControls() {
+export function FullCalendarControls({ onToday }: { onToday?: () => void }) {
   const { controller } = useFullCalendarContext();
   const buttons = controller.getButtonState();
 
   return (
     <ButtonGroup>
-      <Button
-        variant="ghost"
-        onClick={() => controller.today()}
-        disabled={buttons.today.isDisabled}
-        aria-label={buttons.today.hint || "Today"}
-      >
-        Today
-      </Button>
       <Button
         variant="ghost"
         onClick={() => controller.prev()}
@@ -51,6 +43,14 @@ export function FullCalendarControls() {
         aria-label={buttons.next.hint || "Next"}
       >
         <ChevronRight />
+      </Button>
+      <Button
+        variant="ghost"
+        onClick={onToday ?? (() => controller.today())}
+        disabled={!onToday && buttons.today.isDisabled}
+        aria-label={onToday ? "Today" : buttons.today.hint || "Today"}
+      >
+        Today
       </Button>
     </ButtonGroup>
   );

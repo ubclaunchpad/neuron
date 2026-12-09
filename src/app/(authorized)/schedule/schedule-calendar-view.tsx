@@ -6,45 +6,54 @@ import {
   useFullCalendarContext,
 } from "@/components/fullcalendar";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
+import { useScheduleView } from "@/components/schedule/use-schedule-view";
 import { Temporal } from "@/lib/temporal";
 import type {
   DatesSetInfo,
   EventClickInfo,
   PluginInput,
 } from "@fullcalendar/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ScheduleView } from "./page";
+import interactionPlugin from "@fullcalendar/react/interaction";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { scheduleListPlugin } from "./schedule-list-view";
 
-const SCHEDULE_PLUGINS: PluginInput[] = [scheduleListPlugin];
+const SCHEDULE_PLUGINS: PluginInput[] = [scheduleListPlugin, interactionPlugin];
 
-export function ScheduleCalendarView({
-  currentView,
-}: {
-  currentView: ScheduleView;
-}) {
-  const { controller, isNarrow } = useFullCalendarContext();
-  const { shifts, openAsideFor, setDateRange } = useSchedulePage();
+export function ScheduleCalendarView() {
+  const { controller, isNarrow, viewType } = useFullCalendarContext();
+  const { layout, period, showCalendarDay } = useScheduleView();
+  const {
+    shifts,
+    openAsideFor,
+    setDateRange,
+    selectedDate,
+    selectDate,
+    syncCalendarDate,
+  } = useSchedulePage();
 
-  const [initialView] = useState(() =>
-    currentView === "list" ? CalendarView.List : CalendarView.Week,
-  );
-  const [initialDate] = useState(() => Temporal.Now.plainDateISO().toString());
+  const selectedView =
+    layout === "list"
+      ? CalendarView.List
+      : {
+          day: CalendarView.Day,
+          week: isNarrow ? CalendarView.Day : CalendarView.Week,
+          month: CalendarView.Month,
+        }[period];
+  const [initialView] = useState(selectedView);
+  const [initialDate] = useState(() => selectedDate.toString());
 
-  useEffect(() => {
-    const activeType = controller.view?.type;
-    if (!activeType) return;
-
-    if (currentView === "list" && activeType !== CalendarView.List) {
-      controller.changeView(CalendarView.List);
-    } else if (
-      currentView === "week" &&
-      activeType !== CalendarView.Week &&
-      activeType !== CalendarView.Day
-    ) {
-      controller.changeView(isNarrow ? CalendarView.Day : CalendarView.Week);
+  useLayoutEffect(() => {
+    const view = controller.view;
+    if (!view) return;
+    if (view.type !== selectedView) {
+      view.calendar.changeView(selectedView, selectedDate.toString());
+      return;
     }
-  }, [currentView, controller, isNarrow]);
+    const currentDate = view.calendar.formatIso(view.calendar.getDate(), true);
+    if (currentDate !== selectedDate.toString()) {
+      controller.gotoDate(selectedDate.toString());
+    }
+  }, [selectedDate, selectedView, controller, viewType]);
 
   const events = useMemo(
     () =>
@@ -64,31 +73,59 @@ export function ScheduleCalendarView({
         const eventDate = Temporal.Instant.from(info.event.startStr)
           .toZonedDateTimeISO(Temporal.Now.timeZoneId())
           .toPlainDate();
+        selectDate(eventDate);
         controller.gotoDate(eventDate.toString());
       }
     },
-    [openAsideFor, controller],
+    [openAsideFor, controller, selectDate],
   );
 
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
+      syncCalendarDate(
+        Temporal.PlainDate.from(
+          info.view.calendar.formatIso(info.view.calendar.getDate(), true),
+        ),
+      );
       const start = Temporal.Instant.from(info.startStr);
       const end = Temporal.Instant.from(info.endStr).subtract({
         milliseconds: 1,
       });
       setDateRange({ start, end });
     },
-    [setDateRange],
+    [setDateRange, syncCalendarDate],
   );
+
+  const openCalendarDay = (date: string) => {
+    selectDate(Temporal.PlainDate.from(date));
+    controller.gotoDate(date);
+    void showCalendarDay();
+  };
 
   return (
     <FullCalendar
+      className={
+        layout === "calendar" && period === "week" && isNarrow
+          ? "calendar-week-as-day"
+          : undefined
+      }
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}
       initialDate={initialDate}
       events={events}
       eventClick={handleEventClick}
       datesSet={handleDatesSet}
+      dateClick={(info) => {
+        if (info.view.type === CalendarView.Month) {
+          openCalendarDay(info.dateStr);
+        }
+      }}
+      navLinkDayClick={function (date) {
+        openCalendarDay(this.formatIso(date, true));
+      }}
+      moreLinkClick={(info) => {
+        openCalendarDay(info.view.calendar.formatIso(info.date, true));
+      }}
     />
   );
 }

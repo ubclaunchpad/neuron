@@ -15,6 +15,7 @@ import {
   type PropsWithChildren,
 } from "react";
 import { useShiftRange } from "./hooks/use-shift-range";
+import { useScheduleNavigation } from "./schedule-navigation-context";
 
 export type ShiftDateRange = {
   start: Temporal.Instant;
@@ -22,6 +23,12 @@ export type ShiftDateRange = {
 };
 
 type SchedulePageContextValue = {
+  selectedDate: Temporal.PlainDate;
+  dateSelectionId: number;
+  selectDate: (date: Temporal.PlainDate) => void;
+  syncCalendarDate: (date: Temporal.PlainDate) => void;
+  dateRange: ShiftDateRange | null;
+  isShiftsReady: boolean;
   selectedShiftId: string | null;
   openAsideFor: (shiftId: string) => void;
   closeAside: () => void;
@@ -52,6 +59,8 @@ export function SchedulePageProvider({
   children,
 }: SchedulePageProviderProps) {
   const { controller } = useFullCalendarContext();
+  const { selectedDate, dateSelectionId, selectDate, syncCalendarDate } =
+    useScheduleNavigation();
   const [fallbackInstant] = useState(() => Temporal.Now.instant());
   const [dateRange, setDateRangeState] = useState<ShiftDateRange | null>(null);
 
@@ -91,8 +100,9 @@ export function SchedulePageProvider({
     const shiftDate = shiftData.startAt
       .toZonedDateTimeISO(Temporal.Now.timeZoneId())
       .toPlainDate();
+    syncCalendarDate(shiftDate);
     controller.gotoDate(shiftDate.toString());
-  }, [shiftId, shiftData?.startAt, controller]);
+  }, [shiftId, shiftData?.startAt, controller, syncCalendarDate]);
 
   const openAsideFor = useCallback(
     (id: string) => {
@@ -106,9 +116,16 @@ export function SchedulePageProvider({
   }, [setShiftId]);
 
   const isLoadingShifts = dateRange === null || query.isLoading;
+  const isShiftsReady = dateRange !== null && query.isSuccess;
 
   const value = useMemo(
     () => ({
+      selectedDate,
+      dateSelectionId,
+      selectDate,
+      syncCalendarDate,
+      dateRange,
+      isShiftsReady,
       selectedShiftId: shiftId,
       openAsideFor,
       closeAside,
@@ -116,7 +133,20 @@ export function SchedulePageProvider({
       isLoadingShifts,
       setDateRange,
     }),
-    [shiftId, openAsideFor, closeAside, shifts, isLoadingShifts, setDateRange],
+    [
+      selectedDate,
+      dateSelectionId,
+      selectDate,
+      syncCalendarDate,
+      dateRange,
+      isShiftsReady,
+      shiftId,
+      openAsideFor,
+      closeAside,
+      shifts,
+      isLoadingShifts,
+      setDateRange,
+    ],
   );
 
   return (

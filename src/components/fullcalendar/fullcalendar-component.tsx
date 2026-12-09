@@ -54,11 +54,30 @@ const TODAY_SLOT_CLASSES = [
 ];
 
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
+  [CalendarView.Month]: {
+    navLinks: true,
+    dayHeaderRowClass: "",
+    dayHeaderAlign: "center",
+    dayHeaderFormat: { weekday: "short" },
+    dayRowClass: "min-h-24 border-b border-(--calendar-grid-border)",
+    dayCellInnerClass: "px-1",
+    dayCellTopClass: "flex justify-end p-1",
+    dayCellTopInnerClass: "block",
+    dayMaxEvents: true,
+    fixedWeekCount: false,
+    rowEventClass:
+      "@container mx-0 my-0.5 rounded-md bg-(--fc-event-color) text-(--fc-event-contrast-color) hover:bg-accent",
+    rowEventInnerClass: "min-w-0",
+    moreLinkClass:
+      "mx-1 my-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+    moreLinkInnerClass: "block",
+  },
   [CalendarView.Week]: {
     className: "pl-7 pr-px",
   },
   [CalendarView.Day]: {
-    tableHeaderClass: "[&>div>div:first-child]:hidden",
+    nowIndicatorDotClass: "hidden!",
+    tableHeaderClass: "[&_[role=cell]]:hidden!",
     tableBodyClass: "calendar-body pl-4",
   },
 };
@@ -98,6 +117,12 @@ function formatCompactTimeRange(startStr: string, endStr: string): string {
 }
 
 function getDayHeaderClass(info: DayHeaderInfo) {
+  if (info.view.type === CalendarView.Day) {
+    return "overflow-hidden [&>[aria-hidden=true]]:w-full";
+  }
+  if (info.view.type === CalendarView.Month) {
+    return "border-l border-(--calendar-grid-border) first:border-l-0";
+  }
   return cn(
     "overflow-hidden",
     info.view.type !== CalendarView.Day &&
@@ -112,7 +137,11 @@ function getDayHeaderClass(info: DayHeaderInfo) {
 
 function renderDayHeaderContent(info: DayHeaderInfo) {
   if (info.view.type === CalendarView.Month) {
-    return <div>{info.text}</div>;
+    return (
+      <div className="py-3 text-center text-sm font-medium text-muted-foreground">
+        {info.text}
+      </div>
+    );
   }
   if (info.view.type === CalendarView.Day) {
     return <DayViewHeader />;
@@ -131,6 +160,21 @@ function getDayCellClass(info: DayCellInfo) {
   return cn(
     "border border-(--calendar-grid-border)",
     info.isToday && "bg-primary/10",
+    info.isOther && "bg-muted/25",
+  );
+}
+
+function renderDayCellTopContent(info: DayCellInfo) {
+  return (
+    <span
+      className={cn(
+        "flex size-7 items-center justify-center rounded-full text-sm",
+        info.isOther && "text-muted-foreground",
+        info.isToday && "bg-primary font-medium text-primary-foreground",
+      )}
+    >
+      {info.dayNumberText}
+    </span>
   );
 }
 
@@ -192,6 +236,9 @@ function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {
 }
 
 function renderEventContent(info: EventDisplayInfo) {
+  if (info.view.type === CalendarView.Month) {
+    return <MonthEventContent info={info} />;
+  }
   return <CalendarEventContent info={info} />;
 }
 
@@ -208,8 +255,7 @@ export function FullCalendar({
 }: Omit<CalendarOptions, "class" | "className"> & {
   className?: string;
 }) {
-  const { controller, setCurrentDate, setIsNarrow, viewType } =
-    useFullCalendarContext();
+  const { controller, setCurrentDate, setIsNarrow } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isCalendarReady, setIsCalendarReady] = useState(false);
@@ -229,6 +275,12 @@ export function FullCalendar({
 
   const handleViewDidMount = useCallback(
     (info: ViewDisplayInfo & { el: HTMLElement }) => {
+      const scroller = Array.from(info.el.querySelectorAll("div"))
+        .filter((el) =>
+          ["auto", "scroll"].includes(getComputedStyle(el).overflowY),
+        )
+        .sort((a, b) => b.clientWidth - a.clientWidth)[0];
+      setIsScrolled((scroller?.scrollTop ?? 0) > 0);
       if (initializedViews.current.has(info.el)) {
         setIsCalendarReady(true);
       } else {
@@ -240,11 +292,6 @@ export function FullCalendar({
         ) {
           completeInitialization();
         } else {
-          const scroller = Array.from(info.el.querySelectorAll("div"))
-            .filter((el) =>
-              ["auto", "scroll"].includes(getComputedStyle(el).overflowY),
-            )
-            .sort((a, b) => b.clientWidth - a.clientWidth)[0];
           const scrollTime = info.view.getOption("scrollTime") as {
             milliseconds: number;
           };
@@ -326,6 +373,10 @@ export function FullCalendar({
         ...DEFAULT_VIEWS[CalendarView.Day],
         ...views[CalendarView.Day],
       },
+      [CalendarView.Month]: {
+        ...DEFAULT_VIEWS[CalendarView.Month],
+        ...views[CalendarView.Month],
+      },
     };
   }, [views]);
 
@@ -341,7 +392,7 @@ export function FullCalendar({
     return clampedTime.toString({ smallestUnit: "second" });
   }, []);
 
-  // Switch between week and day view automatically at narrow container widths.
+  // Let the selected view respond to the available calendar width.
   useEffect(() => {
     const container = calendarContainerRef.current;
     if (!container) return;
@@ -355,18 +406,11 @@ export function FullCalendar({
 
       const narrow = width < DAYVIEW_TRIGGER_WIDTH_PX;
       setIsNarrow(narrow);
-
-      const viewType = controller.view?.type;
-      if (narrow && viewType === CalendarView.Week) {
-        controller.changeView(CalendarView.Day);
-      } else if (!narrow && viewType === CalendarView.Day) {
-        controller.changeView(CalendarView.Week);
-      }
     });
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, [controller, setIsNarrow, viewType]);
+  }, [setIsNarrow]);
 
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
@@ -433,6 +477,7 @@ export function FullCalendar({
         dayLaneClass={getDayLaneClass}
         dayLaneInnerClass="m-0"
         dayCellClass={getDayCellClass}
+        dayCellTopContent={renderDayCellTopContent}
         slotHeaderClass="calendar-slot-header min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
         slotHeaderInnerClass="p-0"
         slotHeaderDividerClass="border-none"
@@ -445,6 +490,7 @@ export function FullCalendar({
         nowIndicatorLineContent={renderNowIndicatorLineContent}
         nowIndicatorDotClass="calendar-now-indicator -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
         eventColor="var(--card)"
+        eventDisplay="block"
         eventContrastColor="var(--card-foreground)"
         eventClass="cursor-pointer select-none focus-visible:outline-2 outline-ring/50"
         columnEventClass="calendar-event my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-(--fc-event-color) focus:bg-(--fc-event-color)"
@@ -477,6 +523,39 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
         <span className="hidden md:inline">{dayName}</span>
         <span className="md:hidden">{dayNameShort}</span>
       </div>
+    </div>
+  );
+}
+
+function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+  const color = useMemo(
+    () => createPrng(event.title).shuffle(backgroundColors)[0]!,
+    [event.title],
+  );
+  const timeRangeLabel = formatCompactTimeRange(event.startStr, event.endStr);
+
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
+      title={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
+    >
+      <span
+        aria-hidden
+        className="h-3 w-1 shrink-0 rounded-full"
+        style={{ backgroundColor: color }}
+      />
+      <span className="min-w-0 truncate font-medium">{event.title}</span>
+      {timeRangeLabel && (
+        <>
+          <span className="sr-only">{timeRangeLabel}</span>
+          <span
+            aria-hidden
+            className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
+          >
+            {timeRangeLabel}
+          </span>
+        </>
+      )}
     </div>
   );
 }

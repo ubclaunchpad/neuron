@@ -34,6 +34,7 @@ import {
 } from "./constants";
 import { DayViewHeader } from "./day-view-header";
 import { useFullCalendarContext } from "./fullcalendar-context";
+import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
 
 // The calendar's axes and scroll position require browser measurements.
@@ -251,14 +252,18 @@ export function FullCalendar({
   datesSet: onDatesSet,
   viewDidMount: onViewDidMount,
   viewWillUnmount: onViewWillUnmount,
+  nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
+  nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
 }: Omit<CalendarOptions, "class" | "className"> & {
   className?: string;
 }) {
-  const { controller, setCurrentDate, setIsNarrow } = useFullCalendarContext();
+  const { controller, setCurrentDate, setIsNarrow, viewType } =
+    useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isCalendarReady, setIsCalendarReady] = useState(false);
+  const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
   const hasInitializedCalendar = useRef(false);
   const initializedViews = useRef(new WeakSet<HTMLElement>());
   const initializingView = useRef<HTMLElement | null>(null);
@@ -383,6 +388,22 @@ export function FullCalendar({
       }
     },
     [completeInitialization],
+  );
+
+  const handleNowIndicatorLineDidMount = useCallback(
+    (info: NowIndicatorLineInfo & { el: HTMLElement }) => {
+      setNowMarker(info.el);
+      onNowIndicatorLineDidMount?.(info);
+    },
+    [onNowIndicatorLineDidMount],
+  );
+
+  const handleNowIndicatorLineWillUnmount = useCallback(
+    (info: NowIndicatorLineInfo & { el: HTMLElement }) => {
+      setNowMarker((marker) => (marker === info.el ? null : marker));
+      onNowIndicatorLineWillUnmount?.(info);
+    },
+    [onNowIndicatorLineWillUnmount],
   );
 
   const mergedPlugins = useMemo(
@@ -519,6 +540,8 @@ export function FullCalendar({
         nowIndicatorHeaderContent={renderNowIndicatorHeaderContent}
         nowIndicatorLineClass="calendar-now-indicator -mt-px border-t-2 border-(--fc-now-indicator-color)"
         nowIndicatorLineContent={renderNowIndicatorLineContent}
+        nowIndicatorLineDidMount={handleNowIndicatorLineDidMount}
+        nowIndicatorLineWillUnmount={handleNowIndicatorLineWillUnmount}
         nowIndicatorDotClass="calendar-now-indicator -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
         eventColor="var(--card)"
         eventDisplay="block"
@@ -532,6 +555,11 @@ export function FullCalendar({
         viewWillUnmount={handleViewWillUnmount}
         {...opts}
       />
+      {isCalendarReady &&
+        nowMarker &&
+        (viewType === CalendarView.Day || viewType === CalendarView.Week) && (
+          <FullCalendarNowButton marker={nowMarker} />
+        )}
     </div>
   );
 }

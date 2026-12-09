@@ -3,6 +3,7 @@ import { AttendanceStatus } from "@/models/interfaces";
 import { course } from "@/server/db/schema/course";
 import { schedule } from "@/server/db/schema/schedule";
 import { user, volunteer } from "@/server/db/schema/user";
+import { instant } from "../custom-types";
 import { eq, not, relations, sql } from "drizzle-orm";
 import {
   boolean,
@@ -15,7 +16,6 @@ import {
   primaryKey,
   smallint,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -36,8 +36,8 @@ export const shift = pgTable(
     scheduleId: uuid("schedule_id")
       .notNull()
       .references(() => schedule.id, { onDelete: "cascade" }),
-    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
-    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    startAt: instant("start_at").notNull(),
+    endAt: instant("end_at").notNull(),
     date: date("date").notNull(),
 
     canceled: boolean("canceled").notNull().default(false),
@@ -45,7 +45,7 @@ export const shift = pgTable(
     cancelledByUserId: uuid("cancelled_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledAt: instant("canceled_at"),
   },
   (table) => [
     index().on(table.courseId),
@@ -83,9 +83,9 @@ export const coverageRequest = pgTable(
     category: coverageCategory("category").notNull(),
     details: text("details").notNull(),
     comments: text("comments"),
-    requestedAt: timestamp("requested_at", { withTimezone: true })
+    requestedAt: instant("requested_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`),
     status: coverageStatus("status").notNull().default(CoverageStatus.open),
     version: integer("version").notNull().default(1),
     requestingVolunteerUserId: uuid("requesting_volunteer_user_id")
@@ -151,7 +151,7 @@ export const shiftAttendance = pgTable(
       .notNull()
       .references(() => volunteer.userId, { onDelete: "restrict" }),
     status: attendanceStatus("status").notNull(),
-    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    checkedInAt: instant("checked_in_at"),
     minutesWorked: smallint("minutes_worked"),
   },
   (table) => [

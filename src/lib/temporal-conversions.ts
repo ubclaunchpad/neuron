@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "./temporal";
 import { nullthy } from "./nullthy";
 
 export function isoDateToJSDate(iso?: string | null): Date | undefined {
@@ -19,12 +19,4 @@ export function timeToJSDate(time?: string): Date | undefined {
   if (!time) return undefined;
   const t = Temporal.PlainTime.from(time);
   return new Date(1970, 0, 1, t.hour, t.minute, t.second, t.millisecond);
-}
-
-export function jsDateToInstant(date: Date): Temporal.Instant {
-  return Temporal.Instant.fromEpochMilliseconds(date.getTime());
-}
-
-export function instantToJSDate(instant: Temporal.Instant): Date {
-  return new Date(instant.epochMilliseconds);
 }

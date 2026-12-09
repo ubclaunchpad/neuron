@@ -202,7 +202,7 @@ export async function getShiftNotificationRecipients(
 
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
-  { now, deadline }: { now: Date; deadline: Date },
+  { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
     .select({
@@ -235,7 +235,10 @@ export async function findDueShiftReminders(
 
 export async function findDueShiftNoCheckins(
   db: Drizzle | Transaction,
-  { earliest, deadline }: { earliest: Date; deadline: Date },
+  {
+    earliest,
+    deadline,
+  }: { earliest: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
     .select({

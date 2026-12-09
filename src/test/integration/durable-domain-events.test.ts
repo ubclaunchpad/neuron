@@ -1,13 +1,12 @@
 import { randomUUID } from "crypto";
 import { asClass, asValue, createContainer, InjectionMode } from "awilix";
-import { Temporal } from "@js-temporal/polyfill";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import type { PgBoss } from "pg-boss";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/env";
-import { instantToJSDate, jsDateToInstant } from "@/lib/temporal-conversions";
+import { jsDateToInstant } from "@/server/lib/temporal";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 import type { Drizzle } from "@/server/db";
 import * as schema from "@/server/db/schema";
@@ -415,12 +414,7 @@ describe("durable transactional domain events", () => {
       .select()
       .from(shift)
       .where(eq(shift.courseId, classId));
-    shifts.sort((a, b) =>
-      Temporal.Instant.compare(
-        jsDateToInstant(a.startAt),
-        jsDateToInstant(b.startAt),
-      ),
-    );
+    shifts.sort((a, b) => Temporal.Instant.compare(a.startAt, b.startAt));
     const primaryShift = shifts[0]!;
 
     return {
@@ -506,11 +500,11 @@ describe("durable transactional domain events", () => {
       expect(await findShiftCheckJobs()).toHaveLength(0);
 
       const shiftService = container.resolve("shiftService");
-      const startAt = new Date(`${fixtureYear}-08-10T10:00:00Z`).toISOString();
-      const endAt = new Date(`${fixtureYear}-08-10T11:00:00Z`).toISOString();
+      const startAt = Temporal.Instant.from(`${fixtureYear}-08-10T10:00:00Z`);
+      const endAt = Temporal.Instant.from(`${fixtureYear}-08-10T11:00:00Z`);
       await shiftService.createShift({
         scheduleId,
-        date: `${fixtureYear}-08-10`,
+        date: Temporal.PlainDate.from(`${fixtureYear}-08-10`),
         startAt,
         endAt,
       });
@@ -633,9 +627,7 @@ describe("durable transactional domain events", () => {
         .where(eq(shift.courseId, rollbackClassId));
       expect(
         publishedShifts.map(({ startAt, endAt }) =>
-          jsDateToInstant(endAt)
-            .since(jsDateToInstant(startAt))
-            .total({ unit: "hours" }),
+          endAt.since(startAt).total({ unit: "hours" }),
         ),
       ).toEqual([2, 2]);
       expect(await findShiftCheckJobs()).toHaveLength(0);
@@ -1064,9 +1056,9 @@ describe("durable transactional domain events", () => {
         const endAt = startAt.add({ hours: 1 });
         const id = await shiftService.createShift({
           scheduleId: targetScheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate().toString(),
-          startAt: startAt.toString(),
-          endAt: endAt.toString(),
+          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          startAt,
+          endAt,
         });
         if (canceled) {
           await db
@@ -1168,9 +1160,9 @@ describe("durable transactional domain events", () => {
         .resolve("shiftService")
         .createShift({
           scheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate().toString(),
-          startAt: startAt.toString(),
-          endAt: endAt.toString(),
+          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          startAt,
+          endAt,
         });
 
       const context = { container, cradle: container.cradle };
@@ -1237,9 +1229,9 @@ describe("durable transactional domain events", () => {
         const startAt = endAt.subtract({ hours: 1 });
         const id = await shiftService.createShift({
           scheduleId: targetScheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate().toString(),
-          startAt: startAt.toString(),
-          endAt: endAt.toString(),
+          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          startAt,
+          endAt,
         });
         if (canceled) {
           await db
@@ -1498,8 +1490,8 @@ describe("durable transactional domain events", () => {
       await db
         .update(shift)
         .set({
-          startAt: instantToJSDate(now.subtract({ hours: 2 })),
-          endAt: instantToJSDate(now.subtract({ hours: 1 })),
+          startAt: now.subtract({ hours: 2 }),
+          endAt: now.subtract({ hours: 1 }),
         })
         .where(eq(shift.id, shiftId));
       await sendEmailJob.handler(email!.data as SendEmailPayload, context);
@@ -1824,7 +1816,7 @@ describe("durable transactional domain events", () => {
         shiftId,
         userId: volunteer1Id,
         status: "present",
-        checkedInAt: new Date(),
+        checkedInAt: Temporal.Now.instant(),
       });
       await sendEmailJob.handler(emailJob!.data as SendEmailPayload, context);
       expect(emailService.sentEmails).toHaveLength(0);
@@ -2155,7 +2147,7 @@ describe("durable transactional domain events", () => {
         shiftId: checkedInShiftId,
         userId: volunteer1Id,
         status: "present",
-        checkedInAt: new Date(),
+        checkedInAt: Temporal.Now.instant(),
       });
 
       // Inject failure on first reminder check attempt, then verify retry succeeds idempotently.
@@ -2372,9 +2364,9 @@ describe("durable transactional domain events", () => {
       const nearEnd = nearStart.add({ hours: 1 });
       const nearShiftId = await shiftService.createShift({
         scheduleId,
-        date: nearStart.toZonedDateTimeISO("UTC").toPlainDate().toString(),
-        startAt: nearStart.toString(),
-        endAt: nearEnd.toString(),
+        date: nearStart.toZonedDateTimeISO("UTC").toPlainDate(),
+        startAt: nearStart,
+        endAt: nearEnd,
       });
       await enqueueShiftNotificationChecksJob.handler(
         {},

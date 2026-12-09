@@ -1,5 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { instantToJSDate, jsDateToInstant } from "@/lib/temporal-conversions";
 import {
   findDueShiftNoCheckins,
   findDueShiftReminders,
@@ -31,20 +29,18 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
       .add(SHIFT_REMINDER_LEAD)
       .add(SHIFT_CHECK_HORIZON);
     const dueReminderShifts = await findDueShiftReminders(db, {
-      now: instantToJSDate(now),
-      deadline: instantToJSDate(reminderDeadline),
+      now,
+      deadline: reminderDeadline,
     });
 
     for (const row of dueReminderShifts) {
-      const reminderAt = jsDateToInstant(row.startAt).subtract(
-        SHIFT_REMINDER_LEAD,
-      );
+      const reminderAt = row.startAt.subtract(SHIFT_REMINDER_LEAD);
       await jobService.run(
         "jobs.check-shift-notifications",
         { shiftId: row.id, checkType: "reminder" },
         {
           ...(Temporal.Instant.compare(reminderAt, now) > 0
-            ? { startAfter: instantToJSDate(reminderAt) }
+            ? { startAfter: reminderAt }
             : {}),
           singletonKey: `reminder:${row.id}`,
           singletonSeconds: SHIFT_CHECK_HORIZON.total({ unit: "seconds" }),
@@ -55,8 +51,8 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
     const noCheckinEarliest = now.subtract(SHIFT_NO_CHECKIN_LOOKBACK);
     const noCheckinDeadline = now.add(SHIFT_CHECK_HORIZON);
     const dueNoCheckinShifts = await findDueShiftNoCheckins(db, {
-      earliest: instantToJSDate(noCheckinEarliest),
-      deadline: instantToJSDate(noCheckinDeadline),
+      earliest: noCheckinEarliest,
+      deadline: noCheckinDeadline,
     });
 
     for (const row of dueNoCheckinShifts) {
@@ -64,7 +60,7 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
         "jobs.check-shift-notifications",
         { shiftId: row.id, checkType: "no-checkin" },
         {
-          ...(Temporal.Instant.compare(jsDateToInstant(row.endAt), now) > 0
+          ...(Temporal.Instant.compare(row.endAt, now) > 0
             ? { startAfter: row.endAt }
             : {}),
           idempotencyKey: `no-checkin:${row.id}`,

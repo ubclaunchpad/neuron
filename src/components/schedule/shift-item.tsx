@@ -10,29 +10,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
+import { formatDuration, formatTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { ListShift } from "@/models/shift";
 import { createPrng } from "@/utils/prngUtils";
-import { differenceInMinutes, format } from "date-fns";
 import { useContext, useMemo } from "react";
 import { backgroundColors } from "../ui/avatar";
 import { WithPermission } from "../utils/with-permission";
 import { CheckInButton } from "./check-in-button";
-
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
-
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
-
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-
-  if (mins === 0) {
-    return `${hours} hour${hours > 1 ? "s" : ""}`;
-  }
-
-  return `${hours} hr ${mins} min`;
-}
 
 export function ShiftItem({
   shift,
@@ -81,7 +66,7 @@ export function ShiftItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
+            {formatTime(startAt)}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}

@@ -190,7 +190,7 @@ describe("notificationRouter", () => {
 
   describe("filtering and pagination", () => {
     it("filters by type, read, and archived flags on the stored dataset", async () => {
-      const baseTime = new Date("2026-05-10T12:00:00.000Z");
+      const baseTime = Temporal.Instant.from("2026-05-10T12:00:00.000Z");
 
       const [unreadCancel, readReminder, archivedCancel] = await scope.db
         .insert(notification)
@@ -202,7 +202,7 @@ describe("notificationRouter", () => {
             body: "Body 1",
             read: false,
             archived: false,
-            createdAt: new Date(baseTime.getTime() + 3_000),
+            createdAt: baseTime.add({ milliseconds: 3_000 }),
           },
           {
             userId: userA.id,
@@ -210,9 +210,9 @@ describe("notificationRouter", () => {
             title: "Reminder 1",
             body: "Body 2",
             read: true,
-            readAt: new Date(baseTime.getTime() + 2_500),
+            readAt: baseTime.add({ milliseconds: 2_500 }),
             archived: false,
-            createdAt: new Date(baseTime.getTime() + 2_000),
+            createdAt: baseTime.add({ milliseconds: 2_000 }),
           },
           {
             userId: userA.id,
@@ -220,10 +220,10 @@ describe("notificationRouter", () => {
             title: "Archived Cancelled",
             body: "Body 3",
             read: true,
-            readAt: new Date(baseTime.getTime() + 1_500),
+            readAt: baseTime.add({ milliseconds: 1_500 }),
             archived: true,
-            archivedAt: new Date(baseTime.getTime() + 1_500),
-            createdAt: new Date(baseTime.getTime() + 1_000),
+            archivedAt: baseTime.add({ milliseconds: 1_500 }),
+            createdAt: baseTime.add({ milliseconds: 1_000 }),
           },
         ])
         .returning();

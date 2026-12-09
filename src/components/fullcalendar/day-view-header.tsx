@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { formatWeekday } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import {
   getMonday,
@@ -41,7 +42,7 @@ export function DayViewHeader() {
             <div
               className={cn("font-normal", isToday && "font-bold text-primary")}
             >
-              {curDate.toLocaleDateString("en-US", { weekday: "short" })}
+              {formatWeekday(curDate, "short")}
             </div>
           </Button>
         );

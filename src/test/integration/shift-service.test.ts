@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { shift, user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import type { IShiftService } from "@/server/services/entity/shiftService";

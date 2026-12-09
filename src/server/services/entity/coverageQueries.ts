@@ -40,8 +40,8 @@ export async function getEligibleCoverageVolunteerIds(
     excludeUserId,
   }: {
     classId: string;
-    shiftStartAt: Date;
-    shiftEndAt: Date;
+    shiftStartAt: Temporal.Instant;
+    shiftEndAt: Temporal.Instant;
     excludeUserId: string;
   },
 ): Promise<string[]> {

@@ -193,7 +193,7 @@ export class NotificationService implements INotificationService {
   async markAsRead(notificationId: string, userId: string): Promise<void> {
     const rows = await this.db
       .update(notification)
-      .set({ read: true, readAt: new Date() })
+      .set({ read: true, readAt: Temporal.Now.instant() })
       .where(
         and(
           eq(notification.id, notificationId),
@@ -231,7 +231,7 @@ export class NotificationService implements INotificationService {
   async markAllAsRead(userId: string): Promise<void> {
     await this.db
       .update(notification)
-      .set({ read: true, readAt: new Date() })
+      .set({ read: true, readAt: Temporal.Now.instant() })
       .where(
         and(
           eq(notification.userId, userId),
@@ -242,13 +242,14 @@ export class NotificationService implements INotificationService {
   }
 
   async archive(notificationId: string, userId: string): Promise<void> {
+    const now = Temporal.Now.instant();
     const rows = await this.db
       .update(notification)
       .set({
         archived: true,
-        archivedAt: new Date(),
+        archivedAt: now,
         read: true,
-        readAt: new Date(),
+        readAt: now,
       })
       .where(
         and(
@@ -285,13 +286,14 @@ export class NotificationService implements INotificationService {
   }
 
   async archiveAll(userId: string): Promise<void> {
+    const now = Temporal.Now.instant();
     await this.db
       .update(notification)
       .set({
         archived: true,
-        archivedAt: new Date(),
+        archivedAt: now,
         read: true,
-        readAt: new Date(),
+        readAt: now,
       })
       .where(
         and(eq(notification.userId, userId), eq(notification.archived, false)),

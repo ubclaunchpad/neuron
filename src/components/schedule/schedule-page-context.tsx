@@ -1,5 +1,6 @@
 "use client";
 
+import { instantToJSDate } from "@/lib/temporal";
 import { clientApi } from "@/trpc/client";
 import {
   createContext,
@@ -19,9 +20,8 @@ type SchedulePageContextValue = {
   closeAside: () => void;
 };
 
-export const SchedulePageContext = createContext<SchedulePageContextValue | null>(
-  null,
-);
+export const SchedulePageContext =
+  createContext<SchedulePageContextValue | null>(null);
 
 export function useSchedulePage() {
   const ctx = useContext(SchedulePageContext);
@@ -52,12 +52,9 @@ export function SchedulePageProvider({
 
   useEffect(() => {
     if (shiftData?.startAt) {
-      const shiftDate =
-        shiftData.startAt instanceof Date
-          ? shiftData.startAt
-          : new Date(shiftData.startAt);
+      const shiftDate = instantToJSDate(shiftData.startAt);
       setSelectedDate((prev) =>
-        prev.toISOString() === shiftDate.toISOString() ? prev : shiftDate,
+        prev.getTime() === shiftDate.getTime() ? prev : shiftDate,
       );
     }
   }, [shiftData?.startAt]);

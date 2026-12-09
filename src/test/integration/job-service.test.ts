@@ -276,7 +276,7 @@ describe("JobService", () => {
           const options = {
             transaction,
             idempotencyKey,
-            startAfter: 3600,
+            startAfter: Temporal.Duration.from({ hours: 1 }),
             retryLimit: 0,
           };
           expect(
@@ -298,7 +298,10 @@ describe("JobService", () => {
           await jobService.run(
             "jobs.integration-test",
             { message: "retry" },
-            { idempotencyKey, startAfter: 3600 },
+            {
+              idempotencyKey,
+              startAfter: Temporal.Duration.from({ hours: 1 }),
+            },
           ),
         ).toBeNull();
         expect(await boss().findJobs("jobs.integration-test")).toHaveLength(1);
@@ -319,7 +322,7 @@ describe("JobService", () => {
               {
                 transaction,
                 idempotencyKey,
-                startAfter: 3600,
+                startAfter: Temporal.Duration.from({ hours: 1 }),
               },
             ),
           ),
@@ -348,7 +351,7 @@ describe("JobService", () => {
               transaction,
               singletonKey: "throttle-key",
               singletonSeconds: 60,
-              startAfter: 3600,
+              startAfter: Temporal.Duration.from({ hours: 1 }),
             },
           );
           const throttled = await jobService.run(
@@ -358,7 +361,7 @@ describe("JobService", () => {
               transaction,
               singletonKey: "throttle-key",
               singletonSeconds: 60,
-              startAfter: 3600,
+              startAfter: Temporal.Duration.from({ hours: 1 }),
             },
           );
           expect(first).toBeTypeOf("string");
@@ -620,7 +623,7 @@ describe("JobService", () => {
         "jobs.integration-test",
         { message: "delayed" },
         {
-          startAfter: 3600,
+          startAfter: Temporal.Duration.from({ hours: 1 }),
           retryLimit: undefined,
           retryDelay: undefined,
           retryBackoff: undefined,
@@ -631,13 +634,45 @@ describe("JobService", () => {
     });
 
     it("sends job with runAt option", async () => {
-      const future = new Date(Date.now() + 60_000);
+      const future = Temporal.Now.instant().add({ minutes: 1 });
       const id = await jobService.run(
         "jobs.integration-test",
         { message: "scheduled" },
         { runAt: future },
       );
       expect(id).toBeTypeOf("string");
+      const [job] = await boss().findJobs("jobs.integration-test", { id: id! });
+      expect(job?.startAfter.getTime()).toBe(future.epochMilliseconds);
+    });
+
+    it("sends job with Temporal.Instant startAfter option", async () => {
+      const future = Temporal.Now.instant().add({ minutes: 2 });
+      const id = await jobService.run(
+        "jobs.integration-test",
+        { message: "scheduled-instant" },
+        { startAfter: future },
+      );
+      expect(id).toBeTypeOf("string");
+      const [job] = await boss().findJobs("jobs.integration-test", { id: id! });
+      expect(job?.startAfter.getTime()).toBe(future.epochMilliseconds);
+    });
+
+    it("rejects negative or calendar-unit Temporal.Duration startAfter options", async () => {
+      await expect(
+        jobService.run(
+          "jobs.integration-test",
+          { message: "negative-duration" },
+          { startAfter: Temporal.Duration.from({ seconds: -1 }) },
+        ),
+      ).rejects.toThrow(RangeError);
+
+      await expect(
+        jobService.run(
+          "jobs.integration-test",
+          { message: "calendar-duration" },
+          { startAfter: Temporal.Duration.from({ months: 1 }) },
+        ),
+      ).rejects.toThrow(RangeError);
     });
   });
 

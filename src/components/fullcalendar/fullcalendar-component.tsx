@@ -2,6 +2,7 @@
 
 import { backgroundColors } from "@/components/ui/avatar";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
+import { formatWeekday } from "@/lib/date-format";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { cn } from "@/lib/utils";
 import { createPrng } from "@/utils/prngUtils";
@@ -200,12 +201,8 @@ function WeekHeaderContent({ ctx: { date } }: { ctx: DayHeaderContentArg }) {
   const isToday = isSameDay(date, new Date());
   const isMdUp = useBreakpoint("md");
 
-  const dayName: string = date.toLocaleDateString("en-US", {
-    weekday: "long",
-  });
-  const dayNameShort: string = date.toLocaleDateString("en-US", {
-    weekday: "short",
-  });
+  const dayName = formatWeekday(date, "long");
+  const dayNameShort = formatWeekday(date, "short");
   const dayNum: number = date.getDate();
 
   return (

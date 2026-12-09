@@ -1,5 +1,6 @@
 import { AVAILABILITY_SLOTS } from "@/constants";
 import { Role, UserStatus } from "@/models/interfaces";
+import { instant } from "../custom-types";
 import { eq, relations, sql } from "drizzle-orm";
 import {
   bit,
@@ -33,6 +34,7 @@ export const user = pgTable(
     email: text("email").notNull().unique(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
+    // Kept on Drizzle timestamp() because Better Auth's adapter reads/writes JS Date.
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -123,8 +125,8 @@ export const coursePreference = pgTable(
     courseId: uuid("course_id")
       .notNull()
       .references(() => course.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
+    createdAt: instant("created_at")
+      .default(sql`now()`)
       .notNull(),
   },
   (table) => [

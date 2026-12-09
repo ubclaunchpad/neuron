@@ -11,12 +11,12 @@ import {
 } from "@/components/ui/item";
 import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
 import { WithPermission } from "@/components/utils/with-permission";
+import { formatDuration, formatShortDate, formatTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import { CoverageStatus } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { createPrng } from "@/utils/prngUtils";
 import { backgroundColors } from "@/components/ui/avatar";
-import { differenceInMinutes, format } from "date-fns";
 import { useMemo } from "react";
 import {
   useCoveragePage,
@@ -24,15 +24,6 @@ import {
 } from "../coverage-page-context";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
-
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (mins === 0) return `${hours} hour${hours > 1 ? "s" : ""}`;
-  return `${hours} hr ${mins} min`;
-}
 
 export function CoverageItem({
   coverageRequest,
@@ -75,7 +66,7 @@ export function CoverageItem({
         />
         <ItemContent className="flex-0 min-w-max">
           <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
+            {formatTime(startAt)}
           </TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
@@ -112,7 +103,7 @@ export function CoverageItem({
               </span>
             </ItemTitle>
             <ItemDescription className="text-xs leading-snug line-clamp-1">
-              Requested on: {format(coverageRequest.requestedAt, "MMM d, yyyy")}
+              Requested on: {formatShortDate(coverageRequest.requestedAt)}
             </ItemDescription>
           </ItemContent>
         </ItemContent>

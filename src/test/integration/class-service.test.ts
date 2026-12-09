@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";

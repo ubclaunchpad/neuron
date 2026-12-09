@@ -12,7 +12,7 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate } from "@/lib/constants";
+import { formatDate } from "@/server/lib/temporal";
 import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { buildUser } from "@/models/user";
@@ -139,14 +139,14 @@ export class CoverageService implements ICoverageService {
       whereConditions.push(eq(coverageRequest.status, status));
     }
 
-    // Optional lower bound date filter (coerced to Date by Zod)
+    // Optional lower bound date filter
     if (from) {
-      whereConditions.push(gte(shift.startAt, from as Date));
+      whereConditions.push(gte(shift.startAt, from));
     }
 
-    // Optional upper bound date filter (coerced to Date by Zod)
+    // Optional upper bound date filter
     if (to) {
-      whereConditions.push(lte(shift.startAt, to as Date));
+      whereConditions.push(lte(shift.startAt, to));
     }
 
     // Optional course filter
@@ -521,7 +521,10 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (!shiftRow || shiftRow.startAt <= new Date()) {
+      if (
+        !shiftRow ||
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not cancel a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -597,7 +600,9 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (shiftRow.startAt <= new Date()) {
+      if (
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not fulfill a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -692,7 +697,10 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (!shiftRow || shiftRow.startAt <= new Date()) {
+      if (
+        !shiftRow ||
+        Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+      ) {
         throw new NeuronError(
           "Can not unassign coverage to a coverage request for a past shift.",
           NeuronErrorCodes.BAD_REQUEST,

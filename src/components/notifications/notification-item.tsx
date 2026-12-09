@@ -8,9 +8,9 @@ import type { ListNotification } from "@/models/notification";
 import { Button as UIButton } from "@/components/ui/button";
 import { Button } from "@/components/primitives/button";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { formatRelativeTime } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
 import { NotificationDetailDialog } from "./notification-detail-dialog";
-import { timeAgo } from "./utils";
 import { cn } from "@/lib/utils";
 
 interface NotificationItemProps {
@@ -115,7 +115,7 @@ export function NotificationItem({
       <div className="relative z-10 shrink-0 flex items-start">
         {/* Date — hidden on hover */}
         <span className="flex items-center gap-1 text-xs text-muted-foreground group-hover/item:invisible">
-          {timeAgo(new Date(notification.createdAt))}
+          {formatRelativeTime(notification.createdAt)}
           <span
             className={cn(
               "size-2 rounded-full bg-blue-500",

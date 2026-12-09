@@ -35,7 +35,7 @@ export interface NotifyParams {
   audience: Audience | Audience[];
   context: Record<string, unknown>;
   actorId?: string;
-  deliverAt?: Date;
+  deliverAt?: Temporal.Instant;
   idempotencyKey?: string;
   excludeUserIds?: string[];
   transaction?: Transaction;

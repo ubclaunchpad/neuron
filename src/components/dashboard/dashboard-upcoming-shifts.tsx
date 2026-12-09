@@ -1,29 +1,27 @@
 "use client";
 
+import { formatMonthDay } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShift } from "@/models/shift";
-import { endOfMonth, format, isToday, startOfMonth } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
-function toDate(value: Date | string) {
-  return value instanceof Date ? value : new Date(value);
-}
-
-type DayGroup = { date: Date; shifts: ListShift[] };
+type DayGroup = { date: Temporal.PlainDate; shifts: ListShift[] };
 
 function groupByDay(shifts: ListShift[]): DayGroup[] {
+  const tz = Temporal.Now.timeZoneId();
   const groups = new Map<string, DayGroup>();
   shifts.forEach((shift) => {
-    const start = toDate(shift.startAt);
-    const key = format(start, "yyyy-MM-dd");
+    const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
+    const key = start.toString();
     const group = groups.get(key) ?? { date: start, shifts: [] };
     group.shifts.push(shift);
     groups.set(key, group);
@@ -34,8 +32,18 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
 export function DashboardUpcomingShifts() {
   const router = useRouter();
   const now = useCurrentTime();
-  const rangeStart = useMemo(() => startOfMonth(now), [now]);
-  const rangeEnd = useMemo(() => endOfMonth(now), [now]);
+  const { rangeStart, rangeEnd } = useMemo(() => {
+    const tz = Temporal.Now.timeZoneId();
+    const zdt = now.toZonedDateTimeISO(tz);
+    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
+    const endOfMonth = startOfMonth
+      .add({ months: 1 })
+      .subtract({ milliseconds: 1 });
+    return {
+      rangeStart: startOfMonth.toInstant(),
+      rangeEnd: endOfMonth.toInstant(),
+    };
+  }, [now]);
 
   const { shifts, query } = useShiftRange({
     start: rangeStart,
@@ -44,11 +52,15 @@ export function DashboardUpcomingShifts() {
   });
 
   const upcomingShifts = useMemo(
-    () => shifts.filter((s) => toDate(s.endAt) >= now).slice(0, 7),
+    () =>
+      shifts
+        .filter((s) => Temporal.Instant.compare(s.endAt, now) >= 0)
+        .slice(0, 7),
     [shifts, now],
   );
 
   const dayGroups = useMemo(() => groupByDay(upcomingShifts), [upcomingShifts]);
+  const today = Temporal.Now.plainDateISO();
 
   const handleOpen = (shiftId: string) => {
     router.push(`/schedule?shiftId=${shiftId}&view=list`);
@@ -57,11 +69,10 @@ export function DashboardUpcomingShifts() {
   return (
     <Card className="flex flex-col h-full">
       <CardHeader className="pb-2">
-        <Link
-            href="/schedule"
-            className="flex items-center gap-1"
-          >
-          <CardTitle className="text-base font-semibold">My Upcoming Shifts</CardTitle>
+        <Link href="/schedule" className="flex items-center gap-1">
+          <CardTitle className="text-base font-semibold">
+            My Upcoming Shifts
+          </CardTitle>
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
       </CardHeader>
@@ -81,18 +92,24 @@ export function DashboardUpcomingShifts() {
         ) : (
           <div className="space-y-3">
             {dayGroups.map((group) => (
-              <div key={group.date.toISOString()}>
+              <div key={group.date.toString()}>
                 <div className="flex items-center gap-2 mb-1 px-1">
                   <span className="text-xs font-medium text-muted-foreground">
-                    {format(group.date, "MMM d")}
+                    {formatMonthDay(group.date)}
                   </span>
-                  {isToday(group.date) && (
-                    <span className="text-xs font-semibold text-primary">Today</span>
+                  {group.date.equals(today) && (
+                    <span className="text-xs font-semibold text-primary">
+                      Today
+                    </span>
                   )}
                 </div>
                 <div className="space-y-0.5">
                   {group.shifts.map((shift) => (
-                    <ShiftItem key={shift.id} shift={shift} onOpen={handleOpen} />
+                    <ShiftItem
+                      key={shift.id}
+                      shift={shift}
+                      onOpen={handleOpen}
+                    />
                   ))}
                 </div>
               </div>

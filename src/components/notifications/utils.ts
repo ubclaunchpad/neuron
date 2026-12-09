@@ -1,18 +1,5 @@
+import { Temporal } from "@/lib/temporal";
 import type { ListNotification } from "@/models/notification";
-
-export function timeAgo(date: Date): string {
-  const now = new Date();
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString();
-}
 
 export type Filter = "all" | "unread" | "archived";
 
@@ -36,26 +23,29 @@ export const emptyMessages: Record<Filter, string> = {
 export function groupByDate(
   items: ListNotification[],
 ): { label: string; items: ListNotification[] }[] {
-  const now = new Date();
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-
-  const sevenDaysAgo = new Date(startOfToday);
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const tz = Temporal.Now.timeZoneId();
+  const now = Temporal.Now.zonedDateTimeISO(tz);
+  const startOfToday = now.startOfDay().toInstant();
+  const sevenDaysAgo = now.startOfDay().subtract({ days: 7 }).toInstant();
+  const startOfMonth = now.with({ day: 1 }).startOfDay().toInstant();
 
   const groups: { label: string; items: ListNotification[] }[] = [];
-  const todayItems = items.filter((n) => new Date(n.createdAt) >= startOfToday);
-  const weekItems = items.filter((n) => {
-    const d = new Date(n.createdAt);
-    return d < startOfToday && d >= sevenDaysAgo;
-  });
-  const monthItems = items.filter((n) => {
-    const d = new Date(n.createdAt);
-    return d < sevenDaysAgo && d >= startOfMonth;
-  });
-  const olderItems = items.filter((n) => new Date(n.createdAt) < startOfMonth);
+  const todayItems = items.filter(
+    (n) => Temporal.Instant.compare(n.createdAt, startOfToday) >= 0,
+  );
+  const weekItems = items.filter(
+    (n) =>
+      Temporal.Instant.compare(n.createdAt, startOfToday) < 0 &&
+      Temporal.Instant.compare(n.createdAt, sevenDaysAgo) >= 0,
+  );
+  const monthItems = items.filter(
+    (n) =>
+      Temporal.Instant.compare(n.createdAt, sevenDaysAgo) < 0 &&
+      Temporal.Instant.compare(n.createdAt, startOfMonth) >= 0,
+  );
+  const olderItems = items.filter(
+    (n) => Temporal.Instant.compare(n.createdAt, startOfMonth) < 0,
+  );
 
   if (todayItems.length > 0) groups.push({ label: "Today", items: todayItems });
   if (weekItems.length > 0)

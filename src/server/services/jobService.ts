@@ -11,6 +11,7 @@ import {
 
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
+import { instantToJSDate } from "@/server/lib/temporal";
 import {
   isKnownJobName,
   isRegisteredJobName,
@@ -206,7 +207,8 @@ export class JobService implements IJobService {
     const definition = this.getJobDefinition(jobName);
     const mergedOptions = mergeRetryOptions(definition.retryOpts, options);
     if (mergedOptions?.cron !== undefined) {
-      const { cron, correlationId, ...scheduleOptions } = mergedOptions;
+      const { cron, correlationId, startAt, endAt, ...scheduleOptions } =
+        mergedOptions;
       const queueName = this.getQueueName(jobName, correlationId);
 
       await this.ensureWorkerRegistered(queueName, definition);
@@ -215,7 +217,13 @@ export class JobService implements IJobService {
         queueName,
         cron,
         (data ?? null) as object | null,
-        scheduleOptions,
+        {
+          ...scheduleOptions,
+          ...(startAt !== undefined
+            ? { startAt: instantToJSDate(startAt) }
+            : {}),
+          ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
+        },
       );
       this.trackRecurringQueue(jobName, queueName);
       return null;
@@ -228,6 +236,7 @@ export class JobService implements IJobService {
       startAfter = runAt,
       ...queueOptions
     } = mergedOptions ?? {};
+    const pgBossStartAfter = toPgBossStartAfter(startAfter);
     const db = transaction ? this.transactionDb(transaction) : undefined;
     const digest =
       idempotencyKey !== undefined
@@ -246,7 +255,9 @@ export class JobService implements IJobService {
         ...queueOptions,
         ...(db ? { db } : {}),
         ...(id ? { id } : {}),
-        ...(startAfter !== undefined ? { startAfter } : {}),
+        ...(pgBossStartAfter !== undefined
+          ? { startAfter: pgBossStartAfter }
+          : {}),
       },
     );
     if (jobId !== null || !db) return jobId;
@@ -486,6 +497,19 @@ export class JobService implements IJobService {
       sharedBossState.recurringQueuesByJob.delete(jobName);
     }
   }
+}
+
+function toPgBossStartAfter(
+  value: Temporal.Instant | Temporal.Duration | undefined,
+): Date | number | undefined {
+  if (value === undefined) return undefined;
+  if (value instanceof Temporal.Instant) return instantToJSDate(value);
+
+  const seconds = value.total({ unit: "seconds" });
+  if (seconds < 0) {
+    throw new RangeError("Job startAfter duration must be non-negative");
+  }
+  return seconds;
 }
 
 function mergeRetryOptions<TOptions extends JobRetryOptions>(

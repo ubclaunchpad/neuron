@@ -14,8 +14,6 @@ type PageLayoutContextValue = {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
-  registerAside: () => () => void;
-  hasAside: boolean;
   asideWidth: string;
   mainMinWidth: string;
   isPageScrolled: boolean;
@@ -56,15 +54,7 @@ function PageLayout({
   const isOpen = isControlled ? controlledOpen : uncontrolledOpen;
 
   const [isPageScrolled, setIsPageScrolled] = React.useState(false);
-  const [asideCount, setAsideCount] = React.useState(0);
   const [headerHeight, setHeaderHeight] = React.useState(0);
-
-  const registerAside = React.useCallback(() => {
-    setAsideCount((c) => c + 1);
-    return () => setAsideCount((c) => Math.max(0, c - 1));
-  }, []);
-
-  const hasAside = asideCount > 0;
 
   const setOpen = React.useCallback(
     (value: boolean) => {
@@ -76,15 +66,13 @@ function PageLayout({
 
   const toggle = React.useCallback(() => setOpen(!isOpen), [setOpen, isOpen]);
 
-  const state = isOpen && hasAside ? "open" : "closed";
+  const state = isOpen ? "open" : "closed";
 
   const ctx = React.useMemo<PageLayoutContextValue>(
     () => ({
       isOpen,
       setOpen,
       toggle,
-      registerAside,
-      hasAside,
       asideWidth: asideWidth,
       mainMinWidth,
       setIsPageScrolled,
@@ -96,8 +84,6 @@ function PageLayout({
       isOpen,
       setOpen,
       toggle,
-      registerAside,
-      hasAside,
       asideWidth,
       mainMinWidth,
       setIsPageScrolled,
@@ -116,7 +102,7 @@ function PageLayout({
           {
             "--aside-w": asideWidth,
             "--main-min": mainMinWidth,
-            "--main-offset": hasAside && isOpen ? "var(--aside-w)" : "0px",
+            "--main-offset": isOpen ? "var(--aside-w)" : "0px",
             "--page-header-h": `${headerHeight}px`,
             ...style,
           } as React.CSSProperties
@@ -290,9 +276,7 @@ function PageLayoutAside({
   side?: "right" | "left";
   ariaLabel?: string;
 }) {
-  const { isOpen, registerAside } = usePageLayout();
-
-  React.useEffect(() => registerAside(), [registerAside]);
+  const { isOpen } = usePageLayout();
 
   const closedTransform =
     side === "right" ? "translate-x-full" : "-translate-x-full";

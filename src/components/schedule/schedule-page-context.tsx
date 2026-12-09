@@ -33,6 +33,7 @@ type SchedulePageContextValue = {
   openAsideFor: (shiftId: string) => void;
   closeAside: () => void;
   shifts: ListShift[];
+  calendarShifts: ListShift[];
   isLoadingShifts: boolean;
   setDateRange: (range: ShiftDateRange) => void;
 };
@@ -73,7 +74,7 @@ export function SchedulePageProvider({
     });
   }, []);
 
-  const { shifts, query } = useShiftRange({
+  const { shifts, monthShifts, query } = useShiftRange({
     start: dateRange?.start ?? fallbackInstant,
     end: dateRange?.end ?? fallbackInstant,
     enabled: dateRange !== null,
@@ -130,6 +131,7 @@ export function SchedulePageProvider({
       openAsideFor,
       closeAside,
       shifts,
+      calendarShifts: monthShifts,
       isLoadingShifts,
       setDateRange,
     }),
@@ -144,6 +146,7 @@ export function SchedulePageProvider({
       openAsideFor,
       closeAside,
       shifts,
+      monthShifts,
       isLoadingShifts,
       setDateRange,
     ],

@@ -73,12 +73,20 @@ export function useShiftRange({
   const shiftQuery = useQuery({
     queryKey: [
       "shift-range",
-      requiredMonthsKey,
+      // Inactive startup queries must not occupy a month key before cache seeding.
+      enabled ? requiredMonthsKey : null,
       userId ?? null,
       courseId ?? null,
       scheduleId ?? null,
     ],
     enabled: enabled && requiredMonths.length > 0,
+    initialData: () => {
+      if (!enabled) return undefined;
+      const pages = requiredMonths.map((cursor) =>
+        utils.shift.list.getData({ cursor, userId, courseId, scheduleId }),
+      );
+      return pages.every((page) => page !== undefined) ? pages : undefined;
+    },
     queryFn: async () => {
       const pages = await Promise.all(
         requiredMonths.map((cursor) =>
@@ -126,18 +134,13 @@ export function useShiftRange({
     utils.shift.list,
   ]);
 
-  const shifts = useMemo(() => {
+  const monthShifts = useMemo(() => {
     if (!shiftQuery.data) return [] as ListShift[];
-
-    const rangeStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
-    const rangeEnd = rangeStart === start ? end : start;
 
     const byId = new Map<string, ListShift>();
 
     for (const page of shiftQuery.data) {
       for (const shift of page.shifts ?? []) {
-        if (!isWithinRange(shift.startAt, rangeStart, rangeEnd)) continue;
-
         if (!byId.has(shift.id)) {
           byId.set(shift.id, shift);
         }
@@ -147,10 +150,19 @@ export function useShiftRange({
     return Array.from(byId.values()).sort((a, b) =>
       Temporal.Instant.compare(a.startAt, b.startAt),
     );
-  }, [shiftQuery.data, start, end]);
+  }, [shiftQuery.data]);
+
+  const shifts = useMemo(() => {
+    const rangeStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
+    const rangeEnd = rangeStart === start ? end : start;
+    return monthShifts.filter((shift) =>
+      isWithinRange(shift.startAt, rangeStart, rangeEnd),
+    );
+  }, [monthShifts, start, end]);
 
   return {
     shifts,
+    monthShifts,
     months: requiredMonths,
     query: shiftQuery,
   };

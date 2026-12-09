@@ -259,11 +259,13 @@ export function FullCalendar({
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isCalendarReady, setIsCalendarReady] = useState(false);
+  const hasInitializedCalendar = useRef(false);
   const initializedViews = useRef(new WeakSet<HTMLElement>());
   const initializingView = useRef<HTMLElement | null>(null);
   const initializationObserver = useRef<ResizeObserver | null>(null);
 
   const completeInitialization = useCallback(() => {
+    hasInitializedCalendar.current = true;
     if (initializingView.current) {
       initializedViews.current.add(initializingView.current);
       initializingView.current = null;
@@ -285,7 +287,7 @@ export function FullCalendar({
         setIsCalendarReady(true);
       } else {
         initializingView.current = info.el;
-        setIsCalendarReady(false);
+        if (!hasInitializedCalendar.current) setIsCalendarReady(false);
         if (
           info.view.type !== CalendarView.Week &&
           info.view.type !== CalendarView.Day
@@ -302,6 +304,35 @@ export function FullCalendar({
             scrollTime.milliseconds > slotMinTime.milliseconds;
 
           const checkInitialScroll = () => {
+            // New time grids already have CSS-sized slots. Position them before
+            // paint without blanking a calendar that has finished its first load.
+            if (
+              hasInitializedCalendar.current &&
+              needsScroll &&
+              scroller?.scrollTop === 0
+            ) {
+              const slotDuration = info.view.getOption("slotDuration") as {
+                milliseconds: number;
+              };
+              const slotBounds = info.el
+                .querySelector(".calendar-slot-header")
+                ?.getBoundingClientRect();
+              if (
+                slotBounds &&
+                slotBounds.height > 0 &&
+                slotDuration.milliseconds > 0
+              ) {
+                const slotOrigin =
+                  slotBounds.top -
+                  scroller.getBoundingClientRect().top -
+                  scroller.clientTop;
+                scroller.scrollTop =
+                  slotOrigin +
+                  ((scrollTime.milliseconds - slotMinTime.milliseconds) /
+                    slotDuration.milliseconds) *
+                    slotBounds.height;
+              }
+            }
             if (
               !scroller ||
               (scroller.clientHeight > 0 &&
@@ -598,7 +629,6 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
     <div
       className={cn(
         "flex h-full max-w-full flex-row gap-1 overflow-hidden px-1",
-        innerEventHeight === 0 && "opacity-0",
         mostTitleLines === 1 ? "py-0.5" : "pt-1 pb-3",
       )}
     >

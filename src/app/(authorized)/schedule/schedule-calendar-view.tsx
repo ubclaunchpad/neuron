@@ -23,7 +23,7 @@ export function ScheduleCalendarView() {
   const { controller, isNarrow, viewType } = useFullCalendarContext();
   const { layout, period, showCalendarDay } = useScheduleView();
   const {
-    shifts,
+    calendarShifts,
     openAsideFor,
     setDateRange,
     selectedDate,
@@ -57,13 +57,13 @@ export function ScheduleCalendarView() {
 
   const events = useMemo(
     () =>
-      shifts.map((shift) => ({
+      calendarShifts.map((shift) => ({
         id: shift.id,
         title: shift.className,
         start: shift.startAt.toString(),
         end: shift.endAt.toString(),
       })),
-    [shifts],
+    [calendarShifts],
   );
 
   const handleEventClick = useCallback(

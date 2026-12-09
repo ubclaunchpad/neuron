@@ -1,20 +1,24 @@
 "use client";
 
-import type { ScheduleView } from "@/app/(authorized)/schedule/page";
-import { FullCalendarControls } from "../fullcalendar";
+import {
+  FullCalendarControls,
+  FullCalendarToolbar,
+  useFullCalendarContext,
+} from "../fullcalendar";
 import { MonthSelect } from "./schedule-month-select";
-import { useSchedulePage } from "./schedule-page-context";
 
-export function SchedulePageControls({
-  currentView,
-}: {
-  currentView: ScheduleView;
-}) {
-  const { selectedDate, setSelectedDate } = useSchedulePage();
+export function SchedulePageControls() {
+  const { controller, currentDate } = useFullCalendarContext();
+
   return (
-    <div className="flex px-9 w-full items-center border-t **:rounded-none!">
-      {currentView === "week" && <FullCalendarControls />}
-      <MonthSelect value={selectedDate} onValueChange={setSelectedDate} />
-    </div>
+    <FullCalendarToolbar>
+      <FullCalendarControls />
+      <MonthSelect
+        value={currentDate.toPlainYearMonth()}
+        onValueChange={(month) =>
+          controller.gotoDate(month.toPlainDate({ day: 1 }).toString())
+        }
+      />
+    </FullCalendarToolbar>
   );
 }

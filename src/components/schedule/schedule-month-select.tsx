@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { formatMonthYear } from "@/lib/date-format";
+import type { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -16,8 +17,8 @@ export function MonthSelect({
   value,
   onValueChange,
 }: {
-  value: Date;
-  onValueChange: (date: Date) => void;
+  value: Temporal.PlainYearMonth;
+  onValueChange: (month: Temporal.PlainYearMonth) => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -46,8 +47,8 @@ export function MonthSelect({
         <MonthPicker
           className="w-60"
           selectedMonth={value}
-          onMonthSelect={(date) => {
-            onValueChange(date);
+          onMonthSelect={(month) => {
+            onValueChange(month);
             setOpen(false);
           }}
         />

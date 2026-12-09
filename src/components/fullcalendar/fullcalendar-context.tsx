@@ -1,43 +1,62 @@
 "use client";
 
-import type { CalendarApi } from "@fullcalendar/core";
-import FullCalendarComponent from "@fullcalendar/react";
+import { Temporal } from "@/lib/temporal";
+import {
+  type CalendarController,
+  useCalendarController,
+} from "@fullcalendar/react";
 import {
   createContext,
   useContext,
-  useRef,
+  useMemo,
   useState,
   type Dispatch,
-  type RefObject,
   type SetStateAction,
 } from "react";
-import { CalendarView } from "../../app/(authorized)/schedule/dateUtils";
 
-const FullCalendarContext = createContext<{
-  calendarRef: RefObject<FullCalendarComponent | null>;
-  calendarApi: CalendarApi | undefined;
-  activeView: CalendarView;
-  setActiveView: Dispatch<SetStateAction<CalendarView>>;
-} | null>(null);
+type FullCalendarContextValue = {
+  controller: CalendarController;
+  currentDate: Temporal.PlainDate;
+  setCurrentDate: Dispatch<SetStateAction<Temporal.PlainDate>>;
+  isNarrow: boolean;
+  setIsNarrow: Dispatch<SetStateAction<boolean>>;
+  viewType: string | undefined;
+  viewTitle: string | undefined;
+};
+
+const FullCalendarContext = createContext<FullCalendarContextValue | null>(
+  null,
+);
 
 export function FullCalendarProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const calendarRef = useRef<FullCalendarComponent | null>(null);
-  const calendarApi = calendarRef.current?.getApi();
-  const [activeView, setActiveView] = useState(CalendarView.Week);
+  const controller = useCalendarController();
+  const [currentDate, setCurrentDate] = useState<Temporal.PlainDate>(() =>
+    Temporal.Now.plainDateISO(),
+  );
+  const [isNarrow, setIsNarrow] = useState(false);
+
+  const viewType = controller.view?.type;
+  const viewTitle = controller.view?.title;
+
+  const value = useMemo(
+    () => ({
+      controller,
+      currentDate,
+      setCurrentDate,
+      isNarrow,
+      setIsNarrow,
+      viewType,
+      viewTitle,
+    }),
+    [controller, currentDate, isNarrow, viewType, viewTitle],
+  );
 
   return (
-    <FullCalendarContext.Provider
-      value={{
-        calendarRef,
-        calendarApi,
-        activeView,
-        setActiveView,
-      }}
-    >
+    <FullCalendarContext.Provider value={value}>
       {children}
     </FullCalendarContext.Provider>
   );

@@ -4,6 +4,7 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
 
@@ -14,24 +15,24 @@ type Month = {
 
 const MONTHS: Month[][] = [
   [
-    { number: 0, name: "Jan" },
-    { number: 1, name: "Feb" },
-    { number: 2, name: "Mar" },
+    { number: 1, name: "Jan" },
+    { number: 2, name: "Feb" },
+    { number: 3, name: "Mar" },
   ],
   [
-    { number: 3, name: "Apr" },
-    { number: 4, name: "May" },
-    { number: 5, name: "Jun" },
+    { number: 4, name: "Apr" },
+    { number: 5, name: "May" },
+    { number: 6, name: "Jun" },
   ],
   [
-    { number: 6, name: "Jul" },
-    { number: 7, name: "Aug" },
-    { number: 8, name: "Sep" },
+    { number: 7, name: "Jul" },
+    { number: 8, name: "Aug" },
+    { number: 9, name: "Sep" },
   ],
   [
-    { number: 9, name: "Oct" },
-    { number: 10, name: "Nov" },
-    { number: 11, name: "Dec" },
+    { number: 10, name: "Oct" },
+    { number: 11, name: "Nov" },
+    { number: 12, name: "Dec" },
   ],
 ];
 
@@ -46,8 +47,8 @@ type ButtonVariant =
   | undefined;
 
 type MonthCalProps = {
-  selectedMonth?: Date;
-  onMonthSelect?: (date: Date) => void;
+  selectedMonth?: Temporal.PlainYearMonth;
+  onMonthSelect?: (month: Temporal.PlainYearMonth) => void;
   onYearForward?: () => void;
   onYearBackward?: () => void;
   callbacks?: {
@@ -61,17 +62,17 @@ type MonthCalProps = {
     };
     chevrons?: ButtonVariant;
   };
-  minDate?: Date;
-  maxDate?: Date;
-  disabledDates?: Date[];
+  minMonth?: Temporal.PlainYearMonth;
+  maxMonth?: Temporal.PlainYearMonth;
+  disabledMonths?: Temporal.PlainYearMonth[];
 };
 
 function MonthPicker({
   onMonthSelect,
   selectedMonth,
-  minDate,
-  maxDate,
-  disabledDates,
+  minMonth,
+  maxMonth,
+  disabledMonths,
   callbacks,
   onYearBackward,
   onYearForward,
@@ -90,9 +91,9 @@ function MonthPicker({
             onYearBackward={onYearBackward}
             onYearForward={onYearForward}
             variant={variant}
-            minDate={minDate}
-            maxDate={maxDate}
-            disabledDates={disabledDates}
+            minMonth={minMonth}
+            maxMonth={maxMonth}
+            disabledMonths={disabledMonths}
           />
         </div>
       </div>
@@ -105,33 +106,33 @@ function MonthCal({
   onMonthSelect,
   callbacks,
   variant,
-  minDate,
-  maxDate,
-  disabledDates,
+  minMonth,
+  maxMonth,
+  disabledMonths,
   onYearBackward,
   onYearForward,
 }: MonthCalProps) {
   const [year, setYear] = React.useState(
-    selectedMonth?.getFullYear() ?? new Date().getFullYear(),
+    () => selectedMonth?.year ?? Temporal.Now.plainDateISO().year,
   );
   const [month, setMonth] = React.useState(
-    selectedMonth?.getMonth() ?? new Date().getMonth(),
+    () => selectedMonth?.month ?? Temporal.Now.plainDateISO().month,
   );
   const [menuYear, setMenuYear] = React.useState(year);
 
   React.useEffect(() => {
     if (!selectedMonth) return;
-    setYear(selectedMonth.getFullYear());
-    setMonth(selectedMonth.getMonth());
-    setMenuYear(selectedMonth.getFullYear());
+    setYear(selectedMonth.year);
+    setMonth(selectedMonth.month);
+    setMenuYear(selectedMonth.year);
   }, [selectedMonth]);
 
-  const normalizedMinDate =
-    minDate && maxDate && minDate > maxDate ? maxDate : minDate;
-  const disabledDatesMapped = disabledDates?.map((date) => ({
-    year: date.getFullYear(),
-    month: date.getMonth(),
-  }));
+  const normalizedMinMonth =
+    minMonth &&
+    maxMonth &&
+    Temporal.PlainYearMonth.compare(minMonth, maxMonth) > 0
+      ? maxMonth
+      : minMonth;
 
   return (
     <>
@@ -178,22 +179,25 @@ function MonthCal({
         {MONTHS.map((monthRow, row) => (
           <div key={`row-${row}`} role="row" className="grid grid-cols-3 gap-2">
             {monthRow.map((monthOption) => {
+              const optionYearMonth = Temporal.PlainYearMonth.from({
+                year: menuYear,
+                month: monthOption.number,
+              });
               const isSelected =
                 month === monthOption.number && menuYear === year;
               const isDisabled =
-                (maxDate
-                  ? menuYear > maxDate.getFullYear() ||
-                    (menuYear === maxDate.getFullYear() &&
-                      monthOption.number > maxDate.getMonth())
+                (maxMonth
+                  ? Temporal.PlainYearMonth.compare(optionYearMonth, maxMonth) >
+                    0
                   : false) ||
-                (normalizedMinDate
-                  ? menuYear < normalizedMinDate.getFullYear() ||
-                    (menuYear === normalizedMinDate.getFullYear() &&
-                      monthOption.number < normalizedMinDate.getMonth())
+                (normalizedMinMonth
+                  ? Temporal.PlainYearMonth.compare(
+                      optionYearMonth,
+                      normalizedMinMonth,
+                    ) < 0
                   : false) ||
-                (disabledDatesMapped?.some(
-                  (date) =>
-                    date.year === menuYear && date.month === monthOption.number,
+                (disabledMonths?.some((disabled) =>
+                  disabled.equals(optionYearMonth),
                 ) ??
                   false);
 
@@ -208,7 +212,7 @@ function MonthCal({
                     onClick={() => {
                       setMonth(monthOption.number);
                       setYear(menuYear);
-                      onMonthSelect?.(new Date(menuYear, monthOption.number));
+                      onMonthSelect?.(optionYearMonth);
                     }}
                     disabled={isDisabled}
                     className={cn(

@@ -9,16 +9,12 @@ import {
   PageLayoutHeaderContent,
   PageLayoutHeaderTitle,
 } from "@/components/page-layout";
+import { SchedulePageProvider } from "@/components/schedule/schedule-page-context";
 import { SchedulePageControls } from "@/components/schedule/schedule-page-controls";
+import { ShiftDetailsAside } from "@/components/schedule/shift-details-aside";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
 import { parseAsString, parseAsStringEnum, useQueryState } from "nuqs";
-import { Activity, Suspense } from "react";
-import { SchedulePageProvider } from "../../../components/schedule/schedule-page-context";
-import { ShiftDetailsAside } from "../../../components/schedule/shift-details-aside";
 import { ScheduleCalendarView } from "./schedule-calendar-view";
-import { ScheduleListView } from "./schedule-list-view";
-import { SkeletonAside } from "@/components/ui/skeleton";
 
 export type ScheduleView = "list" | "week";
 
@@ -35,7 +31,7 @@ export default function SchedulePage() {
     <PageLayout
       open={!!shiftId}
       onOpenChange={(open) => {
-        if (!open) setShiftId(null);
+        if (!open) void setShiftId(null);
       }}
     >
       <FullCalendarProvider>
@@ -48,7 +44,7 @@ export default function SchedulePage() {
                 className="self-justify-end"
                 value={currentView}
                 onValueChange={(value) =>
-                  value && setCurrentView(value as ScheduleView)
+                  value && void setCurrentView(value as ScheduleView)
                 }
                 variant="outline"
               >
@@ -60,29 +56,17 @@ export default function SchedulePage() {
                 </ToggleGroupItem>
               </ToggleGroup>
             </PageLayoutHeaderContent>
-            <SchedulePageControls currentView={currentView} />
+            <SchedulePageControls />
           </PageLayoutHeader>
 
           <PageLayoutAside>
             <ShiftDetailsAside />
           </PageLayoutAside>
 
-          <PageLayoutContent
-            className={cn(
-              "flex-1",
-              currentView === "week" &&
-                "overflow-hidden [scrollbar-gutter:auto]",
-            )}
-          >
-            {currentView === "week" && (
-              <div className={cn("h-[calc(100dvh-var(--page-header-h))]")}>
-                <ScheduleCalendarView />
-              </div>
-            )}
-
-            <Activity mode={currentView === "list" ? "visible" : "hidden"}>
-              <ScheduleListView />
-            </Activity>
+          <PageLayoutContent className="flex-1 overflow-hidden [scrollbar-gutter:auto]">
+            <div className="h-[calc(100dvh-var(--page-header-h))]">
+              <ScheduleCalendarView currentView={currentView} />
+            </div>
           </PageLayoutContent>
         </SchedulePageProvider>
       </FullCalendarProvider>

@@ -1,46 +1,46 @@
+"use client";
+
 import { Button } from "@/components/ui/button";
 import { formatWeekday } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
-import {
-  getMonday,
-  isSameDay,
-} from "../../app/(authorized)/schedule/dateUtils";
+import { FIRST_DAY_OF_WEEK } from "./constants";
 import { useFullCalendarContext } from "./fullcalendar-context";
 
 export function DayViewHeader() {
-  const { calendarApi } = useFullCalendarContext();
+  const { controller, currentDate } = useFullCalendarContext();
 
-  if (!calendarApi) return null;
+  const offset = (currentDate.dayOfWeek - FIRST_DAY_OF_WEEK + 7) % 7;
+  const weekStart = currentDate.subtract({ days: offset });
 
-  const selectedDate = calendarApi.getDate();
-  const weekStart = getMonday(selectedDate);
   return (
     <div className="sticky flex w-full justify-between">
       {Array.from({ length: 7 }, (_, i) => {
-        const curDate = new Date(weekStart);
-        curDate.setDate(weekStart.getDate() + i);
+        const curDate = weekStart.add({ days: i });
+        const isSelected = curDate.equals(currentDate);
 
-        const isToday = isSameDay(curDate, selectedDate);
         return (
           <Button
-            key={i}
+            key={curDate.toString()}
             variant="ghost"
-            onClick={() => queueMicrotask(() => calendarApi.gotoDate(curDate))}
+            onClick={() => controller.gotoDate(curDate.toString())}
             className={cn(
-              "flex-1 block transition-none h-[unset]! rounded-none p-2! pt-3! text-center border-border",
-              isToday && "border-b-2 border-primary",
+              "block h-[unset]! flex-1 rounded-none border-border p-2! pt-3! text-center transition-none",
+              isSelected && "border-b-2 border-primary",
             )}
           >
             <div
               className={cn(
-                "font-normal font-display text-lg",
-                isToday && "font-bold text-primary",
+                "font-display text-lg font-normal",
+                isSelected && "font-bold text-primary",
               )}
             >
-              {curDate.getDate()}
+              {curDate.day}
             </div>
             <div
-              className={cn("font-normal", isToday && "font-bold text-primary")}
+              className={cn(
+                "font-normal",
+                isSelected && "font-bold text-primary",
+              )}
             >
               {formatWeekday(curDate, "short")}
             </div>

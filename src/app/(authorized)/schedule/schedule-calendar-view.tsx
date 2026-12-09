@@ -1,56 +1,94 @@
 "use client";
 
-import { Temporal, jsDateToInstant } from "@/lib/temporal";
-import { FullCalendar } from "@/components/fullcalendar";
-import { useFullCalendarContext } from "@/components/fullcalendar/fullcalendar-context";
-import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
+import {
+  CalendarView,
+  FullCalendar,
+  useFullCalendarContext,
+} from "@/components/fullcalendar";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
-import { type EventClickArg } from "@fullcalendar/core";
-import { useEffect, useState } from "react";
+import { Temporal } from "@/lib/temporal";
+import type {
+  DatesSetInfo,
+  EventClickInfo,
+  PluginInput,
+} from "@fullcalendar/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ScheduleView } from "./page";
+import { scheduleListPlugin } from "./schedule-list-view";
 
-export function ScheduleCalendarView() {
-  const { calendarApi } = useFullCalendarContext();
-  const { selectedDate, setSelectedDate, openAsideFor } = useSchedulePage();
-  const [dateRange, setDateRange] = useState(() => {
-    const now = Temporal.Now.instant();
-    return { start: now, end: now };
-  });
+const SCHEDULE_PLUGINS: PluginInput[] = [scheduleListPlugin];
 
-  // Render calendar in appropriate view
+export function ScheduleCalendarView({
+  currentView,
+}: {
+  currentView: ScheduleView;
+}) {
+  const { controller, isNarrow } = useFullCalendarContext();
+  const { shifts, openAsideFor, setDateRange } = useSchedulePage();
+
+  const [initialView] = useState(() =>
+    currentView === "list" ? CalendarView.List : CalendarView.Week,
+  );
+  const [initialDate] = useState(() => Temporal.Now.plainDateISO().toString());
+
   useEffect(() => {
-    if (!calendarApi) return;
+    const activeType = controller.view?.type;
+    if (!activeType) return;
 
-    if (calendarApi.getDate().toISOString() !== selectedDate.toISOString()) {
-      queueMicrotask(() => {
-        calendarApi.gotoDate(selectedDate);
-      });
+    if (currentView === "list" && activeType !== CalendarView.List) {
+      controller.changeView(CalendarView.List);
+    } else if (
+      currentView === "week" &&
+      activeType !== CalendarView.Week &&
+      activeType !== CalendarView.Day
+    ) {
+      controller.changeView(isNarrow ? CalendarView.Day : CalendarView.Week);
     }
-  }, [selectedDate]);
+  }, [currentView, controller, isNarrow]);
 
-  const { shifts: scheduleShifts } = useShiftRange(dateRange);
-
-  const handleEventClick = (info: EventClickArg) => {
-    openAsideFor(info.event.id);
-    setSelectedDate(info.event.start!);
-  };
-
-  return (
-    <FullCalendar
-      initialDate={selectedDate}
-      eventClick={handleEventClick}
-      events={scheduleShifts.map((shift) => ({
+  const events = useMemo(
+    () =>
+      shifts.map((shift) => ({
         id: shift.id,
         title: shift.className,
         start: shift.startAt.toString(),
         end: shift.endAt.toString(),
-      }))}
-      datesSet={({ start, end }) => {
-        setDateRange({
-          start: jsDateToInstant(start),
-          end: jsDateToInstant(end),
-        });
-        setSelectedDate(start);
-      }}
+      })),
+    [shifts],
+  );
+
+  const handleEventClick = useCallback(
+    (info: EventClickInfo) => {
+      openAsideFor(info.event.id);
+      if (info.event.startStr.includes("T")) {
+        const eventDate = Temporal.Instant.from(info.event.startStr)
+          .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+          .toPlainDate();
+        controller.gotoDate(eventDate.toString());
+      }
+    },
+    [openAsideFor, controller],
+  );
+
+  const handleDatesSet = useCallback(
+    (info: DatesSetInfo) => {
+      const start = Temporal.Instant.from(info.startStr);
+      const end = Temporal.Instant.from(info.endStr).subtract({
+        milliseconds: 1,
+      });
+      setDateRange({ start, end });
+    },
+    [setDateRange],
+  );
+
+  return (
+    <FullCalendar
+      plugins={SCHEDULE_PLUGINS}
+      initialView={initialView}
+      initialDate={initialDate}
+      events={events}
+      eventClick={handleEventClick}
+      datesSet={handleDatesSet}
     />
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
-import { instantToJSDate } from "@/lib/temporal";
+import { useFullCalendarContext } from "@/components/fullcalendar";
+import { Temporal } from "@/lib/temporal";
+import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 import {
   createContext,
@@ -8,16 +10,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from "react";
+import { useShiftRange } from "./hooks/use-shift-range";
+
+export type ShiftDateRange = {
+  start: Temporal.Instant;
+  end: Temporal.Instant;
+};
 
 type SchedulePageContextValue = {
   selectedShiftId: string | null;
-  selectedDate: Date;
-  setSelectedDate: (date: Date) => void;
   openAsideFor: (shiftId: string) => void;
   closeAside: () => void;
+  shifts: ListShift[];
+  isLoadingShifts: boolean;
+  setDateRange: (range: ShiftDateRange) => void;
 };
 
 export const SchedulePageContext =
@@ -41,44 +51,72 @@ export function SchedulePageProvider({
   setShiftId,
   children,
 }: SchedulePageProviderProps) {
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const { controller } = useFullCalendarContext();
+  const [fallbackInstant] = useState(() => Temporal.Now.instant());
+  const [dateRange, setDateRangeState] = useState<ShiftDateRange | null>(null);
+
+  const setDateRange = useCallback((next: ShiftDateRange) => {
+    setDateRangeState((prev) => {
+      if (prev && prev.start.equals(next.start) && prev.end.equals(next.end)) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  const { shifts, query } = useShiftRange({
+    start: dateRange?.start ?? fallbackInstant,
+    end: dateRange?.end ?? fallbackInstant,
+    enabled: dateRange !== null,
+  });
 
   // When a shiftId is present (e.g. from URL), fetch the shift and navigate
-  // to its date so the list/calendar shows the correct month.
+  // to its date so the list/calendar shows the correct month/week.
   const { data: shiftData } = clientApi.shift.byId.useQuery(
     { shiftId: shiftId ?? "" },
     { enabled: !!shiftId },
   );
 
+  const lastNavigatedShiftIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (shiftData?.startAt) {
-      const shiftDate = instantToJSDate(shiftData.startAt);
-      setSelectedDate((prev) =>
-        prev.getTime() === shiftDate.getTime() ? prev : shiftDate,
-      );
+    if (!shiftId) {
+      lastNavigatedShiftIdRef.current = null;
+      return;
     }
-  }, [shiftData?.startAt]);
+    if (!shiftData?.startAt || lastNavigatedShiftIdRef.current === shiftId) {
+      return;
+    }
+    lastNavigatedShiftIdRef.current = shiftId;
+    const shiftDate = shiftData.startAt
+      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+      .toPlainDate();
+    controller.gotoDate(shiftDate.toString());
+  }, [shiftId, shiftData?.startAt, controller]);
 
   const openAsideFor = useCallback(
     (id: string) => {
-      setShiftId(id);
+      void setShiftId(id);
     },
     [setShiftId],
   );
 
   const closeAside = useCallback(() => {
-    setShiftId(null);
+    void setShiftId(null);
   }, [setShiftId]);
+
+  const isLoadingShifts = dateRange === null || query.isLoading;
 
   const value = useMemo(
     () => ({
       selectedShiftId: shiftId,
-      selectedDate,
-      setSelectedDate,
       openAsideFor,
       closeAside,
+      shifts,
+      isLoadingShifts,
+      setDateRange,
     }),
-    [shiftId, selectedDate, setSelectedDate, openAsideFor, closeAside],
+    [shiftId, openAsideFor, closeAside, shifts, isLoadingShifts, setDateRange],
   );
 
   return (

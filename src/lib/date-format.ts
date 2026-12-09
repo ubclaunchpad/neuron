@@ -3,7 +3,11 @@ import { Temporal } from "./temporal";
 export const DATE_LOCALE = "en-CA" as const;
 
 export type FormattableInstant = Temporal.Instant | Date;
-export type FormattableDate = Temporal.Instant | Temporal.PlainDate | Date;
+export type FormattableDate =
+  | Temporal.Instant
+  | Temporal.PlainDate
+  | Temporal.PlainYearMonth
+  | Date;
 
 export interface DateFormatOptions {
   timeZone?: string;
@@ -40,6 +44,9 @@ function formatDateValue(
 ): string {
   if (value instanceof Temporal.PlainDate) {
     return value.toLocaleString(DATE_LOCALE, options);
+  }
+  if (value instanceof Temporal.PlainYearMonth) {
+    return value.toPlainDate({ day: 1 }).toLocaleString(DATE_LOCALE, options);
   }
   return getFormatter(key, options, timeZone).format(toEpochMs(value));
 }

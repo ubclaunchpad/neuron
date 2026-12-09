@@ -55,6 +55,9 @@ describe("shared en-CA date formatting helpers", () => {
     expect(formatDateTime(start, { timeZone: "UTC" })).toBe("Sep 5, 5:30 p.m.");
     expect(formatMonthYear(start, { timeZone: "UTC" })).toBe("September 2026");
     expect(formatMonthYear(pd)).toBe("September 2026");
+    expect(formatMonthYear(Temporal.PlainYearMonth.from("2026-09"))).toBe(
+      "September 2026",
+    );
 
     expect(formatWeekday(start, "short", { timeZone: "UTC" })).toBe("Sat");
     expect(formatWeekday(start, "long", { timeZone: "UTC" })).toBe("Saturday");

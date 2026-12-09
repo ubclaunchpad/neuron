@@ -93,9 +93,9 @@ export default tseslint.config(
         {
           paths: [
             {
-              name: "@js-temporal/polyfill",
+              name: "temporal-polyfill",
               message:
-                "Use Node.js 26 built-in global Temporal on the server instead of @js-temporal/polyfill.",
+                "Use Node.js 26 built-in global Temporal on the server instead of temporal-polyfill.",
             },
           ],
         },
@@ -155,9 +155,9 @@ export default tseslint.config(
         {
           paths: [
             {
-              name: "@js-temporal/polyfill",
+              name: "temporal-polyfill",
               message:
-                "Import { Temporal } from '@/lib/temporal' instead of importing '@js-temporal/polyfill' directly.",
+                "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
             },
           ],
         },

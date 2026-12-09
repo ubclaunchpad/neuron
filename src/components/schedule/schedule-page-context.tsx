@@ -1,6 +1,10 @@
 "use client";
 
-import { useFullCalendarContext } from "@/components/fullcalendar";
+import {
+  FIRST_DAY_OF_WEEK,
+  useFullCalendarContext,
+} from "@/components/fullcalendar";
+import { getScheduleDateRange } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
@@ -11,7 +15,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type PropsWithChildren,
 } from "react";
 import { useShiftRange } from "./hooks/use-shift-range";
@@ -23,13 +26,14 @@ export type ShiftDateRange = {
 };
 
 type SchedulePageContextValue = {
-  dateRange: ShiftDateRange | null;
-  setDateRange: (range: ShiftDateRange) => void;
+  dateRange: ShiftDateRange;
   isShiftsReady: boolean;
   isLoadingShifts: boolean;
   shifts: ListShift[];
   calendarShifts: ListShift[];
   selectedShiftId: string | null;
+  selectedShiftStartAt: Temporal.Instant | null;
+  isLoadingSelectedShift: boolean;
   openAsideFor: (shiftId: string) => void;
 };
 
@@ -54,29 +58,38 @@ export function SchedulePageProvider({
   setShiftId,
   children,
 }: SchedulePageProviderProps) {
-  const { controller } = useFullCalendarContext();
-  const { syncCalendarDate } = useScheduleNavigation();
-  const [fallbackInstant] = useState(() => Temporal.Now.instant());
-  const [dateRange, setDateRangeState] = useState<ShiftDateRange | null>(null);
-
-  const setDateRange = useCallback((next: ShiftDateRange) => {
-    setDateRangeState((prev) =>
-      prev?.start.equals(next.start) && prev.end.equals(next.end) ? prev : next,
-    );
-  }, []);
+  const { controller, isNarrow } = useFullCalendarContext();
+  const { layout, period, selectedDate, syncCalendarDate } =
+    useScheduleNavigation();
+  const dateRange = useMemo(
+    () =>
+      getScheduleDateRange(
+        selectedDate,
+        layout === "list"
+          ? "month"
+          : period === "week" && isNarrow
+            ? "day"
+            : period,
+        {
+          firstDay: FIRST_DAY_OF_WEEK,
+          monthGrid: layout === "calendar" && period === "month",
+        },
+      ),
+    [selectedDate, layout, period, isNarrow],
+  );
 
   const { shifts, monthShifts, query } = useShiftRange({
-    start: dateRange?.start ?? fallbackInstant,
-    end: dateRange?.end ?? fallbackInstant,
-    enabled: dateRange !== null,
+    start: dateRange.start,
+    end: dateRange.end,
   });
 
   // When a shiftId is present (e.g. from URL), fetch the shift and navigate
   // to its date so the list/calendar shows the correct month/week.
-  const { data: shiftData } = clientApi.shift.byId.useQuery(
-    { shiftId: shiftId ?? "" },
-    { enabled: !!shiftId },
-  );
+  const { data: shiftData, isPending: isSelectedShiftPending } =
+    clientApi.shift.byId.useQuery(
+      { shiftId: shiftId ?? "" },
+      { enabled: !!shiftId },
+    );
 
   const lastNavigatedShiftIdRef = useRef<string | null>(null);
 
@@ -106,28 +119,35 @@ export function SchedulePageProvider({
     [setShiftId],
   );
 
-  const isLoadingShifts = dateRange === null || query.isLoading;
-  const isShiftsReady = dateRange !== null && query.isSuccess;
+  const isLoadingShifts = query.isLoading;
+  const isShiftsReady = query.isSuccess;
+  const selectedShiftStartAt =
+    monthShifts.find((shift) => shift.id === shiftId)?.startAt ??
+    shiftData?.startAt ??
+    null;
+  const isLoadingSelectedShift = !!shiftId && isSelectedShiftPending;
 
   const value = useMemo(
     () => ({
       dateRange,
-      setDateRange,
       isShiftsReady,
       isLoadingShifts,
       shifts,
       calendarShifts: monthShifts,
       selectedShiftId: shiftId,
+      selectedShiftStartAt,
+      isLoadingSelectedShift,
       openAsideFor,
     }),
     [
       dateRange,
-      setDateRange,
       isShiftsReady,
       isLoadingShifts,
       shifts,
       monthShifts,
       shiftId,
+      selectedShiftStartAt,
+      isLoadingSelectedShift,
       openAsideFor,
     ],
   );

@@ -8,6 +8,7 @@ import {
 import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { Temporal } from "@/lib/temporal";
+import { scheduleScrollTime } from "@/lib/schedule-navigation";
 import type {
   CalendarApi,
   DateClickInfo,
@@ -32,8 +33,13 @@ export function ScheduleCalendarView() {
     selectDate,
     syncCalendarDate,
   } = useScheduleNavigation();
-  const { calendarShifts, openAsideFor, selectedShiftId, setDateRange } =
-    useSchedulePage();
+  const {
+    calendarShifts,
+    openAsideFor,
+    selectedShiftId,
+    selectedShiftStartAt,
+    isLoadingSelectedShift,
+  } = useSchedulePage();
 
   const selectedView =
     layout === "list"
@@ -58,6 +64,18 @@ export function ScheduleCalendarView() {
       controller.gotoDate(selectedDate.toString());
     }
   }, [selectedDate, selectedView, controller, viewType]);
+
+  // null defers the first position until the selected class is known.
+  // An undefined value keeps the calendar's 8 AM default.
+  const initialScrollTime = selectedShiftStartAt
+    ? scheduleScrollTime(
+        selectedShiftStartAt
+          .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+          .toPlainTime(),
+      )
+    : isLoadingSelectedShift
+      ? null
+      : undefined;
 
   // The list reads shifts from context; unused event options would remount it
   // whenever data loads or refreshes.
@@ -94,13 +112,8 @@ export function ScheduleCalendarView() {
           info.view.calendar.formatIso(info.view.calendar.getDate(), true),
         ),
       );
-      const start = Temporal.Instant.from(info.startStr);
-      const end = Temporal.Instant.from(info.endStr).subtract({
-        milliseconds: 1,
-      });
-      setDateRange({ start, end });
     },
-    [setDateRange, syncCalendarDate],
+    [syncCalendarDate],
   );
 
   const openCalendarDay = useCallback(
@@ -140,6 +153,7 @@ export function ScheduleCalendarView() {
       initialView={initialView}
       initialDate={initialDate}
       selectedEventId={selectedShiftId}
+      initialScrollTime={initialScrollTime}
       events={events}
       eventClick={handleEventClick}
       datesSet={handleDatesSet}

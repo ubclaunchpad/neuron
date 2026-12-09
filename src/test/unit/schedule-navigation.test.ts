@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   closestScheduleDay,
+  getScheduleDateRange,
   parseScheduleDate,
+  scheduleScrollTime,
 } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 
@@ -46,4 +48,64 @@ describe("schedule date navigation", () => {
       closestScheduleDay([], Temporal.PlainDate.from("2026-12-09")),
     ).toBeNull();
   });
+});
+
+describe("schedule range before the calendar mounts", () => {
+  const timeZone = "America/Vancouver";
+  it.each([
+    ["2026-12-04", "day", false, "2026-12-04", "2026-12-05"],
+    ["2026-12-01", "week", false, "2026-11-29", "2026-12-06"],
+    ["2026-12-04", "month", false, "2026-12-01", "2027-01-01"],
+    ["2026-12-04", "month", true, "2026-11-29", "2027-01-03"],
+    ["2026-02-04", "month", true, "2026-02-01", "2026-03-01"],
+  ] as const)(
+    "fetches the visible %s %s range (month grid: %s)",
+    (date, period, monthGrid, start, end) => {
+      const range = getScheduleDateRange(
+        Temporal.PlainDate.from(date),
+        period,
+        {
+          monthGrid,
+          timeZone,
+        },
+      );
+      expect(
+        range.start.equals(
+          Temporal.PlainDate.from(start).toZonedDateTime(timeZone).toInstant(),
+        ),
+      ).toBe(true);
+      expect(
+        range.end
+          .add({ milliseconds: 1 })
+          .equals(
+            Temporal.PlainDate.from(end).toZonedDateTime(timeZone).toInstant(),
+          ),
+      ).toBe(true);
+    },
+  );
+
+  it("uses local midnight boundaries across the spring DST transition", () => {
+    const range = getScheduleDateRange(
+      Temporal.PlainDate.from("2026-03-08"),
+      "day",
+      { timeZone },
+    );
+    expect(
+      range.start.until(range.end.add({ milliseconds: 1 })).total("hours"),
+    ).toBe(23);
+  });
+});
+
+describe("initial time grid position", () => {
+  it.each([
+    ["11:00:00", "09:00:00"],
+    ["09:30:00", "07:30:00"],
+    ["01:30:00", "00:00:00"],
+    ["00:00:00", "00:00:00"],
+  ])(
+    "positions two hours before %s without wrapping into yesterday",
+    (start, expected) => {
+      expect(scheduleScrollTime(Temporal.PlainTime.from(start))).toBe(expected);
+    },
+  );
 });

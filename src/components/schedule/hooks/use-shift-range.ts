@@ -104,7 +104,14 @@ export function useShiftRange({
 
   // Opportunistically prefetch the month before and after the requested range
   useEffect(() => {
-    if (!enabled || !requiredMonths.length) return;
+    // Keep speculative work out of the visible range's initial request batch.
+    if (
+      !enabled ||
+      !requiredMonths.length ||
+      !shiftQuery.isSuccess ||
+      shiftQuery.isFetching
+    )
+      return;
 
     const beforeCursor = offsetCursor(requiredMonths[0]!, -1);
     const afterCursor = offsetCursor(
@@ -132,6 +139,8 @@ export function useShiftRange({
     courseId,
     scheduleId,
     utils.shift.list,
+    shiftQuery.isSuccess,
+    shiftQuery.isFetching,
   ]);
 
   const monthShifts = useMemo(() => {

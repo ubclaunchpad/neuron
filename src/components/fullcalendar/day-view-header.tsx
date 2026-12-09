@@ -3,11 +3,16 @@
 import { Button } from "@/components/ui/button";
 import { formatWeekday } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
+import type { Temporal } from "@/lib/temporal";
 import { FIRST_DAY_OF_WEEK } from "./constants";
 import { useFullCalendarContext } from "./fullcalendar-context";
 
-export function DayViewHeader() {
-  const { controller, currentDate } = useFullCalendarContext();
+export function DayViewHeader({
+  currentDate,
+}: {
+  currentDate: Temporal.PlainDate;
+}) {
+  const { controller } = useFullCalendarContext();
 
   const offset = (currentDate.dayOfWeek - FIRST_DAY_OF_WEEK + 7) % 7;
   const weekStart = currentDate.subtract({ days: offset });

@@ -2,7 +2,7 @@
 
 import { backgroundColors } from "@/components/ui/avatar";
 import { formatWeekday } from "@/lib/date-format";
-import { getOffsetWithin, isVerticalScroller } from "@/lib/dom";
+import { isVerticalScroller } from "@/lib/dom";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
@@ -19,19 +19,19 @@ import type {
   PluginInput,
   SlotHeaderInfo,
   SlotLaneInfo,
-  ViewApi,
   ViewDisplayInfo,
 } from "@fullcalendar/react";
+import FullCalendarComponent from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
-import dynamic from "next/dynamic";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -48,11 +48,6 @@ import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
 import { isTimeGridView, toPlainDate } from "./utils";
-
-// The calendar's axes and scroll position require browser measurements.
-const FullCalendarComponent = dynamic(() => import("@fullcalendar/react"), {
-  ssr: false,
-});
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 
@@ -112,64 +107,11 @@ function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
   return start && !allDay ? formatTimeRange(start, end ?? start) : "";
 }
 
-function getDurationOption(view: ViewApi, name: string): number {
-  return (view.getOption(name) as { milliseconds: number }).milliseconds;
-}
-
 /** The time grid body is the widest vertical scroller in a view. */
 function findViewScroller(viewEl: HTMLElement) {
   return Array.from(viewEl.querySelectorAll("div"))
     .filter(isVerticalScroller)
     .sort((a, b) => b.clientWidth - a.clientWidth)[0];
-}
-
-/**
- * Calls `onReady` once a newly mounted time grid has laid out and applied its
- * initial `scrollTime`. Returns the observer still waiting on layout, if any.
- */
-function watchTimeGridReady(
-  viewEl: HTMLElement,
-  view: ViewApi,
-  scroller: HTMLElement | undefined,
-  scrollBeforePaint: boolean,
-  onReady: () => void,
-) {
-  const scrollTime = getDurationOption(view, "scrollTime");
-  const slotMinTime = getDurationOption(view, "slotMinTime");
-  const needsScroll = scrollTime > slotMinTime;
-  let isReady = false;
-
-  const check = () => {
-    // New time grids already have CSS-sized slots. Position them before
-    // paint without blanking a calendar that has finished its first load.
-    if (scroller && scrollBeforePaint && needsScroll && !scroller.scrollTop) {
-      const slotDuration = getDurationOption(view, "slotDuration");
-      const slot = viewEl.querySelector(".calendar-slot-header");
-      const slotHeight = slot?.getBoundingClientRect().height ?? 0;
-      if (slot && slotHeight > 0 && slotDuration > 0) {
-        scroller.scrollTop =
-          getOffsetWithin(slot, scroller) +
-          ((scrollTime - slotMinTime) / slotDuration) * slotHeight;
-      }
-    }
-    if (
-      !isReady &&
-      (!scroller ||
-        (scroller.clientHeight > 0 &&
-          (!needsScroll ||
-            scroller.scrollTop > 0 ||
-            scroller.scrollHeight <= scroller.clientHeight)))
-    ) {
-      isReady = true;
-      onReady();
-    }
-  };
-
-  check();
-  if (isReady || !scroller) return null;
-  const observer = new ResizeObserver(check);
-  observer.observe(scroller);
-  return observer;
 }
 
 function getDayHeaderClass(info: DayHeaderInfo) {
@@ -197,7 +139,9 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
     );
   }
   if (info.view.type === CalendarView.Day) {
-    return <DayViewHeader />;
+    return (
+      <DayViewHeader currentDate={toPlainDate(info.view.calendar, info.date)} />
+    );
   }
   return <WeekHeaderContent info={info} />;
 }
@@ -291,6 +235,8 @@ function renderEventContent(info: EventDisplayInfo) {
 type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
   className?: string;
   selectedEventId?: string | null;
+  /** null waits for a selected event's time; undefined keeps the 8 AM default. */
+  initialScrollTime?: string | null;
 };
 
 export function FullCalendar({
@@ -309,6 +255,7 @@ function FullCalendarBody({
   plugins,
   views,
   initialView,
+  initialScrollTime,
   slotMinHeight = 40,
   datesSet: onDatesSet,
   viewDidMount: onViewDidMount,
@@ -321,76 +268,40 @@ function FullCalendarBody({
     useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [isCalendarReady, setIsCalendarReady] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
-  const hasInitializedCalendar = useRef(false);
+  const [mountedView, setMountedView] = useState<
+    (ViewDisplayInfo & { el: HTMLElement }) | null
+  >(null);
   const initializedViews = useRef(new WeakSet<HTMLElement>());
-  const initializingView = useRef<HTMLElement | null>(null);
-  const initializationObserver = useRef<ResizeObserver | null>(null);
-
-  const completeInitialization = useCallback(() => {
-    hasInitializedCalendar.current = true;
-    if (initializingView.current) {
-      initializedViews.current.add(initializingView.current);
-      initializingView.current = null;
-    }
-    initializationObserver.current?.disconnect();
-    initializationObserver.current = null;
-    setIsCalendarReady(true);
-  }, []);
 
   const handleViewDidMount = useCallback(
     (info: ViewDisplayInfo & { el: HTMLElement }) => {
       const scroller = findViewScroller(info.el);
       setIsScrolled((scroller?.scrollTop ?? 0) > 0);
-      if (initializedViews.current.has(info.el)) {
-        setIsCalendarReady(true);
-      } else {
-        initializingView.current = info.el;
-        if (!hasInitializedCalendar.current) setIsCalendarReady(false);
-        if (isTimeGridView(info.view.type)) {
-          initializationObserver.current = watchTimeGridReady(
-            info.el,
-            info.view,
-            scroller,
-            hasInitializedCalendar.current,
-            completeInitialization,
-          );
-        } else {
-          completeInitialization();
-        }
-      }
+      setMountedView(info);
       onViewDidMount?.(info);
     },
-    [completeInitialization, onViewDidMount],
+    [onViewDidMount],
   );
 
   const handleViewWillUnmount = useCallback(
     (info: ViewDisplayInfo & { el: HTMLElement }) => {
-      initializationObserver.current?.disconnect();
-      initializationObserver.current = null;
-      if (initializingView.current === info.el) initializingView.current = null;
+      setMountedView((current) => (current?.el === info.el ? null : current));
       onViewWillUnmount?.(info);
     },
     [onViewWillUnmount],
   );
 
-  const handleScroll = useCallback(
-    (event: React.UIEvent<HTMLDivElement>) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest(".calendar-body") &&
-        target.scrollHeight > target.clientHeight
-      ) {
-        setIsScrolled(target.scrollTop > 0);
-        if (initializingView.current && target.scrollTop > 0) {
-          completeInitialization();
-        }
-      }
-    },
-    [completeInitialization],
-  );
+  const handleScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      target.closest(".calendar-body") &&
+      target.scrollHeight > target.clientHeight
+    ) {
+      setIsScrolled(target.scrollTop > 0);
+    }
+  }, []);
 
   const handleNowIndicatorLineDidMount = useCallback(
     (info: NowIndicatorLineInfo & { el: HTMLElement }) => {
@@ -423,13 +334,21 @@ function FullCalendarBody({
     return merged;
   }, [views]);
 
-  // Start scrolled to 2 hours before now, clamped to midnight.
-  const defaultScrollTime = useMemo(() => {
-    const now = Temporal.Now.plainTimeISO();
-    return now.hour < 2
-      ? "00:00:00"
-      : now.subtract({ hours: 2 }).toString({ smallestUnit: "second" });
-  }, []);
+  useLayoutEffect(() => {
+    if (
+      !mountedView ||
+      initializedViews.current.has(mountedView.el) ||
+      !isTimeGridView(mountedView.view.type) ||
+      initialScrollTime === null
+    )
+      return;
+    // Native scrollToTime keeps its target through FullCalendar's measurements.
+    // A waiting selection leaves the actual grid visible at the 8 AM default.
+    if (initialScrollTime !== undefined) {
+      mountedView.view.calendar.scrollToTime(initialScrollTime);
+    }
+    initializedViews.current.add(mountedView.el);
+  }, [mountedView, initialScrollTime]);
 
   // Let the selected view respond to the available calendar width.
   useEffect(() => {
@@ -472,25 +391,15 @@ function FullCalendarBody({
       className={cn("relative h-full", className)}
       ref={calendarContainerRef}
       data-calendar-scrolled={isScrolled}
-      aria-busy={!isCalendarReady}
       onScrollCapture={handleScroll}
     >
-      {!isCalendarReady && (
-        <div
-          role="status"
-          className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
-        >
-          Loading calendar…
-        </div>
-      )}
       <FullCalendarComponent
-        className={isCalendarReady ? undefined : "invisible"}
         controller={controller}
         plugins={mergedPlugins}
         views={mergedViews}
         initialView={initialView ?? CalendarView.Week}
         scrollTimeReset={false}
-        scrollTime={defaultScrollTime}
+        scrollTime="08:00:00"
         height="100%"
         headerToolbar={false}
         borderless
@@ -534,7 +443,7 @@ function FullCalendarBody({
         viewWillUnmount={handleViewWillUnmount}
         {...opts}
       />
-      {isCalendarReady && nowMarker && isTimeGridView(viewType) && (
+      {nowMarker && isTimeGridView(viewType) && (
         <FullCalendarNowButton marker={nowMarker} />
       )}
     </div>

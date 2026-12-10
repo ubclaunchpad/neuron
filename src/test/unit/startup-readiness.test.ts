@@ -15,10 +15,6 @@ vi.mock("drizzle-orm/postgres-js/migrator", () => ({
   migrate: mockMigrationRunner,
 }));
 
-vi.mock("@/server/db", () => ({
-  db: { __mockDb: true },
-}));
-
 function createDeferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   let reject!: (reason?: unknown) => void;
@@ -360,14 +356,14 @@ describe("JobService startup barrier", () => {
 
   it("rolls back state on bootstrap failure and allows subsequent retries", async () => {
     let attempt = 0;
-    const stopCalls: number[] = [];
+    const stopCalls: { id: number; graceful?: boolean }[] = [];
 
     class FlakyPgBoss {
       private readonly id = ++attempt;
 
       start = vi.fn(async () => {});
-      stop = vi.fn(async () => {
-        stopCalls.push(this.id);
+      stop = vi.fn(async (options?: { graceful?: boolean }) => {
+        stopCalls.push({ id: this.id, graceful: options?.graceful });
       });
       getQueue = vi.fn(async () => null);
       createQueue = vi.fn(async () => {
@@ -411,7 +407,8 @@ describe("JobService startup barrier", () => {
       ]),
     ).rejects.toThrow("queue creation failed");
 
-    expect(stopCalls).toEqual([1]);
+    // Rollback must not drain handlers that are blocked on this bootstrap.
+    expect(stopCalls).toEqual([{ id: 1, graceful: false }]);
 
     const jobId = await service.run(
       "jobs.retry-test" as any,

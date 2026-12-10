@@ -103,9 +103,6 @@ export class JobService implements IJobService {
     }
 
     await sharedBossState.startPromise;
-    if (!sharedBossState.isStarted) {
-      throw new Error("Job service was stopped during startup.");
-    }
     this.boss = this.getOrCreateBoss();
   }
 

@@ -103,6 +103,9 @@ export class JobService implements IJobService {
     }
 
     await sharedBossState.startPromise;
+    if (!sharedBossState.isStarted) {
+      throw new Error("Job service was stopped during startup.");
+    }
     this.boss = this.getOrCreateBoss();
   }
 
@@ -329,8 +332,9 @@ export class JobService implements IJobService {
 
       try {
         // Use the locally captured reference — sharedBossState.boss is already
-        // cleared above and this.boss may have been reassigned.
-        await boss.stop();
+        // cleared above and this.boss may have been reassigned. Skip graceful
+        // drain: active handlers may be blocked on this bootstrap via start().
+        await boss.stop({ graceful: false });
       } catch {
         // Ignore shutdown failures while handling bootstrap failures.
       }

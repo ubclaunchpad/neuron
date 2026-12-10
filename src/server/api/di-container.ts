@@ -1,4 +1,3 @@
-import { startJobsWithRetry } from "../jobs/start-with-retry";
 import { env } from "@/env";
 import type { Session } from "@/lib/auth";
 import {
@@ -95,7 +94,6 @@ const createRootContainer = (): NeuronContainer => {
   registerDb(container);
   //registerCacheClient(container);
   registerServices(container);
-  startJobsWithRetry(container.cradle.jobService);
 
   return container;
 };
@@ -117,8 +115,9 @@ const registerServices = (container: NeuronContainer) => {
     preferenceService: asClass<IPreferenceService>(PreferenceService).scoped(),
     notificationService:
       asClass<INotificationService>(NotificationService).scoped(),
-    notificationEventService:
-      asClass<INotificationEventService>(NotificationEventService).scoped(),
+    notificationEventService: asClass<INotificationEventService>(
+      NotificationEventService,
+    ).scoped(),
     // cacheService: asClass<ICacheService>(CacheService).scoped(),
   });
 };

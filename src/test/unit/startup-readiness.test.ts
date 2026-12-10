@@ -252,6 +252,7 @@ describe("JobService startup barrier", () => {
         createdQueues.add(name);
         events.push(`createQueue:done:${name}`);
       }),
+      on: vi.fn(),
       updateQueue: vi.fn(async () => {}),
       work: vi.fn(async (name: string) => {
         events.push(`work:${name}`);
@@ -374,6 +375,7 @@ describe("JobService startup barrier", () => {
           throw new Error("queue creation failed");
         }
       });
+      on = vi.fn();
       updateQueue = vi.fn(async () => {});
       work = vi.fn(async () => {});
       getSchedules = vi.fn(async () => []);

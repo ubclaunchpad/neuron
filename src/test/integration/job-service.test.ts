@@ -626,7 +626,7 @@ describe("JobService", () => {
       await jobService.run(
         "jobs.integration-test",
         { message: "reminder-pending-across-restart" },
-        { startAfter: 2 },
+        { startAfter: Temporal.Duration.from({ seconds: 5 }) },
       );
 
       // Shut down before the delayed job becomes eligible
@@ -648,21 +648,21 @@ describe("JobService", () => {
     });
 
     it("recovers persisted regular and correlated schedules after an idle restart", async () => {
-      // Schedule a regular recurring job and two correlated recurring jobs
+      // Yearly cron so the timekeeper cannot fire during the test.
       await jobService.run(
         "jobs.integration-test",
         { message: "regular-cron" },
-        { cron: "0 * * * *" },
+        { cron: "0 0 1 1 *" },
       );
       await jobService.run(
         "jobs.integration-test",
         { message: "corr-a" },
-        { cron: "0 * * * *", correlationId: "tenant-a" },
+        { cron: "0 0 1 1 *", correlationId: "tenant-a" },
       );
       await jobService.run(
         "jobs.integration-test",
         { message: "corr-b" },
-        { cron: "0 * * * *", correlationId: "tenant-b" },
+        { cron: "0 0 1 1 *", correlationId: "tenant-b" },
       );
 
       // Simulate process shutdown (clears all in-memory worker & queue tracking state)
@@ -699,7 +699,7 @@ describe("JobService", () => {
         state.registeredWorkerQueues.has("jobs.integration-test/tenant-b"),
       ).toBe(true);
 
-      // Jobs dispatched by pg-boss timekeeper to both regular and correlated queues execute
+      // Recovered workers consume jobs sent to the regular and correlated queues.
       await state.boss.send("jobs.integration-test", {
         message: "from-regular-after-restart",
       });

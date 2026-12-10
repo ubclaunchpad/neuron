@@ -34,28 +34,35 @@ export const diffArray = <T extends Primitive>(
   return { added, deleted };
 };
 
+/**
+ * Diffs two entity lists by id. `TBefore` and `TAfter` may differ, e.g. form
+ * input values compared against the parsed (output) values.
+ */
 export const diffEntityArray = <
-  T extends Record<string, any>,
-  TId extends keyof T,
+  TBefore extends Record<string, any>,
+  TAfter extends Record<string, any>,
+  TId extends keyof TBefore & keyof TAfter,
 >(
-  beforeArray: T[],
-  afterArray: T[],
+  beforeArray: TBefore[],
+  afterArray: TAfter[],
   idKey: TId,
 ): {
-  added: Array<Omit<T, TId>>;
-  edited: Array<T & Record<TId, NonNullable<T[TId]>>>;
-  deletedIds: Array<NonNullable<T[TId]>>;
+  added: Array<Omit<TAfter, TId>>;
+  edited: Array<TAfter & Record<TId, NonNullable<TAfter[TId]>>>;
+  deletedIds: Array<NonNullable<TBefore[TId]>>;
 } => {
-  const added: Array<Omit<T, TId>> = [];
-  const edited: Array<T & Record<TId, NonNullable<T[TId]>>> = [];
-  const deletedIds: Array<NonNullable<T[TId]>> = [];
+  const added: Array<Omit<TAfter, TId>> = [];
+  const edited: Array<TAfter & Record<TId, NonNullable<TAfter[TId]>>> = [];
+  const deletedIds: Array<NonNullable<TBefore[TId]>> = [];
 
   // Added
   added.push(...afterArray.filter((a) => !a[idKey]));
 
   // Edited
-  const beforeById = new Map<T[TId], T>(beforeArray.map((b) => [b[idKey], b]));
-  const afterById = new Map<T[TId], T>(
+  const beforeById = new Map<unknown, TBefore>(
+    beforeArray.map((b) => [b[idKey], b]),
+  );
+  const afterById = new Map<unknown, TAfter>(
     afterArray.filter((a) => !!a[idKey]).map((a) => [a[idKey], a]),
   );
   for (const [id, after] of afterById) {
@@ -72,7 +79,7 @@ export const diffEntityArray = <
   // Deleted
   for (const [id] of beforeById) {
     if (!afterById.has(id)) {
-      deletedIds.push(id);
+      deletedIds.push(id as NonNullable<TBefore[TId]>);
     }
   }
 

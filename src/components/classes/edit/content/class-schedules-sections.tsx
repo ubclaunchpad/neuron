@@ -39,7 +39,7 @@ import type {
   ScheduleEditSchemaOutput,
 } from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
-import { buildEmptySchedule, scheduleRuleToFormValues } from "../utils";
+import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
 import { tryCatch } from "@/lib/try-catch";
 
 export function ClassSchedulesSection() {
@@ -60,51 +60,28 @@ export function ClassSchedulesSection() {
   });
 
   const handleAddSchedule = useCallback(async () => {
-    const { data: newScheduleData, hasError } = await tryCatch(
-      NiceModal.show(ScheduleFormDialog, {
-        initial: buildEmptySchedule(),
-        isEditing: false,
-      }),
-    );
+    const { data: newScheduleData, hasError } =
+      await tryCatch<ScheduleEditSchemaOutput>(
+        NiceModal.show(ScheduleFormDialog, {
+          initial: buildEmptySchedule(),
+          isEditing: false,
+        }),
+      );
     if (hasError) return;
-    const {
-      rule: { nth, interval, ...restRule },
-      ...rest
-    } = newScheduleData as any;
-    addSchedule({
-      ...rest,
-      rule: {
-        ...restRule,
-        nth: nth?.toString(),
-        interval: interval?.toString(),
-      },
-    });
+    addSchedule(scheduleOutputToFormValues(newScheduleData));
   }, [addSchedule]);
 
   const handleEditSchedule = useCallback(
     async (index: number, schedule: ScheduleEditSchemaOutput) => {
-      const { data: updatedScheduleData, hasError } = await tryCatch(
-        NiceModal.show(ScheduleFormDialog, {
-          initial: {
-            ...schedule,
-            rule: scheduleRuleToFormValues(schedule.rule),
-          },
-          isEditing: true,
-        }),
-      );
+      const { data: updatedScheduleData, hasError } =
+        await tryCatch<ScheduleEditSchemaOutput>(
+          NiceModal.show(ScheduleFormDialog, {
+            initial: scheduleOutputToFormValues(schedule),
+            isEditing: true,
+          }),
+        );
       if (hasError) return;
-      const {
-        rule: { nth, interval, ...restRule },
-        ...rest
-      } = updatedScheduleData as any;
-      replaceSchedule(index, {
-        ...rest,
-        rule: {
-          ...restRule,
-          nth: nth?.toString(),
-          interval: interval?.toString(),
-        },
-      });
+      replaceSchedule(index, scheduleOutputToFormValues(updatedScheduleData));
     },
     [replaceSchedule],
   );

@@ -365,14 +365,26 @@ describe("JobService startup barrier", () => {
     let attempt = 0;
     const stopCalls: { id: number; graceful?: boolean }[] = [];
     const sendCalls: number[] = [];
+    const closeCalls: number[] = [];
 
     class FlakyPgBoss {
       private readonly id = ++attempt;
 
-      start = vi.fn(async () => {});
+      private readonly db = {
+        opened: false,
+        close: vi.fn(async () => {
+          closeCalls.push(this.id);
+        }),
+      };
+
+      start = vi.fn(async () => {
+        this.db.opened = true;
+      });
       stop = vi.fn(async (options?: { graceful?: boolean }) => {
         stopCalls.push({ id: this.id, graceful: options?.graceful });
+        this.db.opened = false;
       });
+      getDb = () => this.db;
       getQueue = vi.fn(async () => null);
       createQueue = vi.fn(async () => {
         if (this.id === 1) {
@@ -426,6 +438,8 @@ describe("JobService startup barrier", () => {
     expect(sendCalls).toEqual([]);
     // Rollback must not drain handlers that are blocked on this bootstrap.
     expect(stopCalls).toEqual([{ id: 1, graceful: false }]);
+    // stop() already closed the pool, so no redundant close.
+    expect(closeCalls).toEqual([]);
 
     const jobId = await service.run(
       "jobs.retry-test" as any,

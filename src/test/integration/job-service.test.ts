@@ -688,7 +688,18 @@ describe("JobService", () => {
         }
       ).__neuronPgBossState;
 
-      // Both regular and correlated workers must have been recovered without traffic
+      // All persisted schedules, regular and correlated, are tracked again.
+      expect(
+        [
+          ...(state.recurringQueuesByJob.get("jobs.integration-test") ?? []),
+        ].sort(),
+      ).toEqual([
+        "jobs.integration-test",
+        "jobs.integration-test/tenant-a",
+        "jobs.integration-test/tenant-b",
+      ]);
+
+      // Correlated workers must have been recovered without traffic
       expect(state.registeredWorkerQueues.has("jobs.integration-test")).toBe(
         true,
       );

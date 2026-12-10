@@ -327,13 +327,17 @@ export class JobService implements IJobService {
       sharedBossState.recurringQueuesByJob.clear();
       sharedBossState.boss = undefined;
 
+      // Use the locally captured reference — sharedBossState.boss is already
+      // cleared above and this.boss may have been reassigned. Skip graceful
+      // drain: active handlers may be blocked on this bootstrap via start().
+      await boss.stop({ graceful: false }).catch(() => {});
+      // pg-boss's stop() is a no-op when start() itself rejected, and can fail
+      // before closing its pool. Close the pool so each retry doesn't leak one.
+      // Known limitation (pg-boss 12.15): if start() fails after its internal
+      // components started, their timers are not cleared; pg-boss has no public
+      // way to unwind a half-started instance. In production register() fails
+      // fast, so the process exits instead of retrying.
       try {
-        // Use the locally captured reference — sharedBossState.boss is already
-        // cleared above and this.boss may have been reassigned. Skip graceful
-        // drain: active handlers may be blocked on this bootstrap via start().
-        await boss.stop({ graceful: false });
-        // pg-boss's stop() is a no-op when start() itself rejected, which
-        // leaves its own pool open. Close it so each retry doesn't leak one.
         const db = boss.getDb() as Partial<{
           opened: boolean;
           close: () => Promise<void>;

@@ -1,15 +1,18 @@
 import { clientApi } from "@/trpc/client";
 import ClassIcon from "@public/assets/icons/nav/classes.svg";
+import { CircleCheck } from "lucide-react";
 import { Button } from "../../primitives/button";
 import { WithPermission } from "../../utils/with-permission";
 
 export function PublishClassButton({
   className,
   classId,
+  published = false,
   onSuccess,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "children"> & {
   classId: string;
+  published?: boolean;
   onSuccess?: () => void | Promise<void>;
 }) {
   const apiUtils = clientApi.useUtils();
@@ -25,11 +28,14 @@ export function PublishClassButton({
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
       <Button
         onClick={() => publishClass({ classId })}
-        startIcon={<ClassIcon className="scale-90" />}
+        startIcon={
+          published ? <CircleCheck /> : <ClassIcon className="scale-90" />
+        }
         pending={isPending}
+        disabled={published}
         {...props}
       >
-        Publish
+        {published ? "Published" : "Publish"}
       </Button>
     </WithPermission>
   );

@@ -318,13 +318,14 @@ function useRevealOnClick(eventId: string) {
   useEffect(() => {
     if (!request || !handledId || request.eventId !== eventId) return;
     if (handledId.current === request.id) return;
-    const frame = requestAnimationFrame(() => {
+    // Wait out the side panel's 200ms open transition, which can switch views.
+    const timeout = window.setTimeout(() => {
       const card = ref.current?.closest<HTMLElement>(".calendar-event-card");
       if (!card?.isConnected) return;
       handledId.current = request.id;
       scrollToElement(card, { block: "nearest" });
-    });
-    return () => cancelAnimationFrame(frame);
+    }, 200);
+    return () => window.clearTimeout(timeout);
   }, [request, handledId, eventId]);
 
   return ref;

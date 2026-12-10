@@ -121,6 +121,9 @@ export function ClassGeneralSection() {
                       step={1}
                       value={value ?? [1, 4]}
                       onValueChange={onChange}
+                      getAriaLabel={(index) =>
+                        index === 0 ? "Lowest level" : "Highest level"
+                      }
                       className="my-2"
                       {...field}
                     />

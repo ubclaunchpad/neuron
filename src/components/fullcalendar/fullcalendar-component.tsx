@@ -2,6 +2,7 @@
 
 import { backgroundColors } from "@/components/ui/avatar";
 import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
+import { NEURON_TIMEZONE_LABEL } from "@/lib/constants";
 import { isVerticalScroller } from "@/lib/dom";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
@@ -91,6 +92,12 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Week]: {
     className: TIME_GRID_GUTTER_CLASS,
+    // The week-number corner is the only header cell above the time axis.
+    weekNumbers: true,
+    weekNumberHeaderClass: "items-center justify-end",
+    weekNumberHeaderInnerClass:
+      "pr-2 text-xs font-medium text-muted-foreground",
+    weekNumberHeaderContent: NEURON_TIMEZONE_LABEL,
     titleFormat: ({ start, end }) => {
       const asPlainDate = ({ year, month, day }: typeof start) =>
         // FullCalendar's formatter uses zero-based months.

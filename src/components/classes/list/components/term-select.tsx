@@ -122,6 +122,7 @@ export function TermSelect({
                   size="icon-sm"
                   className="shrink-0"
                   tooltip="Edit Term"
+                  aria-label={`Edit ${t.name}`}
                   startIcon={<Edit />}
                   onClick={() => {
                     void NiceModal.show(TermFormDialog, {

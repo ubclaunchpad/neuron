@@ -193,7 +193,9 @@ export function usePrimitiveFieldArray<
   const { name } = params;
   const form = useFormContext<TFieldValues, any, TTransformedValues>();
   const control = params.control ?? form.control;
-  const { field, fieldState } = useController(params);
+  // Items are usually edited through their own `${name}.${index}` fields, so
+  // subscribe to child paths too; otherwise mutators build from a stale array.
+  const { field, fieldState } = useController({ ...params, exact: false });
 
   type TValueAtPath = PrimitiveFieldArrayPathValue<TFieldValues, TName>; // e.g., string[] | undefined
   type TItem = PrimitiveFieldArray<TFieldValues, TName>; // e.g., string

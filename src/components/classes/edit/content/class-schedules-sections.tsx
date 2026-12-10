@@ -187,12 +187,16 @@ export function ClassSchedulesSection() {
                         <Button
                           variant="outline"
                           onClick={() => handleEditSchedule(index, schedule)}
+                          tooltip="Edit schedule"
+                          aria-label="Edit schedule"
                         >
                           <Pencil />
                         </Button>
                         <Button
                           variant="outline"
                           onClick={() => handleDuplicateSchedule(index)}
+                          tooltip="Duplicate schedule"
+                          aria-label="Duplicate schedule"
                         >
                           <Copy />
                         </Button>

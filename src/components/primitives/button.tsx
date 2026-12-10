@@ -37,6 +37,11 @@ export function Button({
   // Pending buttons should be disabled
   props.disabled ??= pending;
 
+  // Icon-only buttons rely on their tooltip text for an accessible name
+  if (!children && typeof tooltip === "string") {
+    props["aria-label"] ??= tooltip;
+  }
+
   if (loading) {
     <Skeleton
       className={cn(

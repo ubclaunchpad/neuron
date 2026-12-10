@@ -43,6 +43,7 @@ export function ClassCard({
           size="icon"
           className="absolute right-6 top-6 z-10"
           tooltip="Edit Class"
+          aria-label={`Edit ${classData.name}`}
           href={{
             pathname: "/classes/edit",
             query: { class: classData.id },

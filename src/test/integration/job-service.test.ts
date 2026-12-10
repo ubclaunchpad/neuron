@@ -99,7 +99,7 @@ vi.mock("@/server/jobs/registry", () => {
     emailJob,
   ];
   const byName = new Map(jobs.map((j) => [j.name, j]));
-  const knownNames: Set<string> = new Set(jobs.map((j) => j.name));
+  const knownNames = new Set<string>(jobs.map((j) => j.name));
 
   return {
     registeredJobs: jobs,
@@ -153,9 +153,9 @@ describe("JobService", () => {
   beforeEach(() => {
     container = createJobTestContainer();
     jobService = new JobService({
-      container: container as any,
+      container,
       env: testEnv,
-    }) as unknown as TestableJobService;
+    });
     handlerCalls.length = 0;
   });
 
@@ -381,9 +381,9 @@ describe("JobService", () => {
       await jobService.stop();
 
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       const id = await jobService.run("jobs.integration-test-no-retry", {
@@ -564,11 +564,20 @@ describe("JobService", () => {
       await jobService.start();
       await jobService.stop();
 
-      const state = (globalThis as any).__neuronPgBossState;
-      expect(state.isStarted).toBe(false);
-      expect(state.isWorkersRegistered).toBe(false);
-      expect(state.boss).toBeUndefined();
-      expect(state.startPromise).toBeUndefined();
+      const state = (
+        globalThis as {
+          __neuronPgBossState?: {
+            isStarted: boolean;
+            isWorkersRegistered: boolean;
+            boss?: unknown;
+            startPromise?: unknown;
+          };
+        }
+      ).__neuronPgBossState;
+      expect(state?.isStarted).toBe(false);
+      expect(state?.isWorkersRegistered).toBe(false);
+      expect(state?.boss).toBeUndefined();
+      expect(state?.startPromise).toBeUndefined();
     });
 
     it("multiple concurrent start calls are idempotent", async () => {
@@ -611,9 +620,9 @@ describe("JobService", () => {
 
       // Need a fresh instance after stop since boss reference is cleared
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       const id = await jobService.run("jobs.integration-test", {
@@ -634,9 +643,9 @@ describe("JobService", () => {
 
       // Cold/idle restart: only start() runs, no user request calls run()
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       await waitForHandlerCalls(1);
@@ -669,9 +678,9 @@ describe("JobService", () => {
 
       // Simulate cold/idle restart: only start() is called, no user request calls run()
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       const state = (

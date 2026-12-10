@@ -121,6 +121,9 @@ export function ClassGeneralSection() {
                       step={1}
                       value={value ?? [1, 4]}
                       onValueChange={onChange}
+                      getAriaLabel={(index) =>
+                        index === 0 ? "Lowest level" : "Highest level"
+                      }
                       className="my-2"
                       {...field}
                     />
@@ -188,16 +191,20 @@ export function ClassGeneralSection() {
                               shouldDirty: true,
                             });
                             if (formState.isSubmitted) {
-                              trigger("location");
+                              void trigger("location");
                             }
                           }}
                         >
-                          <DropdownMenuRadioItem value={LocationType.InPerson}>
+                          <DropdownMenuRadioItem
+                            value={LocationType.InPerson}
+                            closeOnClick
+                          >
                             <MapPin />
                             In-person
                           </DropdownMenuRadioItem>
                           <DropdownMenuRadioItem
                             value={LocationType.MeetingLink}
+                            closeOnClick
                           >
                             <Video />
                             Online

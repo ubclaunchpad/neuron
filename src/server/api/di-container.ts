@@ -125,9 +125,7 @@ const registerServices = (container: NeuronContainer) => {
 let _rootContainer: NeuronContainer | null = null;
 
 export const getRootContainer = (): NeuronContainer => {
-  if (!_rootContainer) {
-    _rootContainer = createRootContainer();
-  }
+  _rootContainer ??= createRootContainer();
   return _rootContainer;
 };
 

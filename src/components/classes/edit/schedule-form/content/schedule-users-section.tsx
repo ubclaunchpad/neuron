@@ -102,7 +102,10 @@ export function ScheduleUsersSection({
                       Volunteers{" "}
                       <span className="text-muted-foreground text-sm">
                         ({value.length} /{" "}
-                        {Number.parseInt(field.value) > 0 ? field.value : "*"})
+                        {Number.parseInt(String(field.value)) > 0
+                          ? field.value
+                          : "*"}
+                        )
                       </span>
                     </FormLabel>
 
@@ -120,6 +123,7 @@ export function ScheduleUsersSection({
                         className="h-8 p-2 w-14"
                         min={0}
                         {...field}
+                        value={String(field.value ?? "")}
                       />
                     </Field>
                   </>

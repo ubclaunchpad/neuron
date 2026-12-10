@@ -12,6 +12,7 @@ import {
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
 import { instantToJSDate } from "@/server/lib/temporal";
+import { rejectionReasons } from "@/utils/arrayUtils";
 import {
   isKnownJobName,
   isRegisteredJobName,
@@ -154,7 +155,7 @@ export class JobService implements IJobService {
           if (index < 0 || index >= values.length)
             throw new Error("Invalid pg-boss SQL parameter");
           chunks.push(sql`${sql.param(values[index])}`);
-          offset = match.index! + match[0].length;
+          offset = match.index + match[0].length;
         }
         chunks.push(sql.raw(text.slice(offset)));
         const rows = await transaction.execute(sql.join(chunks, sql.raw("")));
@@ -193,12 +194,7 @@ export class JobService implements IJobService {
     const results = await Promise.allSettled(
       [...queueNames].map(async (queueName) => this.boss.unschedule(queueName)),
     );
-    const errors = results
-      .filter(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected",
-      )
-      .map((result) => result.reason);
+    const errors = rejectionReasons(results);
 
     if (errors.length === 1) throw errors[0];
     if (errors.length > 1) {
@@ -231,18 +227,11 @@ export class JobService implements IJobService {
 
       await this.ensureWorkerRegistered(queueName, definition);
 
-      await this.boss.schedule(
-        queueName,
-        cron,
-        (data ?? null) as object | null,
-        {
-          ...scheduleOptions,
-          ...(startAt !== undefined
-            ? { startAt: instantToJSDate(startAt) }
-            : {}),
-          ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
-        },
-      );
+      await this.boss.schedule(queueName, cron, data ?? null, {
+        ...scheduleOptions,
+        ...(startAt !== undefined ? { startAt: instantToJSDate(startAt) } : {}),
+        ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
+      });
       this.trackRecurringQueue(jobName, queueName);
       return null;
     }
@@ -365,11 +354,7 @@ export class JobService implements IJobService {
         startup.cron !== undefined
           ? { ...startup.options, cron: startup.cron }
           : (startup.options ?? {});
-      await this.runWithStartedBoss(
-        definition.name as KnownJobName,
-        startup.data,
-        options,
-      );
+      await this.runWithStartedBoss(definition.name, startup.data, options);
     }
   }
 
@@ -399,7 +384,7 @@ export class JobService implements IJobService {
     }
     if (!isRegisteredJobName(jobName)) {
       throw new Error(
-        `Job is not registered in ${this.env.NODE_ENV}: ${jobName}`,
+        `Job is not registered in ${this.env.NODE_ENV}: ${String(jobName)}`,
       );
     }
     return jobsByName.get(jobName)!;
@@ -477,7 +462,7 @@ export class JobService implements IJobService {
       };
 
       if (definition.workOptions) {
-        await this.boss.work(queueName, definition.workOptions as any, worker);
+        await this.boss.work(queueName, definition.workOptions, worker);
       } else {
         await this.boss.work(queueName, worker);
       }

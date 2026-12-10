@@ -38,7 +38,7 @@ export const buildSimilarityExpression = (
 export const buildSearchCondition = (
   columns: AnyColumn[],
   queryInput: string,
-  minThreshold: number = 0.4,
+  minThreshold = 0.4,
 ) => {
   if (columns.length === 0) {
     return sql`false`;

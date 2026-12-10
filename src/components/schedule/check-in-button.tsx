@@ -62,7 +62,7 @@ export function CheckInButton({
     return parts.length > 0 ? parts.join(" ") : "0m";
   }, [checkInOpensAt, now]);
 
-  const attendance = shift.attendance as ShiftAttendanceSummary | undefined;
+  const attendance = shift.attendance;
 
   const apiUtils = clientApi.useUtils();
   const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({

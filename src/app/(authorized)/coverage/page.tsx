@@ -26,7 +26,7 @@ export default function CoveragePage() {
     <PageLayout
       open={!!coverageId}
       onOpenChange={(open) => {
-        if (!open) setCoverageId(null);
+        if (!open) void setCoverageId(null);
       }}
     >
       <CoveragePageProvider

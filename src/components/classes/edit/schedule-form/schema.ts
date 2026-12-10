@@ -14,7 +14,7 @@ const Weekly = z.object({
     .min(1, "Please select a weekday.")
     .pipe(WeekdayEnum),
   interval: z.coerce
-    .number("Please fill out this field.")
+    .number<string | number>("Please fill out this field.")
     .int("Please enter only whole numbers.")
     .min(1, "Interval must be at least 1."),
 });
@@ -26,7 +26,7 @@ const Monthly = z.object({
     .min(1, "Please select a weekday.")
     .pipe(WeekdayEnum),
   nth: z.coerce
-    .number("Please fill out this field.")
+    .number<string | number>("Please fill out this field.")
     .int("Please enter only whole numbers.")
     .min(1)
     .max(5),
@@ -52,7 +52,9 @@ export const ScheduleEditSchema = z.object({
   localEndTime: z.iso.time("Please fill out this field."),
   volunteers: z.array(UserSchema),
   preferredVolunteerCount: z.coerce
-    .number<any>("Please fill out the preferred number of volunteers.")
+    .number<
+      string | number
+    >("Please fill out the preferred number of volunteers.")
     .int("Please enter only whole numbers.")
     .min(1, "The preferred volunteer count must be at least 1."),
   instructors: z.array(UserSchema),

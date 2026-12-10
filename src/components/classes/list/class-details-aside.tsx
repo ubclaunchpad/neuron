@@ -167,7 +167,7 @@ export function ClassDetailsAside() {
           </WithPermission>
           <PublishClassButton
             classId={classData.id}
-            disabled={classData.published}
+            published={classData.published}
             tooltip={
               classData.published ? "Class already published" : undefined
             }

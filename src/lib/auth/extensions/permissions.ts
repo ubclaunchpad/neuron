@@ -80,7 +80,7 @@ export const hasPermission = (
   }
 
   const roleToCheck = input.user ? input.user.role : input.role;
-  const role = roleToAccessControlRole[roleToCheck as Role]; // We know this is safe because we check above
+  const role = roleToAccessControlRole[roleToCheck!]; // We know this is safe because we check above
 
   if (input.permissions) {
     const { statements, connector = "AND" } = input.permissions;

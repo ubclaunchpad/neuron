@@ -39,7 +39,7 @@ import type {
   ScheduleEditSchemaOutput,
 } from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
-import { buildEmptySchedule, scheduleRuleToFormValues } from "../utils";
+import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
 import { tryCatch } from "@/lib/try-catch";
 
 export function ClassSchedulesSection() {
@@ -60,64 +60,39 @@ export function ClassSchedulesSection() {
   });
 
   const handleAddSchedule = useCallback(async () => {
-    const { data: newScheduleData, hasError } = await tryCatch(
-      NiceModal.show(ScheduleFormDialog, {
-        initial: buildEmptySchedule(),
-        isEditing: false,
-      }),
-    );
+    const { data: newScheduleData, hasError } =
+      await tryCatch<ScheduleEditSchemaOutput>(
+        NiceModal.show(ScheduleFormDialog, {
+          initial: buildEmptySchedule(),
+          isEditing: false,
+        }),
+      );
     if (hasError) return;
-    const {
-      rule: { nth, interval, ...restRule },
-      ...rest
-    } = newScheduleData as any;
-    addSchedule({
-      ...rest,
-      rule: {
-        ...restRule,
-        nth: nth?.toString(),
-        interval: interval?.toString(),
-      },
-    });
+    addSchedule(scheduleOutputToFormValues(newScheduleData));
   }, [addSchedule]);
 
   const handleEditSchedule = useCallback(
     async (index: number, schedule: ScheduleEditSchemaOutput) => {
-      const { data: updatedScheduleData, hasError } = await tryCatch(
-        NiceModal.show(ScheduleFormDialog, {
-          initial: {
-            ...schedule,
-            rule: scheduleRuleToFormValues(schedule.rule),
-          },
-          isEditing: true,
-        }),
-      );
+      const { data: updatedScheduleData, hasError } =
+        await tryCatch<ScheduleEditSchemaOutput>(
+          NiceModal.show(ScheduleFormDialog, {
+            initial: scheduleOutputToFormValues(schedule),
+            isEditing: true,
+          }),
+        );
       if (hasError) return;
-      const {
-        rule: { nth, interval, ...restRule },
-        ...rest
-      } = updatedScheduleData as any;
-      replaceSchedule(index, {
-        ...rest,
-        rule: {
-          ...restRule,
-          nth: nth?.toString(),
-          interval: interval?.toString(),
-        },
-      });
+      replaceSchedule(index, scheduleOutputToFormValues(updatedScheduleData));
     },
     [replaceSchedule],
   );
 
   const handleDuplicateSchedule = useCallback(
     (index: number) => {
-      const schedule = getValues(
-        `schedules.${index}`,
-      ) as ScheduleEditSchemaInput;
+      const schedule = getValues(`schedules.${index}`);
 
       // Drop the id so this is treated as a new schedule
       const { id, ...rest } = schedule;
-      insertSchedule(index, rest as ScheduleEditSchemaInput);
+      insertSchedule(index, rest);
     },
     [insertSchedule, getValues],
   );
@@ -212,12 +187,16 @@ export function ClassSchedulesSection() {
                         <Button
                           variant="outline"
                           onClick={() => handleEditSchedule(index, schedule)}
+                          tooltip="Edit schedule"
+                          aria-label="Edit schedule"
                         >
                           <Pencil />
                         </Button>
                         <Button
                           variant="outline"
                           onClick={() => handleDuplicateSchedule(index)}
+                          tooltip="Duplicate schedule"
+                          aria-label="Duplicate schedule"
                         >
                           <Copy />
                         </Button>

@@ -329,13 +329,13 @@ describe("JobService startup barrier", () => {
       "jobs.concurrent-test" as any,
       {
         message: "a",
-      } as any,
+      } as never,
     );
     const concurrentSend2 = service.run(
       "jobs.concurrent-test" as any,
       {
         message: "b",
-      } as any,
+      } as never,
     );
 
     await Promise.resolve();
@@ -425,7 +425,7 @@ describe("JobService startup barrier", () => {
 
     const results = await Promise.allSettled([
       service.start(),
-      service.run("jobs.retry-test" as any, { message: "first" } as any),
+      service.run("jobs.retry-test" as any, { message: "first" } as never),
     ]);
     for (const result of results) {
       expect(result.status).toBe("rejected");
@@ -445,7 +445,7 @@ describe("JobService startup barrier", () => {
       "jobs.retry-test" as any,
       {
         message: "retry",
-      } as any,
+      } as never,
     );
     expect(jobId).toBe("recovered-job-id");
     expect(sendCalls).toEqual([2]);

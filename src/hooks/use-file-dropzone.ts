@@ -280,8 +280,7 @@ export const useFileDropzone = (
     setState((prev) => {
       const fileToRemove = prev.files.find((file) => file.id === id);
       if (
-        fileToRemove &&
-        fileToRemove.preview &&
+        fileToRemove?.preview &&
         fileToRemove.file instanceof File &&
         fileToRemove.file.type.startsWith("image/")
       ) {
@@ -372,8 +371,8 @@ export const useFileDropzone = (
         ...props,
         type: "file" as const,
         onChange: handleFileChange,
-        accept: props.accept || accept,
-        multiple: props.multiple !== undefined ? props.multiple : multiple,
+        accept: props.accept ?? accept,
+        multiple: props.multiple ?? multiple,
         ref: inputRef,
       };
     },

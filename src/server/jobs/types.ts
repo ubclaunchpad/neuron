@@ -1,3 +1,4 @@
+import type { WorkOptions } from "pg-boss";
 import type { Transaction } from "@/server/db";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 
@@ -48,12 +49,8 @@ type RecurringJobOptions = SharedJobOptions & {
 
 export type RunJobOptions = OneOffJobOptions | RecurringJobOptions;
 
-export interface WorkRegistrationOptions {
-  teamSize?: number;
-  teamConcurrency?: number;
-  batchSize?: number;
-  includeMetadata?: boolean;
-}
+/** Options forwarded verbatim to `PgBoss.work`. */
+export type WorkRegistrationOptions = WorkOptions;
 
 export interface JobRuntimeContext {
   container: NeuronContainer;

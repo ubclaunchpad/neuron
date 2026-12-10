@@ -71,13 +71,13 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
 
   const openAsideFor = useCallback(
     (id: string) => {
-      setClassId(id);
+      void setClassId(id);
     },
     [setClassId],
   );
 
   const closeAside = useCallback(() => {
-    setClassId(null);
+    void setClassId(null);
   }, [setClassId]);
 
   // When a classId is present (e.g. from URL), fetch the class and navigate

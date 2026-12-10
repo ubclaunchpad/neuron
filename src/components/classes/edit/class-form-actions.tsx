@@ -51,8 +51,8 @@ export function ClassFormActions({
             variant="outline"
             size="icon-sm"
             pending={isPending}
-            disabled={isClassPublished}
-            tooltip="Publish"
+            published={isClassPublished}
+            tooltip={isClassPublished ? "Published" : "Publish"}
             classId={editingClassId!}
           />
         )}

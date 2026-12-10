@@ -1,5 +1,4 @@
 import {
-  Controller,
   useFormState,
   useWatch,
   type Control,
@@ -196,43 +195,35 @@ function SingleDateFields({
       <PrimitiveArrayController
         control={control}
         name="rule.extraDates"
-        render={({ fields, append, remove }) => (
+        render={({ fields, append, remove, update }) => (
           <>
             <FieldGroup>
-              {fields.map((_, index) => (
-                <Controller
+              {/* Rows read from the array itself so removing a row cannot leave
+                  index-keyed rows showing a neighbour's stale date */}
+              {fields.map((value, index) => (
+                <Field
                   key={index}
-                  name={`rule.extraDates.${index}`}
-                  control={control}
-                  render={({
-                    field: { value, onChange, ...field },
-                    fieldState,
-                  }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <ButtonGroup className="w-full">
-                        <DateInput
-                          value={isoDateToJSDate(value)}
-                          onChange={(date) => onChange(jsDateToIsoDate(date))}
-                          className="flex-1"
-                          {...field}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-lg"
-                          aria-label={`Remove holiday ${index + 1}`}
-                          className="shrink-0"
-                          onClick={() => remove(index)}
-                        >
-                          <XIcon className="size-4" />
-                        </Button>
-                      </ButtonGroup>
-                      <FieldError
-                        errors={fullErrors.rule?.extraDates?.[index]}
-                      />
-                    </Field>
-                  )}
-                />
+                  data-invalid={!!fullErrors.rule?.extraDates?.[index]}
+                >
+                  <ButtonGroup className="w-full">
+                    <DateInput
+                      value={isoDateToJSDate(value)}
+                      onChange={(date) => update(index, jsDateToIsoDate(date))}
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-lg"
+                      aria-label={`Remove date ${index + 1}`}
+                      className="shrink-0"
+                      onClick={() => remove(index)}
+                    >
+                      <XIcon className="size-4" />
+                    </Button>
+                  </ButtonGroup>
+                  <FieldError errors={fullErrors.rule?.extraDates?.[index]} />
+                </Field>
               ))}
 
               <Button

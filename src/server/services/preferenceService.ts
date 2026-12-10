@@ -1,4 +1,4 @@
-import type { Drizzle } from "@/server/db";
+import type { Drizzle, Transaction } from "@/server/db";
 import {
   notificationPreference,
   type NotificationPreferenceDB,
@@ -37,6 +37,7 @@ export interface IPreferenceService {
   getPreferencesForRecipients(params: {
     type: string;
     userIds: string[];
+    transaction?: Transaction;
   }): Promise<Map<string, Map<NotificationChannel, boolean>>>;
 }
 
@@ -79,8 +80,8 @@ export class PreferenceService implements IPreferenceService {
         typeof typeDef.description === "string"
           ? typeDef.description
           : ((typeDef.description as Record<string, string>)[role] ??
-              Object.values(typeDef.description)[0] ??
-              "");
+            Object.values(typeDef.description)[0] ??
+            "");
 
       for (const [channel, defaultEnabled] of channels) {
         const override = overrideMap.get(`${typeKey}:${channel}`);
@@ -118,7 +119,7 @@ export class PreferenceService implements IPreferenceService {
           notificationPreference.type,
           notificationPreference.channel,
         ],
-        set: { enabled, updatedAt: new Date() },
+        set: { enabled },
       });
   }
 
@@ -145,9 +146,11 @@ export class PreferenceService implements IPreferenceService {
   async getPreferencesForRecipients({
     type,
     userIds,
+    transaction,
   }: {
     type: string;
     userIds: string[];
+    transaction?: Transaction;
   }): Promise<Map<string, Map<NotificationChannel, boolean>>> {
     const typeDef = notificationTypes[type as NotificationType];
     const defaults = typeDef?.channelDefaults ?? {};
@@ -166,7 +169,7 @@ export class PreferenceService implements IPreferenceService {
     if (userIds.length === 0) return result;
 
     // Load overrides in bulk
-    const overrides = await this.db
+    const overrides = await (transaction ?? this.db)
       .select()
       .from(notificationPreference)
       .where(

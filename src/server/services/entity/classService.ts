@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { and, asc, eq, inArray, SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
@@ -31,12 +30,12 @@ import {
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import type { IImageService } from "../imageService";
+import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
+import type { IJobService } from "../jobService";
 import type { IShiftService } from "./shiftService";
 import type { ITermService } from "./termService";
 import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
-import { tryCatch } from "@/lib/try-catch";
 
 export interface IClassService {
   getClassesForSelect(): Promise<{ id: string; name: string }[]>;
@@ -65,7 +64,7 @@ export class ClassService implements IClassService {
   private readonly volunteerService: IVolunteerService;
   private readonly termService: ITermService;
   private readonly shiftService: IShiftService;
-  private readonly imageService: IImageService;
+  private readonly jobService: IJobService;
 
   constructor({
     db,
@@ -74,7 +73,7 @@ export class ClassService implements IClassService {
     volunteerService,
     termService,
     shiftService,
-    imageService,
+    jobService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
@@ -82,7 +81,7 @@ export class ClassService implements IClassService {
     volunteerService: IVolunteerService;
     termService: ITermService;
     shiftService: IShiftService;
-    imageService: IImageService;
+    jobService: IJobService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
@@ -90,7 +89,7 @@ export class ClassService implements IClassService {
     this.volunteerService = volunteerService;
     this.termService = termService;
     this.shiftService = shiftService;
-    this.imageService = imageService;
+    this.jobService = jobService;
   }
 
   async getClassesForSelect(): Promise<{ id: string; name: string }[]> {
@@ -146,6 +145,8 @@ export class ClassService implements IClassService {
   }
 
   async getClasses(ids: string[]): Promise<Class[]> {
+    if (ids.length === 0) return [];
+
     const classes = await this.retrieveFullClasses({
       where: inArray(course.id, ids),
     });
@@ -202,9 +203,9 @@ export class ClassService implements IClassService {
       ...dbClassUpdate
     } = classUpdate;
 
-    return await this.db.transaction(async (tx: Transaction) => {
+    await this.db.transaction(async (tx: Transaction) => {
       const originalClass = (
-        await tx.select().from(course).where(eq(course.id, id))
+        await tx.select().from(course).where(eq(course.id, id)).for("update")
       )[0];
 
       if (!originalClass) {
@@ -215,13 +216,15 @@ export class ClassService implements IClassService {
       }
 
       // Update class itself
-      if (Object.values(dbClassUpdate).length > 0) {
+      let updatedImage = originalClass.image;
+      if (Object.values(dbClassUpdate).some((value) => value !== undefined)) {
         const row = await tx
           .update(course)
           .set(dbClassUpdate)
           .where(eq(course.id, id))
           .returning({
             id: course.id,
+            image: course.image,
           });
 
         if (row.length !== 1) {
@@ -230,12 +233,8 @@ export class ClassService implements IClassService {
             NeuronErrorCodes.INTERNAL_SERVER_ERROR,
           );
         }
-      }
 
-      // Try and clean up image if we deleted it, ignore errors
-      const oldImageKey = originalClass.image;
-      if (!!oldImageKey && !!dbClassUpdate.image) {
-        await tryCatch(this.imageService.deleteImage(oldImageKey));
+        updatedImage = row[0]!.image;
       }
 
       // Cannot add, delete, or update recurrances
@@ -248,7 +247,7 @@ export class ClassService implements IClassService {
               s.effectiveEnd !== undefined ||
               s.effectiveStart !== undefined ||
               s.rule !== undefined ||
-              s.localEndTime !== undefined ||
+              s.localStartTime !== undefined ||
               s.localEndTime !== undefined,
           ))
       ) {
@@ -259,13 +258,13 @@ export class ClassService implements IClassService {
       }
 
       // Update schedules
-      await this.updateSchedules(tx, updatedSchedules);
+      await this.updateSchedules(tx, id, updatedSchedules);
 
       // Insert schedules
       await this.insertSchedules(tx, id, addedSchedules);
 
       // Delete schedules
-      if (deletedSchedules) {
+      if (deletedSchedules.length > 0) {
         await tx
           .delete(schedule)
           .where(
@@ -275,36 +274,74 @@ export class ClassService implements IClassService {
             ),
           );
       }
+
+      const oldImageKey = originalClass.image;
+      if (oldImageKey && oldImageKey !== updatedImage) {
+        await this.jobService.run(
+          DELETE_IMAGE_JOB_NAME,
+          { imageKey: oldImageKey },
+          { transaction: tx },
+        );
+      }
     });
   }
 
   async deleteClass(classId: string): Promise<void> {
-    // Cascade will delete schedules and volunteerToSchedules
-    const row = await this.db
-      .delete(course)
-      .where(eq(course.id, classId))
-      .returning({ id: course.id });
+    await this.db.transaction(async (tx: Transaction) => {
+      const [row] = await tx
+        .select({ image: course.image })
+        .from(course)
+        .where(eq(course.id, classId))
+        .for("update");
 
-    if (row.length !== 1) {
-      throw new NeuronError(
-        "Failed to delete Class",
-        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-      );
-    }
+      if (!row) {
+        throw new NeuronError(
+          "Failed to delete Class",
+          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+        );
+      }
+
+      await tx.delete(course).where(eq(course.id, classId));
+
+      const deletedImageKey = row.image;
+      if (deletedImageKey) {
+        await this.jobService.run(
+          DELETE_IMAGE_JOB_NAME,
+          { imageKey: deletedImageKey },
+          { transaction: tx },
+        );
+      }
+    });
   }
 
   async publishClass(classId: string): Promise<void> {
-    const classToPublish = await this.getClass(classId);
-    const term = await this.termService.getTerm(classToPublish.termId);
-
     return await this.db.transaction(async (tx: Transaction) => {
-      const schedulesToPublish = classToPublish.schedules;
+      const [publication] = await tx
+        .select({ published: course.published, termId: course.termId })
+        .from(course)
+        .where(eq(course.id, classId))
+        .for("update");
+      if (!publication) {
+        throw new NeuronError(
+          `Could not find Class with id ${classId}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      const term = await this.termService.getTerm(publication.termId, tx);
+      if (publication.published) return;
+
+      const schedulesToPublish = await tx
+        .select()
+        .from(schedule)
+        .where(eq(schedule.courseId, classId))
+        .orderBy(asc(schedule.id));
+      if (schedulesToPublish.length === 0) return;
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = schedule.rule;
+        const rule = this.buildScheduleRuleFromRRule(schedule.rrule);
         const dtstart = this.toTemporalZonedDateTime(startDate, rule);
         const until = this.toTemporalZonedDateTime(endDate, rule);
 
@@ -323,40 +360,23 @@ export class ClassService implements IClassService {
         const durationMinutes = schedule.durationMinutes;
 
         for (const dt of occurrences) {
-          const shiftDate = dt.toPlainDate();
-
-          const startAt = dt.toInstant().toString();
-          const endAt = dt
-            .add({ minutes: durationMinutes })
-            .toInstant()
-            .toString();
-
           // store start/end times in UTC
           await this.shiftService.createShift(
             {
               scheduleId: schedule.id,
-              date: shiftDate.toString(),
-              startAt,
-              endAt,
+              date: dt.toPlainDate(),
+              startAt: dt.toInstant(),
+              endAt: dt.add({ minutes: durationMinutes }).toInstant(),
             },
             tx,
           );
         }
-
-        // update class to published
-        const row = await tx
-          .update(course)
-          .set({ published: true })
-          .where(eq(course.id, classId))
-          .returning({ id: course.id });
-
-        if (row.length !== 1) {
-          throw new NeuronError(
-            "Failed to update Class",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-          );
-        }
       }
+
+      await tx
+        .update(course)
+        .set({ published: true })
+        .where(eq(course.id, classId));
     });
   }
 
@@ -398,7 +418,19 @@ export class ClassService implements IClassService {
 
     if (courseIds.length === 0) return;
 
-    await Promise.allSettled(courseIds.map(({ id }) => this.publishClass(id)));
+    const outcomes = await Promise.allSettled(
+      courseIds.map(({ id }) => this.publishClass(id)),
+    );
+    const failures = outcomes.filter(
+      (outcome) => outcome.status === "rejected",
+    );
+    if (failures.length > 0) {
+      throw new NeuronError(
+        `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+        new AggregateError(failures.map((failure) => failure.reason)),
+      );
+    }
   }
 
   async retrieveFullClasses({
@@ -430,6 +462,8 @@ export class ClassService implements IClassService {
         .innerJoin(term, eq(course.termId, term.id))
         .where(and(where, eq(term.published, true)));
     }
+
+    idsQuery = idsQuery.orderBy(asc(course.id));
 
     if (limit !== undefined) {
       idsQuery = idsQuery.limit(limit);
@@ -496,27 +530,37 @@ export class ClassService implements IClassService {
 
   private async updateSchedules(
     tx: Transaction,
+    classId: string,
     schedules: UpdateScheduleInput[],
   ): Promise<void> {
+    if (schedules.length === 0) return;
+
     const originalSchedules = await tx
       .select()
       .from(schedule)
       .where(
-        inArray(
-          schedule.id,
-          schedules.map((s) => s.id),
+        and(
+          eq(schedule.courseId, classId),
+          inArray(
+            schedule.id,
+            schedules.map((s) => s.id),
+          ),
         ),
       );
 
-    if (originalSchedules.length != schedules.length) {
+    if (originalSchedules.length !== schedules.length) {
       throw new NeuronError(
         "Failed to update schedule",
         "INTERNAL_SERVER_ERROR",
       );
     }
 
+    const originalSchedulesById = new Map(
+      originalSchedules.map((s) => [s.id, s]),
+    );
+
     // Update schedules
-    for (const [idx, updateSchedule] of schedules.entries()) {
+    for (const updateSchedule of schedules) {
       const {
         id,
         rule,
@@ -528,7 +572,13 @@ export class ClassService implements IClassService {
         removedInstructorUserIds,
         ...scheduleUpdate
       } = updateSchedule;
-      const originalSchedule = originalSchedules[idx]!;
+      const originalSchedule = originalSchedulesById.get(id);
+      if (!originalSchedule) {
+        throw new NeuronError(
+          "Failed to update schedule",
+          "INTERNAL_SERVER_ERROR",
+        );
+      }
 
       const originalRRruleObject = this.buildScheduleRuleFromRRule(
         originalSchedule.rrule,

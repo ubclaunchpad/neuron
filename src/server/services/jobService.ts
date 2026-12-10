@@ -1,8 +1,17 @@
+import { createHash } from "crypto";
+import { sql, type SQL } from "drizzle-orm";
+import type { Transaction } from "@/server/db";
 import { asValue } from "awilix";
-import { PgBoss, type Schedule } from "pg-boss";
+import {
+  PgBoss,
+  type Job,
+  type Schedule,
+  type Db as PgBossDatabase,
+} from "pg-boss";
 
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
+import { instantToJSDate } from "@/server/lib/temporal";
 import {
   isKnownJobName,
   isRegisteredJobName,
@@ -132,6 +141,29 @@ export class JobService implements IJobService {
     return this.runWithStartedBoss(jobName, data, options);
   }
 
+  private transactionDb(transaction: Transaction): PgBossDatabase {
+    return {
+      executeSql: async (text, values = []) => {
+        // pg-boss supplies parameterized SQL. Bind each $n through Drizzle's
+        // public SQL API; never interpolate values or access ORM internals.
+        const chunks: SQL[] = [];
+        let offset = 0;
+        for (const match of text.matchAll(/\$(\d+)/g)) {
+          chunks.push(sql.raw(text.slice(offset, match.index)));
+          const index = Number(match[1]) - 1;
+          if (index < 0 || index >= values.length)
+            throw new Error("Invalid pg-boss SQL parameter");
+          chunks.push(sql`${sql.param(values[index])}`);
+          offset = match.index! + match[0].length;
+        }
+        chunks.push(sql.raw(text.slice(offset)));
+        const rows = await transaction.execute(sql.join(chunks, sql.raw("")));
+        // postgres-js returns a flat RowList, not node-postgres's { rows } shape.
+        return { rows: Array.from(rows) };
+      },
+    };
+  }
+
   async unschedule(
     jobName: RunnableJobName,
     options?: { correlationId?: string },
@@ -192,71 +224,78 @@ export class JobService implements IJobService {
   ): Promise<string | null> {
     const definition = this.getJobDefinition(jobName);
     const mergedOptions = mergeRetryOptions(definition.retryOpts, options);
-    const cron = mergedOptions?.cron;
-
-    if (cron) {
-      const correlationId = mergedOptions?.correlationId;
+    if (mergedOptions?.cron !== undefined) {
+      const { cron, correlationId, startAt, endAt, ...scheduleOptions } =
+        mergedOptions;
       const queueName = this.getQueueName(jobName, correlationId);
-
-      if (mergedOptions?.runAt || mergedOptions?.startAfter) {
-        throw new Error("Recurring runs cannot include runAt/startAfter.");
-      }
 
       await this.ensureWorkerRegistered(queueName, definition);
 
-      const {
-        cron: _cron,
-        runAt: _runAt,
-        startAfter: _startAfter,
-        correlationId: _correlationId,
-        ...scheduleOptions
-      } = mergedOptions;
       await this.boss.schedule(
         queueName,
         cron,
         (data ?? null) as object | null,
-        scheduleOptions,
+        {
+          ...scheduleOptions,
+          ...(startAt !== undefined
+            ? { startAt: instantToJSDate(startAt) }
+            : {}),
+          ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
+        },
       );
       this.trackRecurringQueue(jobName, queueName);
       return null;
     }
 
-    if (mergedOptions?.correlationId !== undefined) {
-      throw new Error(
-        "correlationId is only supported for recurring (cron) runs.",
-      );
-    }
-    if (mergedOptions?.startAt || mergedOptions?.endAt) {
-      throw new Error("startAt/endAt require cron for recurring runs.");
-    }
-
-    const sendOptions = mergedOptions
-      ? (() => {
-          const {
-            cron: _cron,
-            startAt: _startAt,
-            endAt: _endAt,
-            correlationId: _correlationId,
-            runAt,
-            startAfter: rawStartAfter,
-            ...rest
-          } = mergedOptions;
-          if (runAt !== undefined && rawStartAfter !== undefined) {
-            throw new Error("Provide either runAt or startAfter, not both.");
-          }
-          const startAfter = runAt ?? rawStartAfter;
-          return {
-            ...rest,
-            ...(startAfter !== undefined ? { startAfter } : {}),
-          };
-        })()
+    const {
+      transaction,
+      idempotencyKey,
+      runAt,
+      startAfter = runAt,
+      ...queueOptions
+    } = mergedOptions ?? {};
+    const pgBossStartAfter = toPgBossStartAfter(startAfter);
+    const db = transaction ? this.transactionDb(transaction) : undefined;
+    const digest =
+      idempotencyKey !== undefined
+        ? createHash("sha256")
+            .update(`${jobName}:${idempotencyKey}`)
+            .digest("hex")
+            .slice(0, 32)
+        : undefined;
+    const id = digest
+      ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20)}`
       : undefined;
-
-    return this.boss.send(
+    const jobId = await this.boss.send(
       jobName,
       (data ?? null) as object | null,
-      sendOptions as any,
+      {
+        ...queueOptions,
+        ...(db ? { db } : {}),
+        ...(id ? { id } : {}),
+        ...(pgBossStartAfter !== undefined
+          ? { startAfter: pgBossStartAfter }
+          : {}),
+      },
     );
+    if (jobId !== null || !db) return jobId;
+
+    // A transactional caller needs either a new job, proof of deduplication, or throttling.
+    if (id !== undefined) {
+      const [existing] = await this.boss.findJobs(jobName, { id, db });
+      if (existing) {
+        return null;
+      }
+    }
+    if (
+      queueOptions.singletonSeconds !== undefined ||
+      queueOptions.singletonMinutes !== undefined ||
+      queueOptions.singletonHours !== undefined ||
+      queueOptions.singletonDays !== undefined
+    ) {
+      return null;
+    }
+    throw new Error(`Could not enqueue required job: ${jobName}`);
   }
 
   private async bootstrap(): Promise<void> {
@@ -310,13 +349,14 @@ export class JobService implements IJobService {
     for (const definition of registeredJobs) {
       const startup = definition.startup;
       if (!startup) continue;
+      const options: RunJobOptions =
+        startup.cron !== undefined
+          ? { ...startup.options, cron: startup.cron }
+          : (startup.options ?? {});
       await this.runWithStartedBoss(
         definition.name as KnownJobName,
         startup.data,
-        {
-          ...(startup.options ?? {}),
-          cron: startup.cron,
-        },
+        options,
       );
     }
   }
@@ -376,17 +416,20 @@ export class JobService implements IJobService {
     }
 
     const registrationPromise = (async () => {
+      const queueOptions = Object.fromEntries(
+        Object.entries(definition.retryOpts ?? {}).filter(
+          ([, value]) => value !== undefined,
+        ),
+      );
       if (await this.boss.getQueue(queueName)) {
-        await this.boss.updateQueue(queueName, {
-          ...definition.retryOpts,
-        });
+        if (Object.keys(queueOptions).length > 0) {
+          await this.boss.updateQueue(queueName, queueOptions);
+        }
       } else {
-        await this.boss.createQueue(queueName, {
-          ...definition.retryOpts,
-        });
+        await this.boss.createQueue(queueName, queueOptions);
       }
-      
-      const worker = async (job: any) => {
+
+      const worker = async (job: Job | Job[]) => {
         const jobItems = Array.isArray(job) ? job : [job];
 
         for (const jobItem of jobItems) {
@@ -442,11 +485,17 @@ export class JobService implements IJobService {
   }
 
   private getOrCreateBoss(): PgBoss {
-    sharedBossState.boss ??= new PgBoss({
-      connectionString: this.env.DATABASE_URL,
-      schema: "pgboss",
-      migrate: true,
-    });
+    if (!sharedBossState.boss) {
+      const boss = new PgBoss({
+        connectionString: this.env.DATABASE_URL,
+        schema: "pgboss",
+        migrate: true,
+      });
+      boss.on("error", (error) => {
+        console.error("[pg-boss] error:", error);
+      });
+      sharedBossState.boss = boss;
+    }
     return sharedBossState.boss;
   }
 
@@ -488,6 +537,19 @@ function isJobQueueName(queueName: string, jobName: KnownJobName): boolean {
   return queueName === jobName || isCorrelatedQueueName(queueName, jobName);
 }
 
+function toPgBossStartAfter(
+  value: Temporal.Instant | Temporal.Duration | undefined,
+): Date | number | undefined {
+  if (value === undefined) return undefined;
+  if (value instanceof Temporal.Instant) return instantToJSDate(value);
+
+  const seconds = value.total({ unit: "seconds" });
+  if (seconds < 0) {
+    throw new RangeError("Job startAfter duration must be non-negative");
+  }
+  return seconds;
+}
+
 function mergeRetryOptions<TOptions extends JobRetryOptions>(
   defaults: JobRetryOptions | undefined,
   options: TOptions | undefined,
@@ -495,7 +557,9 @@ function mergeRetryOptions<TOptions extends JobRetryOptions>(
   if (!defaults && !options) return undefined;
   return {
     ...(defaults ?? {}),
-    ...(options ?? {}),
+    ...Object.fromEntries(
+      Object.entries(options ?? {}).filter(([, value]) => value !== undefined),
+    ),
   } as TOptions;
 }
 

@@ -1,3 +1,4 @@
+import { Temporal } from "@/lib/temporal";
 import type { CourseDB, ShiftDB } from "@/server/db/schema";
 import type { AttendanceStatus } from "./interfaces";
 import { type EmbeddedClass } from "./class";
@@ -32,14 +33,14 @@ export type ShiftAttendance = {
   shiftId: string;
   volunteerUserId: string;
   status: AttendanceStatus;
-  checkedInAt: Date | null;
+  checkedInAt: Temporal.Instant | null;
   minutesWorked?: number | null;
 };
 
 export type ShiftCoverage = {
   id: string;
   shiftId: string;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatusType;
   requestingVolunteer: Volunteer;
   coveredByVolunteer?: Volunteer | null;
@@ -56,13 +57,13 @@ export type ShiftVolunteer = Volunteer & {
 export type Shift = {
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   canceled: boolean;
   status: ShiftStatus;
   cancelledByUser?: User;
   cancelReason?: string;
-  canceledAt?: Date;
+  canceledAt?: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: ShiftVolunteer[];
@@ -73,13 +74,13 @@ export type ShiftAttendanceSummary = {
   shiftId: string;
   volunteerUserId: string;
   status: AttendanceStatus;
-  checkedInAt: Date | null;
+  checkedInAt: Temporal.Instant | null;
   minutesWorked?: number | null;
 };
 
 export type ShiftCoverageSummary = {
   id: string;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatusType;
   category?: string;
   requestingVolunteer: ReturnType<typeof getEmbeddedVolunteer>;
@@ -146,12 +147,20 @@ export function buildShift(
 }
 
 function getShiftStatus(
-  shift: { canceled: boolean; startAt: Date; endAt: Date },
-  now: Date = new Date(),
+  shift: {
+    canceled: boolean;
+    startAt: Temporal.Instant;
+    endAt: Temporal.Instant;
+  },
+  now: Temporal.Instant = Temporal.Now.instant(),
 ): ShiftStatus {
   if (shift.canceled) return ShiftStatus.cancelled;
-  if (now >= shift.endAt) return ShiftStatus.finished;
-  if (now >= shift.startAt) return ShiftStatus.inprogress;
+  if (Temporal.Instant.compare(now, shift.endAt) >= 0) {
+    return ShiftStatus.finished;
+  }
+  if (Temporal.Instant.compare(now, shift.startAt) >= 0) {
+    return ShiftStatus.inprogress;
+  }
   return ShiftStatus.scheduled;
 }
 
@@ -295,8 +304,8 @@ export function getSingleShiftWithRosterContext(s: Shift) {
 export type EmbeddedShift = {
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: EmbeddedVolunteer[];
@@ -305,8 +314,8 @@ export type EmbeddedShift = {
 export function getEmbeddedShift(s: {
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: EmbeddedVolunteer[];

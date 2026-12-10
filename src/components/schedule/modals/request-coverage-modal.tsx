@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
+import { formatTime, formatWeekdayDate } from "@/lib/date-format";
 import {
   CoverageRequestCategory,
   CoverageRequestCategoryEnum,
@@ -26,18 +27,6 @@ import { useForm } from "react-hook-form";
 import z from "zod";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { FieldGroup } from "../../ui/field";
-
-const dateOptions: Intl.DateTimeFormatOptions = {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-};
-
-const timeOptions: Intl.DateTimeFormatOptions = {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-};
 
 const RequestCoverageSchema = z.object({
   category: z
@@ -169,9 +158,9 @@ export const RequestCoverageModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = shift.startAt.toLocaleDateString("en-US", dateOptions);
-    const startTime = shift.startAt.toLocaleTimeString("en-US", timeOptions);
-    const endTime = shift.endAt.toLocaleTimeString("en-US", timeOptions);
+    const day = formatWeekdayDate(shift.startAt);
+    const startTime = formatTime(shift.startAt);
+    const endTime = formatTime(shift.endAt);
 
     return (
       <Dialog

@@ -1,7 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { formatDateLabel, formatDateRange } from "@/utils/dateUtils";
+import {
+  formatDate,
+  formatDateRange,
+  formatMonthYear,
+} from "@/lib/date-format";
 import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -47,7 +51,7 @@ export function DatePicker({
   placeholder = "Pick a date",
   disabled,
   className,
-  formatDateLabel: formatDateLabelProp = formatDateLabel,
+  formatDateLabel: formatDateLabelProp = formatDate,
   calendarProps,
   ...buttonProps
 }: DatePickerProps) {
@@ -279,9 +283,7 @@ export function MonthPicker({
     // setOpen(false);
   };
 
-  const label = selected
-    ? selected.toLocaleDateString("en-US", { month: "long", year: "numeric" })
-    : undefined;
+  const label = selected ? formatMonthYear(selected) : undefined;
 
   return (
     <Popover

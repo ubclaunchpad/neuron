@@ -1,4 +1,5 @@
 import type { Role } from "@/models/interfaces";
+import type { Transaction } from "@/server/db";
 
 export type NotificationChannel = "email" | "in_app" | "push";
 
@@ -9,6 +10,7 @@ export type Audience =
   | { kind: "users"; userIds: string[] }
   | { kind: "role"; role: Role }
   | { kind: "shift"; shiftId: string }
+  | { kind: "shift-volunteers"; shiftId: string }
   | { kind: "class"; classId: string };
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -33,9 +35,10 @@ export interface NotifyParams {
   audience: Audience | Audience[];
   context: Record<string, unknown>;
   actorId?: string;
-  deliverAt?: Date;
+  deliverAt?: Temporal.Instant;
   idempotencyKey?: string;
   excludeUserIds?: string[];
+  transaction?: Transaction;
 }
 
 export interface EffectivePreference {

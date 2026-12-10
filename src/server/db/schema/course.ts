@@ -1,4 +1,5 @@
 import { LocationType } from "@/models/api/class";
+import { instant } from "../custom-types";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
@@ -9,7 +10,6 @@ import {
   pgEnum,
   pgTable,
   text,
-  timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import { schedule } from "./schedule";
@@ -91,12 +91,13 @@ export const course = pgTable(
     subcategory: text("subcategory"),
     lowerLevel: integer("lower_level"),
     upperLevel: integer("upper_level"),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: instant("created_at")
       .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .default(sql`now()`),
+    updatedAt: instant("updated_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`)
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [
     index().on(table.termId),

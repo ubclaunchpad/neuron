@@ -1,5 +1,5 @@
 import type { Term } from "@/models/term";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/temporal";
 import z from "zod";
 
 const TermHolidaySchema = z

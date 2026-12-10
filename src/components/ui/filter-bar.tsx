@@ -9,8 +9,8 @@ import {
   useMemo,
   useState,
 } from "react";
+import { formatShortDate } from "@/lib/date-format";
 import { createParser, useQueryState } from "nuqs";
-import { format } from "date-fns";
 import {
   CalendarIcon,
   Check,
@@ -607,9 +607,9 @@ function FilterBarDateRange({
 
   const dateLabel =
     fromDate && toDate
-      ? `${format(fromDate, "MMM dd, yyyy")} - ${format(toDate, "MMM dd, yyyy")}`
+      ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
       : fromDate
-        ? format(fromDate, "MMM dd, yyyy")
+        ? formatShortDate(fromDate)
         : null;
 
   const handleDayClick = (day: Date) => {

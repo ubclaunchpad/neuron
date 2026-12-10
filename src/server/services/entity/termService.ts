@@ -5,6 +5,7 @@ import {
   type UpdatedHoliday,
 } from "@/models/api/term";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
 import { blackout, term } from "@/server/db/schema/course";
@@ -13,10 +14,10 @@ import type { ICurrentSessionService } from "@/server/services/currentSessionSer
 import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
 export interface ITermService {
-  getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
+  getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
-  getTerm(id: string): Promise<Term>;
+  getTerm(id: string, tx?: Transaction): Promise<Term>;
   createTerm(input: CreateTermInput): Promise<string>;
   updateTerm(input: UpdateTermInput): Promise<string>;
   deleteTerm(id: string): Promise<void>;
@@ -54,15 +55,16 @@ export class TermService implements ITermService {
   }
 
   async getCurrentTerm(
-    nowDate: string = new Date().toISOString(),
+    nowDate: Temporal.PlainDate = Temporal.Now.plainDateISO(NEURON_TIMEZONE),
   ): Promise<Term | undefined> {
+    const targetDate = nowDate.toString();
     const publishedCondition = this.publishedFilter();
 
     // Active term if one contains today
     const active = await this.db.query.term.findFirst({
       where: and(
-        lte(term.startDate, nowDate),
-        gte(term.endDate, nowDate),
+        lte(term.startDate, targetDate),
+        gte(term.endDate, targetDate),
         publishedCondition,
       ),
       with: { blackouts: true },
@@ -72,7 +74,7 @@ export class TermService implements ITermService {
 
     // Most recent past term
     const past = await this.db.query.term.findFirst({
-      where: and(lte(term.endDate, nowDate), publishedCondition),
+      where: and(lte(term.endDate, targetDate), publishedCondition),
       orderBy: [desc(term.endDate)],
     });
     if (past) return buildTerm(past);
@@ -97,6 +99,8 @@ export class TermService implements ITermService {
   }
 
   async getTerms(ids: string[]): Promise<Term[]> {
+    if (ids.length === 0) return [];
+
     const data = await this.db
       .select()
       .from(term)
@@ -113,8 +117,8 @@ export class TermService implements ITermService {
     return data.map((d) => buildTerm(d));
   }
 
-  async getTerm(id: string): Promise<Term> {
-    const termData = await this.db.query.term.findFirst({
+  async getTerm(id: string, tx?: Transaction): Promise<Term> {
+    const termData = await (tx ?? this.db).query.term.findFirst({
       where: and(eq(term.id, id), this.publishedFilter()),
       with: { blackouts: true },
     });
@@ -146,7 +150,7 @@ export class TermService implements ITermService {
       const termId = createdTerm.id;
 
       if (holidays.length > 0) {
-        this.insertHolidays(tx, termId, holidays);
+        await this.insertHolidays(tx, termId, holidays);
       }
 
       return termId;
@@ -224,16 +228,21 @@ export class TermService implements ITermService {
   }
 
   async deleteTerm(id: string): Promise<void> {
-    const deleted = await this.db
-      .delete(term)
-      .where(eq(term.id, id))
-      .returning();
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: term.id })
+        .from(term)
+        .where(eq(term.id, id))
+        .for("update");
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find Term with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
 
-    if (deleted.length === 0)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+      await tx.delete(term).where(eq(term.id, id));
+    });
   }
 
   private async insertHolidays(

@@ -1,3 +1,4 @@
+import type { Transaction } from "@/server/db";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 
 export type JobName = `jobs.${string}`;
@@ -8,21 +9,7 @@ export interface JobRetryOptions {
   retryBackoff?: boolean;
 }
 
-export interface RunJobOptions extends JobRetryOptions {
-  // Logical identifier used to target specific schedule instances.
-  correlationId?: string;
-
-  // One-off scheduling
-  runAt?: Date | string;
-  startAfter?: Date | string | number;
-
-  // Recurring scheduling
-  cron?: string;
-  startAt?: Date | string;
-  endAt?: Date | string;
-  tz?: string;
-
-  // Shared queue/schedule options
+interface SharedJobOptions extends JobRetryOptions {
   singletonKey?: string;
   singletonSeconds?: number;
   singletonMinutes?: number;
@@ -30,6 +17,36 @@ export interface RunJobOptions extends JobRetryOptions {
   singletonDays?: number;
   expireInSeconds?: number;
 }
+
+type OneOffJobOptions = SharedJobOptions & {
+  cron?: never;
+  correlationId?: never;
+  startAt?: never;
+  endAt?: never;
+  tz?: never;
+  /** Insert the job in the caller's PostgreSQL transaction. */
+  transaction?: Transaction;
+  /** Any supplied key, including an empty string, maps to a stable job ID while pg-boss retains it. */
+  idempotencyKey?: string;
+} & (
+    | { runAt: Temporal.Instant; startAfter?: never }
+    | { runAt?: never; startAfter?: Temporal.Instant | Temporal.Duration }
+  );
+
+type RecurringJobOptions = SharedJobOptions & {
+  cron: string;
+  // Logical identifier used to target specific schedule instances.
+  correlationId?: string;
+  startAt?: Temporal.Instant;
+  endAt?: Temporal.Instant;
+  tz?: string;
+  runAt?: never;
+  startAfter?: never;
+  transaction?: never;
+  idempotencyKey?: never;
+};
+
+export type RunJobOptions = OneOffJobOptions | RecurringJobOptions;
 
 export interface WorkRegistrationOptions {
   teamSize?: number;
@@ -43,14 +60,11 @@ export interface JobRuntimeContext {
   cradle: NeuronCradle;
 }
 
-type StartupRecurringOptions = Omit<
-  RunJobOptions,
-  "cron" | "runAt" | "startAfter"
->;
-type StartupOneOffOptions = Omit<
-  RunJobOptions,
-  "cron" | "runAt" | "correlationId" | "startAt" | "endAt" | "tz"
->;
+type StartupRecurringOptions = Omit<RecurringJobOptions, "cron">;
+type StartupOneOffOptions = Omit<OneOffJobOptions, "runAt" | "transaction"> & {
+  runAt?: never;
+  transaction?: never;
+};
 
 export type StartupSchedule<TPayload extends object> =
   | {

@@ -9,14 +9,9 @@ import {
   type ListShiftWithPersonalStatus,
   type ShiftAttendanceSummary,
 } from "@/models/shift";
+import { Temporal } from "@/lib/temporal";
 import { clientApi } from "@/trpc/client";
 import { cva } from "class-variance-authority";
-import {
-  addMinutes,
-  formatDuration,
-  intervalToDuration,
-  subMinutes,
-} from "date-fns";
 import { Clock4Icon } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
@@ -46,26 +41,25 @@ export function CheckInButton({
   const now = useCurrentTime();
 
   const checkInOpensAt = useMemo(
-    () => subMinutes(shift.startAt, 15),
+    () => shift.startAt.subtract({ minutes: 15 }),
     [shift.startAt],
   );
   const checkInClosesAt = useMemo(
-    () => addMinutes(shift.startAt, 30),
+    () => shift.startAt.add({ minutes: 30 }),
     [shift.startAt],
   );
   const timeUntilCheckIn = useMemo(() => {
-    if (now >= checkInOpensAt) return "0m";
+    if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) return "0m";
 
-    const duration = intervalToDuration({
-      start: now,
-      end: checkInOpensAt,
-    });
-    const longFormat = formatDuration(duration, {
-      format: ["hours", "minutes"],
-      zero: false,
-    });
-
-    return longFormat.replace("hours", "h").replace("minutes", "m");
+    const totalMinutes = Math.floor(
+      now.until(checkInOpensAt).total({ unit: "minutes" }),
+    );
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    const parts: string[] = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    return parts.length > 0 ? parts.join(" ") : "0m";
   }, [checkInOpensAt, now]);
 
   const attendance = shift.attendance as ShiftAttendanceSummary | undefined;
@@ -80,10 +74,12 @@ export function CheckInButton({
 
   if (shift.status === ShiftStatus.cancelled) return null;
 
-  const msUntilStart = shift.startAt.getTime() - now.getTime();
-  const isBeforeWindow = now < checkInOpensAt;
-  const isWithinWindow = now >= checkInOpensAt && now <= checkInClosesAt;
-  const isAfterWindow = now > checkInClosesAt;
+  const msUntilStart = shift.startAt.epochMilliseconds - now.epochMilliseconds;
+  const isBeforeWindow = Temporal.Instant.compare(now, checkInOpensAt) < 0;
+  const isWithinWindow =
+    Temporal.Instant.compare(now, checkInOpensAt) >= 0 &&
+    Temporal.Instant.compare(now, checkInClosesAt) <= 0;
+  const isAfterWindow = Temporal.Instant.compare(now, checkInClosesAt) > 0;
 
   if (attendance) {
     switch (attendance.status) {

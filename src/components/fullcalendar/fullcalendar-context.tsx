@@ -1,43 +1,51 @@
 "use client";
 
-import type { CalendarApi } from "@fullcalendar/core";
-import FullCalendarComponent from "@fullcalendar/react";
+import {
+  type CalendarController,
+  useCalendarController,
+} from "@fullcalendar/react";
 import {
   createContext,
   useContext,
-  useRef,
+  useMemo,
   useState,
   type Dispatch,
-  type RefObject,
   type SetStateAction,
 } from "react";
-import { CalendarView } from "../../app/(authorized)/schedule/dateUtils";
 
-const FullCalendarContext = createContext<{
-  calendarRef: RefObject<FullCalendarComponent | null>;
-  calendarApi: CalendarApi | undefined;
-  activeView: CalendarView;
-  setActiveView: Dispatch<SetStateAction<CalendarView>>;
-} | null>(null);
+type FullCalendarContextValue = {
+  controller: CalendarController;
+  isNarrow: boolean;
+  setIsNarrow: Dispatch<SetStateAction<boolean>>;
+  viewType: string | undefined;
+};
+
+const FullCalendarContext = createContext<FullCalendarContextValue | null>(
+  null,
+);
 
 export function FullCalendarProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const calendarRef = useRef<FullCalendarComponent | null>(null);
-  const calendarApi = calendarRef.current?.getApi();
-  const [activeView, setActiveView] = useState(CalendarView.Week);
+  const controller = useCalendarController();
+  const [isNarrow, setIsNarrow] = useState(false);
+
+  const viewType = controller.view?.type;
+
+  const value = useMemo(
+    () => ({
+      controller,
+      isNarrow,
+      setIsNarrow,
+      viewType,
+    }),
+    [controller, isNarrow, viewType],
+  );
 
   return (
-    <FullCalendarContext.Provider
-      value={{
-        calendarRef,
-        calendarApi,
-        activeView,
-        setActiveView,
-      }}
-    >
+    <FullCalendarContext.Provider value={value}>
       {children}
     </FullCalendarContext.Provider>
   );

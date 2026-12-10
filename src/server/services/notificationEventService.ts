@@ -1,14 +1,8 @@
-import type { Drizzle } from "@/server/db";
+import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
-import {
-  schedule,
-  volunteerToSchedule,
-  instructorToSchedule,
-} from "@/server/db/schema/schedule";
-import { shift } from "@/server/db/schema/shift";
-import { user } from "@/server/db/schema/user";
-import { UserStatus } from "@/models/interfaces";
-import { and, eq, inArray, lt, gt, notInArray } from "drizzle-orm";
+import { getClassInstructorUserIds } from "@/server/services/entity/classQueries";
+import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
+import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
 
 interface ShiftCancelledParams {
   shiftId: string;
@@ -21,23 +15,28 @@ interface ShiftCancelledParams {
 
 interface CoverageRequestedParams {
   coverageRequestId: string;
+  coverageRequestVersion: number;
   shiftId: string;
   classId: string;
   className: string;
   shiftDate: string;
-  shiftStartAt: Date;
-  shiftEndAt: Date;
+  shiftStartAt: Temporal.Instant;
+  shiftEndAt: Temporal.Instant;
   requestingVolunteerUserId: string;
   requestingVolunteerName: string;
   reason: string;
 }
+
+type CoverageAvailableParams = Omit<
+  CoverageRequestedParams,
+  "reason" | "requestingVolunteerName"
+>;
 
 interface ShiftReminderParams {
   shiftId: string;
   className: string;
   shiftDate: string;
   shiftTime: string;
-  volunteerUserIds: string[];
 }
 
 interface ShiftNoCheckinParams {
@@ -50,6 +49,7 @@ interface ShiftNoCheckinParams {
 
 interface CoverageFilledParams {
   coverageRequestId: string;
+  coverageRequestVersion: number;
   shiftId: string;
   classId: string;
   className: string;
@@ -61,11 +61,30 @@ interface CoverageFilledParams {
 }
 
 export interface INotificationEventService {
-  notifyShiftCancelled(params: ShiftCancelledParams): Promise<void>;
-  notifyCoverageRequested(params: CoverageRequestedParams): Promise<void>;
-  notifyShiftReminder(params: ShiftReminderParams): Promise<void>;
-  notifyShiftNoCheckin(params: ShiftNoCheckinParams): Promise<void>;
-  notifyCoverageFilled(params: CoverageFilledParams): Promise<void>;
+  notifyShiftCancelled(
+    params: ShiftCancelledParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyCoverageRequested(
+    params: CoverageRequestedParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyCoverageAvailable(
+    params: CoverageAvailableParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyShiftReminder(
+    params: ShiftReminderParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyShiftNoCheckin(
+    params: ShiftNoCheckinParams,
+    tx?: Transaction,
+  ): Promise<void>;
+  notifyCoverageFilled(
+    params: CoverageFilledParams,
+    tx?: Transaction,
+  ): Promise<void>;
 }
 
 export class NotificationEventService implements INotificationEventService {
@@ -83,11 +102,21 @@ export class NotificationEventService implements INotificationEventService {
     this.db = db;
   }
 
-  async notifyShiftCancelled(params: ShiftCancelledParams): Promise<void> {
+  async notifyShiftCancelled(
+    params: ShiftCancelledParams,
+    tx?: Transaction,
+  ): Promise<void> {
+    const recipients = await getShiftNotificationRecipients(
+      tx ?? this.db,
+      params.shiftId,
+    );
     await this.notificationService.notify({
       type: "shift.cancelled",
       audience: [
-        { kind: "shift", shiftId: params.shiftId },
+        {
+          kind: "users",
+          userIds: recipients.map((recipient) => recipient.userId),
+        },
         { kind: "role", role: "admin" },
       ],
       context: {
@@ -99,14 +128,19 @@ export class NotificationEventService implements INotificationEventService {
       },
       actorId: params.cancelledByUserId,
       idempotencyKey: `shift-cancelled-${params.shiftId}`,
+      transaction: tx,
     });
   }
 
   async notifyCoverageRequested(
     params: CoverageRequestedParams,
+    tx?: Transaction,
   ): Promise<void> {
     // 1. Notify admins + class instructors (with reason)
-    const instructorIds = await this.getClassInstructorUserIds(params.classId);
+    const instructorIds = await getClassInstructorUserIds(
+      tx ?? this.db,
+      params.classId,
+    );
 
     await this.notificationService.notify({
       type: "coverage.requested",
@@ -118,6 +152,7 @@ export class NotificationEventService implements INotificationEventService {
       ],
       context: {
         coverageRequestId: params.coverageRequestId,
+        coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
         shiftDate: params.shiftDate,
@@ -126,16 +161,24 @@ export class NotificationEventService implements INotificationEventService {
       },
       actorId: params.requestingVolunteerUserId,
       excludeUserIds: [params.requestingVolunteerUserId],
-      idempotencyKey: `coverage-requested-${params.coverageRequestId}`,
+      idempotencyKey: `coverage-requested-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
+      transaction: tx,
     });
 
+    await this.notifyCoverageAvailable(params, tx);
+  }
+
+  async notifyCoverageAvailable(
+    params: CoverageAvailableParams,
+    tx?: Transaction,
+  ): Promise<void> {
     // 2. Notify eligible volunteers (without reason)
-    const eligibleIds = await this.getEligibleVolunteerUserIds(
-      params.classId,
-      params.shiftStartAt,
-      params.shiftEndAt,
-      params.requestingVolunteerUserId,
-    );
+    const eligibleIds = await getEligibleCoverageVolunteerIds(tx ?? this.db, {
+      classId: params.classId,
+      shiftStartAt: params.shiftStartAt,
+      shiftEndAt: params.shiftEndAt,
+      excludeUserId: params.requestingVolunteerUserId,
+    });
 
     if (eligibleIds.length > 0) {
       await this.notificationService.notify({
@@ -143,22 +186,25 @@ export class NotificationEventService implements INotificationEventService {
         audience: { kind: "users", userIds: eligibleIds },
         context: {
           coverageRequestId: params.coverageRequestId,
+          coverageRequestVersion: params.coverageRequestVersion,
           shiftId: params.shiftId,
           className: params.className,
           shiftDate: params.shiftDate,
         },
         actorId: params.requestingVolunteerUserId,
-        idempotencyKey: `coverage-available-${params.coverageRequestId}`,
+        idempotencyKey: `coverage-available-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
+        transaction: tx,
       });
     }
   }
 
-  async notifyShiftReminder(params: ShiftReminderParams): Promise<void> {
-    if (params.volunteerUserIds.length === 0) return;
-
+  async notifyShiftReminder(
+    params: ShiftReminderParams,
+    tx?: Transaction,
+  ): Promise<void> {
     await this.notificationService.notify({
       type: "shift.reminder",
-      audience: { kind: "users", userIds: params.volunteerUserIds },
+      audience: { kind: "shift-volunteers", shiftId: params.shiftId },
       context: {
         shiftId: params.shiftId,
         className: params.className,
@@ -166,10 +212,14 @@ export class NotificationEventService implements INotificationEventService {
         shiftTime: params.shiftTime,
       },
       idempotencyKey: `shift-reminder-${params.shiftId}`,
+      transaction: tx,
     });
   }
 
-  async notifyShiftNoCheckin(params: ShiftNoCheckinParams): Promise<void> {
+  async notifyShiftNoCheckin(
+    params: ShiftNoCheckinParams,
+    tx?: Transaction,
+  ): Promise<void> {
     if (params.volunteerCount === 0) return;
 
     await this.notificationService.notify({
@@ -183,12 +233,19 @@ export class NotificationEventService implements INotificationEventService {
         volunteerCount: params.volunteerCount,
       },
       idempotencyKey: `shift-no-checkin-${params.shiftId}`,
+      transaction: tx,
     });
   }
 
-  async notifyCoverageFilled(params: CoverageFilledParams): Promise<void> {
+  async notifyCoverageFilled(
+    params: CoverageFilledParams,
+    tx?: Transaction,
+  ): Promise<void> {
     // 1. Notify admins + class instructors
-    const instructorIds = await this.getClassInstructorUserIds(params.classId);
+    const instructorIds = await getClassInstructorUserIds(
+      tx ?? this.db,
+      params.classId,
+    );
 
     await this.notificationService.notify({
       type: "coverage.filled",
@@ -200,18 +257,21 @@ export class NotificationEventService implements INotificationEventService {
       ],
       context: {
         coverageRequestId: params.coverageRequestId,
+        coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
         shiftDate: params.shiftDate,
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerName: params.requestingVolunteerName,
+        requestingVolunteerUserId: params.requestingVolunteerUserId,
       },
       actorId: params.coveredByVolunteerUserId,
       excludeUserIds: [
         params.coveredByVolunteerUserId,
         params.requestingVolunteerUserId,
       ],
-      idempotencyKey: `coverage-filled-${params.coverageRequestId}`,
+      idempotencyKey: `coverage-filled-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
+      transaction: tx,
     });
 
     // 2. Notify requesting volunteer with personal message
@@ -220,89 +280,16 @@ export class NotificationEventService implements INotificationEventService {
       audience: { kind: "user", userId: params.requestingVolunteerUserId },
       context: {
         coverageRequestId: params.coverageRequestId,
+        coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
         shiftDate: params.shiftDate,
         coveredByVolunteerName: params.coveredByVolunteerName,
+        requestingVolunteerUserId: params.requestingVolunteerUserId,
       },
       actorId: params.coveredByVolunteerUserId,
-      idempotencyKey: `coverage-filled-personal-${params.coverageRequestId}`,
+      idempotencyKey: `coverage-filled-personal-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
+      transaction: tx,
     });
-  }
-
-  /**
-   * Get instructor user IDs for all schedules of a class.
-   */
-  private async getClassInstructorUserIds(classId: string): Promise<string[]> {
-    const schedules = await this.db
-      .select({ id: schedule.id })
-      .from(schedule)
-      .where(eq(schedule.courseId, classId));
-
-    const scheduleIds = schedules.map((s) => s.id);
-    if (scheduleIds.length === 0) return [];
-
-    const instructors = await this.db
-      .select({ userId: instructorToSchedule.instructorUserId })
-      .from(instructorToSchedule)
-      .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-      .where(
-        and(
-          inArray(instructorToSchedule.scheduleId, scheduleIds),
-          eq(user.status, UserStatus.active),
-        ),
-      );
-
-    return [...new Set(instructors.map((i) => i.userId))];
-  }
-
-  /**
-   * Get volunteer user IDs for a class who do NOT have a conflicting shift
-   * overlapping with the given time window.
-   */
-  private async getEligibleVolunteerUserIds(
-    classId: string,
-    shiftStartAt: Date,
-    shiftEndAt: Date,
-    excludeUserId: string,
-  ): Promise<string[]> {
-    // Get all schedules for the class
-    const schedules = await this.db
-      .select({ id: schedule.id })
-      .from(schedule)
-      .where(eq(schedule.courseId, classId));
-
-    const scheduleIds = schedules.map((s) => s.id);
-    if (scheduleIds.length === 0) return [];
-
-    // Get all volunteers for the class
-    const volunteers = await this.db
-      .select({ userId: volunteerToSchedule.volunteerUserId })
-      .from(volunteerToSchedule)
-      .where(inArray(volunteerToSchedule.scheduleId, scheduleIds));
-
-    const allVolunteerIds = [
-      ...new Set(volunteers.map((v) => v.userId)),
-    ].filter((id) => id !== excludeUserId);
-
-    if (allVolunteerIds.length === 0) return [];
-
-    // Find volunteers with a conflicting shift (overlapping time window)
-    // Two shifts overlap when: shift.startAt < shiftEndAt AND shift.endAt > shiftStartAt
-    const conflicting = await this.db
-      .selectDistinct({ userId: volunteerToSchedule.volunteerUserId })
-      .from(volunteerToSchedule)
-      .innerJoin(shift, eq(shift.scheduleId, volunteerToSchedule.scheduleId))
-      .where(
-        and(
-          inArray(volunteerToSchedule.volunteerUserId, allVolunteerIds),
-          lt(shift.startAt, shiftEndAt),
-          gt(shift.endAt, shiftStartAt),
-          eq(shift.canceled, false),
-        ),
-      );
-
-    const conflictingIds = new Set(conflicting.map((c) => c.userId));
-    return allVolunteerIds.filter((id) => !conflictingIds.has(id));
   }
 }

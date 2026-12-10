@@ -1,20 +1,29 @@
 "use client";
 
-import type { ScheduleView } from "@/app/(authorized)/schedule/page";
-import { FullCalendarControls } from "../fullcalendar";
-import { MonthSelect } from "./schedule-month-select";
-import { useSchedulePage } from "./schedule-page-context";
+import {
+  CalendarView,
+  FullCalendarControls,
+  FullCalendarToolbar,
+  useFullCalendarContext,
+} from "@/components/fullcalendar";
+import { Temporal } from "@/lib/temporal";
+import { ScheduleDateSelect } from "./schedule-date-select";
+import { useScheduleNavigation } from "./schedule-navigation-context";
 
-export function SchedulePageControls({
-  currentView,
-}: {
-  currentView: ScheduleView;
-}) {
-  const { selectedDate, setSelectedDate } = useSchedulePage();
+export function SchedulePageControls() {
+  const { selectedDate, selectDate } = useScheduleNavigation();
+  const { viewType } = useFullCalendarContext();
+
   return (
-    <div className="flex px-9 w-full items-center border-t **:rounded-none!">
-      {currentView === "week" && <FullCalendarControls />}
-      <MonthSelect value={selectedDate} onValueChange={setSelectedDate} />
-    </div>
+    <FullCalendarToolbar>
+      <FullCalendarControls
+        onToday={() => selectDate(Temporal.Now.plainDateISO())}
+      />
+      <ScheduleDateSelect
+        value={selectedDate}
+        onValueChange={selectDate}
+        showDay={viewType === CalendarView.Day}
+      />
+    </FullCalendarToolbar>
   );
 }

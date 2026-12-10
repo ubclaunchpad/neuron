@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { shift, user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import type { IShiftService } from "@/server/services/entity/shiftService";
@@ -184,6 +183,20 @@ describe("ShiftService", () => {
         userId: volunteerId,
       });
       expect(result.shifts.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("instructor listWindow should return assigned shifts via exists() visibility query", async () => {
+      const { shiftId } = await createPublishedClassInTerm({
+        publishTerm: true,
+      });
+
+      scope.mockSession.setAsInstructor({ id: instructorId });
+
+      const result = await shiftService.listWindow({
+        cursor: "2026-07",
+        userId: instructorId,
+      });
+      expect(result.shifts.some((s) => s.id === shiftId)).toBe(true);
     });
   });
 });

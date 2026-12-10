@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
 import { toast } from "sonner";
-import superjson from "superjson";
+import { superjson } from "./superjson";
 import { forceLogout } from "@/lib/auth/logout";
 
 const unauthorized = (error: unknown) =>

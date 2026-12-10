@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "./temporal";
 import { nullthy } from "./nullthy";
 
 export function isoDateToJSDate(iso?: string | null): Date | undefined {

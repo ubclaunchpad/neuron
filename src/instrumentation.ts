@@ -1,17 +1,19 @@
 import { env } from "@/env";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import * as Sentry from "@sentry/nextjs";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Server-rendered "today" and current time must match Vancouver browsers.
+    process.env.TZ = NEURON_TIMEZONE;
+
     Sentry.init({
       dsn: env.SENTRY_DSN,
       tracesSampleRate: 1.0,
       environment: env.NODE_ENV,
     });
 
-    if (process.env.NEXT_PHASE === "phase-production-build") {
-      return;
-    }
+    if (process.env.NEXT_PHASE === "phase-production-build") return;
 
     const { migrate } = await import("@/server/db/migrate");
     await migrate();

@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import type { ListNotification } from "@/models/notification";
 import { Button } from "@/components/primitives/button";
+import { formatRelativeTime } from "@/lib/date-format";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { timeAgo } from "./utils";
 
 interface NotificationDetailDialogProps {
   notification: ListNotification;
@@ -31,7 +31,7 @@ export function NotificationDetailDialog({
         <DialogHeader>
           <DialogTitle>{notification.title}</DialogTitle>
           <DialogDescription className="text-xs">
-            {timeAgo(new Date(notification.createdAt))}
+            {formatRelativeTime(notification.createdAt)}
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground whitespace-pre-wrap">

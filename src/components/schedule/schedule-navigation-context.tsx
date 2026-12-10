@@ -19,16 +19,9 @@ import {
 export type { ScheduleLayout, SchedulePeriod };
 
 const navigationParsers = {
-  view: createParser<ScheduleLayout>({
-    // `week` was the calendar layout's old name; keep old links working.
-    parse: (value) =>
-      value === "week"
-        ? "calendar"
-        : value === "calendar" || value === "list"
-          ? value
-          : null,
-    serialize: (layout) => layout,
-  }).withDefault("list"),
+  view: parseAsStringEnum<ScheduleLayout>(["calendar", "list"]).withDefault(
+    "list",
+  ),
   period: parseAsStringEnum<SchedulePeriod>([
     "day",
     "week",

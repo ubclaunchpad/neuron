@@ -1,11 +1,12 @@
 "use client";
 
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { httpBatchLink, loggerLink, TRPCClientError } from "@trpc/client";
+import { httpBatchLink, isTRPCClientError, loggerLink } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
 import { useState } from "react";
 import { superjson } from "./superjson";
 import cleanDeep from "clean-deep";
+import type { SuperJSONResult, SuperJSONValue } from "superjson";
 
 import { createQueryClient } from "./query-client";
 import type { AppRouter, RouterInputs, RouterOutputs } from "./types";
@@ -39,7 +40,7 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
               return false;
             }
 
-            if (op.result instanceof TRPCClientError) {
+            if (isTRPCClientError<AppRouter>(op.result)) {
               const code = op.result.data?.code;
               return code === "INTERNAL_SERVER_ERROR";
             }
@@ -49,13 +50,14 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
         }),
         httpBatchLink({
           transformer: {
-            deserialize: (object: any) => superjson.deserialize(object),
-            serialize: (object: any) => {
-              object = cleanDeep(object, {
+            deserialize: (object: SuperJSONResult) =>
+              superjson.deserialize<unknown>(object),
+            serialize: (object: SuperJSONValue) => {
+              const cleaned = cleanDeep(object, {
                 nullValues: false,
                 emptyStrings: false,
               });
-              return superjson.serialize(object);
+              return superjson.serialize(cleaned);
             },
           },
           url: getBaseUrl() + "/api",

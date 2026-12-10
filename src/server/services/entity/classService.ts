@@ -28,7 +28,7 @@ import {
   volunteerToSchedule,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { toMap, uniqueDefined } from "@/utils/arrayUtils";
+import { rejectionReasons, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
 import type { IJobService } from "../jobService";
@@ -421,14 +421,12 @@ export class ClassService implements IClassService {
     const outcomes = await Promise.allSettled(
       courseIds.map(({ id }) => this.publishClass(id)),
     );
-    const failures = outcomes.filter(
-      (outcome) => outcome.status === "rejected",
-    );
+    const failures = rejectionReasons(outcomes);
     if (failures.length > 0) {
       throw new NeuronError(
         `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
         NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        new AggregateError(failures.map((failure) => failure.reason)),
+        new AggregateError(failures),
       );
     }
   }

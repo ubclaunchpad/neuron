@@ -1,8 +1,12 @@
 import { env } from "@/env";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import * as Sentry from "@sentry/nextjs";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Server-rendered "today" and current time must match Vancouver browsers.
+    process.env.TZ = NEURON_TIMEZONE;
+
     Sentry.init({
       dsn: env.SENTRY_DSN,
       tracesSampleRate: 1.0,

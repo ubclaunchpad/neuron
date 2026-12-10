@@ -43,6 +43,7 @@ export function NotificationActionsMenu({
           variant="ghost"
           size="icon-sm"
           tooltip="More actions"
+          aria-label="Notification actions"
           startIcon={<MoreHorizontal />}
         ></Button>
       </DropdownMenuTrigger>

@@ -1,19 +1,19 @@
 "use client";
 
-import { formatDayHeading } from "@/lib/date-format";
-import { Temporal, jsDateToInstant } from "@/lib/temporal";
-import { ListLoadingState, ListStateWrapper } from "@/components/members/list";
-import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
+import { CalendarView } from "@/components/fullcalendar";
+import { ListStateWrapper } from "@/components/members/list";
+import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
+import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
+import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
+import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { TypographyTitle } from "@/components/ui/typography";
+import { formatDayHeading } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import type { ListShift } from "@/models/shift";
+import type { PluginInput } from "@fullcalendar/react";
 import { useMemo } from "react";
-import { useSchedulePage } from "../../../components/schedule/schedule-page-context";
-import { SkeletonListGroup } from "@/components/ui/skeleton";
-import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-
-type StatusFilter = "all" | "mine" | "requested" | "needs";
 
 type DayGroup = { date: Temporal.PlainDate; shifts: ListShift[] };
 
@@ -34,51 +34,22 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
   );
 }
 
-export function ScheduleListView({ className }: { className?: string }) {
-  const statusFilter: StatusFilter = "all";
-  const { selectedDate } = useSchedulePage();
+export function ScheduleListView() {
+  const { shifts, isLoadingShifts } = useSchedulePage();
 
-  const { rangeStart, rangeEnd, targetYear, targetMonth } = useMemo(() => {
-    const tz = Temporal.Now.timeZoneId();
-    const zdt = jsDateToInstant(selectedDate).toZonedDateTimeISO(tz);
-    const start = zdt.with({ day: 1 }).startOfDay();
-    const end = start.add({ months: 1 }).subtract({ milliseconds: 1 });
-    return {
-      rangeStart: start.toInstant(),
-      rangeEnd: end.toInstant(),
-      targetYear: zdt.year,
-      targetMonth: zdt.month,
-    };
-  }, [selectedDate]);
-
-  const { shifts: rawShifts, query } = useShiftRange({
-    start: rangeStart,
-    end: rangeEnd,
-    enabled: true,
-  });
-
-  const filteredShifts = useMemo(() => {
-    return [...rawShifts].sort((a, b) =>
-      Temporal.Instant.compare(a.startAt, b.startAt),
-    );
-  }, [rawShifts, statusFilter]);
-
-  const monthShifts = useMemo(() => {
-    const tz = Temporal.Now.timeZoneId();
-    return filteredShifts.filter((shift) => {
-      const pd = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
-      return pd.year === targetYear && pd.month === targetMonth;
-    });
-  }, [filteredShifts, targetYear, targetMonth]);
-
-  const dayGroups = useMemo(() => groupByDay(monthShifts), [monthShifts]);
+  const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
+  const dates = useMemo(
+    () => dayGroups.map((group) => group.date),
+    [dayGroups],
+  );
+  const rootRef = useScheduleListScroll(dates);
   const today = Temporal.Now.plainDateISO();
 
   return (
-    <div className="w-full px-10">
-      <div className={cn("mx-auto max-w-3xl py-4", className)}>
+    <div ref={rootRef} className="w-full px-10">
+      <div className="mx-auto max-w-3xl py-4">
         <div className="space-y-4 pb-18">
-          {query.isLoading && (
+          {isLoadingShifts && (
             <SkeletonListGroup
               containerClassName="space-y-3"
               titleContainerClassName="pt-3 pb-2"
@@ -88,14 +59,18 @@ export function ScheduleListView({ className }: { className?: string }) {
             />
           )}
 
-          {!query.isLoading && dayGroups.length === 0 && (
+          {!isLoadingShifts && dayGroups.length === 0 && (
             <ListStateWrapper>No shifts found.</ListStateWrapper>
           )}
 
           {dayGroups.map((group) => {
             const groupIsToday = group.date.equals(today);
             return (
-              <section key={group.date.toString()} className="space-y-3">
+              <section
+                key={group.date.toString()}
+                data-schedule-date={group.date.toString()}
+                className="scroll-mt-4 space-y-3"
+              >
                 <div className="pt-3 pb-2">
                   <TypographyTitle
                     className={cn("text-md", groupIsToday && "text-primary")}
@@ -113,7 +88,7 @@ export function ScheduleListView({ className }: { className?: string }) {
             );
           })}
 
-          {!query.isLoading && dayGroups.length > 0 && (
+          {!isLoadingShifts && dayGroups.length > 0 && (
             <ListStateWrapper>No more results</ListStateWrapper>
           )}
         </div>
@@ -122,4 +97,14 @@ export function ScheduleListView({ className }: { className?: string }) {
   );
 }
 
-export default ScheduleListView;
+export const scheduleListPlugin: PluginInput = {
+  name: "schedule-list",
+  views: {
+    [CalendarView.List]: {
+      duration: { months: 1 },
+      className:
+        "flex-1 min-h-0 h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]",
+      content: () => <ScheduleListView />,
+    },
+  },
+};

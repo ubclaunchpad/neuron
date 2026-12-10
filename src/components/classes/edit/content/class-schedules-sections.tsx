@@ -183,12 +183,13 @@ export function ClassSchedulesSection() {
                         )}
                       </ItemTitle>
                       <ItemDescription>
-                        Taught by{" "}
-                        {joinWithSeparators(
-                          schedule.instructors.map((i) => i.label),
-                          { sep: ", " },
-                          "No instructors assigned",
-                        )}
+                        {schedule.instructors.length > 0
+                          ? "Taught by " +
+                            joinWithSeparators(
+                              schedule.instructors.map((i) => i.label),
+                              { sep: ", " },
+                            )
+                          : "No instructors assigned"}
                       </ItemDescription>
                     </ItemContent>
                     <ItemActions>

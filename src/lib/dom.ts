@@ -30,8 +30,9 @@ export function preferredScrollBehavior(): ScrollBehavior {
 
 /**
  * Like `scrollIntoView`, but moves only the nearest vertical scroller so
- * page-level `overflow-hidden` containers stay put. `start` honors the
- * element's `scroll-margin-top`.
+ * page-level `overflow-hidden` containers stay put. `start` and `nearest`
+ * honor the element's scroll margins; `nearest` does nothing when the element
+ * is already fully visible.
  */
 export function scrollToElement(
   element: HTMLElement,
@@ -40,17 +41,30 @@ export function scrollToElement(
     behavior = preferredScrollBehavior(),
     scroller = getScrollParent(element),
   }: {
-    block?: "start" | "center";
+    block?: "start" | "center" | "nearest";
     behavior?: ScrollBehavior;
     scroller?: HTMLElement | null;
   } = {},
 ) {
   if (!scroller) return;
   const offset = getOffsetWithin(element, scroller);
-  const top =
-    block === "center"
-      ? offset + (element.offsetHeight - scroller.clientHeight) / 2
-      : offset - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
+  const style = getComputedStyle(element);
+  const marginTop = parseFloat(style.scrollMarginTop) || 0;
+  let top: number;
+  if (block === "center") {
+    top = offset + (element.offsetHeight - scroller.clientHeight) / 2;
+  } else if (block === "start") {
+    top = offset - marginTop;
+  } else {
+    const marginBottom = parseFloat(style.scrollMarginBottom) || 0;
+    const overflowBottom =
+      offset + element.offsetHeight + marginBottom - scroller.clientHeight;
+    if (offset - marginTop < 0) top = offset - marginTop;
+    // Elements taller than the scroller keep their top edge in view.
+    else if (overflowBottom > 0)
+      top = Math.min(overflowBottom, offset - marginTop);
+    else return;
+  }
   scroller.scrollTo({ top: scroller.scrollTop + top, behavior });
 }
 

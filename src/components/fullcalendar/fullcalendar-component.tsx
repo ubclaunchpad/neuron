@@ -3,7 +3,7 @@
 import { backgroundColors } from "@/components/ui/avatar";
 import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
 import { NEURON_TIMEZONE_LABEL } from "@/lib/constants";
-import { isVerticalScroller } from "@/lib/dom";
+import { isVerticalScroller, scrollToElement } from "@/lib/dom";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import type {
   DayCellInfo,
   DayHeaderInfo,
   DayLaneInfo,
+  EventClickInfo,
   EventDisplayInfo,
   NowIndicatorHeaderInfo,
   NowIndicatorLineInfo,
@@ -28,6 +29,7 @@ import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import {
   createContext,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -55,6 +57,12 @@ const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 // Context updates the event content without changing FullCalendar options,
 // which would rebuild custom views and discard their scroll position.
 const SelectedEventContext = createContext<string | null>(null);
+
+type RevealRequest = { eventId: string; id: number };
+const RevealEventContext = createContext<{
+  request: RevealRequest | null;
+  handledId: RefObject<number>;
+} | null>(null);
 
 // Literal class names so Tailwind generates them; consumed by .calendar-week-slot-lane.
 const TODAY_COLUMN_CLASSES = [
@@ -273,13 +281,60 @@ type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
 
 export function FullCalendar({
   selectedEventId = null,
+  eventClick,
   ...props
 }: FullCalendarProps) {
+  const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
+    null,
+  );
+  const handledRevealId = useRef(0);
+  const reveal = useMemo(
+    () => ({ request: revealRequest, handledId: handledRevealId }),
+    [revealRequest],
+  );
+  const handleEventClick = useCallback(
+    (info: EventClickInfo) => {
+      setRevealRequest((prev) => ({
+        eventId: info.event.id,
+        id: (prev?.id ?? 0) + 1,
+      }));
+      eventClick?.(info);
+    },
+    [eventClick],
+  );
+
   return (
     <SelectedEventContext value={selectedEventId}>
-      <FullCalendarBody {...props} />
+      <RevealEventContext value={reveal}>
+        <FullCalendarBody {...props} eventClick={handleEventClick} />
+      </RevealEventContext>
     </SelectedEventContext>
   );
+}
+
+/**
+ * Scrolls a clicked event fully into view once the layout settles. Opening
+ * the side panel can switch views, so a remounted event can still claim it.
+ */
+function useRevealOnClick(eventId: string) {
+  const reveal = useContext(RevealEventContext);
+  const ref = useRef<HTMLDivElement>(null);
+  const request = reveal?.request;
+  const handledId = reveal?.handledId;
+
+  useEffect(() => {
+    if (!request || !handledId || request.eventId !== eventId) return;
+    if (handledId.current === request.id) return;
+    const frame = requestAnimationFrame(() => {
+      const card = ref.current?.closest<HTMLElement>(".calendar-event-card");
+      if (!card?.isConnected) return;
+      handledId.current = request.id;
+      scrollToElement(card, { block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [request, handledId, eventId]);
+
+  return ref;
 }
 
 function FullCalendarBody({
@@ -492,6 +547,7 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
 }
 
 function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+  const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
   const color = useMemo(() => getEventColor(event.title), [event.title]);
@@ -499,6 +555,7 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 
   return (
     <div
+      ref={revealRef}
       data-event-selected={isSelected}
       className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
       title={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
@@ -526,6 +583,7 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 }
 
 function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+  const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
   const color = useMemo(() => getEventColor(event.title), [event.title]);
@@ -556,6 +614,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
 
   return (
     <div
+      ref={revealRef}
       data-event-selected={isSelected}
       className={cn(
         "flex h-full max-w-full flex-row gap-1 overflow-hidden px-1",

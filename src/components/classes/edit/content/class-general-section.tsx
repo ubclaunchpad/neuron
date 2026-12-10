@@ -195,12 +195,16 @@ export function ClassGeneralSection() {
                             }
                           }}
                         >
-                          <DropdownMenuRadioItem value={LocationType.InPerson}>
+                          <DropdownMenuRadioItem
+                            value={LocationType.InPerson}
+                            closeOnClick
+                          >
                             <MapPin />
                             In-person
                           </DropdownMenuRadioItem>
                           <DropdownMenuRadioItem
                             value={LocationType.MeetingLink}
+                            closeOnClick
                           >
                             <Video />
                             Online

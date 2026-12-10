@@ -564,11 +564,20 @@ describe("JobService", () => {
       await jobService.start();
       await jobService.stop();
 
-      const state = (globalThis as any).__neuronPgBossState;
-      expect(state.isStarted).toBe(false);
-      expect(state.isWorkersRegistered).toBe(false);
-      expect(state.boss).toBeUndefined();
-      expect(state.startPromise).toBeUndefined();
+      const state = (
+        globalThis as {
+          __neuronPgBossState?: {
+            isStarted: boolean;
+            isWorkersRegistered: boolean;
+            boss?: unknown;
+            startPromise?: unknown;
+          };
+        }
+      ).__neuronPgBossState;
+      expect(state?.isStarted).toBe(false);
+      expect(state?.isWorkersRegistered).toBe(false);
+      expect(state?.boss).toBeUndefined();
+      expect(state?.startPromise).toBeUndefined();
     });
 
     it("multiple concurrent start calls are idempotent", async () => {

@@ -14,11 +14,12 @@ export function createStringEnum<E extends z.ZodEnum<any>>(
   e: E,
 ): EnumRecordFromUnion<E> {
   const record = Object.fromEntries(e.options.map((v) => [v, v]));
+  // zod types `def.entries` as `any` for `ZodEnum<any>`.
+  const entries: Record<string, string> = e.def.entries;
 
   return Object.assign(record, {
     values: e.options,
-    getName: (value: E["def"]["entries"][keyof E["def"]["entries"]]) =>
-      e.def.entries[value],
+    getName: (value: string) => entries[value],
   }) as EnumRecordFromUnion<E>;
 }
 

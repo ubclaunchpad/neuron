@@ -106,22 +106,23 @@ export function getFormValues<TFieldValues extends FieldValues>(
 }
 
 function getFormValuesRecursive(
-  values: any,
-  dirty: any,
+  values: Record<string, unknown>,
+  dirty: unknown,
   editMode: boolean,
-): any {
-  const dirtyValues: any = {};
+): Record<string, unknown> {
+  const dirtyValues: Record<string, unknown> = {};
 
   Object.keys(values).forEach((key) => {
     const currentValue = values[key];
-    const isDirty = dirty?.[key];
+    const isDirty = (dirty as Record<string, unknown> | null | undefined)?.[
+      key
+    ];
 
     // grab the field if it's dirty, or if we're creating and it has some value
     // (default values usually won't be dirty)
-    if (
-      isDirty ||
-      (!editMode && !nullthy(currentValue) && currentValue.value !== "")
-    ) {
+    const hasEmptyValue =
+      isPlainObject(currentValue) && currentValue.value === "";
+    if (isDirty || (!editMode && !nullthy(currentValue) && !hasEmptyValue)) {
       if (isPlainObject(currentValue)) {
         dirtyValues[key] = getFormValuesRecursive(
           currentValue,

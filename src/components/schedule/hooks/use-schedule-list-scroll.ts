@@ -27,6 +27,12 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
   const { dateRange, isShiftsReady } = useSchedulePage();
   const rootRef = useRef<HTMLDivElement>(null);
   const lastHandled = useRef<string | null>(null);
+  // The month whose content was last scrolled; a new month replaces the list.
+  const lastMonth = useRef<string | null>(null);
+  const readyRef = useRef(isShiftsReady);
+  useLayoutEffect(() => {
+    readyRef.current = isShiftsReady;
+  }, [isShiftsReady]);
   const frameRef = useRef<number | null>(null);
   const requestKey = `${selectedDate.toString()}:${dateSelectionId}`;
 
@@ -39,6 +45,8 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
       stopScroll(scroller);
     };
     const unsubscribe = onUserScroll(scroller, () => {
+      // Input over the loading skeleton must not cancel the first scroll.
+      if (!readyRef.current) return;
       lastHandled.current = requestKey;
       stop();
     });
@@ -58,6 +66,11 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
     )
       return;
 
+    // Within a month, animate from where the user is. A new month (or the
+    // first load) replaces the content, so jump before it paints.
+    const month = expected.start.toString();
+    const isNewContent = lastMonth.current !== month;
+
     const scrollToDate = () => {
       frameRef.current = null;
       const root = rootRef.current;
@@ -73,17 +86,13 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
         if (!target) return;
         scrollToElement(target, {
           scroller,
-          behavior:
-            lastHandled.current === null
-              ? "instant"
-              : preferredScrollBehavior(),
+          behavior: isNewContent ? "instant" : preferredScrollBehavior(),
         });
       }
       lastHandled.current = requestKey;
+      lastMonth.current = month;
     };
-    // The first loaded list should already show the selected day when painted.
-    // Later date selections animate from the user's current scroll position.
-    if (lastHandled.current === null) scrollToDate();
+    if (isNewContent) scrollToDate();
     else frameRef.current = requestAnimationFrame(scrollToDate);
     return () => cancelFrame(frameRef);
   }, [requestKey, selectedDate, dates, dateRange, isShiftsReady]);

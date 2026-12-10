@@ -1,5 +1,8 @@
 import type { ListRequestWithSearch } from "@/models/api/common";
-import type { UpdateVolunteerAvailabilityInput, UpdateVolunteerProfileInput } from "@/models/api/volunteer";
+import type {
+  UpdateVolunteerAvailabilityInput,
+  UpdateVolunteerProfileInput,
+} from "@/models/api/volunteer";
 import type { ListResponse } from "@/models/list-response";
 import { buildVolunteer, type Volunteer } from "@/models/volunteer";
 import { type Drizzle } from "@/server/db";
@@ -104,7 +107,7 @@ export class VolunteerService implements IVolunteerService {
 
     if (hasQuery) {
       builder = builder
-        .where(condition!)
+        .where(condition)
         .orderBy(desc(similarity!), asc(volunteerUserView.id));
     } else {
       builder = builder.orderBy(
@@ -240,7 +243,7 @@ export class VolunteerService implements IVolunteerService {
 
     if (hasQuery) {
       builder = builder
-        .where(condition!)
+        .where(condition)
         .orderBy(desc(similarity!), asc(volunteerUserView.id));
     } else {
       builder = builder.orderBy(

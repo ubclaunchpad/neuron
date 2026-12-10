@@ -51,7 +51,7 @@ const knownJobNames = new Set<string>(allJobs.map((job) => job.name));
 export const isKnownJobName = (jobName: string): jobName is KnownJobName =>
   knownJobNames.has(jobName);
 
-export const registeredJobs: readonly RegisteredJob<any>[] = allJobs;
+export const registeredJobs: readonly AnyKnownJob[] = allJobs;
 
 const registeredJobNames = new Set<string>(
   registeredJobs.map((job) => job.name),

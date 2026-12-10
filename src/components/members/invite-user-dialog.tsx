@@ -60,7 +60,7 @@ export const InviteUserDialog = NiceModal.create(() => {
       },
       onSuccess: (_, data) => {
         toast.success(`Invitation sent to ${data.email}.`);
-        modal.hide();
+        void modal.hide();
       },
     });
 

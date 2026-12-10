@@ -11,7 +11,7 @@ import type {
   GetShiftsInput,
   ShiftIdInput,
 } from "@/models/api/shift";
-import { AttendanceStatus, Role } from "@/models/interfaces";
+import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildShift,
   getListShift,

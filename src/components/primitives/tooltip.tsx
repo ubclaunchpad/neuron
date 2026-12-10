@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import type React from "react";
 import {
   TooltipContent,
   TooltipTrigger,
@@ -28,7 +28,7 @@ export function Tooltip({
 } & Omit<React.ComponentProps<typeof TooltipContent>, "content">) {
   return (
     <UITooltip
-      delayDuration={delayDuration || 50}
+      delayDuration={delayDuration ?? 50}
       open={open}
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}

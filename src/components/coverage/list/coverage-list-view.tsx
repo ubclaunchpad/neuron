@@ -75,8 +75,7 @@ export function CoverageListView() {
         {dayGroups.map((group, index) => {
           const previousGroup = dayGroups[index - 1];
           const showMonth =
-            !previousGroup ||
-            previousGroup.date.month !== group.date.month ||
+            previousGroup?.date.month !== group.date.month ||
             previousGroup.date.year !== group.date.year;
           const groupIsToday = group.date.equals(today);
           return (

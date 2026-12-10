@@ -127,7 +127,7 @@ export class CoverageService implements ICoverageService {
   > {
     const currentUser = this.currentSessionService.requireUser();
     const viewerUserId = currentUser.id;
-    const viewerRole = currentUser.role as Role;
+    const viewerRole = currentUser.role;
     const { perPage, offset } = getPagination(input);
     const { status, from, to, courseIds, sortOrder } = input;
 
@@ -363,7 +363,7 @@ export class CoverageService implements ICoverageService {
     id: string,
   ): Promise<ListCoverageRequestBase | ListCoverageRequestWithReason> {
     const currentUser = this.currentSessionService.requireUser();
-    const viewerRole = currentUser.role as Role;
+    const viewerRole = currentUser.role;
 
     const request = await this.getCoverageRequestByIds([id]).then(
       (req) => req[0]!,

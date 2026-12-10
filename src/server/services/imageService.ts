@@ -109,9 +109,10 @@ export class ImageService implements IImageService {
       await this.ensureBucketReady();
 
       await this.minio.removeObject(this.bucket, key);
-    } catch (error: any) {
+    } catch (error) {
       // If you want "delete is idempotent", you can swallow not-found errors:
-      if (error?.code === "NoSuchKey" || error?.code === "NotFound") {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === "NoSuchKey" || code === "NotFound") {
         return;
       }
 

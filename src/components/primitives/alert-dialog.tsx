@@ -9,7 +9,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "../ui/alert-dialog";
-import React, { type ComponentProps } from "react";
+import type React from "react";
+import { type ComponentProps } from "react";
 
 type AlertDialogComponentProps = Omit<
   React.ComponentProps<typeof UIAlertDialog>,

@@ -124,7 +124,7 @@ export function TermSelect({
                   tooltip="Edit Term"
                   startIcon={<Edit />}
                   onClick={() => {
-                    NiceModal.show(TermFormDialog, {
+                    void NiceModal.show(TermFormDialog, {
                       editingId: t.id,
                       onCreated: setSelectedTermId,
                     });

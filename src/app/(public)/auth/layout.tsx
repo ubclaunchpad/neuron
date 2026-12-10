@@ -1,7 +1,7 @@
 "use client";
 
 import Logo from "@public/assets/logo.svg";
-import * as React from "react";
+import type * as React from "react";
 
 export default function RootLayout({
   children,

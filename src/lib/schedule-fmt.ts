@@ -214,7 +214,7 @@ export function weekdayLabel(
 function nthToOrdinal(
   nth: number,
   locale?: DateFnsLocale,
-  lastLabel: string = "last",
+  lastLabel = "last",
 ): string {
   if (nth === -1) return lastLabel;
   const dummyDate = new Date(2021, 0, nth);
@@ -335,7 +335,7 @@ function formatDatesRecurrence(
   }
 
   const compressed = formatCompressedDateList(recurrence.extraDates, {
-    ...(compressedDateOptions || {}),
+    ...(compressedDateOptions ?? {}),
     locale,
   });
 

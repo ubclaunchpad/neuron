@@ -15,13 +15,13 @@ import {
   InfiniteMultiSelect,
 } from "../primitives/infinite-multiselect";
 
-export interface FormInfiniteMultiSelectProps<
+export type FormInfiniteMultiSelectProps<
   TEntity extends SelectEntity,
   TQueryData extends { entities: TEntity[] },
-> extends Omit<
+> = Omit<
   React.ComponentProps<typeof InfiniteMultiSelect<TEntity, TQueryData>>,
   "values" | "onAppend" | "onRemove"
-> {}
+>;
 
 function FormInfiniteMultiSelect<
   TEntity extends SelectEntity,

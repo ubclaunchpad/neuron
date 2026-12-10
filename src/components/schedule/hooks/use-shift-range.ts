@@ -87,6 +87,8 @@ export function useShiftRange({
       );
       return pages.every((page) => page !== undefined) ? pages : undefined;
     },
+    // Seeded pages may be invalidated, so let queryFn revalidate them.
+    initialDataUpdatedAt: 0,
     queryFn: async () => {
       const pages = await Promise.all(
         requiredMonths.map((cursor) =>

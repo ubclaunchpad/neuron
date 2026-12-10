@@ -48,10 +48,14 @@ function useNavigationState() {
     [setParams],
   );
   const syncCalendarDate = useCallback(
-    (date: Temporal.PlainDate) => {
+    (
+      date: Temporal.PlainDate,
+      { history }: { history?: "push" | "replace" } = {},
+    ) => {
       // Read the latest URL selection without changing the calendar callback.
-      void setParams((prev) =>
-        (prev.date ?? today).equals(date) ? {} : { date },
+      void setParams(
+        (prev) => ((prev.date ?? today).equals(date) ? {} : { date }),
+        { history },
       );
     },
     [today, setParams],

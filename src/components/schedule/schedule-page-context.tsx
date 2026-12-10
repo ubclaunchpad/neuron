@@ -61,7 +61,7 @@ export function SchedulePageProvider({
   setShiftId,
   children,
 }: SchedulePageProviderProps) {
-  const { controller, isNarrow } = useFullCalendarContext();
+  const { isNarrow } = useFullCalendarContext();
   const { layout, period, selectedDate, syncCalendarDate } =
     useScheduleNavigation();
   const dateRange = useMemo(
@@ -104,9 +104,10 @@ export function SchedulePageProvider({
     const shiftDate = shiftData.startAt
       .toZonedDateTimeISO(Temporal.Now.timeZoneId())
       .toPlainDate();
-    syncCalendarDate(shiftDate);
-    controller.gotoDate(shiftDate.toString());
-  }, [shiftId, shiftData?.startAt, controller, syncCalendarDate]);
+    // Resolving a link is not a navigation step, so Back leaves the page.
+    // The calendar follows the selected date on its own.
+    syncCalendarDate(shiftDate, { history: "replace" });
+  }, [shiftId, shiftData?.startAt, syncCalendarDate]);
 
   const openAsideFor = useCallback(
     (id: string) => {

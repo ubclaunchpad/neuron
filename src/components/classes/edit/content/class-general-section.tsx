@@ -191,7 +191,7 @@ export function ClassGeneralSection() {
                               shouldDirty: true,
                             });
                             if (formState.isSubmitted) {
-                              trigger("location");
+                              void trigger("location");
                             }
                           }}
                         >

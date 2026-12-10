@@ -144,7 +144,7 @@ export const RequestCoverageModal = NiceModal.create(
         onSuccess: (_, variables) => {
           void apiUtils.shift.list.invalidate();
           void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
-          modal.hide();
+          void modal.hide();
         },
       });
 

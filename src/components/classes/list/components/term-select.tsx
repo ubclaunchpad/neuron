@@ -125,7 +125,7 @@ export function TermSelect({
                   aria-label={`Edit ${t.name}`}
                   startIcon={<Edit />}
                   onClick={() => {
-                    NiceModal.show(TermFormDialog, {
+                    void NiceModal.show(TermFormDialog, {
                       editingId: t.id,
                       onCreated: setSelectedTermId,
                     });

@@ -4,7 +4,7 @@ import {
   AvatarImage,
   Avatar as AvatarPrimitive,
 } from "../ui/avatar";
-import { nullthy } from "@/lib/nullthy";
+import { type nullthy } from "@/lib/nullthy";
 
 export function Avatar({
   src,

@@ -4,6 +4,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as DiContainerModule from "@/server/api/di-container";
 import { Role, UserStatus } from "@/models/interfaces";
 import { appInvitation, user, volunteer } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
@@ -25,8 +26,7 @@ const { jobRunMock, emailSendMock } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/api/di-container", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/server/api/di-container")>();
+  const actual = await importOriginal<typeof DiContainerModule>();
   return {
     ...actual,
     createRequestScope: () => ({

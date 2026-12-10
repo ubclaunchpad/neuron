@@ -74,10 +74,7 @@ export const notificationRouter = createTRPCRouter({
 
   preferences: authorizedProcedure().query(async ({ ctx }) => {
     const user = ctx.currentSessionService.requireUser();
-    return ctx.preferenceService.getEffectivePreferences(
-      user.id,
-      user.role as Role,
-    );
+    return ctx.preferenceService.getEffectivePreferences(user.id, user.role);
   }),
 
   setPreference: authorizedProcedure()

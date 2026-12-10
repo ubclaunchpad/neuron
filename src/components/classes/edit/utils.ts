@@ -3,15 +3,16 @@ import type { PublicConfig } from "@/lib/public-config";
 import type { SingleClass } from "@/models/class";
 import type {
   ScheduleEditSchemaInput,
+  ScheduleEditSchemaOutput,
   ScheduleRuleEditSchemaType,
 } from "./schedule-form/schema";
 import { LocationType } from "@/models/api/class";
-import type { ClassEditSchemaType } from "./schema";
+import type { ClassEditSchemaInput } from "./schema";
 
 export function classToFormValues(
   c: SingleClass | undefined,
   config: PublicConfig | null,
-): ClassEditSchemaType {
+): ClassEditSchemaInput {
   return {
     name: c?.name ?? "",
     description: c?.description ?? "",
@@ -46,7 +47,21 @@ export function classToFormValues(
   };
 }
 
-export function scheduleRuleToFormValues(r: ScheduleRuleEditSchemaType): any {
+/**
+ * Flat rule shape used by the schedule form. Every field exists regardless of
+ * `type` so switching the rule type keeps all inputs registered.
+ */
+export type ScheduleRuleFormValues = {
+  type: ScheduleRuleEditSchemaType["type"];
+  extraDates: string[];
+  weekday: string;
+  nth: string;
+  interval: string;
+};
+
+export function scheduleRuleToFormValues(
+  r: ScheduleRuleEditSchemaType,
+): ScheduleRuleFormValues {
   return {
     type: r.type,
     extraDates: r.type === "single" ? r.extraDates : [],
@@ -56,19 +71,26 @@ export function scheduleRuleToFormValues(r: ScheduleRuleEditSchemaType): any {
   };
 }
 
+export function scheduleOutputToFormValues(
+  schedule: ScheduleEditSchemaOutput,
+): ScheduleEditSchemaInput {
+  return { ...schedule, rule: scheduleRuleToFormValues(schedule.rule) };
+}
+
 export function buildEmptySchedule(): ScheduleEditSchemaInput {
+  const emptyRule: ScheduleRuleFormValues = {
+    type: "weekly",
+    weekday: "",
+    interval: "",
+    nth: "",
+    extraDates: [],
+  };
   return {
     localStartTime: "",
     localEndTime: "",
     volunteers: [],
     instructors: [],
     preferredVolunteerCount: "",
-    rule: {
-      type: "weekly",
-      weekday: "",
-      interval: "",
-      nth: "",
-      extraDates: [],
-    } as any,
+    rule: emptyRule,
   };
 }

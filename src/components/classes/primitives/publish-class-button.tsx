@@ -20,7 +20,7 @@ export function PublishClassButton({
     clientApi.class.publish.useMutation({
       onSuccess: (_, { classId }) => {
         void apiUtils.class.byId.invalidate({ classId });
-        onSuccess?.();
+        void onSuccess?.();
       },
     });
 

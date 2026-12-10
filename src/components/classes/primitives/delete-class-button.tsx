@@ -19,7 +19,7 @@ export function DeleteClassButton({
   const { mutate: deleteClass, isPending } = clientApi.class.delete.useMutation(
     {
       onSuccess: (_, { classId }) => {
-        onSuccess?.();
+        void onSuccess?.();
         apiUtils.class.byId.setData({ classId }, undefined);
         void apiUtils.class.byId.invalidate(
           { classId },

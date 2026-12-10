@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as DiContainerModule from "@/server/api/di-container";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
 import { AVAILABILITY_SLOTS } from "@/constants";
@@ -25,8 +26,7 @@ const { jobRunMock, emailSendMock } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/api/di-container", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/server/api/di-container")>();
+  const actual = await importOriginal<typeof DiContainerModule>();
   return {
     ...actual,
     createRequestScope: () => ({
@@ -74,7 +74,8 @@ async function callAuth(
     new Request(`http://localhost:3000/api/auth${path}`, {
       method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body !== undefined ? JSON.stringify(options.body) : undefined,
     }),
   );
 }
@@ -111,7 +112,7 @@ describe("Authorization boundaries, active status enforcement, and session revoc
   });
 
   function createCaller() {
-    return appRouter.createCaller(scope.container.cradle as TRPCContext);
+    return appRouter.createCaller(scope.container.cradle);
   }
 
   async function inviteUser(cookie: string, email: string, role: Role) {
@@ -196,7 +197,12 @@ describe("Authorization boundaries, active status enforcement, and session revoc
     status: UserStatus;
     name?: string;
     lastName?: string;
-  }): Promise<{ userId: string; email: string; password: string; cookie: string }> {
+  }): Promise<{
+    userId: string;
+    email: string;
+    password: string;
+    cookie: string;
+  }> {
     const email = `auth-${opts.role}-${opts.status}-${randomUUID()}@test.com`;
     const password = "StrongPassword123!";
     const signUpRes = await callAuth("/sign-up/email", {
@@ -338,7 +344,9 @@ describe("Authorization boundaries, active status enforcement, and session revoc
         classId: courseId,
         preferred: true,
       });
-      expect(await caller.volunteer.getClassPreference({ classId: courseId })).toEqual({
+      expect(
+        await caller.volunteer.getClassPreference({ classId: courseId }),
+      ).toEqual({
         preferred: true,
       });
 

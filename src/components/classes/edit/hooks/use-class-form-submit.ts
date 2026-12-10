@@ -5,7 +5,10 @@ import {
   type DirtyFields,
 } from "@/utils/formUtils";
 import { useCallback } from "react";
-import type { ScheduleEditSchemaOutput } from "../schedule-form/schema";
+import type {
+  ScheduleEditSchemaInput,
+  ScheduleEditSchemaOutput,
+} from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
 import type { ClassEditSchemaOutput, ClassFormValues } from "../schema";
 
@@ -23,7 +26,7 @@ export function useClassFormSubmit({
     (
       values: ScheduleEditSchemaOutput,
       dirtyFields: DirtyFields<ScheduleEditSchemaOutput> | undefined,
-      original: ScheduleEditSchemaOutput,
+      original: Pick<ScheduleEditSchemaInput, "volunteers" | "instructors">,
     ) => {
       const { id, volunteers, instructors, ...rest } = values;
 
@@ -79,7 +82,7 @@ export function useClassFormSubmit({
         })),
         updatedSchedules: edited.map((schedule) => {
           const original = originalSchedules.find((s) => s.id === schedule.id)!;
-          const valueIdx = schedules.findIndex((s) => s.id === schedule.id)!;
+          const valueIdx = schedules.findIndex((s) => s.id === schedule.id);
           return getUpdatedScheduleValues(
             schedule,
             dirtyFields.schedules?.[valueIdx],

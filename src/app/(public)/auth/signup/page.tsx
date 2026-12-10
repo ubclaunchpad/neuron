@@ -106,6 +106,10 @@ export default function SignupForm() {
         password: string;
         lastName: string;
       }) => {
+        // @better-auth-extended/app-invite@0.2.2 ships .d.ts files that reference
+        // a removed better-auth export, so the plugin's client API resolves to
+        // `any`. Remove these disables once the plugin's types are fixed upstream.
+        /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
         const { error } = await authClient.acceptInvitation({
           invitationId: payload.invitationId,
           name: payload.name,
@@ -118,6 +122,7 @@ export default function SignupForm() {
         if (error) {
           throw new Error(getBetterAuthErrorMessage(error?.code));
         }
+        /* eslint-enable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
       },
       onSuccess: () => {
         setSuccessMessage(
@@ -168,7 +173,7 @@ export default function SignupForm() {
   const onSubmit = async (data: SignupSchemaType) => {
     if (isInviteFlow) {
       await acceptInviteMutation({
-        invitationId: invitationId!,
+        invitationId: invitationId,
         name: data.firstName,
         lastName: data.lastName,
         password: data.password,
@@ -205,7 +210,7 @@ export default function SignupForm() {
       {errors.root?.message && (
         <Alert variant="destructive" role="alert" aria-live="assertive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn't create account</AlertTitle>
+          <AlertTitle>Couldn&apos;t create account</AlertTitle>
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}

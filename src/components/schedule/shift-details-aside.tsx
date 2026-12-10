@@ -155,10 +155,8 @@ export function ShiftDetailsAside() {
           <WithPermission
             permissions={{ permission: { shifts: ["check-in"] } }}
           >
-            <CheckInButton shift={shift as ListShiftWithPersonalStatus} />
-            <RequestCoverageButton
-              shift={shift as SingleShiftWithPersonalContext}
-            />
+            <CheckInButton shift={shift} />
+            <RequestCoverageButton shift={shift} />
           </WithPermission>
         </div>
       </AsideBody>

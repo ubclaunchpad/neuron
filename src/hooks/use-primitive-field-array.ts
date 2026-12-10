@@ -204,13 +204,12 @@ export function usePrimitiveFieldArray<
   const watched = useWatch({ name, control }) as TValueAtPath | undefined;
 
   const toArray = (v: unknown): TWritableArr =>
-    (Array.isArray(v) ? (v as TItem[]) : []) as TWritableArr;
+    Array.isArray(v) ? (v as TItem[]) : [];
 
   /** The actual primitive array (e.g., string[]) — key list items by index. */
   const fields: TWritableArr = toArray(watched);
 
-  const set = (next: TWritableArr) =>
-    field.onChange(next as unknown as FieldPathValue<TFieldValues, TName>);
+  const set = (next: TWritableArr) => field.onChange(next);
 
   const getCurrent = (): TWritableArr => {
     const cur = field.value as FieldPathValue<TFieldValues, TName> | undefined;
@@ -222,7 +221,7 @@ export function usePrimitiveFieldArray<
     _opts?: { shouldFocus?: boolean },
   ) => {
     const cur = getCurrent();
-    const add = (Array.isArray(value) ? value : [value]) as TWritableArr;
+    const add = Array.isArray(value) ? value : [value];
     set([...cur, ...add]);
   };
 
@@ -231,7 +230,7 @@ export function usePrimitiveFieldArray<
     _opts?: { shouldFocus?: boolean },
   ) => {
     const cur = getCurrent();
-    const add = (Array.isArray(value) ? value : [value]) as TWritableArr;
+    const add = Array.isArray(value) ? value : [value];
     set([...add, ...cur]);
   };
 
@@ -241,7 +240,7 @@ export function usePrimitiveFieldArray<
     _opts?: { shouldFocus?: boolean },
   ) => {
     const cur = getCurrent().slice();
-    const add = (Array.isArray(value) ? value : [value]) as TWritableArr;
+    const add = Array.isArray(value) ? value : [value];
     cur.splice(index, 0, ...add);
     set(cur);
   };

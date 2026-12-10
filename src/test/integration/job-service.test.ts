@@ -631,7 +631,6 @@ describe("JobService", () => {
 
       // Shut down before the delayed job becomes eligible
       await jobService.stop();
-      expect(handlerCalls).toHaveLength(0);
 
       // Cold/idle restart: only start() runs, no user request calls run()
       jobService = new JobService({

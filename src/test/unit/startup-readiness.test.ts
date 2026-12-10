@@ -237,7 +237,7 @@ describe("JobService startup barrier", () => {
   it("blocks concurrent sends until queue and worker registration finishes", async () => {
     const events: string[] = [];
     const queueCreationGate = createDeferred();
-    let createdQueues = new Set<string>();
+    const createdQueues = new Set<string>();
 
     const mockBossInstance = {
       start: vi.fn(async () => {
@@ -450,6 +450,59 @@ describe("JobService startup barrier", () => {
     expect(jobId).toBe("recovered-job-id");
     expect(sendCalls).toEqual([2]);
     expect(attempt).toBe(2);
+  });
+
+  it("closes the pool and rethrows the startup error when rollback stop fails", async () => {
+    const closeCalls: number[] = [];
+
+    class StopFailsPgBoss {
+      private readonly db = {
+        opened: false,
+        close: vi.fn(async () => {
+          this.db.opened = false;
+          closeCalls.push(1);
+        }),
+      };
+
+      start = vi.fn(async () => {
+        this.db.opened = true;
+      });
+      // Mirrors pg-boss failing in failWip() before it closes its pool.
+      stop = vi.fn(async () => {
+        throw new Error("failWip failed");
+      });
+      getDb = () => this.db;
+      on = vi.fn();
+      getQueue = vi.fn(async () => null);
+      createQueue = vi.fn(async () => {
+        throw new Error("queue creation failed");
+      });
+    }
+
+    const testJob: RegisteredJob<{ message: string }> = {
+      name: "jobs.stop-failure-test",
+      handler: async () => {},
+    };
+
+    vi.doMock("pg-boss", () => ({
+      PgBoss: StopFailsPgBoss,
+    }));
+
+    vi.doMock("@/server/jobs/registry", () => ({
+      registeredJobs: [testJob],
+      jobsByName: new Map([[testJob.name, testJob]]),
+      isKnownJobName: (name: string) => name === testJob.name,
+      isRegisteredJobName: (name: string) => name === testJob.name,
+    }));
+
+    const { JobService } = await import("@/server/services/jobService");
+    const service = new JobService({
+      container: {} as any,
+      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
+    });
+
+    await expect(service.start()).rejects.toThrow("queue creation failed");
+    expect(closeCalls).toEqual([1]);
   });
 
   it("closes the pg-boss pool when boss.start() itself rejects", async () => {

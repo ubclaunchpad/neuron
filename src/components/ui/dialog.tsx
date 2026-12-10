@@ -86,8 +86,9 @@ function DialogContent({
   asChild?: boolean;
 }) {
   const shouldShowCloseButton = showCloseButton ?? !hideCloseButton;
+  // The scroll padding keeps scrolled-into-view controls clear of a sticky footer
   const innerClassName = cn(
-    "relative grid max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto rounded-xl p-4 hide-scrollbar",
+    "relative grid max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto rounded-xl p-4 hide-scrollbar has-data-[slot=dialog-footer]:scroll-pb-20",
     contentClassName,
   );
   const content =

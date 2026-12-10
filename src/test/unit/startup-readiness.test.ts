@@ -84,6 +84,7 @@ describe("migrate()", () => {
 describe("instrumentation register()", () => {
   const originalRuntime = process.env.NEXT_RUNTIME;
   const originalPhase = process.env.NEXT_PHASE;
+  const originalTz = process.env.TZ;
 
   beforeEach(() => {
     vi.resetModules();
@@ -119,6 +120,12 @@ describe("instrumentation register()", () => {
       delete process.env.NEXT_PHASE;
     } else {
       process.env.NEXT_PHASE = originalPhase;
+    }
+
+    if (originalTz === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTz;
     }
 
     vi.doUnmock("@/server/db/migrate");
@@ -357,6 +364,7 @@ describe("JobService startup barrier", () => {
   it("rolls back state on bootstrap failure and allows subsequent retries", async () => {
     let attempt = 0;
     const stopCalls: { id: number; graceful?: boolean }[] = [];
+    const sendCalls: number[] = [];
 
     class FlakyPgBoss {
       private readonly id = ++attempt;
@@ -375,7 +383,10 @@ describe("JobService startup barrier", () => {
       updateQueue = vi.fn(async () => {});
       work = vi.fn(async () => {});
       getSchedules = vi.fn(async () => []);
-      send = vi.fn(async () => "recovered-job-id");
+      send = vi.fn(async () => {
+        sendCalls.push(this.id);
+        return "recovered-job-id";
+      });
     }
 
     const testJob: RegisteredJob<{ message: string }> = {
@@ -400,13 +411,19 @@ describe("JobService startup barrier", () => {
       env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
     });
 
-    await expect(
-      Promise.all([
-        service.start(),
-        service.run("jobs.retry-test" as any, { message: "first" } as any),
-      ]),
-    ).rejects.toThrow("queue creation failed");
+    const results = await Promise.allSettled([
+      service.start(),
+      service.run("jobs.retry-test" as any, { message: "first" } as any),
+    ]);
+    for (const result of results) {
+      expect(result.status).toBe("rejected");
+      expect((result as PromiseRejectedResult).reason).toEqual(
+        new Error("queue creation failed"),
+      );
+    }
 
+    // The concurrent run() must not reach send() on the failed instance.
+    expect(sendCalls).toEqual([]);
     // Rollback must not drain handlers that are blocked on this bootstrap.
     expect(stopCalls).toEqual([{ id: 1, graceful: false }]);
 
@@ -417,6 +434,61 @@ describe("JobService startup barrier", () => {
       } as any,
     );
     expect(jobId).toBe("recovered-job-id");
+    expect(sendCalls).toEqual([2]);
     expect(attempt).toBe(2);
+  });
+
+  it("closes the pg-boss pool when boss.start() itself rejects", async () => {
+    const closedPools: number[] = [];
+    let attempt = 0;
+
+    class FailingStartPgBoss {
+      private readonly id = ++attempt;
+      private readonly db = {
+        opened: false,
+        close: vi.fn(async () => {
+          this.db.opened = false;
+          closedPools.push(this.id);
+        }),
+      };
+
+      // Mirrors pg-boss: the pool opens, then schema setup fails, and stop()
+      // is a no-op because the instance never finished starting.
+      start = vi.fn(async () => {
+        this.db.opened = true;
+        throw new Error("schema permission denied");
+      });
+      stop = vi.fn(async () => {});
+      getDb = () => this.db;
+      on = vi.fn();
+    }
+
+    const testJob: RegisteredJob<{ message: string }> = {
+      name: "jobs.start-failure-test",
+      handler: async () => {},
+    };
+
+    vi.doMock("pg-boss", () => ({
+      PgBoss: FailingStartPgBoss,
+    }));
+
+    vi.doMock("@/server/jobs/registry", () => ({
+      registeredJobs: [testJob],
+      jobsByName: new Map([[testJob.name, testJob]]),
+      isKnownJobName: (name: string) => name === testJob.name,
+      isRegisteredJobName: (name: string) => name === testJob.name,
+    }));
+
+    const { JobService } = await import("@/server/services/jobService");
+    const service = new JobService({
+      container: {} as any,
+      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
+    });
+
+    await expect(service.start()).rejects.toThrow("schema permission denied");
+    await expect(service.start()).rejects.toThrow("schema permission denied");
+
+    // Each failed attempt's pool is closed rather than leaked.
+    expect(closedPools).toEqual([1, 2]);
   });
 });

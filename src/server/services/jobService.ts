@@ -332,6 +332,13 @@ export class JobService implements IJobService {
         // cleared above and this.boss may have been reassigned. Skip graceful
         // drain: active handlers may be blocked on this bootstrap via start().
         await boss.stop({ graceful: false });
+        // pg-boss's stop() is a no-op when start() itself rejected, which
+        // leaves its own pool open. Close it so each retry doesn't leak one.
+        const db = boss.getDb() as Partial<{
+          opened: boolean;
+          close: () => Promise<void>;
+        }>;
+        if (db.opened) await db.close?.();
       } catch {
         // Ignore shutdown failures while handling bootstrap failures.
       }

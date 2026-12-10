@@ -12,6 +12,7 @@ import {
 import type { env as environment } from "@/env";
 import type { NeuronContainer } from "@/server/api/di-container";
 import { instantToJSDate } from "@/server/lib/temporal";
+import { rejectionReasons } from "@/utils/arrayUtils";
 import {
   isKnownJobName,
   isRegisteredJobName,
@@ -175,12 +176,7 @@ export class JobService implements IJobService {
     const results = await Promise.allSettled(
       [...queueNames].map(async (queueName) => this.boss.unschedule(queueName)),
     );
-    const errors = results
-      .filter(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected",
-      )
-      .map((result) => result.reason);
+    const errors = rejectionReasons(results);
 
     if (errors.length === 1) throw errors[0];
     if (errors.length > 1) {
@@ -433,7 +429,7 @@ export class JobService implements IJobService {
       };
 
       if (definition.workOptions) {
-        await this.boss.work(queueName, definition.workOptions as any, worker);
+        await this.boss.work(queueName, definition.workOptions, worker);
       } else {
         await this.boss.work(queueName, worker);
       }

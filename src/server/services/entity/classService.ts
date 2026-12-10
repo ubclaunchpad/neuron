@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
@@ -115,7 +115,7 @@ export class ClassService implements IClassService {
   async getClassesForRequest(
     listRequest: ClassRequest,
   ): Promise<ClassResponse<Class>> {
-    let termId = listRequest.term;
+    const termId = listRequest.term;
 
     // If term is "current", find the current term
     let termData;
@@ -792,7 +792,7 @@ export class ClassService implements IClassService {
     const { hour, minute, second } = Temporal.PlainTime.from(
       rule.localStartTime,
     );
-    let baseRRuleParams = {
+    const baseRRuleParams = {
       dtstart: this.PlaceholderDate,
       byHour: [hour],
       byMinute: [minute],

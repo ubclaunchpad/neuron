@@ -79,7 +79,7 @@ export function useClassFormSubmit({
         })),
         updatedSchedules: edited.map((schedule) => {
           const original = originalSchedules.find((s) => s.id === schedule.id)!;
-          const valueIdx = schedules.findIndex((s) => s.id === schedule.id)!;
+          const valueIdx = schedules.findIndex((s) => s.id === schedule.id);
           return getUpdatedScheduleValues(
             schedule,
             dirtyFields.schedules?.[valueIdx],

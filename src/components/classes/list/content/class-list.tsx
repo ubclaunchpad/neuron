@@ -11,7 +11,7 @@ import { ClassCategorySection } from "../components/class-category-section";
 import { ClassCardGrid } from "../components/class-card-grid";
 
 type ClassCategory = (typeof CLASS_CATEGORIES)[number];
-const CATEGORY_ORDER: Map<ClassCategory, number> = new Map(
+const CATEGORY_ORDER = new Map<ClassCategory, number>(
   CLASS_CATEGORIES.map((category, index) => [category, index]),
 );
 

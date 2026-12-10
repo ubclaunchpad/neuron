@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import type * as React from "react";
 import {
   createContext,
   useCallback,
@@ -97,7 +97,7 @@ function useFilterBarContext() {
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
   const [values] = useQueryState(queryKey, filterBarParser);
-  return (values ?? {}) as FilterBarValues;
+  return values ?? {};
 }
 
 function FilterBar({
@@ -110,7 +110,7 @@ function FilterBar({
   className?: string;
 }) {
   const [values, setValues] = useQueryState(queryKey, filterBarParser);
-  const currentValues = (values ?? {}) as FilterBarValues;
+  const currentValues = values ?? {};
 
   const [registry, setRegistry] = useState<Map<string, FilterRegistration>>(
     () => new Map(),
@@ -146,7 +146,7 @@ function FilterBar({
   const setValue = useCallback(
     (key: string, value: FilterOption[] | DateRangeValue | undefined) => {
       setValues((prev) => {
-        const current = (prev ?? {}) as FilterBarValues;
+        const current = prev ?? {};
         if (value === undefined) {
           const { [key]: _, ...rest } = current;
           return Object.keys(rest).length > 0 ? rest : null;
@@ -160,7 +160,7 @@ function FilterBar({
   const clearValue = useCallback(
     (key: string) => {
       setValues((prev) => {
-        const current = (prev ?? {}) as FilterBarValues;
+        const current = prev ?? {};
         const { [key]: _, ...rest } = current;
         return Object.keys(rest).length > 0 ? rest : null;
       });

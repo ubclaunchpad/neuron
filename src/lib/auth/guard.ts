@@ -33,7 +33,7 @@ async function resolveSessionAndPermission(
 ): Promise<{ user: User | null; allowed: boolean }> {
   const session = await getSession();
   const user = session?.user ?? null;
-  if (!user || user.status !== UserStatus.active) {
+  if (user?.status !== UserStatus.active) {
     return { user, allowed: false };
   }
 

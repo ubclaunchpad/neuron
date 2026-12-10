@@ -21,7 +21,7 @@ import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import z from "zod";
+import type z from "zod";
 
 type CreateUserSchemaType = z.infer<typeof CreateUserInput>;
 

@@ -118,8 +118,9 @@ const registerServices = (container: NeuronContainer) => {
     preferenceService: asClass<IPreferenceService>(PreferenceService).scoped(),
     notificationService:
       asClass<INotificationService>(NotificationService).scoped(),
-    notificationEventService:
-      asClass<INotificationEventService>(NotificationEventService).scoped(),
+    notificationEventService: asClass<INotificationEventService>(
+      NotificationEventService,
+    ).scoped(),
     // cacheService: asClass<ICacheService>(CacheService).scoped(),
   });
 };
@@ -127,9 +128,7 @@ const registerServices = (container: NeuronContainer) => {
 let _rootContainer: NeuronContainer | null = null;
 
 export const getRootContainer = (): NeuronContainer => {
-  if (!_rootContainer) {
-    _rootContainer = createRootContainer();
-  }
+  _rootContainer ??= createRootContainer();
   return _rootContainer;
 };
 

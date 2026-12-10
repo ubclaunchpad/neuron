@@ -26,15 +26,14 @@ export type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-export type Replace<T, TKey extends keyof T, TNew> = Omit<T, TKey> & {
-  [K in TKey]: TNew;
-};
+export type Replace<T, TKey extends keyof T, TNew> = Omit<T, TKey> &
+  Record<TKey, TNew>;
 
 export type Subtract<A, B> = Omit<A, keyof B>;
 
 // Utils
 type IsPlainObject<T> = T extends object
-  ? T extends Function | any[]
+  ? T extends ((...args: any[]) => any) | any[]
     ? false
     : true
   : false;

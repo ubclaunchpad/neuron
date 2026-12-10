@@ -272,9 +272,7 @@ export function MonthPicker({
 
   const onSelect = (month: number) => {
     const next =
-      selected &&
-      selected.getFullYear() === year &&
-      selected.getMonth() === month
+      selected?.getFullYear() === year && selected.getMonth() === month
         ? undefined
         : new Date(year, month, 1);
 
@@ -337,9 +335,7 @@ export function MonthPicker({
         <div className="grid grid-cols-3 gap-2">
           {MONTHS.map((m, idx) => {
             const isSelected =
-              selected &&
-              selected.getFullYear() === year &&
-              selected.getMonth() === idx;
+              selected?.getFullYear() === year && selected.getMonth() === idx;
 
             return (
               <Button

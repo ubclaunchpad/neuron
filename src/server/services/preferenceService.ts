@@ -183,10 +183,7 @@ export class PreferenceService implements IPreferenceService {
     for (const override of overrides) {
       const channelMap = result.get(override.userId);
       if (channelMap) {
-        channelMap.set(
-          override.channel as NotificationChannel,
-          override.enabled,
-        );
+        channelMap.set(override.channel, override.enabled);
       }
     }
 

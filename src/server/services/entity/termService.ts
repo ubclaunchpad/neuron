@@ -1,5 +1,5 @@
 import {
-  UpdateTermInput,
+  type UpdateTermInput,
   type CreateTermInput,
   type Holiday,
   type UpdatedHoliday,

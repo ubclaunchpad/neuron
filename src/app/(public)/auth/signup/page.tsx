@@ -168,7 +168,7 @@ export default function SignupForm() {
   const onSubmit = async (data: SignupSchemaType) => {
     if (isInviteFlow) {
       await acceptInviteMutation({
-        invitationId: invitationId!,
+        invitationId: invitationId,
         name: data.firstName,
         lastName: data.lastName,
         password: data.password,
@@ -205,7 +205,7 @@ export default function SignupForm() {
       {errors.root?.message && (
         <Alert variant="destructive" role="alert" aria-live="assertive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn't create account</AlertTitle>
+          <AlertTitle>Couldn&apos;t create account</AlertTitle>
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}

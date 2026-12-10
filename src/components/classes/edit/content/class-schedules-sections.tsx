@@ -111,13 +111,11 @@ export function ClassSchedulesSection() {
 
   const handleDuplicateSchedule = useCallback(
     (index: number) => {
-      const schedule = getValues(
-        `schedules.${index}`,
-      ) as ScheduleEditSchemaInput;
+      const schedule = getValues(`schedules.${index}`);
 
       // Drop the id so this is treated as a new schedule
       const { id, ...rest } = schedule;
-      insertSchedule(index, rest as ScheduleEditSchemaInput);
+      insertSchedule(index, rest);
     },
     [insertSchedule, getValues],
   );

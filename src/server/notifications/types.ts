@@ -13,9 +13,8 @@ export type Audience =
   | { kind: "shift-volunteers"; shiftId: string }
   | { kind: "class"; classId: string };
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface NotificationTypeDefinition<
-  TContext extends {} = Record<string, unknown>,
+  TContext extends object = Record<string, unknown>,
 > {
   key: string;
   label: string;

@@ -99,7 +99,7 @@ vi.mock("@/server/jobs/registry", () => {
     emailJob,
   ];
   const byName = new Map(jobs.map((j) => [j.name, j]));
-  const knownNames: Set<string> = new Set(jobs.map((j) => j.name));
+  const knownNames = new Set<string>(jobs.map((j) => j.name));
 
   return {
     registeredJobs: jobs,
@@ -155,7 +155,7 @@ describe("JobService", () => {
     jobService = new JobService({
       container: container as any,
       env: testEnv,
-    }) as unknown as TestableJobService;
+    });
     handlerCalls.length = 0;
   });
 
@@ -383,7 +383,7 @@ describe("JobService", () => {
       jobService = new JobService({
         container: container as any,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       const id = await jobService.run("jobs.integration-test-no-retry", {
@@ -592,7 +592,7 @@ describe("JobService", () => {
       jobService = new JobService({
         container: container as any,
         env: testEnv,
-      }) as unknown as TestableJobService;
+      });
       await jobService.start();
 
       const id = await jobService.run("jobs.integration-test", {

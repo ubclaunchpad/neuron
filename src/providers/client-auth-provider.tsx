@@ -3,7 +3,8 @@
 import type { Session, User } from "@/lib/auth";
 import { authClient } from "@/lib/auth/client";
 import { useRouter } from "next/navigation";
-import React, {
+import type React from "react";
+import {
   createContext,
   useContext,
   useEffect,

@@ -136,7 +136,7 @@ export class JobService implements IJobService {
           if (index < 0 || index >= values.length)
             throw new Error("Invalid pg-boss SQL parameter");
           chunks.push(sql`${sql.param(values[index])}`);
-          offset = match.index! + match[0].length;
+          offset = match.index + match[0].length;
         }
         chunks.push(sql.raw(text.slice(offset)));
         const rows = await transaction.execute(sql.join(chunks, sql.raw("")));
@@ -213,18 +213,11 @@ export class JobService implements IJobService {
 
       await this.ensureWorkerRegistered(queueName, definition);
 
-      await this.boss.schedule(
-        queueName,
-        cron,
-        (data ?? null) as object | null,
-        {
-          ...scheduleOptions,
-          ...(startAt !== undefined
-            ? { startAt: instantToJSDate(startAt) }
-            : {}),
-          ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
-        },
-      );
+      await this.boss.schedule(queueName, cron, data ?? null, {
+        ...scheduleOptions,
+        ...(startAt !== undefined ? { startAt: instantToJSDate(startAt) } : {}),
+        ...(endAt !== undefined ? { endAt: instantToJSDate(endAt) } : {}),
+      });
       this.trackRecurringQueue(jobName, queueName);
       return null;
     }
@@ -333,11 +326,7 @@ export class JobService implements IJobService {
         startup.cron !== undefined
           ? { ...startup.options, cron: startup.cron }
           : (startup.options ?? {});
-      await this.runWithStartedBoss(
-        definition.name as KnownJobName,
-        startup.data,
-        options,
-      );
+      await this.runWithStartedBoss(definition.name, startup.data, options);
     }
   }
 
@@ -355,7 +344,7 @@ export class JobService implements IJobService {
 
       for (const queueName of correlatedQueueNames) {
         await this.ensureWorkerRegistered(queueName, definition);
-        this.trackRecurringQueue(definition.name as KnownJobName, queueName);
+        this.trackRecurringQueue(definition.name, queueName);
       }
     }
   }
@@ -366,7 +355,7 @@ export class JobService implements IJobService {
     }
     if (!isRegisteredJobName(jobName)) {
       throw new Error(
-        `Job is not registered in ${this.env.NODE_ENV}: ${jobName}`,
+        `Job is not registered in ${this.env.NODE_ENV}: ${String(jobName)}`,
       );
     }
     return jobsByName.get(jobName)!;

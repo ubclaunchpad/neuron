@@ -94,9 +94,6 @@ const createRootContainer = (): NeuronContainer => {
   registerDb(container);
   //registerCacheClient(container);
   registerServices(container);
-  void container.cradle.jobService.start().catch((error) => {
-    console.error("[pg-boss] failed to start job service", error);
-  });
 
   return container;
 };

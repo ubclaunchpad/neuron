@@ -153,7 +153,7 @@ describe("JobService", () => {
   beforeEach(() => {
     container = createJobTestContainer();
     jobService = new JobService({
-      container: container as any,
+      container,
       env: testEnv,
     });
     handlerCalls.length = 0;
@@ -381,7 +381,7 @@ describe("JobService", () => {
       await jobService.stop();
 
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
       });
       await jobService.start();
@@ -593,13 +593,34 @@ describe("JobService", () => {
       expect(id).toBeTypeOf("string");
     });
 
+    it("multiple concurrent first sends on a cold service all await full initialization", async () => {
+      const results = await Promise.all([
+        jobService.run("jobs.integration-test", { message: "cold-1" }),
+        jobService.run("jobs.integration-test", { message: "cold-2" }),
+        jobService.run("jobs.integration-test", { message: "cold-3" }),
+      ]);
+
+      expect(results).toHaveLength(3);
+      for (const id of results) {
+        expect(id).toBeTypeOf("string");
+        expect(id).toBeTruthy();
+      }
+
+      await waitForHandlerCalls(3);
+      expect(handlerCalls.map((call) => call.payload.message).sort()).toEqual([
+        "cold-1",
+        "cold-2",
+        "cold-3",
+      ]);
+    });
+
     it("restart after stop works", async () => {
       await jobService.start();
       await jobService.stop();
 
       // Need a fresh instance after stop since boss reference is cleared
       jobService = new JobService({
-        container: container as any,
+        container,
         env: testEnv,
       });
       await jobService.start();
@@ -608,6 +629,133 @@ describe("JobService", () => {
         message: "restarted",
       });
       expect(id).toBeTypeOf("string");
+    });
+
+    it("recovers pending delayed jobs after an idle restart without user traffic", async () => {
+      await jobService.run(
+        "jobs.integration-test",
+        { message: "reminder-pending-across-restart" },
+        { startAfter: Temporal.Duration.from({ seconds: 5 }) },
+      );
+
+      // Shut down before the delayed job becomes eligible
+      await jobService.stop();
+
+      // Cold/idle restart: only start() runs, no user request calls run()
+      jobService = new JobService({
+        container,
+        env: testEnv,
+      });
+      await jobService.start();
+
+      await waitForHandlerCalls(1);
+      expect(handlerCalls).toHaveLength(1);
+      expect(handlerCalls[0]!.payload).toEqual({
+        message: "reminder-pending-across-restart",
+      });
+    });
+
+    it("recovers persisted regular and correlated schedules after an idle restart", async () => {
+      // Yearly cron so the timekeeper cannot fire during the test.
+      await jobService.run(
+        "jobs.integration-test",
+        { message: "regular-cron" },
+        { cron: "0 0 1 1 *" },
+      );
+      await jobService.run(
+        "jobs.integration-test",
+        { message: "corr-a" },
+        { cron: "0 0 1 1 *", correlationId: "tenant-a" },
+      );
+      await jobService.run(
+        "jobs.integration-test",
+        { message: "corr-b" },
+        { cron: "0 0 1 1 *", correlationId: "tenant-b" },
+      );
+
+      // Simulate process shutdown (clears all in-memory worker & queue tracking state)
+      await jobService.stop();
+
+      // Simulate cold/idle restart: only start() is called, no user request calls run()
+      jobService = new JobService({
+        container,
+        env: testEnv,
+      });
+      await jobService.start();
+
+      const state = (
+        globalThis as unknown as {
+          __neuronPgBossState: {
+            boss: {
+              send: (name: string, data: unknown) => Promise<string | null>;
+              getSchedules: () => Promise<{ name: string }[]>;
+            };
+            registeredWorkerQueues: Set<string>;
+            recurringQueuesByJob: Map<string, Set<string>>;
+          };
+        }
+      ).__neuronPgBossState;
+
+      // All persisted schedules, regular and correlated, are tracked again.
+      expect(
+        [
+          ...(state.recurringQueuesByJob.get("jobs.integration-test") ?? []),
+        ].sort(),
+      ).toEqual([
+        "jobs.integration-test",
+        "jobs.integration-test/tenant-a",
+        "jobs.integration-test/tenant-b",
+      ]);
+
+      // Correlated workers must have been recovered without traffic
+      expect(state.registeredWorkerQueues.has("jobs.integration-test")).toBe(
+        true,
+      );
+      expect(
+        state.registeredWorkerQueues.has("jobs.integration-test/tenant-a"),
+      ).toBe(true);
+      expect(
+        state.registeredWorkerQueues.has("jobs.integration-test/tenant-b"),
+      ).toBe(true);
+
+      // Recovered workers consume jobs sent to the regular and correlated queues.
+      await state.boss.send("jobs.integration-test", {
+        message: "from-regular-after-restart",
+      });
+      await state.boss.send("jobs.integration-test/tenant-a", {
+        message: "from-correlated-after-restart",
+      });
+
+      await waitForHandlerCalls(2);
+      expect(handlerCalls.map((call) => call.payload.message).sort()).toEqual([
+        "from-correlated-after-restart",
+        "from-regular-after-restart",
+      ]);
+
+      // Targeted unschedule removes only tenant-a after restart
+      await jobService.unschedule("jobs.integration-test", {
+        correlationId: "tenant-a",
+      });
+      const remainingAfterTargeted = (await state.boss.getSchedules()).map(
+        (s) => s.name,
+      );
+      expect(remainingAfterTargeted).not.toContain(
+        "jobs.integration-test/tenant-a",
+      );
+      expect(remainingAfterTargeted).toContain("jobs.integration-test");
+      expect(remainingAfterTargeted).toContain(
+        "jobs.integration-test/tenant-b",
+      );
+
+      // Bulk unschedule removes all remaining regular and correlated schedules after restart
+      await jobService.unschedule("jobs.integration-test");
+      const remainingAfterBulk = (await state.boss.getSchedules()).map(
+        (s) => s.name,
+      );
+      expect(remainingAfterBulk).not.toContain("jobs.integration-test");
+      expect(remainingAfterBulk).not.toContain(
+        "jobs.integration-test/tenant-b",
+      );
     });
   });
 

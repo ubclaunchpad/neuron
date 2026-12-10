@@ -89,20 +89,38 @@ export class JobService implements IJobService {
   }
 
   async start(): Promise<void> {
-    if (sharedBossState.startPromise) return sharedBossState.startPromise;
-    if (sharedBossState.isStarted) return;
+    if (sharedBossState.isStarted) {
+      this.boss = this.getOrCreateBoss();
+      return;
+    }
 
-    sharedBossState.startPromise ??= this.bootstrap().catch((error) => {
-      sharedBossState.startPromise = undefined;
-      throw error;
-    });
-    return sharedBossState.startPromise;
+    if (!sharedBossState.startPromise) {
+      const bootstrapPromise = this.bootstrap().finally(() => {
+        if (sharedBossState.startPromise === bootstrapPromise) {
+          sharedBossState.startPromise = undefined;
+        }
+      });
+      sharedBossState.startPromise = bootstrapPromise;
+    }
+
+    await sharedBossState.startPromise;
+    this.boss = this.getOrCreateBoss();
   }
 
   async stop(): Promise<void> {
+    const pendingStart = sharedBossState.startPromise;
+    if (pendingStart) {
+      try {
+        await pendingStart;
+      } catch {
+        // Ignore startup failures during shutdown.
+      }
+    }
+
+    const boss = sharedBossState.boss;
     try {
-      if (sharedBossState.boss && sharedBossState.isStarted) {
-        await this.boss.stop();
+      if (boss && sharedBossState.isStarted) {
+        await boss.stop();
       }
     } finally {
       sharedBossState.boss = undefined;
@@ -155,7 +173,7 @@ export class JobService implements IJobService {
     await this.start();
 
     const correlationId = options?.correlationId;
-    if (correlationId) {
+    if (correlationId !== undefined) {
       const queueName = this.getQueueName(jobName, correlationId);
       await this.boss.unschedule(queueName);
       this.removeRecurringQueue(jobName, queueName);
@@ -166,7 +184,7 @@ export class JobService implements IJobService {
     const schedules = await this.getSchedules();
     const discoveredQueueNames = schedules
       .map((schedule) => schedule.name)
-      .filter((name) => name === jobName || name.startsWith(`${jobName}:`));
+      .filter((name) => isJobQueueName(name, jobName));
     const queueNames = new Set<string>([
       jobName,
       ...(trackedQueues ?? []),
@@ -278,16 +296,18 @@ export class JobService implements IJobService {
     // to the stopped instance created in the constructor.
     const boss = this.getOrCreateBoss();
     this.boss = boss;
-    await boss.start();
-    sharedBossState.isStarted = true;
 
     try {
+      await boss.start();
+
       if (!sharedBossState.isWorkersRegistered) {
         await this.registerWorkers();
         await this.registerWorkersForPersistedCorrelationSchedules();
         sharedBossState.isWorkersRegistered = true;
       }
       await this.registerStartupSchedules();
+
+      sharedBossState.isStarted = true;
     } catch (error) {
       sharedBossState.isStarted = false;
       sharedBossState.isWorkersRegistered = false;
@@ -296,10 +316,22 @@ export class JobService implements IJobService {
       sharedBossState.recurringQueuesByJob.clear();
       sharedBossState.boss = undefined;
 
+      // Use the locally captured reference — sharedBossState.boss is already
+      // cleared above and this.boss may have been reassigned. Skip graceful
+      // drain: active handlers may be blocked on this bootstrap via start().
+      await boss.stop({ graceful: false }).catch(() => undefined);
+      // pg-boss's stop() is a no-op when start() itself rejected, and can fail
+      // before closing its pool. Close the pool so each retry doesn't leak one.
+      // Known limitation (pg-boss 12.15): if start() fails after its internal
+      // components started, their timers are not cleared; pg-boss has no public
+      // way to unwind a half-started instance. Under `next start`, register()
+      // fails fast so the process exits; in `next dev`, lazy retries can leak.
       try {
-        // Use the locally captured reference — sharedBossState.boss is already
-        // cleared above and this.boss may have been reassigned.
-        await boss.stop();
+        const db = boss.getDb() as Partial<{
+          opened: boolean;
+          close: () => Promise<void>;
+        }>;
+        if (db.opened) await db.close?.();
       } catch {
         // Ignore shutdown failures while handling bootstrap failures.
       }
@@ -330,17 +362,18 @@ export class JobService implements IJobService {
     const schedules = await this.getSchedules();
 
     for (const definition of registeredJobs) {
-      const correlatedQueueNames = schedules
-        .map((schedule) => schedule.name)
-        .filter(
-          (queueName) =>
-            queueName !== definition.name &&
-            queueName.startsWith(`${definition.name}:`),
-        );
+      const jobName = definition.name;
+      const matchingQueueNames = new Set(
+        schedules
+          .map((schedule) => schedule.name)
+          .filter((queueName) => isJobQueueName(queueName, jobName)),
+      );
 
-      for (const queueName of correlatedQueueNames) {
-        await this.ensureWorkerRegistered(queueName, definition);
-        this.trackRecurringQueue(definition.name, queueName);
+      for (const queueName of matchingQueueNames) {
+        if (isCorrelatedQueueName(queueName, jobName)) {
+          await this.ensureWorkerRegistered(queueName, definition);
+        }
+        this.trackRecurringQueue(jobName, queueName);
       }
     }
   }
@@ -358,12 +391,12 @@ export class JobService implements IJobService {
   }
 
   private getQueueName(jobName: KnownJobName, correlationId?: string): string {
-    if (!correlationId) return jobName;
+    if (correlationId === undefined) return jobName;
     const normalized = correlationId.trim();
     if (!normalized) {
       throw new Error("correlationId must be a non-empty string.");
     }
-    return `${jobName}/${normalized}`;
+    return `${getCorrelatedQueuePrefix(jobName)}${normalized}`;
   }
 
   private async ensureWorkerRegistered(
@@ -482,6 +515,23 @@ export class JobService implements IJobService {
       sharedBossState.recurringQueuesByJob.delete(jobName);
     }
   }
+}
+
+const CORRELATED_QUEUE_SEPARATOR = "/";
+
+function getCorrelatedQueuePrefix(jobName: KnownJobName): string {
+  return `${jobName}${CORRELATED_QUEUE_SEPARATOR}`;
+}
+
+function isCorrelatedQueueName(
+  queueName: string,
+  jobName: KnownJobName,
+): boolean {
+  return queueName.startsWith(getCorrelatedQueuePrefix(jobName));
+}
+
+function isJobQueueName(queueName: string, jobName: KnownJobName): boolean {
+  return queueName === jobName || isCorrelatedQueueName(queueName, jobName);
 }
 
 function toPgBossStartAfter(

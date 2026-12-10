@@ -54,7 +54,7 @@ export default tseslint.config(
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/purity": "warn",
       "react-hooks/immutability": "warn",
-      "@typescript-eslint/no-empty-function": "warn",
+      "@typescript-eslint/no-empty-function": "off",
       "@typescript-eslint/prefer-nullish-coalescing": "warn",
     },
   },

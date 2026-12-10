@@ -138,7 +138,11 @@ export function ScheduleCalendarView() {
     [openCalendarDay],
   );
   const handleMoreLinkClick = useCallback<MoreLinkHandler>(
-    (info) => openCalendarDay(toPlainDate(info.view.calendar, info.date)),
+    (info) => {
+      openCalendarDay(toPlainDate(info.view.calendar, info.date));
+      // Any other return value opens FullCalendar's popover first.
+      return CalendarView.Day;
+    },
     [openCalendarDay],
   );
 

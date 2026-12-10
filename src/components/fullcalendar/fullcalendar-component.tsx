@@ -34,6 +34,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import useMeasure from "react-use-measure";
 import {
@@ -211,9 +212,24 @@ function renderSlotHeaderContent(info: SlotHeaderInfo) {
   );
 }
 
+const noop = () => undefined;
+const subscribeNever = () => noop;
+
+// The server's clock and timezone differ from the browser's, so the time
+// is rendered only after hydration.
+function NowIndicatorLabel({ date }: { date: Date }) {
+  const isClient = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  if (!isClient) return null;
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${toHour12(date.getHours())}:${minutes}`;
+}
+
 function renderNowIndicatorHeaderContent(info: NowIndicatorHeaderInfo) {
-  const minutes = String(info.date.getMinutes()).padStart(2, "0");
-  return `${toHour12(info.date.getHours())}:${minutes}`;
+  return <NowIndicatorLabel date={info.date} />;
 }
 
 function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {

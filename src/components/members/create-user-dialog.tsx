@@ -46,7 +46,7 @@ export const CreateUserDialog = NiceModal.create(() => {
       onSuccess: async () => {
         await apiUtils.user.list.invalidate();
         toast.success("User created successfully.");
-        modal.hide();
+        void modal.hide();
         form.reset();
       },
     });

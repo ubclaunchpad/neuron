@@ -55,7 +55,6 @@ export default tseslint.config(
       "react-hooks/purity": "warn",
       "react-hooks/immutability": "warn",
       "@typescript-eslint/no-unsafe-member-access": "warn",
-      "@typescript-eslint/no-floating-promises": "warn",
       "@typescript-eslint/no-empty-function": "warn",
       "@typescript-eslint/prefer-nullish-coalescing": "warn",
       "@typescript-eslint/no-unsafe-argument": "warn",

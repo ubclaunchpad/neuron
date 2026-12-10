@@ -145,7 +145,7 @@ function FilterBar({
 
   const setValue = useCallback(
     (key: string, value: FilterOption[] | DateRangeValue | undefined) => {
-      setValues((prev) => {
+      void setValues((prev) => {
         const current = prev ?? {};
         if (value === undefined) {
           const { [key]: _, ...rest } = current;
@@ -159,7 +159,7 @@ function FilterBar({
 
   const clearValue = useCallback(
     (key: string) => {
-      setValues((prev) => {
+      void setValues((prev) => {
         const current = prev ?? {};
         const { [key]: _, ...rest } = current;
         return Object.keys(rest).length > 0 ? rest : null;
@@ -169,7 +169,7 @@ function FilterBar({
   );
 
   const clearAll = useCallback(() => {
-    setValues(null);
+    void setValues(null);
     setManualVisibleChips(new Set());
     setOpenKey(null);
     setExpanded(false);

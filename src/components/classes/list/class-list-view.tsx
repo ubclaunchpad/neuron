@@ -26,10 +26,6 @@ import {
 } from "@/components/page-layout";
 import { ClassList } from "./content/class-list";
 import { ClassListSkeleton } from "./class-list-skeleton";
-import AddIcon from "@public/assets/icons/add.svg";
-import Link from "next/link";
-import { WithPermission } from "@/components/utils/with-permission";
-import { Button } from "@/components/primitives/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
 
 export type ClassesPageContextValue = {
@@ -204,24 +200,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
 
       <PageLayoutContent ref={contentScrollRef}>
         <div className="flex flex-col gap-6 p-9">
-          {(isLoadingContent || !!classListData?.classes?.length) && (
-            <WithPermission
-              permissions={{ permission: { classes: ["create"] } }}
-            >
-              <Button asChild>
-                <Link
-                  href={{
-                    pathname: "classes/edit",
-                    query: { term: selectedTermId },
-                  }}
-                >
-                  <AddIcon />
-                  Create Class
-                </Link>
-              </Button>
-            </WithPermission>
-          )}
-
           <Loader isLoading={isLoadingContent} fallback={<ClassListSkeleton />}>
             {!classListData?.classes?.length ? (
               <ClassesEmptyView />

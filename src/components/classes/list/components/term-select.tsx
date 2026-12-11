@@ -1,9 +1,7 @@
 "use client";
 
-import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
 
-import { TermFormDialog } from "@/components/classes/list/content/term-form/term-form-dialog";
 import { Button } from "@/components/primitives/button";
 import { Tooltip } from "@/components/primitives/tooltip";
 import {
@@ -11,28 +9,26 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
-import NiceModal from "@ebay/nice-modal-react";
-import { Check, ChevronDown, Edit, Plus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect } from "react";
 
 export function TermSelect({
   selectedTermId,
   onSelectTerm,
   selectedTermName,
-  disableIfSingle,
   className,
+  triggerClassName,
 }: {
   selectedTermId: string | null;
   onSelectTerm: (termId: string) => void;
   selectedTermName?: string;
-  disableIfSingle?: boolean;
   className?: string;
+  triggerClassName?: string;
 }) {
   const {
     data: terms,
@@ -58,8 +54,7 @@ export function TermSelect({
     return null;
   }
 
-  const isDisabled =
-    isLoadingTerms || (disableIfSingle && (terms?.length ?? 0) <= 1);
+  const isDisabled = isLoadingTerms || (terms?.length ?? 0) <= 1;
   const selectedTerm = terms?.find((t) => t.id === selectedTermId);
 
   return (
@@ -81,7 +76,11 @@ export function TermSelect({
             <Button
               variant="outline"
               endIcon=<ChevronDown className="ml-2" />
-              className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
+              aria-label={`Select term: ${selectedTerm?.name ?? selectedTermName ?? "Select term"}`}
+              className={cn(
+                "min-w-0 max-w-80 h-9 shrink justify-between gap-2",
+                triggerClassName,
+              )}
             >
               <span className="truncate text-left">
                 {selectedTerm?.name ?? selectedTermName ?? "Select term"}
@@ -94,66 +93,26 @@ export function TermSelect({
         {terms?.map((t) => {
           const isSelected = t.id === selectedTermId;
           return (
-            <div key={t.id} className="flex gap-0.5 items-center-safe">
-              <Tooltip
-                content={formatDateRange(
-                  Temporal.PlainDate.from(t.startDate),
-                  Temporal.PlainDate.from(t.endDate),
-                )}
-                side="left"
-                sideOffset={6}
+            <Tooltip
+              key={t.id}
+              content={formatDateRange(
+                Temporal.PlainDate.from(t.startDate),
+                Temporal.PlainDate.from(t.endDate),
+              )}
+              side="left"
+              sideOffset={6}
+            >
+              <DropdownMenuItem
+                className="min-w-0 flex-1"
+                onSelect={() => onSelectTerm(t.id)}
+                aria-current={isSelected ? "true" : undefined}
               >
-                <DropdownMenuItem
-                  className="min-w-0 flex-1"
-                  onSelect={() => onSelectTerm(t.id)}
-                >
-                  <span className="truncate flex-1">{t.name}</span>
-                  {isSelected && (
-                    <WithPermission
-                      permissions={{ permission: { terms: ["create"] } }}
-                      fallback={<Check />}
-                    >
-                      <span className="size-2.5 rounded-full bg-primary shrink-0" />
-                    </WithPermission>
-                  )}
-                </DropdownMenuItem>
-              </Tooltip>
-              <WithPermission
-                permissions={{ permission: { terms: ["create"] } }}
-              >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  tooltip="Edit Term"
-                  aria-label={`Edit ${t.name}`}
-                  startIcon={<Edit />}
-                  onClick={() => {
-                    void NiceModal.show(TermFormDialog, {
-                      editingId: t.id,
-                      onCreated: onSelectTerm,
-                    });
-                  }}
-                ></Button>
-              </WithPermission>
-            </div>
+                <span className="truncate flex-1">{t.name}</span>
+                {isSelected && <Check />}
+              </DropdownMenuItem>
+            </Tooltip>
           );
         })}
-        <WithPermission permissions={{ permission: { terms: ["create"] } }}>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() =>
-              NiceModal.show(TermFormDialog, {
-                editingId: null,
-                onCreated: onSelectTerm,
-              })
-            }
-          >
-            <Plus />
-            <span>New Term</span>
-          </DropdownMenuItem>
-        </WithPermission>
       </DropdownMenuContent>
     </DropdownMenu>
   );

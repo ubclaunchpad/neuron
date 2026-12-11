@@ -13,19 +13,16 @@ import {
 } from "react";
 
 import { Loader } from "@/components/utils/loader";
-import { usePermission } from "@/hooks/use-permission";
 import { clientApi } from "@/trpc/client";
 
 import { ClassDetailsAside } from "@/components/classes/list/class-details-aside";
 import { ClassesEmptyView } from "@/components/classes/list/classes-empty-view";
 import { ClassCategoriesNav } from "@/components/classes/list/content/class-categories-nav";
-import { TermSelect } from "@/components/classes/list/components/term-select";
+import { ClassesWorkspaceHeader } from "@/components/classes/list/components/classes-workspace-header";
 import {
   PageLayoutAside,
   PageLayoutContent,
   PageLayoutHeader,
-  PageLayoutHeaderContent,
-  PageLayoutHeaderTitle,
 } from "@/components/page-layout";
 import { ClassList } from "./content/class-list";
 import { ClassListSkeleton } from "./class-list-skeleton";
@@ -64,6 +61,7 @@ type ClassListViewProps = {
 export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [queryTerm, setQueryTerm] = useQueryState(
     "term",
     parseAsString.withDefault("current"),
@@ -97,8 +95,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       void setQueryTerm(linkedClass.termId);
     }
   }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
-
-  const canCreateTerm = usePermission({ permission: { terms: ["create"] } });
 
   // Load terms first
   const { data: terms, isPending: isLoadingTerms } =
@@ -189,19 +185,15 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   return (
     <Ctx.Provider value={contextValue}>
       <PageLayoutHeader>
-        <PageLayoutHeaderContent>
-          <PageLayoutHeaderTitle>Classes</PageLayoutHeaderTitle>
+        <ClassesWorkspaceHeader
+          view="classes"
+          termId={selectedTermId}
+          category={selectedCategory}
+          hasTerms={hasTerms}
+          onSelectTerm={handleSelectTerm}
+        />
 
-          {/* Only show term select if terms exist */}
-          {hasTerms && (
-            <TermSelect
-              disableIfSingle={!canCreateTerm}
-              className="self-justify-end"
-            />
-          )}
-        </PageLayoutHeaderContent>
-
-        <ClassCategoriesNav />
+        <ClassCategoriesNav onCategoryChange={setSelectedCategory} />
       </PageLayoutHeader>
 
       <PageLayoutAside>

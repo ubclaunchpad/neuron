@@ -14,13 +14,18 @@ export function getCategorySectionId(category: string) {
     .replace(/[^a-z0-9_-]/g, "")}`;
 }
 
-export function ClassCategoriesNav() {
+export function ClassCategoriesNav({
+  onCategoryChange,
+}: {
+  onCategoryChange?: (id: string | null) => void;
+}) {
   const { contentScrollRef } = useClassesPage();
 
   return (
     <Scrollspy
       targetRef={contentScrollRef}
       dataAttribute="section"
+      onActiveChange={onCategoryChange}
       className={cn(
         "flex gap-5 px-9 overflow-x-auto border-b border-border max-w-[100vw]",
         "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",

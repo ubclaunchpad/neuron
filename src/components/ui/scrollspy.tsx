@@ -13,6 +13,7 @@ type ScrollspyProps = {
   className?: string;
   /** Anchors are marked with `data-{dataAttribute}-anchor="<section id>"`. */
   dataAttribute?: string;
+  onActiveChange?: (id: string | null) => void;
 };
 
 /**
@@ -24,6 +25,7 @@ export function Scrollspy({
   targetRef,
   className,
   dataAttribute = "scrollspy",
+  onActiveChange,
 }: ScrollspyProps) {
   const selfRef = useRef<HTMLDivElement>(null);
 
@@ -48,6 +50,7 @@ export function Scrollspy({
         if (anchorIds[index] === id) anchor.setAttribute("data-active", "true");
         else anchor.removeAttribute("data-active");
       });
+      onActiveChange?.(id);
     };
 
     const setFragment = (id: string) => {
@@ -136,7 +139,7 @@ export function Scrollspy({
       window.clearTimeout(scrollTimeout);
       endProgrammaticScroll();
     };
-  }, [dataAttribute, targetRef]);
+  }, [dataAttribute, targetRef, onActiveChange]);
 
   return (
     <div data-slot="scrollspy" className={className} ref={selfRef}>

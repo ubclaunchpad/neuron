@@ -3,7 +3,8 @@
 import { useClassesPage } from "@/components/classes/list/class-list-view";
 import { ClassCard } from "@/components/classes/list/components/class-card";
 import type { ListClass } from "@/models/class";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
+import { scrollToElement } from "@/lib/dom";
 import { TypographyTitle } from "@/components/ui/typography";
 import { CLASS_CATEGORIES, DEFAULT_CLASS_CATEGORY } from "../../constants";
 import { getCategorySectionId } from "./class-categories-nav";
@@ -16,7 +17,17 @@ const CATEGORY_ORDER = new Map<ClassCategory, number>(
 );
 
 export function ClassList({ classes }: { classes: ListClass[] }) {
-  const { openAsideFor } = useClassesPage();
+  const { openAsideFor, contentScrollRef } = useClassesPage();
+
+  useLayoutEffect(() => {
+    const scroller = contentScrollRef.current;
+    const category = window.location.hash.slice(1);
+    if (!scroller || !category) return;
+    const section = scroller.querySelector<HTMLElement>(
+      `#${CSS.escape(category)}`,
+    );
+    if (section) scrollToElement(section, { scroller, behavior: "instant" });
+  }, [contentScrollRef]);
 
   // Group classes by category and sort groups by the configured category order
   const classesByCategory = useMemo(() => {

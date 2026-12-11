@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import type { EventClickInfo } from "@fullcalendar/react";
 import { toast } from "sonner";
 import { CalendarDays, MapPin, UserRound, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ClassesWorkspaceHeader } from "@/components/classes/list/components/classes-workspace-header";
 import {
   FullCalendarProvider,
   FullCalendar,
@@ -15,8 +17,6 @@ import {
   PageLayoutAside,
   PageLayoutContent,
   PageLayoutHeader,
-  PageLayoutHeaderContent,
-  PageLayoutHeaderTitle,
 } from "@/components/page-layout";
 import { SearchInput } from "@/components/members/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -53,17 +53,17 @@ const CALENDAR_VIEWS = {
 
 type VolunteerAssignmentsViewProps = {
   initialData: AssignmentSchedulesResult;
+  termName: string;
+  returnCategory?: string;
 };
 
-export function VolunteerAssignmentsView({
-  initialData,
-}: VolunteerAssignmentsViewProps) {
+export function VolunteerAssignmentsView(props: VolunteerAssignmentsViewProps) {
   return (
     <FullCalendarProvider>
       {USE_FAKE_VOLUNTEERS ? (
-        <AssignmentsCalendar initialData={initialData} />
+        <AssignmentsCalendar {...props} />
       ) : (
-        <LiveAssignmentsCalendar initialData={initialData} />
+        <LiveAssignmentsCalendar {...props} />
       )}
     </FullCalendarProvider>
   );
@@ -71,16 +71,31 @@ export function VolunteerAssignmentsView({
 
 function LiveAssignmentsCalendar({
   initialData,
+  ...navigation
 }: VolunteerAssignmentsViewProps) {
   const query = clientApi.assignment.schedules.useQuery(
     { termId: initialData.termId },
     { initialData },
   );
-  return <AssignmentsCalendar initialData={query.data} />;
+  return <AssignmentsCalendar initialData={query.data} {...navigation} />;
 }
 
-function AssignmentsCalendar({ initialData }: VolunteerAssignmentsViewProps) {
+function AssignmentsCalendar({
+  initialData,
+  termName,
+  returnCategory,
+}: VolunteerAssignmentsViewProps) {
   const utils = clientApi.useUtils();
+  const router = useRouter();
+  const selectTerm = useCallback(
+    (termId: string) => {
+      if (termId === initialData.termId) return;
+      const query = new URLSearchParams({ term: termId });
+      if (returnCategory) query.set("category", returnCategory);
+      router.push(`/classes/assignments?${query.toString()}`);
+    },
+    [router, initialData.termId, returnCategory],
+  );
   const { isNarrow, viewType } = useFullCalendarContext();
   const [preferredView, setPreferredView] = useState<
     typeof CalendarView.Week | typeof CalendarView.Day
@@ -310,11 +325,13 @@ function AssignmentsCalendar({ initialData }: VolunteerAssignmentsViewProps) {
       className="h-svh max-md:mr-0"
     >
       <PageLayoutHeader hideShadow className="shrink-0">
-        <PageLayoutHeaderContent className="flex-nowrap gap-3 px-5 before:hidden! sm:px-9">
-          <PageLayoutHeaderTitle className="min-w-0 flex-1 text-nowrap!">
-            Assign volunteers
-          </PageLayoutHeaderTitle>
-        </PageLayoutHeaderContent>
+        <ClassesWorkspaceHeader
+          view="planning"
+          termId={initialData.termId}
+          termName={termName}
+          category={returnCategory}
+          onSelectTerm={selectTerm}
+        />
         <FilterBar queryKey={FILTER_QUERY_KEY} className="px-5 pb-4 sm:px-9">
           <FilterBarRow>
             <SearchInput

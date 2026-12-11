@@ -7,6 +7,7 @@ import { TypographyPageTitle } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import CaretLeftIcon from "@public/assets/icons/caret-left.svg";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { NotificationInbox } from "./notifications/notification-inbox";
 import { SidebarTrigger } from "./ui/sidebar";
 
@@ -174,11 +175,15 @@ function PageLayoutHeader({
 function PageLayoutHeaderContent({
   className,
   showBackButton,
+  backHref,
+  backLabel = "Go back",
   hideInbox,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showBackButton?: boolean;
+  backHref?: React.ComponentProps<typeof Link>["href"];
+  backLabel?: string;
   hideInbox?: boolean;
 }) {
   const router = useRouter();
@@ -198,10 +203,17 @@ function PageLayoutHeaderContent({
           variant="ghost"
           size="icon"
           className="size-7 self-justify-start"
-          aria-label="Go back"
-          onClick={() => router.back()}
+          aria-label={backLabel}
+          asChild={!!backHref}
+          onClick={backHref ? undefined : () => router.back()}
         >
-          <CaretLeftIcon />
+          {backHref ? (
+            <Link href={backHref}>
+              <CaretLeftIcon />
+            </Link>
+          ) : (
+            <CaretLeftIcon />
+          )}
         </Button>
       )}
 

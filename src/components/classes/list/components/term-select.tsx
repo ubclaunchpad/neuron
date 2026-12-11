@@ -19,17 +19,21 @@ import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import NiceModal from "@ebay/nice-modal-react";
 import { Check, ChevronDown, Edit, Plus } from "lucide-react";
-import { useClassesPage } from "../class-list-view";
 import { useEffect } from "react";
 
 export function TermSelect({
+  selectedTermId,
+  onSelectTerm,
+  selectedTermName,
   disableIfSingle,
   className,
 }: {
+  selectedTermId: string | null;
+  onSelectTerm: (termId: string) => void;
+  selectedTermName?: string;
   disableIfSingle?: boolean;
   className?: string;
 }) {
-  const { selectedTermId, setSelectedTermId } = useClassesPage();
   const {
     data: terms,
     isPending: isLoadingTerms,
@@ -41,21 +45,22 @@ export function TermSelect({
   useEffect(() => {
     const selectedTerm = terms?.find((t) => t.id === selectedTermId);
     if (selectedTermId && !selectedTerm && terms?.[0] && !isRefetching)
-      setSelectedTermId(terms[0].id);
-  }, [terms, selectedTermId, setSelectedTermId]);
+      onSelectTerm(terms[0].id);
+  }, [terms, selectedTermId, onSelectTerm, isRefetching]);
 
   // Show loading skeleton while terms are loading
-  if (isLoadingTerms || !selectedTermId) {
+  if ((isLoadingTerms && !selectedTermName) || !selectedTermId) {
     return <Skeleton className={cn("h-10 w-60", className)} />;
   }
 
   // Don't render if no terms
-  if (!terms?.length) {
+  if (!isLoadingTerms && !terms?.length) {
     return null;
   }
 
-  const isDisabled = disableIfSingle && terms.length <= 1;
-  const selectedTerm = terms.find((t) => t.id === selectedTermId);
+  const isDisabled =
+    isLoadingTerms || (disableIfSingle && (terms?.length ?? 0) <= 1);
+  const selectedTerm = terms?.find((t) => t.id === selectedTermId);
 
   return (
     <DropdownMenu>
@@ -79,14 +84,14 @@ export function TermSelect({
               className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
             >
               <span className="truncate text-left">
-                {selectedTerm?.name ?? "Select term"}
+                {selectedTerm?.name ?? selectedTermName ?? "Select term"}
               </span>
             </Button>
           </DropdownMenuTrigger>
         </span>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-80">
-        {terms.map((t) => {
+        {terms?.map((t) => {
           const isSelected = t.id === selectedTermId;
           return (
             <div key={t.id} className="flex gap-0.5 items-center-safe">
@@ -100,7 +105,7 @@ export function TermSelect({
               >
                 <DropdownMenuItem
                   className="min-w-0 flex-1"
-                  onSelect={() => setSelectedTermId(t.id)}
+                  onSelect={() => onSelectTerm(t.id)}
                 >
                   <span className="truncate flex-1">{t.name}</span>
                   {isSelected && (
@@ -127,7 +132,7 @@ export function TermSelect({
                   onClick={() => {
                     void NiceModal.show(TermFormDialog, {
                       editingId: t.id,
-                      onCreated: setSelectedTermId,
+                      onCreated: onSelectTerm,
                     });
                   }}
                 ></Button>
@@ -141,7 +146,7 @@ export function TermSelect({
             onSelect={() =>
               NiceModal.show(TermFormDialog, {
                 editingId: null,
-                onCreated: setSelectedTermId,
+                onCreated: onSelectTerm,
               })
             }
           >

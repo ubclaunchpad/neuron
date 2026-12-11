@@ -48,12 +48,6 @@ export const navbarItems = [
     permissions: { permission: { shifts: ["view"] } },
   },
   {
-    href: "/assignments",
-    label: "Assign volunteers",
-    icon: ScheduleIcon,
-    permissions: { permission: { classes: ["update"] } },
-  },
-  {
     href: "/coverage",
     label: "Coverage Requests",
     icon: CoverageIcon,

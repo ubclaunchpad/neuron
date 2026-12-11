@@ -1,7 +1,6 @@
 import NiceModal from "@ebay/nice-modal-react";
 import ClassIcon from "@public/assets/icons/nav/classes.svg";
 import { CalendarOffIcon, Plus } from "lucide-react";
-import Link from "next/link";
 import { Button } from "../../ui/button";
 import {
   Empty,
@@ -19,10 +18,11 @@ export function ClassesEmptyView() {
   const canCreateClasses = usePermission({
     permission: { classes: ["create"] },
   });
-  const { selectedTermId, hasTerms, setSelectedTermId } = useClassesPage();
+  const canCreateTerms = usePermission({ permission: { terms: ["create"] } });
+  const { hasTerms, setSelectedTermId } = useClassesPage();
 
-  if (!canCreateClasses) {
-    return "No classes found.";
+  if (hasTerms ? !canCreateClasses : !canCreateTerms) {
+    return hasTerms ? "No classes found." : "No terms found.";
   }
 
   return (
@@ -33,24 +33,13 @@ export function ClassesEmptyView() {
         </EmptyMedia>
         <EmptyTitle>No {hasTerms ? "Classes" : "Terms"} Yet</EmptyTitle>
         <EmptyDescription>
-          You haven&apos;t created any {hasTerms ? "classes" : "terms"} yet. Get
-          started by creating your first {hasTerms ? "class" : "term"}.
+          {hasTerms
+            ? "Use Create Class above to add your first class for this term."
+            : "You haven't created any terms yet. Get started by creating your first term."}
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        {hasTerms ? (
-          <Button asChild variant="outline">
-            <Link
-              href={{
-                pathname: "classes/edit",
-                query: { term: selectedTermId },
-              }}
-            >
-              <Plus />
-              <span>Create Class</span>
-            </Link>
-          </Button>
-        ) : (
+      {!hasTerms && (
+        <EmptyContent>
           <Button
             onClick={() =>
               NiceModal.show(TermFormDialog, {
@@ -63,8 +52,8 @@ export function ClassesEmptyView() {
             <Plus />
             <span>Create Term</span>
           </Button>
-        )}
-      </EmptyContent>
+        </EmptyContent>
+      )}
     </Empty>
   );
 }

@@ -42,10 +42,17 @@ jobs:
         env:
           RELEASE_TYPE: ${{ inputs.release_type }}
         run: |
-          # Match the repository's unprefixed stable SemVer tags.
-          latest_tag=$(git tag --list | sed -nE '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/p' | sort -V | tail -n 1)
-          latest_tag=${latest_tag:-0.0.0}
-          IFS=. read -r major minor patch <<< "$latest_tag"
+          # Accept both legacy bare tags and v-prefixed stable SemVer tags.
+          latest_version=$(git tag --list | sed -nE 's/^v?((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$/\1/p' | sort -V | tail -n 1)
+          previous_tag=""
+          if [ -n "$latest_version" ]; then
+            if git show-ref --verify --quiet "refs/tags/v$latest_version"; then
+              previous_tag="v$latest_version"
+            else
+              previous_tag="$latest_version"
+            fi
+          fi
+          IFS=. read -r major minor patch <<< "${latest_version:-0.0.0}"
 
           case "$RELEASE_TYPE" in
             major) major=$((major + 1)); minor=0; patch=0 ;;
@@ -54,7 +61,8 @@ jobs:
             *) echo "Invalid release type: $RELEASE_TYPE" >&2; exit 1 ;;
           esac
 
-          echo "tag=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+          echo "tag=v$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -85,3 +93,21 @@ jobs:
         run: |
           git tag "$RELEASE_TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$RELEASE_TAG"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
+        run: |
+          notes_args=()
+          if [ -n "$PREVIOUS_TAG" ]; then
+            notes_args+=(--notes-start-tag "$PREVIOUS_TAG")
+          fi
+          gh release create "$RELEASE_TAG" \
+            --verify-tag \
+            --title "$RELEASE_TAG" \
+            --generate-notes \
+            --latest \
+            "${notes_args[@]}"

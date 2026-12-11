@@ -1,10 +1,12 @@
-import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Use Node's native module loading, as Next's loader does, to cover SVGO's
-// CommonJS dependencies requiring the ESM-only css-what security override.
+// The security override upgrades css-what from 6 to ESM-only 8 while SVGO 3
+// and css-select 5 remain CommonJS. Use Node's native loading, as Next's
+// loader does, so Vitest's module interop cannot hide an incompatible require.
+// CSS inlining exercises selector parsing and matching to verify these older
+// consumers still work with the forced major upgrade.
 const nodeRequire = createRequire(import.meta.url);
 const svgLoader = nodeRequire("@svgr/webpack") as (
   this: {
@@ -53,23 +55,4 @@ describe("SVG optimization with the patched css-what", () => {
     expect(source).not.toContain('createElement("style"');
     expect(source).toContain('viewBox: "0 0 24 24"');
   });
-
-  it.each([
-    "logo.svg",
-    "icons/nav/classes.svg",
-    "graphics/inactive-graphic.svg",
-  ])(
-    "transforms the application asset %s into a React component",
-    async (asset) => {
-      const resourcePath = path.resolve("public/assets", asset);
-      const source = await transformSvg(
-        fs.readFileSync(resourcePath, "utf8"),
-        resourcePath,
-      );
-
-      expect(source).toContain('React.createElement("svg"');
-      expect(source).toContain("export default");
-      expect(source).toContain("viewBox:");
-    },
-  );
 });

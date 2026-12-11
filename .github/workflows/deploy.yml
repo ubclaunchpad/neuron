@@ -83,7 +83,6 @@ jobs:
           cache-to: type=gha,mode=max
           tags: |
             ghcr.io/ubclaunchpad/neuron:latest
-            ghcr.io/ubclaunchpad/neuron:${{ github.ref_name }}
             ghcr.io/ubclaunchpad/neuron:${{ github.sha }}
             ghcr.io/ubclaunchpad/neuron:${{ steps.release.outputs.tag }}
 

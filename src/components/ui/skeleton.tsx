@@ -116,8 +116,6 @@ function SkeletonAside() {
         <Skeleton className="h-7 w-3/5" />
       </AsideHeader>
 
-      <Separator />
-
       <AsideBody>
         <AsideSection>
           <AsideSectionContent>

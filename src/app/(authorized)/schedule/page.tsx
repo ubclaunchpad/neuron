@@ -16,6 +16,10 @@ import { ScheduleViewControls } from "@/components/schedule/schedule-view-contro
 import { ScheduleNavigationProvider } from "@/components/schedule/schedule-navigation-context";
 import { parseAsString, useQueryState } from "nuqs";
 import { ScheduleCalendarView } from "./schedule-calendar-view";
+import { WithPermission } from "@/components/utils/with-permission";
+import { Button } from "@/components/ui/button";
+import { UserPlus } from "lucide-react";
+import Link from "next/link";
 
 export default function SchedulePage() {
   const [shiftId, setShiftId] = useQueryState("shiftId", parseAsString);
@@ -34,6 +38,15 @@ export default function SchedulePage() {
               <PageLayoutHeaderContent className="items-center">
                 <PageLayoutHeaderTitle>Schedule</PageLayoutHeaderTitle>
                 <ScheduleViewControls />
+                <WithPermission
+                  permissions={{ permission: { classes: ["update"] } }}
+                >
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/assignments">
+                      <UserPlus /> Assign volunteers
+                    </Link>
+                  </Button>
+                </WithPermission>
               </PageLayoutHeaderContent>
               <SchedulePageControls />
             </PageLayoutHeader>

@@ -1,6 +1,6 @@
 "use client";
 
-import type * as React from "react";
+import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -8,37 +8,70 @@ import CloseIcon from "@public/assets/icons/close.svg";
 import { usePageAside } from "./page-layout";
 import { TypographyTitle } from "./ui/typography";
 
+const AsideContext = React.createContext<{
+  isScrolled: boolean;
+  setIsScrolled: (scrolled: boolean) => void;
+  hideClose: boolean;
+} | null>(null);
+
+function useAside() {
+  const context = React.useContext(AsideContext);
+  if (!context)
+    throw new Error("Aside components must be inside AsideContainer");
+  return context;
+}
+
 function AsideContainer({
   className,
   children,
-  hideClose,
+  hideClose = false,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { hideClose?: boolean }) {
+  const [isScrolled, setIsScrolled] = React.useState(false);
+  const context = React.useMemo(
+    () => ({ isScrolled, setIsScrolled, hideClose }),
+    [isScrolled, hideClose],
+  );
+
   return (
-    <div
-      data-slot="aside-container"
-      className={cn(
-        "pt-[4.25rem] pr-9 pb-9 pl-5 gap-6 space-y-5 relative",
-        className,
-      )}
-      {...props}
-    >
-      {!hideClose && <AsideClose className="absolute top-8 right-6" />}
-      {children}
-    </div>
+    <AsideContext.Provider value={context}>
+      <div
+        data-slot="aside-container"
+        className={cn(
+          "relative flex h-full min-h-0 flex-col [--aside-padding-left:1.25rem] [--aside-padding-right:2.25rem]",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </AsideContext.Provider>
   );
 }
 
 function AsideHeader({
   className,
+  children,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const { isScrolled, hideClose } = useAside();
+
   return (
     <div
       data-slot="aside-header"
-      className={cn("space-y-2", className)}
+      data-scrolled={isScrolled}
+      className={cn(
+        "relative z-10 shrink-0 bg-background pt-[4.25rem] pr-(--aside-padding-right) pb-5 pl-(--aside-padding-left) transition-shadow duration-150 after:pointer-events-none after:absolute after:left-(--aside-padding-left) after:right-(--aside-padding-right) after:bottom-0 after:h-px after:bg-border after:transition-[left,right] after:duration-150",
+        isScrolled && "shadow-bottom after:inset-x-0",
+        className,
+      )}
       {...props}
-    />
+    >
+      <div data-slot="aside-heading" className="space-y-2 pb-2">
+        {children}
+      </div>
+      {!hideClose && <AsideClose className="absolute top-8 right-6" />}
+    </div>
   );
 }
 
@@ -90,12 +123,29 @@ function AsideClose({
 
 function AsideBody({
   className,
+  onScroll,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const { setIsScrolled } = useAside();
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const body = bodyRef.current;
+    if (body) setIsScrolled(body.scrollTop > 0);
+  }, [setIsScrolled]);
+
   return (
     <div
+      ref={bodyRef}
       data-slot="aside-body"
-      className={cn("space-y-6", className)}
+      className={cn(
+        "min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-(--aside-padding-right) pb-9 pl-(--aside-padding-left)",
+        className,
+      )}
+      onScroll={(event) => {
+        setIsScrolled(event.currentTarget.scrollTop > 0);
+        onScroll?.(event);
+      }}
       {...props}
     />
   );

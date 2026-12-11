@@ -50,16 +50,14 @@ export function ShiftDetailsAside() {
   const volunteers = "volunteers" in shift ? shift.volunteers : [];
 
   return (
-    <AsideContainer>
-      <AsideHeader className="border-0">
+    <AsideContainer key={shift.id}>
+      <AsideHeader>
         <AsideDescription>{formatWeekdayDate(shift.startAt)}</AsideDescription>
         <AsideDescription>
           {formatTimeRange(shift.startAt, shift.endAt)}
         </AsideDescription>
         <AsideTitle>{shift.class.name}</AsideTitle>
       </AsideHeader>
-
-      <Separator />
 
       <AsideBody>
         <AsideSection>

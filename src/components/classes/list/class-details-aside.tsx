@@ -72,8 +72,8 @@ export function ClassDetailsAside() {
   }
 
   return (
-    <AsideContainer>
-      <AsideHeader className="border-0">
+    <AsideContainer key={classData.id}>
+      <AsideHeader>
         <AsideTitle>{classData.name}</AsideTitle>
         <AsideDescription>
           {classData.category}

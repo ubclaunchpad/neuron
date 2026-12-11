@@ -1,4 +1,5 @@
 import { env } from "@/env";
+import { AssignmentService } from "../services/entity/assignmentService";
 import type { Session } from "@/lib/auth";
 import {
   asClass,
@@ -64,6 +65,7 @@ export type NeuronCradle = {
   imageService: IImageService;
   emailService: IEmailService;
   classService: IClassService;
+  assignmentService: AssignmentService;
   // cacheService: ICacheService;
   userService: IUserService;
   volunteerService: IVolunteerService;
@@ -106,6 +108,7 @@ const registerServices = (container: NeuronContainer) => {
     imageService: asClass<IImageService>(ImageService).singleton(),
     emailService: asClass<IEmailService>(EmailService).singleton(),
     classService: asClass<IClassService>(ClassService).scoped(),
+    assignmentService: asClass(AssignmentService).scoped(),
     shiftService: asClass<IShiftService>(ShiftService).scoped(),
     userService: asClass<IUserService>(UserService).singleton(),
     volunteerService: asClass<IVolunteerService>(VolunteerService).singleton(),

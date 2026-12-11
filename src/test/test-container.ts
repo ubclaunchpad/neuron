@@ -13,6 +13,7 @@ import type { IImageService } from "@/server/services/imageService";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import type { IJobService } from "@/server/services/jobService";
 import { getTestDb } from "./test-db";
+import { AssignmentService } from "@/server/services/entity/assignmentService";
 import { MockEmailService } from "./mocks/mock-email-service";
 import { MockImageService } from "./mocks/mock-image-service";
 import { MockCurrentSessionService } from "./mocks/mock-current-session-service";
@@ -100,6 +101,7 @@ export function createTestContainer(
 
     // Real services with test DB
     classService: asClass<IClassService>(ClassService).scoped(),
+    assignmentService: asClass(AssignmentService).scoped(),
     shiftService: asClass<IShiftService>(ShiftService).scoped(),
     userService: asClass<IUserService>(UserService).singleton(),
     volunteerService: asClass<IVolunteerService>(VolunteerService).singleton(),
@@ -107,12 +109,15 @@ export function createTestContainer(
     coverageService: asClass<ICoverageService>(CoverageService).scoped(),
 
     // Notification services (mocked)
-    notificationService:
-      asClass<INotificationService>(MockNotificationService).singleton(),
-    preferenceService:
-      asClass<IPreferenceService>(MockPreferenceService).singleton(),
-    notificationEventService:
-      asClass<INotificationEventService>(MockNotificationEventService).singleton(),
+    notificationService: asClass<INotificationService>(
+      MockNotificationService,
+    ).singleton(),
+    preferenceService: asClass<IPreferenceService>(
+      MockPreferenceService,
+    ).singleton(),
+    notificationEventService: asClass<INotificationEventService>(
+      MockNotificationEventService,
+    ).singleton(),
   });
 
   return container;

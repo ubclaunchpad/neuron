@@ -3,6 +3,16 @@
   margin-inline-end: 0 !important;
 }
 
+/* Lower nonmatches on their positioned wrapper; matches retain native stacking. */
+.calendar-body [role="listitem"]:has(> .calendar-event-muted) {
+  z-index: 0 !important;
+}
+
+/* Single-day cards extend to the calendar edge without a column separator gap. */
+.calendar-day-body .calendar-event-card {
+  margin-inline-end: 0;
+}
+
 /* Match only the card's own content without changing event geometry. */
 .calendar-event-card:has(> div > [data-event-selected="true"]) {
   border-color: var(--primary);

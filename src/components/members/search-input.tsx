@@ -14,10 +14,14 @@ export function SearchInput({
   query,
   onQueryChange,
   className,
+  placeholder = "Search by name or email...",
+  inputLabel,
   ...rest
 }: React.ComponentProps<"div"> & {
   query: string;
   onQueryChange: (value: string) => void;
+  placeholder?: string;
+  inputLabel?: string;
 }) {
   const [internalQuery, setInternalQuery] = useState(query);
   const [debouncedQuery, isDebouncing, setDebouncedInstantly] =
@@ -44,12 +48,14 @@ export function SearchInput({
       <InputGroupInput
         value={internalQuery}
         onChange={(e) => setInternalQuery(e.currentTarget.value)}
-        placeholder="Search by name or email..."
+        placeholder={placeholder}
+        aria-label={inputLabel}
       />
 
       <InputGroupAddon align="inline-end">
         <InputGroupButton
           variant="ghost"
+          aria-label="Clear search"
           size="icon-xs"
           className={cn(
             "transition-opacity",

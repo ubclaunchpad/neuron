@@ -14,6 +14,7 @@ import type {
   DayLaneInfo,
   EventClickInfo,
   EventDisplayInfo,
+  MountInfo,
   NowIndicatorHeaderInfo,
   NowIndicatorLineInfo,
   PluginInput,
@@ -112,14 +113,19 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",
     tableHeaderClass: "[&_[role=cell]]:hidden!",
-    tableBodyClass: cn("calendar-body", TIME_GRID_GUTTER_CLASS),
+    tableBodyClass: "calendar-body calendar-day-body pl-7",
+    // The weekday navigation spans the whole header, including the body's gutter.
+    fillerClass: ({ inTableHeader }) => (inTableHeader ? "hidden!" : ""),
   },
 };
 
 const toHour12 = (hour: number) => hour % 12 || 12;
 
-const getEventColor = (title: string) =>
-  createPrng(title).shuffle(backgroundColors)[0]!;
+// Views can supply an accent while keeping the shared event card rendering.
+const getEventColor = (title: string, accentColor?: unknown) =>
+  typeof accentColor === "string"
+    ? accentColor
+    : createPrng(title).shuffle(backgroundColors)[0]!;
 
 function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
   return start && !allDay ? formatTimeRange(start, end ?? start) : "";
@@ -144,7 +150,7 @@ function getDayHeaderClass(info: DayHeaderInfo) {
     GRID_COLUMN_BORDER,
     info.isToday &&
       "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
-    isOddDay(info.dow, FIRST_DAY_OF_WEEK) && "bg-muted",
+    isOddDay(info.dow, info.view.currentStart.getDay()) && "bg-muted",
   );
 }
 
@@ -162,6 +168,25 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
     );
   }
   return <WeekHeaderContent info={info} />;
+}
+
+function renderWeekdayOnlyHeader(info: DayHeaderInfo) {
+  if (info.view.type === CalendarView.Day) {
+    return (
+      <DayViewHeader
+        currentDate={toPlainDate(info.view.calendar, info.date)}
+        showDate={false}
+      />
+    );
+  }
+  return <WeekHeaderContent info={info} showDate={false} />;
+}
+
+function labelWeekdayOnlyHeader({ el, date }: MountInfo<DayHeaderInfo>) {
+  el.closest('[role="columnheader"]')?.setAttribute(
+    "aria-label",
+    formatWeekday(date, "long"),
+  );
 }
 
 function getDayLaneClass(info: DayLaneInfo) {
@@ -270,6 +295,10 @@ type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
   selectedEventId?: string | null;
   /** null waits for a selected event's time; undefined keeps the 8 AM default. */
   initialScrollTime?: string | null;
+  /** Compose a responsive calendar without duplicating the shared width detection. */
+  responsiveViews?: { wide: string; narrow: string };
+  /** Label recurring schedules by weekday, without exposing placeholder dates. */
+  weekdayOnly?: boolean;
 };
 
 export function FullCalendar({
@@ -337,6 +366,8 @@ function FullCalendarBody({
   views,
   initialView,
   initialScrollTime,
+  responsiveViews,
+  weekdayOnly = false,
   slotMinHeight = 40,
   viewDidMount: onViewDidMount,
   viewWillUnmount: onViewWillUnmount,
@@ -344,7 +375,8 @@ function FullCalendarBody({
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
-  const { controller, setIsNarrow, viewType } = useFullCalendarContext();
+  const { controller, isNarrow, setIsNarrow, viewType } =
+    useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -352,6 +384,13 @@ function FullCalendarBody({
     (ViewDisplayInfo & { el: HTMLElement }) | null
   >(null);
   const initializedViews = useRef(new WeakSet<HTMLElement>());
+
+  useLayoutEffect(() => {
+    const view = controller.view;
+    if (!responsiveViews || !view) return;
+    const nextView = isNarrow ? responsiveViews.narrow : responsiveViews.wide;
+    if (view.type !== nextView) view.calendar.changeView(nextView);
+  }, [controller, viewType, isNarrow, responsiveViews]);
 
   const handleViewDidMount = useCallback(
     (info: ViewDisplayInfo & { el: HTMLElement }) => {
@@ -482,7 +521,10 @@ function FullCalendarBody({
         dayHeaderRowClass="calendar-header-row"
         dayHeaderInnerClass="block w-full max-w-full p-0"
         dayHeaderClass={getDayHeaderClass}
-        dayHeaderContent={renderDayHeaderContent}
+        dayHeaderContent={
+          weekdayOnly ? renderWeekdayOnlyHeader : renderDayHeaderContent
+        }
+        dayHeaderDidMount={weekdayOnly ? labelWeekdayOnlyHeader : undefined}
         dayLaneClass={getDayLaneClass}
         dayLaneInnerClass="m-0"
         dayCellClass={getDayCellClass}
@@ -518,23 +560,47 @@ function FullCalendarBody({
   );
 }
 
-function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
+function WeekHeaderContent({
+  info,
+  showDate = true,
+}: {
+  info: DayHeaderInfo;
+  showDate?: boolean;
+}) {
   const dayName = formatWeekday(info.date, "long");
   const dayNameShort = formatWeekday(info.date, "short");
 
   return (
     <div className="w-full p-2 pt-3 text-left font-normal">
-      <div
-        className={cn(
-          "font-display text-lg",
-          info.isToday && "font-bold text-primary",
-        )}
-      >
-        {info.dayNumberText || info.date.getDate()}
-      </div>
+      {showDate && (
+        <div
+          className={cn(
+            "font-display text-lg",
+            info.isToday && "font-bold text-primary",
+          )}
+        >
+          {info.dayNumberText || info.date.getDate()}
+        </div>
+      )}
       <div className={cn("truncate", info.isToday && "font-bold text-primary")}>
-        <span className="hidden md:inline">{dayName}</span>
-        <span className="md:hidden">{dayNameShort}</span>
+        <span
+          className={
+            !showDate && info.view.type === CalendarView.Day
+              ? undefined
+              : "hidden md:inline"
+          }
+        >
+          {dayName}
+        </span>
+        <span
+          className={
+            !showDate && info.view.type === CalendarView.Day
+              ? "hidden"
+              : "md:hidden"
+          }
+        >
+          {dayNameShort}
+        </span>
       </div>
     </div>
   );
@@ -544,7 +610,10 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
-  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const color = useMemo(
+    () => getEventColor(event.title, event.extendedProps.accentColor),
+    [event.title, event.extendedProps.accentColor],
+  );
   const timeRangeLabel = getEventTimeLabel(event);
 
   return (
@@ -580,8 +649,15 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
-  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const color = useMemo(
+    () => getEventColor(event.title, event.extendedProps.accentColor),
+    [event.title, event.extendedProps.accentColor],
+  );
   const timeRangeLabel = getEventTimeLabel(event);
+  const staffingLabel =
+    typeof event.extendedProps.staffingLabel === "string"
+      ? event.extendedProps.staffingLabel
+      : null;
 
   const [innerEventRef, innerEventBounds] = useMeasure();
   const [titleRef, titleBounds] = useMeasure();
@@ -599,7 +675,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
     16 /* 1rem */ * 0.875 /* font-size */ * 1.35; /* line-height */
   const mostTitleLines = Math.max(
     1,
-    Math.floor(innerEventHeight / titleLineHeight),
+    Math.floor((innerEventHeight - (staffingLabel ? 28 : 0)) / titleLineHeight),
   );
 
   const timeLineHeight = 3 /* size-3 */ * 4; /* 0.25rem */
@@ -612,8 +688,13 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
       data-event-selected={isSelected}
       className={cn(
         "flex h-full max-w-full flex-row gap-1 overflow-hidden px-1",
-        mostTitleLines === 1 ? "py-0.5" : "pt-1 pb-3",
+        staffingLabel ? "py-1" : mostTitleLines === 1 ? "py-0.5" : "pt-1 pb-3",
       )}
+      title={
+        staffingLabel
+          ? `${event.title} · ${timeRangeLabel} · ${staffingLabel}`
+          : undefined
+      }
     >
       {isSelected && <span className="sr-only">Selected</span>}
       <div
@@ -633,7 +714,10 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
           style={{ "--line-clamp": mostTitleLines } as React.CSSProperties}
           lang="en"
           className={cn(
-            "shrink-0 text-sm wrap-break-word hyphens-auto",
+            "shrink-0 text-sm",
+            staffingLabel
+              ? "break-normal hyphens-none"
+              : "wrap-break-word hyphens-auto",
             mostTitleLines === 1 && "leading-[0.85]",
             // This is the equivalent of line-clamp-[--line-clamp]
             // however, this is not legal in tailwind so we have to do this workaround
@@ -651,6 +735,11 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
           <Clock className="inline size-3" />
           <span className="truncate text-xs leading-3">{timeRangeLabel}</span>
         </div>
+        {staffingLabel && (
+          <span className="mt-1 shrink-0 truncate text-xs leading-3 font-medium">
+            {staffingLabel}
+          </span>
+        )}
       </div>
     </div>
   );

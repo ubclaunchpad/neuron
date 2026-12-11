@@ -1,4 +1,5 @@
 import { Avatar } from "@/components/primitives/avatar";
+import type { ReactNode } from "react";
 
 export type UserListItem = {
   id: string;
@@ -6,6 +7,7 @@ export type UserListItem = {
   email?: string | null;
   image?: string | null;
   subtitle?: string | null;
+  nameSuffix?: ReactNode;
 };
 
 export function UserList({
@@ -29,8 +31,9 @@ export function UserList({
             fallbackText={user.fullName}
           />
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium leading-none mb-0.5">
-              {user.fullName}
+            <div className="mb-0.5 flex items-center gap-1.5 text-sm font-medium leading-none">
+              <span className="min-w-0 truncate">{user.fullName}</span>
+              {user.nameSuffix}
             </div>
             {user.email && (
               <div className="truncate text-xs text-muted-foreground">

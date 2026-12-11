@@ -96,8 +96,12 @@ function useFilterBarContext() {
 }
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
-  const [values] = useQueryState(queryKey, filterBarParser);
+  const [values] = useFilterBarState(queryKey);
   return values ?? {};
+}
+
+export function useFilterBarState(queryKey: string) {
+  return useQueryState(queryKey, filterBarParser);
 }
 
 function FilterBar({
@@ -351,7 +355,7 @@ function FilterBarTrigger({ className }: { className?: string }) {
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-45 p-1"
+        className="w-max min-w-45 p-1"
         align="start"
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
@@ -695,7 +699,7 @@ function FilterBarAdd({ className }: { className?: string }) {
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-45 p-1"
+        className="w-max min-w-45 p-1"
         align="start"
         onCloseAutoFocus={(event) => event.preventDefault()}
       >

@@ -10,6 +10,7 @@ import { volunteerRouter } from "@/server/api/routers/volunteer-router";
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 import { notificationRouter } from "./routers/notification-router";
 import { storageRouter } from "./routers/storage-router";
+import { assignmentRouter } from "./routers/assignment-router";
 
 /**
  * This is the primary router for your server.
@@ -17,6 +18,7 @@ import { storageRouter } from "./routers/storage-router";
  * All routers added in /api/routers should be manually added here.
  */
 export const appRouter = createTRPCRouter({
+  assignment: assignmentRouter,
   volunteer: volunteerRouter,
   class: classRouter,
   shift: shiftRouter,

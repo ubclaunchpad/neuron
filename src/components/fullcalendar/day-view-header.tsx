@@ -9,12 +9,16 @@ import { useFullCalendarContext } from "./fullcalendar-context";
 
 export function DayViewHeader({
   currentDate,
+  showDate = true,
 }: {
   currentDate: Temporal.PlainDate;
+  showDate?: boolean;
 }) {
   const { controller } = useFullCalendarContext();
 
-  const offset = (currentDate.dayOfWeek - FIRST_DAY_OF_WEEK + 7) % 7;
+  const firstDay =
+    controller.view?.calendar.getOption("firstDay") ?? FIRST_DAY_OF_WEEK;
+  const offset = (currentDate.dayOfWeek - firstDay + 7) % 7;
   const weekStart = currentDate.subtract({ days: offset });
 
   return (
@@ -27,6 +31,8 @@ export function DayViewHeader({
           <Button
             key={curDate.toString()}
             variant="ghost"
+            aria-label={formatWeekday(curDate, "long")}
+            aria-pressed={isSelected}
             onClick={() => controller.gotoDate(curDate.toString())}
             className={cn(
               "relative block h-[unset]! flex-1 rounded-none p-2! pt-3! text-center transition-none",
@@ -34,14 +40,16 @@ export function DayViewHeader({
                 "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:content-['']",
             )}
           >
-            <div
-              className={cn(
-                "font-display text-lg font-normal",
-                isSelected && "font-bold text-primary",
-              )}
-            >
-              {curDate.day}
-            </div>
+            {showDate && (
+              <div
+                className={cn(
+                  "font-display text-lg font-normal",
+                  isSelected && "font-bold text-primary",
+                )}
+              >
+                {curDate.day}
+              </div>
+            )}
             <div
               className={cn(
                 "font-normal",

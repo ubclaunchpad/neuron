@@ -58,14 +58,12 @@ export function CoverageAside() {
   const volunteers = coverateRequestData.shift.volunteers;
 
   return (
-    <AsideContainer>
-      <AsideHeader className="border-0">
+    <AsideContainer key={coverateRequestData.id}>
+      <AsideHeader>
         <AsideDescription>{shiftDate}</AsideDescription>
         <AsideDescription>{shiftTimeRange}</AsideDescription>
         <AsideTitle>{coverateRequestData.shift.class.name}</AsideTitle>
       </AsideHeader>
-
-      <Separator />
 
       <AsideBody>
         <AsideSection>

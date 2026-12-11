@@ -48,6 +48,12 @@ export const navbarItems = [
     permissions: { permission: { shifts: ["view"] } },
   },
   {
+    href: "/assignments",
+    label: "Assign volunteers",
+    icon: ScheduleIcon,
+    permissions: { permission: { classes: ["update"] } },
+  },
+  {
     href: "/coverage",
     label: "Coverage Requests",
     icon: CoverageIcon,
@@ -71,7 +77,12 @@ export const navbarItems = [
   //   icon: LogIcon,
   //   permissions: { permission: { logs: ["view"] } },
   // },
-];
+] satisfies {
+  href: string;
+  label: string;
+  icon: typeof ScheduleIcon;
+  permissions?: Permissions;
+}[];
 
 function ProfileCard() {
   const { user } = useAuth();
@@ -192,10 +203,7 @@ export function AppNavbar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
               {navbarItems.map((item) => (
-                <WithPermission
-                  key={item.href}
-                  permissions={item.permissions as Permissions}
-                >
+                <WithPermission key={item.href} permissions={item.permissions}>
                   <ActiveContext url={item.href}>
                     {({ isActive }) => (
                       <SidebarMenuItem>

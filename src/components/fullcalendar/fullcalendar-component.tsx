@@ -588,12 +588,12 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const [innerEventHeight, setInnerEventHeight] = useState(0);
   const [titleHeight, setTitleHeight] = useState(0);
 
-  useEffect(() => {
-    if (innerEventBounds.height) setInnerEventHeight(innerEventBounds.height);
-  }, [innerEventBounds.height]);
-  useEffect(() => {
-    if (titleBounds.height) setTitleHeight(titleBounds.height);
-  }, [titleBounds.height]);
+  if (innerEventBounds.height && innerEventBounds.height !== innerEventHeight) {
+    setInnerEventHeight(innerEventBounds.height);
+  }
+  if (titleBounds.height && titleBounds.height !== titleHeight) {
+    setTitleHeight(titleBounds.height);
+  }
 
   const titleLineHeight =
     16 /* 1rem */ * 0.875 /* font-size */ * 1.35; /* line-height */

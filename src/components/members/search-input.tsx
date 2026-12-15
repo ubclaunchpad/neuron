@@ -27,9 +27,11 @@ export function SearchInput({
   useEffect(() => {
     if (query != debouncedQuery) onQueryChange(debouncedQuery);
   }, [debouncedQuery]);
-  useEffect(() => {
-    if (internalQuery != query) setInternalQuery(query);
-  }, [query]);
+  const [previousQuery, setPreviousQuery] = useState(query);
+  if (previousQuery !== query) {
+    setPreviousQuery(query);
+    setInternalQuery(query);
+  }
 
   return (
     <InputGroup className={cn("ring-0!", className)} {...rest}>

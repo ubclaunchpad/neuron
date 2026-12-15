@@ -68,10 +68,11 @@ export function DatePicker({
     onChange?.(next);
   };
 
-  // Keep in sync
-  React.useEffect(() => {
+  const [previousValue, setPreviousValue] = React.useState(value);
+  if (previousValue !== value) {
+    setPreviousValue(value);
     if (!isControlled) setInternal(value ?? undefined);
-  }, [value]);
+  }
 
   const label = selected ? formatDateLabelProp(selected) : undefined;
 

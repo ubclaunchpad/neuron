@@ -450,11 +450,9 @@ function FilterBarMultiSelect({
   const isVisible = visibleChips.has(filterKey);
   const isOpen = openKey === filterKey;
 
+  if (!isVisible && search) setSearch("");
   useEffect(() => {
-    if (!isVisible) {
-      setSearch("");
-      if (isOpen) setOpenKey(null);
-    }
+    if (!isVisible && isOpen) setOpenKey(null);
   }, [isVisible, isOpen, setOpenKey]);
 
   if (!isVisible) return null;

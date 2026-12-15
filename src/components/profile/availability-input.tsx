@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import React, { useEffect, useRef, useState } from "react";
-import { mergeProps, useMove } from "react-aria";
+import React, { useRef, useState } from "react";
+import { useMove } from "react-aria";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,9 +73,12 @@ export function AvailabilityInput({
   const [localAvailability, setLocalAvailability] = useState<string[]>(
     availability.split(""),
   );
-  useEffect(() => {
+  const [previousAvailability, setPreviousAvailability] =
+    useState(availability);
+  if (previousAvailability !== availability) {
+    setPreviousAvailability(availability);
     setLocalAvailability(availability.split(""));
-  }, [availability]);
+  }
 
   // Drag state
   const [anchor, setAnchor] = useState<Slot | null>(null);
@@ -190,17 +193,6 @@ export function AvailabilityInput({
     },
     [pointToSlot, editMode, localAvailability],
   );
-
-  const overlayProps = mergeProps(moveProps, {
-    onPointerDown: handleInitialPointerDown,
-    onPointerUp: () => {
-      if (editMode && dragging && !movedRef.current) {
-        commitRect();
-        resetDrag();
-      }
-    },
-    onPointerCancel: resetDrag,
-  });
 
   const handleSave = React.useCallback(() => {
     onSave?.(localAvailability.join(""));
@@ -377,7 +369,18 @@ export function AvailabilityInput({
             <div
               ref={daysAreaRef}
               className="absolute left-14 right-0 top-8 bottom-0 touch-none"
-              {...mergeProps(overlayProps)}
+              {...moveProps}
+              onPointerDown={(event) => {
+                moveProps.onPointerDown?.(event);
+                handleInitialPointerDown(event);
+              }}
+              onPointerUp={() => {
+                if (editMode && dragging && !movedRef.current) {
+                  commitRect();
+                  resetDrag();
+                }
+              }}
+              onPointerCancel={resetDrag}
               aria-hidden="true"
             />
           )}

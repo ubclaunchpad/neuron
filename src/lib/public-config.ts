@@ -30,10 +30,6 @@ export function usePublicConfig(): PublicConfig | null {
   const [config, setConfig] = useState<PublicConfig | null>(cached);
 
   useEffect(() => {
-    if (cached) {
-      setConfig(cached);
-      return;
-    }
     void getPublicConfig().then(setConfig);
   }, []);
 

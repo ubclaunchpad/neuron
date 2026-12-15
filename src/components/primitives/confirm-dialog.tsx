@@ -54,12 +54,7 @@ export function ConfirmDialog({
   const setTriggerRef = React.useCallback(
     (node: HTMLElement | null) => {
       triggerRef.current = node;
-
-      if (typeof originalRef === "function") {
-        originalRef(node);
-      } else if (originalRef) {
-        originalRef.current = node;
-      }
+      return attachRef(originalRef, node);
     },
     [originalRef],
   );
@@ -116,4 +111,10 @@ export function ConfirmDialog({
       </AlertDialog>
     </>
   );
+}
+
+// Ref attachment runs in the commit phase and preserves React 19 callback cleanup.
+function attachRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
+  if (typeof ref === "function") return ref(node);
+  if (ref) ref.current = node;
 }

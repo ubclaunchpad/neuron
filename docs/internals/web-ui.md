@@ -112,3 +112,32 @@ per rule and may only shrink, never grow. New and already-clean files are gated
 immediately. Remove an exemption when its last violation is fixed; do not move
 violations to evade the ratchet. Verification commands live in
 [AGENTS.md](../../AGENTS.md#verification-and-prs).
+
+## React Compiler
+
+React Compiler is enabled with `reactCompiler: true` in
+[next.config.js](../../next.config.js). It memoizes a component or hook only
+when it can prove the code follows React's rules. Unsupported patterns can
+skip the whole function without a build error.
+[eslint.config.js](../../eslint.config.js) enforces `react-hooks/refs`,
+`react-hooks/set-state-in-effect`, `react-hooks/purity`, and
+`react-hooks/immutability` as errors so these detected bailouts fail lint.
+Derive values during render, reset local state with a key or guarded render-time
+adjustment, and use `useSyncExternalStore` for browser snapshots such as media
+queries. Effects synchronize external systems rather than mirror derived state.
+
+Let the compiler handle memoization for new code instead of adding redundant
+`useMemo` or `useCallback`, or hiding hook-ordering issues behind `"use memo"`.
+When a value reaches plain function calls on both sides of a hook call, reorder
+the plain uses before the hook, or inline the helper, so the compiler can create
+a cache scope. A `use*` helper that calls no hooks compiles as a plain function
+and caches nothing; either read the source hook inside it or give it a non-`use`
+name.
+
+Lint is not a complete compiler coverage check. Patterns such as `try`/`finally`
+or `throw` inside `try` can cause additional bailouts; inspect compiler diagnostics
+when changing such code. Keep opt-outs narrow and explain their boundary.
+[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) uses `"use no memo"`
+and an explained `incompatible-library` suppression because TanStack Virtual's
+mutable methods must be read on each render. Preserve its measurement, scrolling,
+and item rendering behavior when editing this boundary.

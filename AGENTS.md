@@ -92,6 +92,10 @@ Review the diff against the real base, especially for stacked branches.
 
 ## Taste
 
+- React Compiler is enabled in `next.config.js`; its refs, effect-state, purity,
+  and immutability `react-hooks/*` rules are errors. Follow the
+  [React Compiler guidance](docs/internals/web-ui.md#react-compiler).
+
 - Fight accidental complexity. Choose the smallest model that makes behavior
   unsurprising; do not build abstractions for hypothetical future requirements.
 - `src/components/ui/*` exports own their look; `shadcn/no-restyle` enforces this.

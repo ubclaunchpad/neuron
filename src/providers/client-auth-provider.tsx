@@ -35,33 +35,34 @@ export default function ClientAuthProvider({
 }) {
   const router = useRouter();
 
-  // Start from the server value so first paint is correct
-  const [bootstrapped, setBootstrapped] = useState(
-    (initialSession ?? initialSession === null) as boolean,
-  );
-  const stableRef = useRef<Session | undefined>(initialSession);
   const { data: liveSession, isPending, error } = authClient.useSession();
-
-  // Keep last non-pending session during client re-fetches
+  const [settled, setSettled] = useState({
+    bootstrapped: initialSession !== undefined,
+    session: initialSession,
+  });
+  const nextSession = liveSession ?? undefined;
+  if (
+    !isPending &&
+    (!settled.bootstrapped || settled.session !== nextSession)
+  ) {
+    setSettled({ bootstrapped: true, session: nextSession });
+  }
+  const { bootstrapped } = settled;
+  const session = isPending ? settled.session : nextSession;
+  const previousSession = useRef({
+    session: initialSession,
+    bootstrapped: initialSession !== undefined,
+  });
   useEffect(() => {
-    if (!isPending) {
-      // Check if changed
-      const prev = stableRef.current;
-      if (prev !== liveSession) {
-        stableRef.current = liveSession ?? undefined;
-        if (bootstrapped) {
-          // refresh client/server trees after session change
-          router.refresh();
-        }
-      }
-      setBootstrapped(true);
-    }
-  }, [router, isPending, liveSession]);
-
-  const session =
-    isPending && bootstrapped
-      ? stableRef.current
-      : (liveSession ?? stableRef.current);
+    if (isPending) return;
+    if (
+      previousSession.current.bootstrapped &&
+      previousSession.current.session !== nextSession
+    )
+      router.refresh();
+    previousSession.current.session = nextSession;
+    previousSession.current.bootstrapped = true;
+  }, [router, isPending, nextSession, previousSession]);
 
   // Memoize context value to avoid repaints
   const value = useMemo<AuthContextValue>(

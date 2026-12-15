@@ -83,7 +83,7 @@ export function SettingsDialog() {
       <DialogContent
         hideCloseButton
         className="sm:max-w-[min(calc(100vw-2rem),48rem)] md:h-[60vh] max-h-[85lvh] h-auto flex flex-col"
-        contentClassName="p-0 gap-0 block h-full overflow-hidden min-h-0 flex flex-col"
+        contentClassName="p-0 gap-0 h-full overflow-hidden min-h-0 flex flex-col"
       >
         <Tabs
           value={activeTab ?? "profile"}
@@ -96,7 +96,7 @@ export function SettingsDialog() {
               <Button
                 onClick={() => void setActiveTab(null)}
                 className={cn(
-                  "text-sidebar-foreground data-[state=active]:bg-sidebar-accent hover:bg-sidebar-accent",
+                  "text-sidebar-foreground hover:bg-sidebar-accent",
                 )}
                 variant="ghost"
                 size="icon"
@@ -104,7 +104,7 @@ export function SettingsDialog() {
                 <X />
               </Button>
             </header>
-            <TabsList className="md:h-full not-md:h-max w-full not-md:gap-2 not-md:border-t not-md:border-b md:flex-col not-md:flex-wrap align-start justify-start md:border-r rounded-none md:py-0 p-1.5 items-start bg-sidebar">
+            <TabsList className="md:h-full not-md:h-max w-full not-md:gap-2 not-md:border-t not-md:border-b md:flex-col not-md:flex-wrap justify-start md:border-r rounded-none md:py-0 p-1.5 items-start bg-sidebar">
               <div className="not-md:hidden px-0.5 py-2">
                 <Button
                   onClick={() => void setActiveTab(null)}

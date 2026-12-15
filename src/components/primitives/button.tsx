@@ -12,6 +12,7 @@ type ButtonComponentProps = Omit<LinkProps, "href" | "children"> &
   Omit<React.ComponentProps<typeof TooltipWrapper>, "children"> & {
     children?: React.ReactNode;
     href?: LinkProps["href"];
+    /** Keep the button visible with a spinner while a mutation is pending. */
     pending?: boolean;
     startIcon?: React.ReactNode;
     endIcon?: React.ReactNode;
@@ -42,24 +43,27 @@ export function Button({
     props["aria-label"] ??= tooltip;
   }
 
+  // Loading data uses a skeleton; pending actions keep the button visible.
   if (loading) {
-    <Skeleton
-      className={cn(
-        "w-40",
-        props.size === "sm" ? "h-8" : "h-10",
-        skeletonClassName,
-      )}
-    />;
+    return (
+      <Skeleton
+        className={cn(
+          "w-40",
+          props.size === "sm" ? "h-8" : "h-10",
+          skeletonClassName,
+        )}
+      />
+    );
   }
 
   const renderContent = (label: React.ReactNode) => (
     <>
       {pending ? <Spinner /> : startIcon}
-      <div
+      <span
         className={cn(props.size?.startsWith("icon") ? "sr-only" : "contents")}
       >
         {label}
-      </div>
+      </span>
       {endIcon}
     </>
   );

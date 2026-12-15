@@ -21,9 +21,7 @@ describe("formatAvailabilityByDay", () => {
 
   it("formats a single contiguous range for a day", () => {
     // Monday 09:00-12:00 (slots 18-23 inclusive)
-    const availability = withSlots(
-      Array.from({ length: 6 }, (_, i) => 18 + i),
-    );
+    const availability = withSlots(Array.from({ length: 6 }, (_, i) => 18 + i));
 
     const formatted = formatAvailabilityByDay(availability);
 

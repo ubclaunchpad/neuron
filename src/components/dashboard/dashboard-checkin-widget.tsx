@@ -64,7 +64,8 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 
   return (
     <button
-      className="h-full min-h-40 w-full bg-primary rounded-xl flex items-center justify-between px-6 py-5 text-primary-foreground hover:cursor-pointer hover:bg-primary/90 transition-colors group disabled:opacity-70"
+      type="button"
+      className="h-full min-h-40 w-full bg-primary rounded-xl flex items-center justify-between px-6 py-5 text-primary-foreground hover:cursor-pointer hover:bg-primary/90 transition-colors group disabled:opacity-70 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       onClick={() => checkIn({ shiftId: shift.id })}
       disabled={isPending}
     >
@@ -138,7 +139,7 @@ export function DashboardCheckInWidget() {
   }, [shifts, now]);
 
   if (query.isLoading) {
-    return <Skeleton className="h-full min-h-35 w-full rounded-xl" />;
+    return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
   }
 
   if (!relevantShift) {

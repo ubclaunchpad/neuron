@@ -17,11 +17,12 @@ export const volunteerRouter = createTRPCRouter({
         await ctx.volunteerService.getVolunteersForRequest(input);
       return volunteers;
     }),
-  me: authorizedProcedure({ permission: { "volunteer-profile": ["view"] } })
-    .query(async ({ ctx }) => {
-      const currentUser = ctx.currentSessionService.requireUser();
-      return await ctx.volunteerService.getVolunteer(currentUser.id);
-    }),
+  me: authorizedProcedure({
+    permission: { "volunteer-profile": ["view"] },
+  }).query(async ({ ctx }) => {
+    const currentUser = ctx.currentSessionService.requireUser();
+    return await ctx.volunteerService.getVolunteer(currentUser.id);
+  }),
   setClassPreference: authorizedProcedure({
     permission: { classes: ["prefer"] },
   })
@@ -84,8 +85,6 @@ export const volunteerRouter = createTRPCRouter({
   exportAvailability: authorizedProcedure({ permission: { users: ["view"] } })
     .input(VolunteerExportInput)
     .query(async ({ input, ctx }) => {
-      return await ctx.volunteerService.getVolunteersForExport(
-        input.search,
-      );
+      return await ctx.volunteerService.getVolunteersForExport(input.search);
     }),
 });

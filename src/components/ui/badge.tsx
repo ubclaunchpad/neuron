@@ -8,14 +8,15 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground shadow",
+        default:
+          "border-transparent bg-primary text-primary-foreground shadow-xs",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
         destructive:
-          "border-transparent bg-destructive text-primary-foreground shadow hover:bg-destructive/80",
+          "border-transparent bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/80",
         outline: "text-foreground",
         notification:
-          "flex h-5 min-w-5 items-center justify-center border-none border-transparent bg-destructive/80 px-1.5 text-primary-foreground shadow",
+          "flex h-5 min-w-5 items-center justify-center border-transparent bg-destructive/80 px-1.5 text-destructive-foreground shadow-xs",
         filter: "rounded border-transparent px-1 py-px font-medium",
         colored: "border-transparent",
       },
@@ -24,10 +25,10 @@ const badgeVariants = cva(
         muted: "bg-muted text-foreground",
         emphasis: "bg-emphasis text-emphasis-foreground",
         primary: "bg-primary/10 text-primary",
-        success: "bg-emerald-50 text-emerald-700",
-        warning: "bg-amber-50 text-amber-800",
+        success: "bg-success-surface text-success-foreground",
+        warning: "bg-warning-surface text-warning-foreground",
         error: "bg-destructive/20 text-destructive",
-        info: "bg-blue-50 text-blue-700",
+        info: "bg-info-surface text-info-foreground",
       },
     },
     defaultVariants: { variant: "default", color: "default" },

@@ -16,9 +16,7 @@ export function ShiftNoCheckinEmail({
   volunteerCount,
 }: ShiftNoCheckinEmailProps) {
   return (
-    <EmailLayout
-      preview={`Missed check-in: ${className} on ${shiftDate}`}
-    >
+    <EmailLayout preview={`Missed check-in: ${className} on ${shiftDate}`}>
       <Heading
         as="h2"
         className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
@@ -27,8 +25,7 @@ export function ShiftNoCheckinEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         {volunteerCount} volunteer{volunteerCount !== 1 ? "s" : ""} did not
-        check in for{" "}
-        <strong className="text-foreground">{className}</strong> on{" "}
+        check in for <strong className="text-foreground">{className}</strong> on{" "}
         <strong className="text-foreground">{shiftDate}</strong>.
       </Text>
       <Section className="my-4 rounded-lg bg-muted p-4">

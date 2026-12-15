@@ -99,7 +99,7 @@
 
 :root {
   --radius: 0.625rem;
-  --control-radius: var(--radius-md);
+  --control-radius: calc(var(--radius) - 2px);
   --page-gutter: 2.25rem;
 
   /* Theme */

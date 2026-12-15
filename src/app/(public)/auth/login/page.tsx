@@ -106,8 +106,13 @@ export default function LoginForm() {
               />
               <div className="flex items-center justify-between">
                 <FormError />
-                <Button asChild variant="link" size="sm" className="ms-auto">
-                  <Link href="/auth/forgot-password">Forgot password?</Link>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="ms-auto"
+                  render={<Link href="/auth/forgot-password" />}
+                >
+                  Forgot password?
                 </Button>
               </div>
             </FormField>
@@ -127,10 +132,8 @@ export default function LoginForm() {
         </Button>
         <p className="text-center text-foreground">
           Don&apos;t have an account?{" "}
-          <Button asChild variant="link" className="p-0">
-            <Link href="/auth/signup">
-              <strong>Sign Up</strong>
-            </Link>
+          <Button variant="link" render={<Link href="/auth/signup" />}>
+            <strong>Sign Up</strong>
           </Button>
         </p>
       </div>

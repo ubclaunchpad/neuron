@@ -128,6 +128,56 @@ tester.run("no-static-inline-style", plugin.rules["no-static-inline-style"], {
 
 // Check the final flat-config merge: later import rules replace earlier rules.
 describe("frontend import guardrails", () => {
+  it("bans the removed shared primitives folder without blocking domain primitives", async () => {
+    const { ESLint, Linter } = await import("eslint");
+    const eslint = new ESLint();
+    for (const [filename, relative] of [
+      ["src/components/example.tsx", "./primitives/button"],
+      ["src/components/ui/example.tsx", "../primitives/button"],
+      ["src/components/classes/edit/example.tsx", "../../primitives/button"],
+      [
+        "src/components/classes/edit/content/example.tsx",
+        "../../../primitives/button",
+      ],
+      ["src/components/settings/settings-dialog.tsx", "../primitives/button"],
+    ]) {
+      const config = await eslint.calculateConfigForFile(filename!);
+      const lint = (source: string) =>
+        new Linter().verify(`import { Button } from "${source}";`, {
+          rules: {
+            "no-restricted-imports": (config as ESLintLinter.Config).rules?.[
+              "no-restricted-imports"
+            ],
+          },
+        });
+      for (const source of [
+        relative!,
+        "@/components/primitives/button",
+        "../../components/primitives/button",
+      ])
+        expect(lint(source)).toHaveLength(1);
+      for (const source of [
+        "@/components/classes/primitives/star-class-button",
+        "@/components/coverage/primitives/fill-coverage-button",
+      ])
+        expect(lint(source)).toHaveLength(0);
+    }
+    const config = await eslint.calculateConfigForFile(
+      "src/components/classes/edit/example.tsx",
+    );
+    expect(
+      new Linter().verify(
+        'import { StarClassButton } from "../primitives/star-class-button";',
+        {
+          rules: {
+            "no-restricted-imports": (config as ESLintLinter.Config).rules?.[
+              "no-restricted-imports"
+            ],
+          },
+        },
+      ),
+    ).toHaveLength(0);
+  });
   it("preserves Temporal restrictions alongside feature and recipe boundaries", async () => {
     const { ESLint, Linter } = await import("eslint");
     const eslint = new ESLint();

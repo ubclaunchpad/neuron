@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AttendanceStatus } from "@/models/interfaces";
@@ -11,23 +11,12 @@ import {
 } from "@/models/shift";
 import { Temporal } from "@/lib/temporal";
 import { clientApi } from "@/trpc/client";
-import { cva } from "class-variance-authority";
+
 import { Clock4Icon } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-
-const statusBadgeStyles = cva("z-10", {
-  variants: {
-    status: {
-      present: "border-emerald-200 bg-emerald-50 text-emerald-700",
-      late: "border-amber-200 bg-amber-50 text-amber-800",
-      excused: "border-blue-200 bg-blue-50 text-blue-700",
-      absent: "border-destructive bg-destructive/10 text-destructive",
-    },
-  },
-});
 
 export function CheckInButton({
   shift,
@@ -86,7 +75,9 @@ export function CheckInButton({
       case AttendanceStatus.present:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "present" }), className)}
+            variant="colored-outline"
+            color="success"
+            className={cn("z-10", className)}
           >
             Checked in
           </Badge>
@@ -94,7 +85,9 @@ export function CheckInButton({
       case AttendanceStatus.late:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "late" }), className)}
+            variant="colored-outline"
+            color="warning"
+            className={cn("z-10", className)}
           >
             Checked in late
           </Badge>
@@ -102,7 +95,9 @@ export function CheckInButton({
       case AttendanceStatus.excused:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "excused" }), className)}
+            variant="colored-outline"
+            color="info"
+            className={cn("z-10", className)}
           >
             Checked in (excused)
           </Badge>
@@ -110,7 +105,9 @@ export function CheckInButton({
       case AttendanceStatus.absent:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "absent" }), className)}
+            variant="colored-outline"
+            color="error"
+            className={cn("z-10", className)}
           >
             Absent
           </Badge>
@@ -126,7 +123,11 @@ export function CheckInButton({
 
   if (isAfterWindow) {
     return (
-      <Badge className={cn(statusBadgeStyles({ status: "absent" }), className)}>
+      <Badge
+        variant="colored-outline"
+        color="error"
+        className={cn("z-10", className)}
+      >
         Absent
       </Badge>
     );
@@ -144,12 +145,13 @@ export function CheckInButton({
   if (isWithinWindow) {
     return (
       <Button
-        variant="outline"
-        className={cn("border-primary", className)}
+        variant="outline-primary"
+        size={size}
+        className={className}
         pending={isPending}
-        startIcon={<Clock4Icon aria-hidden />}
         onClick={() => checkIn({ shiftId: shift.id })}
       >
+        <Clock4Icon aria-hidden />
         Check In
       </Button>
     );

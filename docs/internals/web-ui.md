@@ -63,7 +63,7 @@ with text colors and discard the wrong class.
 ### Shared UI and legacy primitives
 
 New primitives belong in `src/components/ui/*`.
-`src/components/primitives/*` is legacy and scheduled for consolidation.
+`src/components/primitives/*` has been removed and imports from it are banned.
 Do not add wrappers there or introduce `unstyled` escape hatches to bypass
 ownership. Improve the canonical component's generic API when needed.
 Keep consolidation separate from unrelated feature changes.
@@ -71,13 +71,15 @@ Keep consolidation separate from unrelated feature changes.
 ### Dialogs and confirmations
 
 Use [Dialog](../../src/components/ui/dialog.tsx) for forms and details.
-Use [ConfirmDialog](../../src/components/primitives/confirm-dialog.tsx) for
+Use [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx) for
 destructive actions and confirmation flows. Do not mix `AlertDialog` and
 `ConfirmDialog` in one component.
 Avoid new NiceModal wrappers unless imperative global triggering is required.
 Keep locally controlled dialogs close to the feature that owns their state.
 Distinguish a dialog's actual `title` prop from a native hover tooltip.
-For hover help, use `Tooltip` or Button's `tooltip` prop.
+For hover help, compose `SimpleTooltip` or `Tooltip` around the control.
+Button owns pending action feedback; render loading skeletons in the feature.
+Compose links with `render={<Link href={...} />}`; label icon-only controls explicitly.
 
 ## Styles, icons, and React 19 effects
 

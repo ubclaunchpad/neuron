@@ -1,5 +1,6 @@
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
   Card,
@@ -184,22 +185,24 @@ export function ClassSchedulesSection() {
                             <Trash2 />
                           </Button>
                         </ConfirmDialog>
-                        <Button
-                          variant="outline"
-                          onClick={() => handleEditSchedule(index, schedule)}
-                          tooltip="Edit schedule"
-                          aria-label="Edit schedule"
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          onClick={() => handleDuplicateSchedule(index)}
-                          tooltip="Duplicate schedule"
-                          aria-label="Duplicate schedule"
-                        >
-                          <Copy />
-                        </Button>
+                        <SimpleTooltip content={"Edit schedule"}>
+                          <Button
+                            variant="outline"
+                            onClick={() => handleEditSchedule(index, schedule)}
+                            aria-label="Edit schedule"
+                          >
+                            <Pencil />
+                          </Button>
+                        </SimpleTooltip>
+                        <SimpleTooltip content={"Duplicate schedule"}>
+                          <Button
+                            variant="outline"
+                            onClick={() => handleDuplicateSchedule(index)}
+                            aria-label="Duplicate schedule"
+                          >
+                            <Copy />
+                          </Button>
+                        </SimpleTooltip>
                       </ButtonGroup>
                     </ItemActions>
                   </Item>

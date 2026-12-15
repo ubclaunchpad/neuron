@@ -10,7 +10,7 @@ import { clientApi } from "@/trpc/client";
 import { type UseInfiniteQueryResult } from "@tanstack/react-query";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 import type { ListUser } from "@/models/user";
-import type { SelectEntity } from "@/components/primitives/infinite-multiselect";
+import type { SelectEntity } from "@/components/ui/infinite-multiselect";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormLabel } from "@/components/form/FormLayout";
 import { FormInput, FormInputField } from "@/components/form/FormInput";

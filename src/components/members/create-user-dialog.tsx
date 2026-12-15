@@ -2,7 +2,7 @@
 
 import { FormInputField } from "@/components/form/FormInput";
 import { FormSelectField } from "@/components/form/FormSelect";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,

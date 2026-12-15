@@ -110,11 +110,9 @@ export default function ForgotPasswordForm() {
         </Button>
 
         <p className="text-center text-foreground">
-          <Button asChild variant="link" className="p-0">
-            <Link prefetch href="/auth/login">
-              <ChevronLeft className="h-4 w-4" />
-              Back to login
-            </Link>
+          <Button variant="link" render={<Link prefetch href="/auth/login" />}>
+            <ChevronLeft className="h-4 w-4" />
+            Back to login
           </Button>
         </p>
       </div>

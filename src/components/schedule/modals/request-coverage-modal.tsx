@@ -4,7 +4,7 @@ import { FormCheckboxField } from "@/components/form/FormCheckbox";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormLabel } from "@/components/form/FormLayout";
 import { FormSelectField } from "@/components/form/FormSelect";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,

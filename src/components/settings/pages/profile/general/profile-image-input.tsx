@@ -78,12 +78,9 @@ export function ProfileImageInput({
     >
       <div className="flex gap-4 items-start">
         <div className="flex flex-col items-center gap-4 h-full justify-around">
-          <Avatar className="aspect-square size-35 shrink-0 rounded-md pointer-events-none">
-            <AvatarImage
-              src={imageValue ?? undefined}
-              className="rounded-md object-cover"
-            />
-            <AvatarFallback className="rounded-md text-4xl">
+          <Avatar size="2xl" shape="rounded">
+            <AvatarImage src={imageValue ?? undefined} />
+            <AvatarFallback>
               {fallbackName.slice(0, 2).toUpperCase()}
             </AvatarFallback>
           </Avatar>

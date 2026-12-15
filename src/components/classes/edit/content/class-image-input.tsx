@@ -95,13 +95,9 @@ export function ClassImageInput() {
                 "sm:[grid-template-areas:'img_drp''btn_drp']",
               )}
             >
-              <Avatar className="[grid-area:img] aspect-square size-[140px] shrink-0 rounded-md pointer-events-none [container-type:inline-size]">
-                <AvatarImage
-                  src={value ?? undefined}
-                  alt={currentClassName}
-                  className="rounded-md object-cover"
-                />
-                <AvatarFallback className="rounded-md text-[50cqw]">
+              <Avatar size="2xl" shape="rounded" className="[grid-area:img]">
+                <AvatarImage src={value ?? undefined} alt={currentClassName} />
+                <AvatarFallback>
                   {currentClassName.slice(0, 2).toUpperCase() || "CL"}
                 </AvatarFallback>
               </Avatar>

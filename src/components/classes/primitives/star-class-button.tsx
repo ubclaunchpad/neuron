@@ -1,17 +1,16 @@
-import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import { Star } from "lucide-react";
-import { Button } from "../../primitives/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "../../ui/toggle";
-import { WithPermission } from "../../utils/with-permission";
 
 export function StarClassButton({
   className,
   classId,
   ...props
 }: Omit<
-  React.ComponentProps<typeof Button>,
+  React.ComponentProps<typeof Toggle>,
   "children" | "variant" | "value" | "onChange"
 > & {
   classId: string;
@@ -59,32 +58,25 @@ export function StarClassButton({
       },
     });
 
+  if (preferenceLoading || !preferenceData || !currentUser)
+    return <Skeleton className="h-9 w-24" />;
   return (
-    <Button
-      variant="outline"
-      className={cn(
-        "data-[toggle-state=on]:*:[svg]:fill-primary data-[toggle-state=on]:*:[svg]:stroke-primary",
-        className,
-      )}
-      startIcon={<Star />}
-      loading={preferenceLoading || !preferenceData || !currentUser}
-      tooltip="Mark this class as preferred"
-      asChild
-      {...props}
-    >
+    <SimpleTooltip content="Mark this class as preferred">
       <Toggle
-        unstyled
-        data-toggle-state={preferenceData?.preferred ? "on" : "off"}
-        pressed={preferenceData?.preferred}
-        onPressedChange={(next) =>
-          setPreference({
-            classId,
-            preferred: next,
-          })
-        }
+        {...props}
+        variant="outline"
+        disabled={isPending || props.disabled}
+        className={className}
+        pressed={preferenceData.preferred}
+        onPressedChange={(preferred) => setPreference({ classId, preferred })}
       >
+        <Star
+          className={
+            preferenceData.preferred ? "fill-primary stroke-primary" : undefined
+          }
+        />{" "}
         Star
       </Toggle>
-    </Button>
+    </SimpleTooltip>
   );
 }

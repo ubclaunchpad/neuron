@@ -1,5 +1,5 @@
-import { Avatar } from "@/components/primitives/avatar";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { UserAvatar } from "@/components/ui/avatar";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,11 +99,7 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
   return (
     <ListItem
       leadingContent={
-        <Avatar
-          src={avatarSrc}
-          fallbackText={user.name}
-          className="size-10.5"
-        />
+        <UserAvatar src={avatarSrc} fallbackText={user.name} size="lg" />
       }
       mainContent={
         <>

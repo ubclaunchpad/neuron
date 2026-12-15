@@ -1,5 +1,5 @@
 {
-  "imports/variants": ["src/components/settings/settings-dialog.tsx"],
+  "imports/variants": [],
   "imports/backgroundColors": [
     "src/components/coverage/list/components/coverage-item.tsx",
     "src/components/dashboard/dashboard-coverage-shifts.tsx",
@@ -26,14 +26,7 @@
     "src/app/(authorized)/members/page.tsx",
     "src/app/(authorized)/schedule/schedule-list-view.tsx",
     "src/app/(public)/auth/forgot-password/page.tsx",
-    "src/app/(public)/auth/login/page.tsx",
-    "src/app/(public)/auth/password-reset/page.tsx",
-    "src/app/(public)/auth/signup/page.tsx",
-    "src/app/inactive/page.tsx",
-    "src/app/rejected/page.tsx",
-    "src/app/unverified/page.tsx",
     "src/components/app-navbar.tsx",
-    "src/components/aside.tsx",
     "src/components/classes/edit/class-form-actions.tsx",
     "src/components/classes/edit/class-form-shell-skeleton.tsx",
     "src/components/classes/edit/content/class-general-section.tsx",
@@ -51,7 +44,6 @@
     "src/components/classes/list/content/term-form/content/term-danger-zone.tsx",
     "src/components/classes/list/content/term-form/content/term-holidays-section.tsx",
     "src/components/classes/list/content/term-form/content/term-publish-toggle.tsx",
-    "src/components/classes/primitives/star-class-button.tsx",
     "src/components/coverage/filters/coverage-filters.tsx",
     "src/components/coverage/list/components/coverage-item.tsx",
     "src/components/coverage/list/coverage-list-view.tsx",
@@ -66,27 +58,19 @@
     "src/components/notifications/notification-detail-dialog.tsx",
     "src/components/notifications/notification-inbox.tsx",
     "src/components/page-layout.tsx",
-    "src/components/primitives/avatar.tsx",
-    "src/components/primitives/infinite-multiselect.tsx",
     "src/components/profile/availability-input.tsx",
-    "src/components/schedule/check-in-button.tsx",
     "src/components/schedule/schedule-date-select.tsx",
-    "src/components/schedule/schedule-view-controls.tsx",
     "src/components/schedule/shift-item.tsx",
     "src/components/settings/pages/availability/availability-section.tsx",
     "src/components/settings/pages/notifications-settings-content.tsx",
     "src/components/settings/pages/profile/general/general-profile-section.tsx",
-    "src/components/settings/pages/profile/general/profile-image-input.tsx",
     "src/components/settings/pages/profile/volunteer/volunteer-profile-section.tsx",
-    "src/components/settings/pages/security-settings-content.tsx",
-    "src/components/settings/settings-dialog.tsx",
-    "src/components/users/user-list.tsx"
+    "src/components/settings/pages/security-settings-content.tsx"
   ],
   "shadcn/no-raw-colors": [
     "src/app/(public)/auth/layout.tsx",
     "src/components/notifications/notification-inbox.tsx",
-    "src/components/notifications/notification-item.tsx",
-    "src/components/schedule/check-in-button.tsx"
+    "src/components/notifications/notification-item.tsx"
   ],
   "neuron-ui/no-important-tailwind": [
     "src/components/app-navbar.tsx",
@@ -96,30 +80,24 @@
     "src/components/coverage/list/components/coverage-item.tsx",
     "src/components/dashboard/dashboard-coverage-shifts.tsx",
     "src/components/members/search-input.tsx",
-    "src/components/primitives/infinite-multiselect.tsx",
     "src/components/profile/availability-input.tsx",
-    "src/components/schedule/shift-item.tsx",
-    "src/components/settings/settings-dialog.tsx"
+    "src/components/schedule/shift-item.tsx"
   ],
   "shadcn/no-arbitrary-values": [
     "src/components/app-navbar.tsx",
     "src/components/aside.tsx",
     "src/components/classes/edit/content/class-general-section.tsx",
-    "src/components/classes/edit/content/class-image-input.tsx",
     "src/components/classes/list/content/class-categories-nav.tsx",
     "src/components/coverage/list/components/coverage-item.tsx",
     "src/components/dashboard/dashboard-checkin-widget.tsx",
-    "src/components/fullcalendar/fullcalendar-component.tsx",
-    "src/components/primitives/avatar.tsx"
+    "src/components/fullcalendar/fullcalendar-component.tsx"
   ],
   "shadcn/require-static-classes": [
     "src/components/classes/edit/class-form-shell-skeleton.tsx",
-    "src/components/classes/list/content/term-form-skeleton.tsx",
-    "src/components/settings/settings-dialog.tsx"
+    "src/components/classes/list/content/term-form-skeleton.tsx"
   ],
   "neuron-ui/no-native-title-tooltip": [
     "src/components/fullcalendar/fullcalendar-component.tsx",
-    "src/components/schedule/schedule-view-controls.tsx",
     "src/components/ui/input.tsx",
     "src/components/ui/sidebar.tsx"
   ]

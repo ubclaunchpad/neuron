@@ -196,8 +196,8 @@ function PageLayoutHeaderContent({
       {showBackButton && (
         <Button
           variant="ghost"
-          size="icon"
-          className="size-7 self-justify-start"
+          size="icon-xs"
+          className="self-justify-start"
           aria-label="Go back"
           onClick={() => router.back()}
         >
@@ -317,8 +317,8 @@ function PageAsideTrigger({
     <Button
       data-slot="page-aside-trigger"
       variant="ghost"
-      size="icon"
-      className={cn("size-7", className)}
+      size="icon-xs"
+      className={className}
       onClick={(e) => {
         onClick?.(e);
         toggle();

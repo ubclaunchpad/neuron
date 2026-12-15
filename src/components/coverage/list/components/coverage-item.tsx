@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Item,
@@ -48,13 +48,13 @@ export function CoverageItem({
       className="gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent"
     >
       {/* Button that covers the entire card */}
-      <Button
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open coverage request for ${coverageRequest.shift.class.name}`}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => openAsideFor(coverageRequest)}
-      />
+      ></button>
 
       <ItemContent className="flex-row gap-4">
         <div

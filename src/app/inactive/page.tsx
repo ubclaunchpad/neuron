@@ -25,10 +25,8 @@ export default function InactivePage() {
             for other administrative reasons.
             <br />
             Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
+            <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+              <strong>bwp@gmail.com</strong>
             </Button>{" "}
             to reactivate your account.
           </p>

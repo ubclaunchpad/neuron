@@ -10,7 +10,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 
@@ -318,10 +318,8 @@ export default function SignupForm() {
 
         <p className="text-center text-foreground">
           Already have an account?{" "}
-          <Button asChild variant="link" className="p-0">
-            <Link href="/auth/login">
-              <strong>Log In</strong>
-            </Link>
+          <Button variant="link" render={<Link href="/auth/login" />}>
+            <strong>Log In</strong>
           </Button>
         </p>
       </div>

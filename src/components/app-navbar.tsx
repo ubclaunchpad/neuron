@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -95,11 +95,7 @@ function ProfileCard() {
           "group-data-[state=collapsed]:gap-0",
         )}
       >
-        <Avatar
-          className="size-10 shrink-0 group-data-[state=collapsed]:rounded-md"
-          src={imageUrl}
-          fallbackText={userFullname}
-        />
+        <UserAvatar size="md" src={imageUrl} fallbackText={userFullname} />
 
         <div
           className={cn(

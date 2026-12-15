@@ -76,9 +76,9 @@ function AsideClose({
   return (
     <Button
       data-slot="aside-close"
-      variant="ghost"
+      variant="ghost-muted"
       size="icon"
-      className={cn("shrink-0 text-muted-foreground", className)}
+      className={cn("shrink-0", className)}
       aria-label="Close aside"
       onClick={() => setOpen(false)}
       {...props}

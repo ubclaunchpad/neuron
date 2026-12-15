@@ -13,7 +13,7 @@ import { FormFieldLayout } from "./FormLayout";
 import {
   type SelectEntity,
   InfiniteMultiSelect,
-} from "../primitives/infinite-multiselect";
+} from "@/components/ui/infinite-multiselect";
 
 export type FormInfiniteMultiSelectProps<
   TEntity extends SelectEntity,

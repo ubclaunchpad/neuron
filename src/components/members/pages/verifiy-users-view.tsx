@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { UserStatus } from "@/models/interfaces";

@@ -11,7 +11,7 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
 import AddIcon from "@public/assets/icons/add.svg";
 import { XIcon } from "lucide-react";
@@ -69,8 +69,9 @@ export function TermHolidaysSection() {
                           aria-label={`Remove holiday ${index + 1}`}
                           className="shrink-0"
                           onClick={() => remove(index)}
-                          startIcon={<XIcon />}
-                        ></Button>
+                        >
+                          <XIcon />
+                        </Button>
                       </ButtonGroup>
                       <FieldError
                         errors={
@@ -90,8 +91,8 @@ export function TermHolidaysSection() {
                 size="sm"
                 className="self-start px-0 text-muted-foreground hover:text-foreground"
                 onClick={() => append({ from: "", to: "" })}
-                startIcon={<AddIcon />}
               >
+                <AddIcon />
                 Add holiday
               </Button>
             </FieldGroup>

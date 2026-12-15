@@ -24,10 +24,8 @@ export default function RejectedPage() {
             Your volunteer verification request has been declined.
             <br />
             Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
+            <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+              <strong>bwp@gmail.com</strong>
             </Button>{" "}
             if you believe this is a mistake or have any questions.
           </p>

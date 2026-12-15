@@ -57,6 +57,21 @@ function importRestrictions(file) {
             ]),
       ],
       patterns: [
+        {
+          group: [
+            "@/components/primitives/*",
+            "**/components/primitives/*",
+            ...(file.startsWith("src/components/")
+              ? [
+                  (file.split("/").length > 3
+                    ? "../".repeat(file.split("/").length - 3)
+                    : "./") + "primitives/*",
+                ]
+              : []),
+          ],
+          message:
+            "Shared primitives belong in @/components/ui/*; components/primitives is removed.",
+        },
         ...(file.startsWith("src/components/ui/") ||
         legacy["imports/variants"]?.includes(file)
           ? []
@@ -260,6 +275,25 @@ export default tseslint.config(
       "no-restricted-imports": importRestrictions("src/components/members/"),
     },
   },
+  // Resolve relative shadow-folder imports by depth, without banning domain primitives.
+  ...Array.from({ length: 8 }, (_, depth) => ({
+    files: [`src/components/${"*/".repeat(depth)}*.{ts,tsx}`],
+    rules: {
+      "no-restricted-imports": importRestrictions(
+        `src/components/${"example/".repeat(depth)}example.tsx`,
+      ),
+    },
+  })),
+  ...["ui", "members"].flatMap((area) =>
+    Array.from({ length: 7 }, (_, depth) => ({
+      files: [`src/components/${area}/${"*/".repeat(depth)}*.{ts,tsx}`],
+      rules: {
+        "no-restricted-imports": importRestrictions(
+          `src/components/${area}/${"example/".repeat(depth)}example.tsx`,
+        ),
+      },
+    })),
+  ),
   ...[
     "src/lib/temporal.ts",
     "src/components/ui/avatar.tsx",

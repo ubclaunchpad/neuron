@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertDialog } from "@/components/primitives/alert-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+
 import {
   Accordion,
   AccordionContent,
@@ -8,7 +9,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
 import { useTermForm } from "../term-form-provider";
@@ -52,23 +53,22 @@ export function TermDangerZone({
                   This action cannot be undone.
                 </AlertDescription>
               </div>
-              <AlertDialog
-                alertTitle="Delete this term?"
-                alertDescription={`This will permanently delete "${termData.name}" and all associated classes, schedules, and shifts. This action cannot be undone.`}
-                alertActionContent="Delete"
-                alertActionProps={{ variant: "destructive" }}
-                alertActionAsOverride={false}
-                onAccept={() => deleteTerm({ termId })}
+              <ConfirmDialog
+                title="Delete this term?"
+                description={`This will permanently delete "${termData.name}" and all associated classes, schedules, and shifts. This action cannot be undone.`}
+                confirmLabel="Delete"
+                confirmVariant="destructive"
               >
                 <Button
+                  onClick={() => deleteTerm({ termId })}
                   variant="destructive"
                   size="sm"
                   pending={isDeleting}
-                  startIcon={<Trash2 />}
                 >
+                  <Trash2 />
                   Delete
                 </Button>
-              </AlertDialog>
+              </ConfirmDialog>
             </Alert>
           </AccordionContent>
         </AccordionItem>

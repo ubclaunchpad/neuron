@@ -1,4 +1,4 @@
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 
 export type UserListItem = {
   id: string;
@@ -23,8 +23,9 @@ export function UserList({
     <div className="flex flex-col gap-3">
       {users.map((user) => (
         <div key={user.id} className="inline-flex items-start gap-2">
-          <Avatar
-            className="rounded-lg size-10"
+          <UserAvatar
+            size="md"
+            shape="lg"
             src={user.image}
             fallbackText={user.fullName}
           />

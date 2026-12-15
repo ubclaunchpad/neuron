@@ -1,11 +1,13 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
 
 import { TermFormDialog } from "@/components/classes/list/content/term-form/term-form-dialog";
-import { Button } from "@/components/primitives/button";
-import { Tooltip } from "@/components/primitives/tooltip";
+import { Button } from "@/components/ui/button";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,7 +61,7 @@ export function TermSelect({
 
   return (
     <DropdownMenu>
-      <Tooltip
+      <SimpleTooltip
         content={
           selectedTerm
             ? formatDateRange(
@@ -75,22 +77,22 @@ export function TermSelect({
           <DropdownMenuTrigger asChild disabled={isDisabled}>
             <Button
               variant="outline"
-              endIcon=<ChevronDown className="ml-2" />
               className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
             >
               <span className="truncate text-left">
                 {selectedTerm?.name ?? "Select term"}
               </span>
+              <ChevronDown className="ml-2" />
             </Button>
           </DropdownMenuTrigger>
         </span>
-      </Tooltip>
+      </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-80">
         {terms.map((t) => {
           const isSelected = t.id === selectedTermId;
           return (
             <div key={t.id} className="flex gap-0.5 items-center-safe">
-              <Tooltip
+              <SimpleTooltip
                 content={formatDateRange(
                   Temporal.PlainDate.from(t.startDate),
                   Temporal.PlainDate.from(t.endDate),
@@ -112,25 +114,27 @@ export function TermSelect({
                     </WithPermission>
                   )}
                 </DropdownMenuItem>
-              </Tooltip>
+              </SimpleTooltip>
               <WithPermission
                 permissions={{ permission: { terms: ["create"] } }}
               >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  tooltip="Edit Term"
-                  aria-label={`Edit ${t.name}`}
-                  startIcon={<Edit />}
-                  onClick={() => {
-                    void NiceModal.show(TermFormDialog, {
-                      editingId: t.id,
-                      onCreated: setSelectedTermId,
-                    });
-                  }}
-                ></Button>
+                <SimpleTooltip content={"Edit Term"}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0"
+                    aria-label={`Edit ${t.name}`}
+                    onClick={() => {
+                      void NiceModal.show(TermFormDialog, {
+                        editingId: t.id,
+                        onCreated: setSelectedTermId,
+                      });
+                    }}
+                  >
+                    <Edit />
+                  </Button>
+                </SimpleTooltip>
               </WithPermission>
             </div>
           );

@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/popover";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -114,16 +114,16 @@ function InfiniteMultiSelect<
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
-            variant="outline"
+            variant="outline-muted"
             role="combobox"
             aria-expanded={open}
-            className="w-50 justify-between text-muted-foreground!"
+            className="w-50 justify-between"
           >
             {placeholder}
             <Plus className="opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="p-0">
+        <PopoverContent align="start" padding="none">
           <Command shouldFilter={false}>
             <CommandInput
               value={query}

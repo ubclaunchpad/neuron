@@ -1,5 +1,6 @@
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { DeleteClassButton } from "@/components/classes/primitives/delete-class-button";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   ButtonGroup,
   ButtonGroupSeparator,
@@ -34,36 +35,42 @@ export function ClassFormActions({
     <ButtonGroup className="self-justify-end">
       <ButtonGroup>
         {showSaveAndPublish && (
-          <Button
-            type="submit"
-            variant="outline"
-            size="icon-sm"
-            pending={isPending}
-            startIcon={<ClassIcon className="scale-90" />}
-            onClick={onSaveAndPublish}
-            tooltip={"Save and publish"}
-          >
-            Save and publish
-          </Button>
+          <SimpleTooltip content={"Save and publish"}>
+            <Button
+              type="submit"
+              variant="outline"
+              size="icon-sm"
+              pending={isPending}
+              onClick={onSaveAndPublish}
+              aria-label={"Save and publish"}
+            >
+              <ClassIcon className="scale-90" />
+              <span className="sr-only">Save and publish</span>
+            </Button>
+          </SimpleTooltip>
         )}
         {showPublishOnlyButton && (
-          <PublishClassButton
-            variant="outline"
-            size="icon-sm"
-            pending={isPending}
-            published={isClassPublished}
-            tooltip={isClassPublished ? "Published" : "Publish"}
-            classId={editingClassId!}
-          />
+          <SimpleTooltip content={isClassPublished ? "Published" : "Publish"}>
+            <PublishClassButton
+              variant="outline"
+              size="icon-sm"
+              pending={isPending}
+              published={isClassPublished}
+              classId={editingClassId!}
+              aria-label={isClassPublished ? "Published" : "Publish"}
+            ></PublishClassButton>
+          </SimpleTooltip>
         )}
         {isEditing && (
-          <DeleteClassButton
-            size="icon-sm"
-            classId={editingClassId!}
-            classLabel={classLabel}
-            tooltip="Delete"
-            onSuccess={() => router.push("/classes")}
-          />
+          <SimpleTooltip content={"Delete"}>
+            <DeleteClassButton
+              size="icon-sm"
+              classId={editingClassId!}
+              classLabel={classLabel}
+              onSuccess={() => router.push("/classes")}
+              aria-label={"Delete"}
+            ></DeleteClassButton>
+          </SimpleTooltip>
         )}
       </ButtonGroup>
       <ButtonGroupSeparator />

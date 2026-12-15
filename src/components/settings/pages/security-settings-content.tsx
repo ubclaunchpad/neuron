@@ -9,8 +9,8 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { forceLogout } from "@/lib/auth/logout";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Card,
   CardAction,
@@ -135,11 +135,8 @@ export function SecuritySettingsContent() {
             Sign out of your account on this device.
           </CardDescription>
           <CardAction>
-            <Button
-              variant="outline"
-              onClick={forceLogout}
-              startIcon={<LogOut />}
-            >
+            <Button variant="outline" onClick={forceLogout}>
+              <LogOut />
               Log Out
             </Button>
           </CardAction>

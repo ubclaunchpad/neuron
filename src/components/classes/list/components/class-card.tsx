@@ -1,7 +1,9 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
-import { Button as UIButton } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
+import { Button } from "@/components/ui/button";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
@@ -10,7 +12,7 @@ import type { ListClass } from "@/models/class";
 import EditIcon from "@public/assets/icons/edit.svg";
 import Link from "next/link";
 import type { MouseEventHandler } from "react";
-import { Avatar } from "../../../primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import { TypographyRegBold, TypographySmall } from "../../../ui/typography";
 
 export function ClassCard({
@@ -28,36 +30,38 @@ export function ClassCard({
       className="relative w-full max-w-64.5 has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50"
     >
       {/* Button that covers the entire card*/}
-      <UIButton
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open ${classData.name}`}
         className="absolute inset-0 cursor-pointer"
         onClick={onClickAction}
-      ></UIButton>
+      ></button>
 
       {/* Edit button (prevents bubbling to main press area) */}
       <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-        <Button
-          variant="outline"
-          size="icon"
-          className="absolute right-6 top-6 z-10"
-          tooltip="Edit Class"
-          aria-label={`Edit ${classData.name}`}
-          href={{
-            pathname: "/classes/edit",
-            query: { class: classData.id },
-          }}
-          startIcon={<EditIcon />}
-        ></Button>
+        <SimpleTooltip content={"Edit Class"}>
+          <Button
+            variant="outline"
+            size="icon"
+            className="absolute right-6 top-6 z-10"
+            aria-label={`Edit ${classData.name}`}
+            render={
+              <Link
+                href={{
+                  pathname: "/classes/edit",
+                  query: { class: classData.id },
+                }}
+              />
+            }
+          >
+            <EditIcon />
+          </Button>
+        </SimpleTooltip>
       </WithPermission>
 
       <CardContent className="flex flex-col gap-2">
-        <Avatar
-          className="w-full"
-          src={imageSrc}
-          fallbackText={classData.name}
-        />
+        <UserAvatar size="full" src={imageSrc} fallbackText={classData.name} />
 
         <div className="flex flex-col items-start">
           {classData.lowerLevel && classData.upperLevel ? (

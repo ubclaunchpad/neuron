@@ -30,6 +30,8 @@ jobs:
             command: SKIP_ENV_VALIDATION=1 pnpm exec next typegen && pnpm lint
           - name: Typecheck
             command: SKIP_ENV_VALIDATION=1 pnpm exec next typegen && pnpm typecheck && SKIP_ENV_VALIDATION=1 pnpm exec drizzle-kit check
+          - name: Format
+            command: pnpm format:check
           - name: Unit Tests
             command: TZ=UTC pnpm test:unit
     steps:

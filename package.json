@@ -16,8 +16,8 @@
     "dev:down": "docker compose -f docker-compose.dev.yaml down",
     "dev:redis:clear": "docker compose -f docker-compose.dev.yaml exec redis redis-cli FLUSHALL",
     "dev": "next dev --turbo",
-    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
-    "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,mdx}\" --cache",
+    "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,mdx}\" --cache",
     "lint": "eslint . --max-warnings=71",
     "lint:fix": "eslint . --fix",
     "postinstall": "patch-package",
@@ -82,6 +82,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@shadcn/lint": "^0.2.5",
     "@svgr/webpack": "^8.1.0",
     "@types/node": "^26.6.6",
     "@types/react": "19.2.8",

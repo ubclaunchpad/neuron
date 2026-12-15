@@ -1,7 +1,107 @@
+import shadcn from "@shadcn/lint";
+import neuronUi from "./eslint-plugin-neuron-ui/index.mjs";
+import legacyData from "./eslint-legacy-ui-allowlist.json" with { type: "json" };
 import nextVitals from "eslint-config-next/core-web-vitals";
 import tseslint from "typescript-eslint";
 // @ts-ignore -- no types for this plugin
 import drizzle from "eslint-plugin-drizzle";
+
+/** @type {Record<string, string[]>} */
+const legacy = legacyData;
+const frontend = [
+  "src/{app,components,hooks,providers,lib,utils}/**/*.{ts,tsx}",
+];
+const ui = "src/components/ui/**";
+/** @type {import("eslint").Linter.RulesRecord} */
+const gates = {
+  "shadcn/no-unknown-classes": "error",
+  "shadcn/no-raw-colors": "error",
+  "shadcn/require-static-classes": "error",
+  "shadcn/no-arbitrary-values": ["error", { allow: ["layout", "transition"] }],
+  "shadcn/no-restyle": [
+    "error",
+    {
+      allow: ["layout"],
+      contracts: [{ pattern: "^Skeleton$", allow: ["layout", "shape"] }],
+    },
+  ],
+  "neuron-ui/no-native-title-tooltip": "error",
+  "neuron-ui/no-important-tailwind": "error",
+  "neuron-ui/no-static-inline-style": "error",
+};
+const variants = [
+  "buttonVariants",
+  "badgeVariants",
+  "toggleVariants",
+  "itemVariants",
+  "alertVariants",
+  "cardVariants",
+  "tabsListVariants",
+];
+const recipeMessage =
+  "Render the @/components/ui/* component (or pass render={<Button ... />}) instead of borrowing its class recipe.";
+/** @param {string} file @returns {import("eslint").Linter.RuleEntry} */
+function importRestrictions(file) {
+  return [
+    "error",
+    {
+      paths: [
+        ...(file === "src/lib/temporal.ts"
+          ? []
+          : [
+              {
+                name: "temporal-polyfill",
+                message:
+                  "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
+              },
+            ]),
+      ],
+      patterns: [
+        ...(file.startsWith("src/components/ui/") ||
+        legacy["imports/variants"]?.includes(file)
+          ? []
+          : [
+              {
+                group: ["**/components/ui/*", "../ui/*", "./ui/*"],
+                importNames: variants,
+                message: recipeMessage,
+              },
+            ]),
+        ...(file === "src/components/ui/avatar.tsx" ||
+        legacy["imports/backgroundColors"]?.includes(file)
+          ? []
+          : [
+              {
+                group: [
+                  "@/components/ui/avatar",
+                  "**/components/ui/avatar",
+                  "../ui/avatar",
+                  "./ui/avatar",
+                ],
+                importNames: ["backgroundColors"],
+                message:
+                  "Use Avatar or a semantic accent helper instead of borrowing backgroundColors.",
+              },
+            ]),
+        ...(file.startsWith("src/components/members/") ||
+        legacy["imports/members-list"]?.includes(file)
+          ? []
+          : [
+              {
+                group: [
+                  "@/components/members/list",
+                  "**/components/members/list",
+                  "../members/list",
+                  "./members/list",
+                ],
+                message:
+                  "Keep members list internals inside the members feature; promote shared states into components/ui.",
+              },
+            ]),
+      ],
+    },
+  ];
+}
 
 export default tseslint.config(
   {
@@ -114,38 +214,64 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      "src/app/**/*.ts",
-      "src/app/**/*.tsx",
-      "src/components/**/*.ts",
-      "src/components/**/*.tsx",
-      "src/hooks/**/*.ts",
-      "src/hooks/**/*.tsx",
-      "src/providers/**/*.ts",
-      "src/providers/**/*.tsx",
-      "src/lib/**/*.ts",
-      "src/lib/**/*.tsx",
-      "src/utils/**/*.ts",
-      "src/utils/**/*.tsx",
-      "src/trpc/**/*.ts",
-      "src/trpc/**/*.tsx",
+    files: frontend,
+    ignores: ["src/app/api/**"],
+    plugins: { shadcn, "neuron-ui": neuronUi },
+    settings: { shadcn: { note: "See docs/internals/web-ui.md." } },
+  },
+  ...Object.entries(gates).map(([name, value]) => ({
+    files: frontend,
+    ignores: [
+      "src/app/api/**",
+      ...(legacy[name] ?? []),
+      ...([
+        "shadcn/require-static-classes",
+        "shadcn/no-arbitrary-values",
+        "shadcn/no-restyle",
+        "neuron-ui/no-important-tailwind",
+      ].includes(name)
+        ? [ui]
+        : []),
+      ...(name === "neuron-ui/no-important-tailwind"
+        ? ["src/components/fullcalendar/**"]
+        : []),
     ],
-    ignores: ["src/app/api/**", "src/lib/temporal.ts"],
+    rules: { [name]: value },
+  })),
+  {
+    files: ["src/**/*.{ts,tsx}", "eslint.config.js"],
+    plugins: { "neuron-ui": neuronUi },
+    rules: { "neuron-ui/require-suppression-reason": "error" },
+  },
+  {
+    files: [...frontend, "src/trpc/**/*.{ts,tsx}"],
+    ignores: ["src/app/api/**"],
+    rules: { "no-restricted-imports": importRestrictions("") },
+  },
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "temporal-polyfill",
-              message:
-                "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": importRestrictions("src/components/ui/"),
     },
   },
+  {
+    files: ["src/components/members/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": importRestrictions("src/components/members/"),
+    },
+  },
+  ...[
+    "src/lib/temporal.ts",
+    "src/components/ui/avatar.tsx",
+    ...new Set(
+      Object.entries(legacy)
+        .filter(([key]) => key.startsWith("imports/"))
+        .flatMap(([, files]) => files),
+    ),
+  ].map((file) => ({
+    files: [file],
+    rules: { "no-restricted-imports": importRestrictions(file) },
+  })),
   {
     linterOptions: {
       reportUnusedDisableDirectives: true,

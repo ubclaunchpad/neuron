@@ -170,29 +170,26 @@ export function AvailabilityInput({
     },
   });
 
-  const handleInitialPointerDown = React.useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!editMode || !daysAreaRef.current) return;
-      if (e.button !== 0) return; // left button only
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      e.preventDefault();
+  const handleInitialPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!editMode || !daysAreaRef.current) return;
+    if (e.button !== 0) return; // left button only
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.preventDefault();
 
-      movedRef.current = false;
-      lastPointRef.current = { x: e.clientX, y: e.clientY };
-      const start = pointToSlot(e.clientX, e.clientY);
-      setAnchor(start);
+    movedRef.current = false;
+    lastPointRef.current = { x: e.clientX, y: e.clientY };
+    const start = pointToSlot(e.clientX, e.clientY);
+    setAnchor(start);
 
-      const anchorCurrent = isSlotAvailable(
-        localAvailability,
-        start.day,
-        start.time,
-      );
-      setApplyValue(!anchorCurrent);
-      setEnd(start);
-      setDragging(true);
-    },
-    [pointToSlot, editMode, localAvailability],
-  );
+    const anchorCurrent = isSlotAvailable(
+      localAvailability,
+      start.day,
+      start.time,
+    );
+    setApplyValue(!anchorCurrent);
+    setEnd(start);
+    setDragging(true);
+  };
 
   const handleSave = React.useCallback(() => {
     onSave?.(localAvailability.join(""));

@@ -1,7 +1,7 @@
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
@@ -23,9 +23,12 @@ export function SearchInput({
   const [debouncedQuery, isDebouncing, setDebouncedInstantly] =
     useDebouncedValue(internalQuery, 250);
 
-  // Keep external and external query in sync
+  // Publish only debounced changes; new parent props must not replay stale input.
+  const publishQuery = useEffectEvent((nextQuery: string) => {
+    if (query !== nextQuery) onQueryChange(nextQuery);
+  });
   useEffect(() => {
-    if (query != debouncedQuery) onQueryChange(debouncedQuery);
+    publishQuery(debouncedQuery);
   }, [debouncedQuery]);
   const [previousQuery, setPreviousQuery] = useState(query);
   if (previousQuery !== query) {

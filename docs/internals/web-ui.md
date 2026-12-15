@@ -114,3 +114,29 @@ per rule and may only shrink, never grow. New and already-clean files are gated
 immediately. Remove an exemption when its last violation is fixed; do not move
 violations to evade the ratchet. Verification commands live in
 [AGENTS.md](../../AGENTS.md#verification-and-prs).
+
+## React Compiler
+
+React Compiler is enabled in [next.config.js](../../next.config.js). It can skip
+an entire component or hook without failing the build when it cannot establish
+that the code follows React's rules. [eslint.config.js](../../eslint.config.js)
+makes detected ref access during render, effect-driven state updates, impure
+rendering, and mutation violations errors.
+
+Prefer compiler-managed memoization over adding `useMemo` or `useCallback`.
+Avoid using `"use memo"` to work around hook ordering: when plain function calls
+consume a value before and after a hook, move the plain uses before the hook or
+inline the helper so the compiler can form a cache scope.
+
+A helper named `use*` that calls no hooks is treated as a plain function, without
+hook memoization. Read its source hook inside the helper, or drop the `use`
+prefix.
+
+Lint does not detect every bailout, including some `try`/`finally` and
+`throw`-inside-`try` patterns. Neuron has no compiler coverage test, so a passing
+lint run does not mean every function was optimized.
+
+[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
+uses `"use no memo"` and an explained `incompatible-library` suppression.
+TanStack Virtual's mutable methods must be read on each render; preserve that
+boundary when changing its measurement, scrolling, or item rendering.

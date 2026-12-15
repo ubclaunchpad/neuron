@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
@@ -147,16 +147,10 @@ export function useGeneralProfileSubmit() {
     null,
   );
 
-  useEffect(() => {
-    const currentSessionEmail = session?.user?.email?.trim();
-    if (
-      pendingEmailChange &&
-      currentSessionEmail &&
-      pendingEmailChange === currentSessionEmail
-    ) {
-      setPendingEmailChange(null);
-    }
-  }, [pendingEmailChange, session?.user?.email]);
+  const currentSessionEmail = session?.user?.email?.trim();
+  if (pendingEmailChange && pendingEmailChange === currentSessionEmail) {
+    setPendingEmailChange(null);
+  }
 
   return {
     onSubmit: async (

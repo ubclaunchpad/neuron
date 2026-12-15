@@ -162,13 +162,11 @@ export default tseslint.config(
         { drizzleObjectName: ["db", "tx"] },
       ],
 
-      // TODO(ci-ratchet): Pre-existing lint debt and new React 19 Compiler rules
-      // temporarily downgraded to "warn" so CI can enforce zero-error full-repo
-      // linting immediately. Promote rules back to "error" as warnings are fixed.
-      "react-hooks/refs": "warn",
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/purity": "warn",
-      "react-hooks/immutability": "warn",
+      // Compiler diagnostics are errors; remaining legacy warnings retain a strict CI budget.
+      "react-hooks/refs": "error",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/purity": "error",
+      "react-hooks/immutability": "error",
       "@typescript-eslint/no-empty-function": "off",
       "@typescript-eslint/prefer-nullish-coalescing": "warn",
     },

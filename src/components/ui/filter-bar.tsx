@@ -43,6 +43,8 @@ export type FilterOption = { label: string; value: string };
 export type DateRangeValue = { from?: string; to?: string };
 export type FilterBarValues = Record<string, FilterOption[] | DateRangeValue>;
 
+const EMPTY_FILTER_VALUES: FilterBarValues = {};
+
 type FilterRegistration = {
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
@@ -99,7 +101,7 @@ function useFilterBarContext() {
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
   const [values] = useQueryState(queryKey, filterBarParser);
-  return values ?? {};
+  return values ?? EMPTY_FILTER_VALUES;
 }
 
 function FilterBar({
@@ -112,7 +114,7 @@ function FilterBar({
   className?: string;
 }) {
   const [values, setValues] = useQueryState(queryKey, filterBarParser);
-  const currentValues = values ?? {};
+  const currentValues = values ?? EMPTY_FILTER_VALUES;
 
   const [registry, setRegistry] = useState<Map<string, FilterRegistration>>(
     () => new Map(),
@@ -452,11 +454,9 @@ function FilterBarMultiSelect({
   const isVisible = visibleChips.has(filterKey);
   const isOpen = openKey === filterKey;
 
+  if (!isVisible && search) setSearch("");
   useEffect(() => {
-    if (!isVisible) {
-      setSearch("");
-      if (isOpen) setOpenKey(null);
-    }
+    if (!isVisible && isOpen) setOpenKey(null);
   }, [isVisible, isOpen, setOpenKey]);
 
   if (!isVisible) return null;

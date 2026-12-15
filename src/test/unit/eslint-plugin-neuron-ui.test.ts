@@ -1,0 +1,148 @@
+import { RuleTester, type Linter as ESLintLinter } from "eslint";
+import { describe, it, expect } from "vitest";
+import plugin from "../../../eslint-plugin-neuron-ui/index.mjs";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+const tester = new RuleTester({
+  languageOptions: {
+    ecmaVersion: "latest",
+    sourceType: "module",
+    parserOptions: { ecmaFeatures: { jsx: true } },
+  },
+});
+const invalid = (code: string) => ({
+  code,
+  errors: [{ messageId: "violation" }],
+});
+tester.run("no-native-title-tooltip", plugin.rules["no-native-title-tooltip"], {
+  valid: [
+    '<ConfirmDialog title="Delete" />',
+    '<ClassCategorySection title="Class" />',
+    '<iframe title="Video" />',
+    '<svg title="Icon" />',
+    '<Button tooltip="Save" />',
+    '<div aria-label="Save" />',
+  ],
+  invalid: [
+    '<div title="Save" />',
+    '<Button title="Save" />',
+    "<Toggle title={label} />",
+    '<ToggleGroupItem title="X" />',
+    '<InputGroupButton title="X" />',
+    '<SidebarTrigger title="X" />',
+  ].map(invalid),
+});
+tester.run(
+  "require-suppression-reason",
+  plugin.rules["require-suppression-reason"],
+  {
+    valid: [
+      "// @ts-ignore -- Upstream declarations omit this field.\nfoo()",
+      "// Upstream declarations omit this field.\n// @ts-expect-error\nfoo()",
+      "/* eslint-disable no-alert -- The browser integration requires alert. */",
+      "// Ordinary comment",
+      "// @ts-nocheck -- Generated upstream declarations are incomplete.",
+    ],
+    invalid: [
+      "// @ts-ignore\nfoo()",
+      "// @ts-expect-error\nfoo()",
+      "// @ts-nocheck",
+      "/* eslint-disable no-alert */",
+      "// eslint-disable-next-line no-alert\nalert(1)",
+      "alert(1) // eslint-disable-line no-alert",
+      "// Explanation\n\n// @ts-ignore\nfoo()",
+    ].map(invalid),
+  },
+);
+tester.run("no-important-tailwind", plugin.rules["no-important-tailwind"], {
+  valid: [
+    '<div className="p-2 hover:bg-muted" />',
+    'cn("p-2", active && "text-primary")',
+    'const message = "Important!"',
+    '<Dialog title="Important!" />',
+    '<div className="bg-[url(https://example.com/!icon)]" />',
+    '<div className="bg-[url(data:!icon)]" />',
+  ],
+  invalid: [
+    '<div className="!p-2" />',
+    '<div className="hover:p-2!" />',
+    'cn("md:!p-2")',
+    'cva("p-2", { variants: { size: { sm: "p-1!" } } })',
+    "<div className={`!p-2 ${extra}`} />",
+  ].map(invalid),
+});
+tester.run("no-static-inline-style", plugin.rules["no-static-inline-style"], {
+  valid: [
+    "<div style={{ width }} />",
+    '<div style={{ "--avatar-bg": "red" }} />',
+    "<div style={{ width: 10, height }} />",
+    "<div style={{ ...styles }} />",
+    "<div style={{ [key]: 10 }} />",
+    "<div style={styles} />",
+    "<div style={{}} />",
+  ],
+  invalid: [
+    "<div style={{ width: 10 }} />",
+    '<div style={{ color: "red", marginTop: -2 }} />',
+    "<div style={{ display: `flex` }} />",
+  ].map(invalid),
+});
+
+// Check the final flat-config merge: later import rules replace earlier rules.
+describe("frontend import guardrails", () => {
+  it("preserves Temporal restrictions alongside feature and recipe boundaries", async () => {
+    const { ESLint, Linter } = await import("eslint");
+    const eslint = new ESLint();
+    const filenames = [
+      "src/components/example.tsx",
+      "src/components/settings/settings-dialog.tsx",
+      "src/components/schedule/shift-item.tsx",
+      "src/components/ui/button.tsx",
+      "src/components/members/example.tsx",
+    ];
+    for (const filename of filenames) {
+      const config = (await eslint.calculateConfigForFile(
+        filename,
+      )) as ESLintLinter.Config;
+      const messages = new Linter().verify(
+        'import { Temporal } from "temporal-polyfill";',
+        {
+          rules: {
+            "no-restricted-imports": config.rules?.["no-restricted-imports"],
+          },
+        },
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.ruleId).toBe("no-restricted-imports");
+    }
+    const config = (await eslint.calculateConfigForFile(
+      "src/components/example.tsx",
+    )) as ESLintLinter.Config;
+    for (const code of [
+      'import { buttonVariants } from "@/components/ui/button";',
+      'import { badgeVariants as recipe } from "../ui/badge";',
+      'import { toggleVariants } from "./ui/toggle";',
+      'import { backgroundColors } from "@/components/ui/avatar";',
+      'import { List } from "@/components/members/list";',
+    ]) {
+      expect(
+        new Linter().verify(code, {
+          rules: {
+            "no-restricted-imports": config.rules?.["no-restricted-imports"],
+          },
+        }),
+      ).toHaveLength(1);
+    }
+    const wrapper = (await eslint.calculateConfigForFile(
+      "src/lib/temporal.ts",
+    )) as ESLintLinter.Config;
+    expect(
+      new Linter().verify('import { Temporal } from "temporal-polyfill";', {
+        rules: {
+          "no-restricted-imports": wrapper.rules?.["no-restricted-imports"],
+        },
+      }),
+    ).toHaveLength(0);
+  });
+});

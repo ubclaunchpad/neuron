@@ -1,7 +1,97 @@
+import shadcn from "@shadcn/lint";
+import neuronUi from "./eslint-plugin-neuron-ui/index.mjs";
+import legacyData from "./eslint-legacy-ui-allowlist.json" with { type: "json" };
 import nextVitals from "eslint-config-next/core-web-vitals";
 import tseslint from "typescript-eslint";
 // @ts-ignore -- no types for this plugin
 import drizzle from "eslint-plugin-drizzle";
+
+/** @type {Record<string, string[]>} */
+const legacy = legacyData;
+const frontend = [
+  "src/{app,components,hooks,providers,lib,utils}/**/*.{ts,tsx}",
+];
+const ui = "src/components/ui/**";
+/** @type {import("eslint").Linter.RulesRecord} */
+const gates = {
+  "shadcn/no-unknown-classes": "error",
+  "shadcn/no-raw-colors": "error",
+  "shadcn/require-static-classes": "error",
+  "shadcn/no-arbitrary-values": ["error", { allow: ["layout", "transition"] }],
+  "shadcn/no-restyle": [
+    "error",
+    {
+      allow: ["layout"],
+      contracts: [{ pattern: "^Skeleton$", allow: ["layout", "shape"] }],
+      message:
+        "Use an existing variant/size prop or add a generic variant in src/components/ui/*.",
+    },
+  ],
+  "neuron-ui/no-native-title-tooltip": "error",
+  "neuron-ui/no-important-tailwind": "error",
+  "neuron-ui/no-static-inline-style": "error",
+};
+const variants = [
+  "buttonVariants",
+  "badgeVariants",
+  "toggleVariants",
+  "itemVariants",
+  "alertVariants",
+  "cardVariants",
+  "tabsListVariants",
+];
+const recipeMessage =
+  "Render the @/components/ui/* component (or pass render={<Button ... />}) instead of borrowing its class recipe.";
+/** @param {string} file @returns {import("eslint").Linter.RuleEntry} */
+function importRestrictions(file) {
+  return [
+    "error",
+    {
+      paths: [
+        ...(file === "src/lib/temporal.ts"
+          ? []
+          : [
+              {
+                name: "temporal-polyfill",
+                message:
+                  "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
+              },
+            ]),
+        ...(legacy["imports/backgroundColors"]?.includes(file)
+          ? []
+          : [
+              {
+                name: "@/components/ui/avatar",
+                importNames: ["backgroundColors"],
+                message:
+                  "Use Avatar or a semantic accent helper instead of borrowing backgroundColors.",
+              },
+            ]),
+        ...(file.startsWith("src/components/members/") ||
+        legacy["imports/members-list"]?.includes(file)
+          ? []
+          : [
+              {
+                name: "@/components/members/list",
+                message:
+                  "Keep members list internals inside the members feature; promote shared states into components/ui.",
+              },
+            ]),
+      ],
+      patterns:
+        file.startsWith("src/components/ui/") ||
+        legacy["imports/variants"]?.includes(file)
+          ? []
+          : [
+              {
+                group: ["**/components/ui/*", "../ui/*", "./ui/*"],
+                importNames: variants,
+                message: recipeMessage,
+              },
+            ],
+    },
+  ];
+}
 
 export default tseslint.config(
   {
@@ -144,6 +234,64 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    files: frontend,
+    ignores: ["src/app/api/**"],
+    plugins: { shadcn, "neuron-ui": neuronUi },
+    settings: { shadcn: { note: "See docs/internals/web-ui.md." } },
+  },
+  ...Object.entries(gates).map(([name, value]) => ({
+    files: frontend,
+    ignores: [
+      "src/app/api/**",
+      ...(legacy[name] ?? []),
+      ...([
+        "shadcn/require-static-classes",
+        "shadcn/no-arbitrary-values",
+        "shadcn/no-restyle",
+        "neuron-ui/no-important-tailwind",
+      ].includes(name)
+        ? [ui]
+        : []),
+      ...(name === "neuron-ui/no-important-tailwind"
+        ? ["src/components/fullcalendar/**"]
+        : []),
+    ],
+    rules: { [name]: value },
+  })),
+  {
+    files: ["src/**/*.{ts,tsx}", "eslint.config.js"],
+    plugins: { "neuron-ui": neuronUi },
+    rules: { "neuron-ui/require-suppression-reason": "error" },
+  },
+  {
+    files: [...frontend, "src/trpc/**/*.{ts,tsx}"],
+    ignores: ["src/app/api/**"],
+    rules: { "no-restricted-imports": importRestrictions("") },
+  },
+  ...[
+    "src/lib/temporal.ts",
+    ...new Set(
+      Object.entries(legacy)
+        .filter(([key]) => key.startsWith("imports/"))
+        .flatMap(([, files]) => files),
+    ),
+  ].map((file) => ({
+    files: [file],
+    rules: { "no-restricted-imports": importRestrictions(file) },
+  })),
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": importRestrictions("src/components/ui/"),
+    },
+  },
+  {
+    files: ["src/components/members/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": importRestrictions("src/components/members/"),
     },
   },
   {

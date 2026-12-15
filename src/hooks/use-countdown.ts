@@ -106,7 +106,7 @@ const useCountdown = ({
       return () => window.clearInterval(id.current);
     },
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Initialize the interval once; updates use functional setters.
     [],
   );
 

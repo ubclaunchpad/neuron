@@ -23,8 +23,6 @@ const gates = {
     {
       allow: ["layout"],
       contracts: [{ pattern: "^Skeleton$", allow: ["layout", "shape"] }],
-      message:
-        "Use an existing variant/size prop or add a generic variant in src/components/ui/*.",
     },
   ],
   "neuron-ui/no-native-title-tooltip": "error",
@@ -57,11 +55,29 @@ function importRestrictions(file) {
                   "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
               },
             ]),
-        ...(legacy["imports/backgroundColors"]?.includes(file)
+      ],
+      patterns: [
+        ...(file.startsWith("src/components/ui/") ||
+        legacy["imports/variants"]?.includes(file)
           ? []
           : [
               {
-                name: "@/components/ui/avatar",
+                group: ["**/components/ui/*", "../ui/*", "./ui/*"],
+                importNames: variants,
+                message: recipeMessage,
+              },
+            ]),
+        ...(file === "src/components/ui/avatar.tsx" ||
+        legacy["imports/backgroundColors"]?.includes(file)
+          ? []
+          : [
+              {
+                group: [
+                  "@/components/ui/avatar",
+                  "**/components/ui/avatar",
+                  "../ui/avatar",
+                  "./ui/avatar",
+                ],
                 importNames: ["backgroundColors"],
                 message:
                   "Use Avatar or a semantic accent helper instead of borrowing backgroundColors.",
@@ -72,23 +88,17 @@ function importRestrictions(file) {
           ? []
           : [
               {
-                name: "@/components/members/list",
+                group: [
+                  "@/components/members/list",
+                  "**/components/members/list",
+                  "../members/list",
+                  "./members/list",
+                ],
                 message:
                   "Keep members list internals inside the members feature; promote shared states into components/ui.",
               },
             ]),
       ],
-      patterns:
-        file.startsWith("src/components/ui/") ||
-        legacy["imports/variants"]?.includes(file)
-          ? []
-          : [
-              {
-                group: ["**/components/ui/*", "../ui/*", "./ui/*"],
-                importNames: variants,
-                message: recipeMessage,
-              },
-            ],
     },
   ];
 }
@@ -204,39 +214,6 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      "src/app/**/*.ts",
-      "src/app/**/*.tsx",
-      "src/components/**/*.ts",
-      "src/components/**/*.tsx",
-      "src/hooks/**/*.ts",
-      "src/hooks/**/*.tsx",
-      "src/providers/**/*.ts",
-      "src/providers/**/*.tsx",
-      "src/lib/**/*.ts",
-      "src/lib/**/*.tsx",
-      "src/utils/**/*.ts",
-      "src/utils/**/*.tsx",
-      "src/trpc/**/*.ts",
-      "src/trpc/**/*.tsx",
-    ],
-    ignores: ["src/app/api/**", "src/lib/temporal.ts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "temporal-polyfill",
-              message:
-                "Import { Temporal } from '@/lib/temporal' instead of importing 'temporal-polyfill' directly.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
     files: frontend,
     ignores: ["src/app/api/**"],
     plugins: { shadcn, "neuron-ui": neuronUi },
@@ -271,17 +248,6 @@ export default tseslint.config(
     ignores: ["src/app/api/**"],
     rules: { "no-restricted-imports": importRestrictions("") },
   },
-  ...[
-    "src/lib/temporal.ts",
-    ...new Set(
-      Object.entries(legacy)
-        .filter(([key]) => key.startsWith("imports/"))
-        .flatMap(([, files]) => files),
-    ),
-  ].map((file) => ({
-    files: [file],
-    rules: { "no-restricted-imports": importRestrictions(file) },
-  })),
   {
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {
@@ -294,6 +260,18 @@ export default tseslint.config(
       "no-restricted-imports": importRestrictions("src/components/members/"),
     },
   },
+  ...[
+    "src/lib/temporal.ts",
+    "src/components/ui/avatar.tsx",
+    ...new Set(
+      Object.entries(legacy)
+        .filter(([key]) => key.startsWith("imports/"))
+        .flatMap(([, files]) => files),
+    ),
+  ].map((file) => ({
+    files: [file],
+    rules: { "no-restricted-imports": importRestrictions(file) },
+  })),
   {
     linterOptions: {
       reportUnusedDisableDirectives: true,

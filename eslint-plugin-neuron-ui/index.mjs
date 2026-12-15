@@ -41,7 +41,17 @@ function hasImportantModifier(token) {
   return false;
 }
 function isClassString(node) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
+  for (
+    let child = node, parent = node.parent;
+    parent;
+    child = parent, parent = parent.parent
+  ) {
+    if (
+      parent.type === "BinaryExpression" ||
+      (parent.type === "ConditionalExpression" && parent.test === child) ||
+      (parent.type === "LogicalExpression" && parent.left === child)
+    )
+      return false;
     if (parent.type === "JSXAttribute") return parent.name.name === "className";
     if (
       parent.type === "CallExpression" &&
@@ -81,19 +91,27 @@ const plugin = {
       (context) => ({
         Program() {
           const comments = context.sourceCode.getAllComments();
+          const isDirective = (comment) =>
+            /^\s*\*?\s*(?:eslint-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b)/m.test(
+              comment.value,
+            );
           for (const [index, comment] of comments.entries()) {
-            if (
-              !/(?:eslint-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b)/.test(
-                comment.value,
-              )
-            )
-              continue;
-            const previous = comments[index - 1];
+            if (!isDirective(comment)) continue;
+            let current = comment;
+            let previousIndex = index - 1;
+            while (
+              previousIndex >= 0 &&
+              comments[previousIndex].loc.end.line ===
+                current.loc.start.line - 1 &&
+              isDirective(comments[previousIndex])
+            ) {
+              current = comments[previousIndex--];
+            }
+            const previous = comments[previousIndex];
             const above =
               previous &&
-              previous.loc.end.line === comment.loc.start.line - 1 &&
-              /[a-zA-Z]{3}/.test(previous.value) &&
-              !/(?:eslint-disable|@ts-)/.test(previous.value);
+              previous.loc.end.line === current.loc.start.line - 1 &&
+              /[a-zA-Z]{3}/.test(previous.value);
             if (!/--\s*\S.*[a-zA-Z]/.test(comment.value) && !above)
               context.report({ node: comment, messageId: "violation" });
           }
@@ -129,7 +147,11 @@ const plugin = {
             node.value?.type !== "JSXExpressionContainer"
           )
             return;
-          const object = node.value.expression;
+          let object = node.value.expression;
+          while (
+            ["TSAsExpression", "TSSatisfiesExpression"].includes(object.type)
+          )
+            object = object.expression;
           if (
             object.type !== "ObjectExpression" ||
             object.properties.length === 0

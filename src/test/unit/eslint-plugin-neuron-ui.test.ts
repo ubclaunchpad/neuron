@@ -1,5 +1,6 @@
 import { RuleTester, type Linter as ESLintLinter } from "eslint";
 import { describe, it, expect } from "vitest";
+import { parser } from "typescript-eslint";
 import plugin from "../../../eslint-plugin-neuron-ui/index.mjs";
 
 RuleTester.describe = describe;
@@ -42,6 +43,9 @@ tester.run(
       "// Upstream declarations omit this field.\n// @ts-expect-error\nfoo()",
       "/* eslint-disable no-alert -- The browser integration requires alert. */",
       "// Ordinary comment",
+      "// Avoid adding eslint-disable here",
+      "// Avoid adding @ts-ignore here",
+      "// Upstream declarations omit this field.\n// @ts-ignore\n// @ts-expect-error\nfoo()",
       "// @ts-nocheck -- Generated upstream declarations are incomplete.",
     ],
     invalid: [
@@ -59,6 +63,11 @@ tester.run("no-important-tailwind", plugin.rules["no-important-tailwind"], {
   valid: [
     '<div className="p-2 hover:bg-muted" />',
     'cn("p-2", active && "text-primary")',
+    'cn("p-2", status === "done!" && "font-bold")',
+    '<div className={msg === "Hi!" ? "p-2" : "p-4"} />',
+    'cn("done!" && "p-2")',
+    'cn(flag ? "p-2" : "p-4")',
+
     'const message = "Important!"',
     '<Dialog title="Important!" />',
     '<div className="bg-[url(https://example.com/!icon)]" />',
@@ -68,6 +77,8 @@ tester.run("no-important-tailwind", plugin.rules["no-important-tailwind"], {
     '<div className="!p-2" />',
     '<div className="hover:p-2!" />',
     'cn("md:!p-2")',
+    'cn(status === "done!" && "!font-bold")',
+    '<div className={flag ? "!p-2" : "p-4"} />',
     'cva("p-2", { variants: { size: { sm: "p-1!" } } })',
     "<div className={`!p-2 ${extra}`} />",
   ].map(invalid),
@@ -81,12 +92,38 @@ tester.run("no-static-inline-style", plugin.rules["no-static-inline-style"], {
     "<div style={{ [key]: 10 }} />",
     "<div style={styles} />",
     "<div style={{}} />",
+    {
+      code: "<div style={{ width } as React.CSSProperties} />",
+      languageOptions: { parser },
+    },
+    {
+      code: '<div style={{ "--avatar-bg": "red" } satisfies React.CSSProperties} />',
+      languageOptions: { parser },
+    },
   ],
   invalid: [
-    "<div style={{ width: 10 }} />",
-    '<div style={{ color: "red", marginTop: -2 }} />',
-    "<div style={{ display: `flex` }} />",
-  ].map(invalid),
+    ...[
+      "<div style={{ width: 10 }} />",
+      '<div style={{ color: "red", marginTop: -2 }} />',
+      "<div style={{ display: `flex` }} />",
+    ].map(invalid),
+    {
+      ...invalid('<div style={{ color: "red" } as React.CSSProperties} />'),
+      languageOptions: { parser },
+    },
+    {
+      ...invalid(
+        '<div style={{ color: "red" } satisfies React.CSSProperties} />',
+      ),
+      languageOptions: { parser },
+    },
+    {
+      ...invalid(
+        '<div style={({ color: "red" } as React.CSSProperties) satisfies React.CSSProperties} />',
+      ),
+      languageOptions: { parser },
+    },
+  ],
 });
 
 // Check the final flat-config merge: later import rules replace earlier rules.
@@ -125,6 +162,10 @@ describe("frontend import guardrails", () => {
       'import { toggleVariants } from "./ui/toggle";',
       'import { backgroundColors } from "@/components/ui/avatar";',
       'import { List } from "@/components/members/list";',
+      'import { backgroundColors } from "../ui/avatar";',
+      'import { backgroundColors } from "./ui/avatar";',
+      'import { ListStateWrapper } from "../members/list";',
+      'import { ListStateWrapper } from "./members/list";',
     ]) {
       expect(
         new Linter().verify(code, {
@@ -133,6 +174,31 @@ describe("frontend import guardrails", () => {
           },
         }),
       ).toHaveLength(1);
+    }
+    for (const [filename, code] of [
+      [
+        "src/components/schedule/shift-item.tsx",
+        'import { backgroundColors } from "../ui/avatar";',
+      ],
+      [
+        "src/components/members/example.tsx",
+        'import { ListStateWrapper } from "../members/list";',
+      ],
+      [
+        "src/components/ui/avatar.tsx",
+        'import { backgroundColors } from "./ui/avatar";',
+      ],
+    ] as const) {
+      const exemption = (await eslint.calculateConfigForFile(
+        filename,
+      )) as ESLintLinter.Config;
+      expect(
+        new Linter().verify(code, {
+          rules: {
+            "no-restricted-imports": exemption.rules?.["no-restricted-imports"],
+          },
+        }),
+      ).toHaveLength(0);
     }
     const wrapper = (await eslint.calculateConfigForFile(
       "src/lib/temporal.ts",

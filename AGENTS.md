@@ -1,87 +1,112 @@
 # Neuron
 
 Neuron is a scheduling application built with Next.js 16 App Router and React 19.
-Use pnpm and Node.js 26; package versions and commands live in [package.json](package.json).
-Keep changes focused and preserve feature behavior during design-system work.
+Use pnpm and Node.js 26; [package.json](package.json) owns versions and scripts.
+Tailwind CSS v4 supplies styling, and `@base-ui/react` supplies control behavior.
+Forms use `react-hook-form` + `zod`; data flows through tRPC and Drizzle ORM.
+Standard UI icons come from `lucide-react`.
 
-## Stack
+## Where code lives
 
-- Tailwind CSS v4 provides styling and semantic theme tokens.
-- `@base-ui/react` provides accessible control behavior.
-- `react-hook-form` and `zod` handle form state and validation.
-- tRPC connects typed clients to server procedures.
-- Drizzle ORM owns database access and schema definitions.
-- `lucide-react` supplies standard UI icons.
-- Browser/shared code imports Temporal from `@/lib/temporal`.
-- Server code uses Node.js 26's global `Temporal`.
-- Never import `temporal-polyfill` directly outside its browser wrapper.
+- `src/app`: routes, layouts, and API entry points; keep route glue small.
+- `src/components/ui`: shared controls; `form`: form adapters; feature folders:
+  domain UI and composition.
+- `src/server/api`: tRPC procedures and routers; `services`: domain operations.
+- `src/server/db`: schema, queries, and migrations; `jobs` and `emails`:
+  background work and message delivery.
+- `src/models`: domain types and transformations shared across boundaries.
+- `src/trpc`: client/server query plumbing and provider integration.
+- `src/lib`: shared infrastructure and focused helpers; check runtime assumptions
+  before importing one into client code.
 
-## Verification
+Internal docs by area: [Web UI](docs/internals/web-ui.md).
+This map describes ownership; follow source imports for specific implementations.
 
-Run these checks before handing off code:
+## Ways to hurt yourself
+
+Integration tests reset `TEST_DATABASE_URL`. Never run `pnpm test:integration`
+against a development database. Read [test setup](src/test/global-setup.ts) and
+[database reset logic](src/test/test-db.ts) before changing test infrastructure.
+Use a dedicated disposable test database.
+
+Fresh checkouts and worktrees need postinstall to apply `patch-package` patches
+from [patches/](patches). If dependency installation skipped lifecycle scripts,
+run `pnpm run postinstall`; missing patches can surface as unrelated auth errors.
+Generate Next route types before lint or typecheck in a fresh checkout:
+`SKIP_ENV_VALIDATION=1 pnpm exec next typegen`.
+
+Browser/shared code imports `{ Temporal } from "@/lib/temporal"`.
+Server code uses Node.js 26's global `Temporal`.
+The [browser wrapper](src/lib/temporal.ts) owns the polyfill import;
+importing it directly elsewhere breaks the runtime boundary.
+
+Never add files to [the legacy UI allowlist](eslint-legacy-ui-allowlist.json)
+or raise the lint script's `--max-warnings` budget. Both may only shrink.
+Fix debt in its owner; moving a violation to evade enforcement is not a fix.
+
+## Hit every surface
+
+Permissions need both UI and server enforcement. Use
+[WithPermission](src/components/utils/with-permission.tsx) for UI visibility and
+[authorizedProcedure](src/server/api/procedures.ts) for server authorization.
+The server stays authoritative; a hidden action does not protect its endpoint.
+
+Layout changes need checks in the desktop sidebar, collapsed sidebar, mobile
+drawer, and [PageLayoutAside](src/components/page-layout.tsx) slide-over.
+Check overflow, focus, and access to primary actions at each size.
+Do not assume a layout that works with the aside open works when it closes.
+
+Handle loading, empty, error, and reverse actions as part of the same change.
+After mutations, invalidate every affected tRPC query, including related views:
+a coverage change can affect both coverage and shifts.
+Follow nearby mutation flows rather than relying on a page reload.
+
+Use Temporal with [date-format.ts](src/lib/date-format.ts) and
+[temporal-conversions.ts](src/lib/temporal-conversions.ts) for timezones.
+Avoid ad-hoc `Date` arithmetic or formatting; preserve the distinction between
+calendar dates, local wall time, and instants.
+
+## Verification and PRs
+
+Run the CI checks before handing off code:
 
 ```sh
 SKIP_ENV_VALIDATION=1 pnpm exec next typegen
 pnpm lint
 pnpm typecheck
+SKIP_ENV_VALIDATION=1 pnpm exec drizzle-kit check
 pnpm format:check
 TZ=UTC pnpm test:unit
 ```
 
-Route type generation must precede lint and typecheck in a fresh checkout.
-Use `SKIP_ENV_VALIDATION=1 pnpm build` to verify production compilation.
-Environment validation bypass does not supply external services or credentials.
-Integration tests require the dedicated test database described by the test setup.
-Do not run database-resetting tests against a development database.
-Keep new lint rules at error severity or off; warnings do not establish a gate.
-Existing warning debt has a bounded budget in the lint script.
+For production build verification, run `SKIP_ENV_VALIDATION=1 pnpm build`.
+Skipping environment validation does not provide services or credentials.
+Run focused tests while iterating, then verify the complete required checks.
+Report any verification limitation explicitly.
 
-## UI boundaries
+Never open a PR unless asked. Use conventional commit titles and the
+Problem / Change / Verification structure in
+[the PR template](.github/pull_request_template.md).
+Explain behavior and meaningful tradeoffs; include the checks actually run.
+Review the diff against the real base, especially for stacked branches.
 
-Read [Web UI](docs/internals/web-ui.md) before changing shared controls.
+## Taste
 
-- `src/components/ui/*` exports own their look.
-- Choose `variant` or `size`; add a generic variant when needed.
-- `shadcn/no-restyle` enforces ownership at consumer call sites.
-- Do not borrow `*Variants` recipes to imitate a UI component.
-- Compose the real component, including Base UI's `render` prop where appropriate.
-- Feature components own domain composition and layout.
-- New primitives belong in `src/components/ui/*`.
-- Do not expand `src/components/primitives/*`.
-- Keep accessibility behavior in the shared control rather than duplicating it.
-
-## Styling
-
-- Colors come from semantic tokens in [globals.css](src/styles/globals.css).
-- `shadcn/no-raw-colors` rejects raw palettes and color literals.
-- Use static, complete Tailwind class strings, including conditional branches.
-- Do not assemble class names from interpolated fragments.
-- No Tailwind `!` overrides: `neuron-ui/no-important-tailwind` enforces this.
-- No native `title=` tooltips: use `Tooltip` or `Button`'s `tooltip` prop.
-- `neuron-ui/no-native-title-tooltip` allows actual custom title props.
-- No static `style={{ ... }}`: `neuron-ui/no-static-inline-style` enforces this.
-- Runtime values and CSS custom properties can use inline styles.
-- Standard UI icons come from `lucide-react`.
-- Use `size-*` rather than paired `h-* w-*` icon dimensions.
-- Omit explicit icon size inside `Button` and `Badge`; their SVGs auto-size.
-- Reserve `public/assets/icons/nav/*` for custom navigation glyphs.
-
-## Engineering
-
-- Follow nearby types, data access patterns, and error handling conventions.
-- Keep shared code safe for its browser or server runtime.
-- Prefer deterministic checks for syntax and architectural constraints.
-- Test meaningful behavior and failure cases when changing enforcement rules.
-- Every suppression needs a reason, using `-- <reason>` or a comment above it.
-- `neuron-ui/require-suppression-reason` checks ESLint and TypeScript suppressions.
-- Never add files to [the legacy allowlist](eslint-legacy-ui-allowlist.json).
-- The allowlist may only shrink as existing violations are removed.
-- Do not move violations into another file to evade the ratchet.
-- Keep Phase 2 primitive consolidation and Phase 3 feature cleanup separate.
+- Fight accidental complexity. Choose the smallest model that makes behavior
+  unsurprising; do not build abstractions for hypothetical future requirements.
+- `src/components/ui/*` exports own their look; `shadcn/no-restyle` enforces this.
+  See [Web UI](docs/internals/web-ui.md) for composition and ownership decisions.
+- Derive state in render and act in event handlers. Do not introduce new
+  `react-hooks/set-state-in-effect`, `refs`, `purity`, or `immutability` warnings.
+- Prefer inferred types over `any`; keep domain constraints visible in types.
+- Comment on non-obvious constraints and invariants. Always explain lint and
+  TypeScript suppressions with `-- <reason>` or an explanatory comment above.
+- Keep cleanup scoped. Primitive consolidation and feature deduplication belong
+  in their planned phases rather than incidental enforcement changes.
 
 ## Documentation
 
-Link to canonical source instead of copying implementation into documentation.
-Do not maintain file catalogs that drift as the application changes.
-Explain ownership, constraints, and verification in concise prose.
-Update the relevant policy when changing an enforcement boundary.
+Link to canonical source instead of copying implementation into docs.
+Document ownership, judgment, and traps; avoid exhaustive file catalogs that drift.
+Let [eslint.config.js](eslint.config.js) own the exact rule configuration.
+Update policy when its boundary changes, and keep examples aligned with source.

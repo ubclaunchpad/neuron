@@ -1,91 +1,114 @@
 # Web UI
 
-Shared controls own their appearance; features compose those controls.
-The executable policy lives in [eslint.config.js](../../eslint.config.js).
+## Primitives and raw elements
 
-## Ownership
+`src/components/ui/*` exports own their look. Choose `variant` or `size`;
+when a reusable appearance is missing, add a generic variant in its owner.
+Keep a look used by one feature in that feature's own component.
+Layout classes belong on the parent rather than restyling a shared control.
+Do not borrow a control's class recipe to imitate the component.
 
-[globals.css](../../src/styles/globals.css) owns theme tokens, base resets,
-and shared keyframes. Keep resets in `@layer base` so Tailwind utilities can
-intentionally override them without specificity fights.
+Never style a raw `<button>`, `<input>`, `<select>`, or `<textarea>` to imitate
+an existing UI primitive. Raw elements are right when they are a different
+control by design: semantic interactive rows, swatches, and custom surfaces
+with distinct geometry or behavior. Preserve keyboard and accessible semantics
+for those surfaces; visual resemblance alone does not supply control behavior.
 
-`src/components/ui/*` owns visual appearance, variants, sizes, focus rings,
-icon sizing, and `data-slot` attributes. Select a supported `variant` or `size`.
-When a reusable appearance is missing, add a generic variant in its owner.
-Do not restyle controls from a feature through `className` or borrowed recipes.
+## Slot-based composition
 
-Feature components own layout and domain-specific slot composition.
-Layout classes on UI children can arrange width, positioning, flex, and grid.
-Use a wrapper when layout requirements would interfere with a control's styles.
-A feature-specific visual concept belongs to the feature's own component.
-Do not expand the legacy `src/components/primitives/*` directory.
-
-## Tokens and class merging
-
-Use semantic colors and surfaces from
-[globals.css](../../src/styles/globals.css), such as background, foreground,
-muted, primary, and destructive. Raw palettes and hex literals bypass themes.
-A new reusable semantic color belongs in the token definitions first.
-
-Use [cn()](../../src/lib/utils.ts) to combine conditional static classes.
-Write full class strings in each branch; avoid interpolated class fragments.
-Tailwind discovery and the lint gates need complete class names.
-
-Register every new custom `--text-*` scale entry with `extendTailwindMerge`
-in [utils.ts](../../src/lib/utils.ts). Otherwise class merging can confuse
-font-size utilities with text colors and discard the wrong class.
-Do not use Tailwind `!` to work around a merge or ownership problem.
-
-## Controls and composition
+Build composed components from small, named slots with clear ownership.
+Each slot owns its classes, accepts `className`, spreads remaining props,
+merges classes with [cn](../../src/lib/utils.ts), and sets a distinct `data-slot`.
+Put `variant` and `size` on the Root and let slots follow that shared contract.
+Render [Button](../../src/components/ui/button.tsx) for embedded controls.
+Do not rebuild a button's hover, focus, disabled, and icon behavior in a slot.
 
 [Button](../../src/components/ui/button.tsx) and
 [Badge](../../src/components/ui/badge.tsx) demonstrate `cva`, `data-slot`,
 SVG auto-sizing, and Base UI `render` composition.
-Render the control instead of importing its `*Variants` recipe.
-Use Base UI composition to preserve behavior and accessibility.
+Use their public props to select appearance; keep class recipes in the owner.
 
-[Page layout](../../src/components/page-layout.tsx) and
-[Aside](../../src/components/aside.tsx) show slot-based layout composition.
-Keep domain content in features while reusing their layout structure.
+[PageLayout](../../src/components/page-layout.tsx) and
+[Aside](../../src/components/aside.tsx) show how named layout slots compose
+feature content without pulling domain state into the shared layout.
+Keep the slot API narrow enough that its role remains obvious at the call site.
 
-Use the existing [form components](../../src/components/form) with
-`react-hook-form` and `zod`; follow nearby validation and error patterns.
-[Dialog](../../src/components/ui/dialog.tsx) owns dialog appearance and behavior.
-Custom component `title` props remain valid for dialog and section headings.
-For hover help, use `Tooltip` or `Button`'s `tooltip` prop instead of native titles.
+[Dialog](../../src/components/ui/dialog.tsx) owns dialog structure and behavior.
+Use the existing [form components](../../src/components/form) to connect controls
+to `react-hook-form` and validation. Follow nearby field error and label patterns
+so forms remain consistent for keyboard and assistive-technology users.
 
-Use `lucide-react` for standard UI icons and `size-*` for dimensions.
-Inside `Button` and `Badge`, let the component size its SVG children.
-Custom navigation glyphs remain in `public/assets/icons/nav/*`.
+## Neuron UI traps
 
-## Global CSS and inline styles
+### Base UI, not Radix
 
-Only [globals.css](../../src/styles/globals.css) and
-[FullCalendar CSS](../../src/components/fullcalendar/fullcalendar.css) own CSS.
-FullCalendar needs overrides because the third-party library creates imperative DOM.
-All other styling uses static Tailwind classes in the component that owns it.
-Keep resets in `@layer base`; unlayered resets outrank layered utilities.
+Prefer Base UI's `render` prop for composition. Follow each primitive's
+`data-open`, `data-closed`, `data-active`, and `data-pressed` attributes.
+Do not introduce Radix-style `data-[state=active]` selectors for Base UI controls.
+[base-ui-compat.ts](../../src/lib/base-ui-compat.ts) supports legacy `asChild`
+callers; new code should use the underlying Base UI API instead of more shims.
+Check the owning component before assuming a state attribute or render contract.
 
-Do not use static `style={{ ... }}` for values classes can express.
-Runtime/computed values and CSS custom properties are allowed.
-Keep the surrounding static appearance in Tailwind classes.
+### The text scale is not Tailwind's default
 
-## Lint gates and migration debt
+In [globals.css](../../src/styles/globals.css), `--text-md` is `1.25rem` (20px),
+`--text-lg` is `1.75rem` (28px), and `--text-xl` is `2rem` (32px).
+Check the scale before applying `text-lg` or larger sizes to UI chrome.
+A familiar utility name does not imply the familiar Tailwind default size.
 
-`@shadcn/lint` checks unknown classes, raw colors, static class construction,
-arbitrary values, and UI restyling. Layout and transition arbitrary values
-are allowed. UI implementations own their variants; consumer rules are stricter.
-The Skeleton contract also permits shape because consumers choose its silhouette.
+Register any new custom `--text-*` token with `extendTailwindMerge` in
+[utils.ts](../../src/lib/utils.ts). Otherwise merging can confuse font sizes
+with text colors and discard the wrong class.
 
-The local [neuron-ui plugin](../../eslint-plugin-neuron-ui/index.mjs) rejects
-native title tooltips, important modifiers, and fully static inline styles.
-It also requires reasons for ESLint and TypeScript suppression comments.
-Use `-- <reason>` or an explanatory comment immediately above the suppression.
+### Shared UI and legacy primitives
 
-`no-restricted-imports` protects recipes, avatar accent internals, members list
-internals, and Temporal runtime boundaries. Exceptions preserve only existing debt.
+New primitives belong in `src/components/ui/*`.
+`src/components/primitives/*` is legacy and scheduled for consolidation.
+Do not add wrappers there or introduce `unstyled` escape hatches to bypass
+ownership. Improve the canonical component's generic API when needed.
+Keep consolidation separate from unrelated feature changes.
 
+### Dialogs and confirmations
+
+Use [Dialog](../../src/components/ui/dialog.tsx) for forms and details.
+Use [ConfirmDialog](../../src/components/primitives/confirm-dialog.tsx) for
+destructive actions and confirmation flows. Do not mix `AlertDialog` and
+`ConfirmDialog` in one component.
+Avoid new NiceModal wrappers unless imperative global triggering is required.
+Keep locally controlled dialogs close to the feature that owns their state.
+Distinguish a dialog's actual `title` prop from a native hover tooltip.
+For hover help, use `Tooltip` or Button's `tooltip` prop.
+
+## Styles, icons, and React 19 effects
+
+Global CSS belongs only in [globals.css](../../src/styles/globals.css) and
+[FullCalendar CSS](../../src/components/fullcalendar/fullcalendar.css).
+The former owns semantic tokens, `@layer base` resets, and keyframes;
+the latter handles the third-party library's imperative DOM.
+Keep resets in `@layer base` so utilities can override them intentionally.
+
+Everywhere else, use static Tailwind classes in the owning component.
+Use semantic tokens for colors and surfaces so themes stay coherent.
+Write complete class strings in conditional branches rather than interpolating
+class fragments. Reserve inline styles for runtime values and CSS variables.
+Resolve appearance conflicts at the owner rather than with important modifiers.
+
+Use `lucide-react` for standard UI icons with `size-*` dimensions.
+Inside Button and Badge, omit explicit size and let their SVG rules size icons.
+Reserve `public/assets/icons/nav/*` for custom navigation glyphs.
+Keep icon-only controls labeled and use the shared tooltip behavior.
+
+With React 19, derive state during render and act in event handlers.
+Use effects to synchronize with external systems, not to mirror derived state.
+Do not introduce new `react-hooks/*` warnings; investigate the ownership or
+lifecycle problem instead of adding another suppression.
+
+## Enforcement and legacy debt
+
+[eslint.config.js](../../eslint.config.js) owns the executable guardrails,
+including class ownership, import boundaries, and the local syntax rules.
 [The legacy allowlist](../../eslint-legacy-ui-allowlist.json) records exact files
-per rule. It may only shrink, never grow. New and already-clean files are gated
-immediately. Remove an exemption as soon as its last violation is fixed.
-Run the [root verification commands](../../AGENTS.md#verification) before handoff.
+per rule and may only shrink, never grow. New and already-clean files are gated
+immediately. Remove an exemption when its last violation is fixed; do not move
+violations to evade the ratchet. Verification commands live in
+[AGENTS.md](../../AGENTS.md#verification-and-prs).

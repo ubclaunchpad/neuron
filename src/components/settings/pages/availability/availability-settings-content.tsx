@@ -17,7 +17,7 @@ const EMPTY_AVAILABILITY = "0".repeat(AVAILABILITY_SLOTS);
 
 export function AvailabilitySettingsContent() {
   const { user } = useAuth();
-  
+
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const { data: volunteer } = clientApi.volunteer.me.useQuery(undefined, {
@@ -43,7 +43,9 @@ export function AvailabilitySettingsContent() {
   };
 
   return (
-    <WithPermission permissions={{ permission: { "volunteer-profile": ["update"] } }}>
+    <WithPermission
+      permissions={{ permission: { "volunteer-profile": ["update"] } }}
+    >
       <AvailabilityFormProvider initial={initial} onSubmit={onSubmit}>
         <AvailabilitySection
           isPending={isPending}

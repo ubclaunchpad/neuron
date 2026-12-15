@@ -138,7 +138,7 @@ export function AppNavbar() {
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-between w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
+                "transition-opacity duration-200 ease-in-out",
                 "opacity-100 group-data-[state=collapsed]:opacity-0",
                 "pointer-events-auto group-data-[state=collapsed]:pointer-events-none",
               )}
@@ -169,7 +169,7 @@ export function AppNavbar() {
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-end gap-1 w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
+                "transition-opacity duration-200 ease-in-out",
                 "opacity-0 group-data-[state=collapsed]:opacity-100",
                 "group-data-[state=collapsed]:pointer-events-auto pointer-events-none",
               )}
@@ -206,7 +206,7 @@ export function AppNavbar() {
                           className={cn(
                             "relative gap-3.5 h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
                             "overflow-visible transition-all",
-                            "before:absolute before:-left-6.25 before:top-0 before:bottom-0  `before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
+                            "before:absolute before:-left-6.25 before:top-0 before:bottom-0  before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
                           )}
                         >
                           <Link href={item.href as Route}>

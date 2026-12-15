@@ -18,7 +18,7 @@ function AsideContainer({
     <div
       data-slot="aside-container"
       className={cn(
-        "pt-[4.25rem] pr-9 pb-9 pl-5 gap-6 space-y-5 relative",
+        "pt-[4.25rem] pr-9 pb-9 pl-5 space-y-5 relative",
         className,
       )}
       {...props}
@@ -120,7 +120,7 @@ function AsideSectionHeader({
 }: React.HTMLAttributes<HTMLElement>) {
   return (
     <div
-      data-slot="aside-section"
+      data-slot="aside-section-header"
       className={cn("flex flex-col gap-2", className)}
       {...props}
     />
@@ -128,7 +128,7 @@ function AsideSectionHeader({
 }
 
 function AsideSectionTitle({ ...props }: React.HTMLAttributes<HTMLElement>) {
-  return <TypographyTitle data-slot="aside-section" {...props} />;
+  return <TypographyTitle data-slot="aside-section-title" {...props} />;
 }
 
 function AsideSectionContent({
@@ -137,7 +137,7 @@ function AsideSectionContent({
 }: React.HTMLAttributes<HTMLElement>) {
   return (
     <div
-      data-slot="aside-section"
+      data-slot="aside-section-content"
       className={cn("space-y-3", className)}
       {...props}
     />
@@ -191,7 +191,7 @@ function AsideFieldContent({
       data-slot="aside-field-content"
       data-full={full}
       className={cn(
-        "flex flex-col align-center overflow-auto justify-center gap-1",
+        "flex flex-col overflow-auto justify-center gap-1",
         full && "col-span-2",
         className,
       )}

@@ -24,8 +24,7 @@ export function ShiftCancelledEmail({
         Shift Cancelled
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        A shift for{" "}
-        <strong className="text-foreground">{className}</strong> on{" "}
+        A shift for <strong className="text-foreground">{className}</strong> on{" "}
         <strong className="text-foreground">{shiftDate}</strong> has been
         cancelled by {cancelledByName}.
       </Text>

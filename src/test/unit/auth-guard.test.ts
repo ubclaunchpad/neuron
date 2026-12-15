@@ -91,7 +91,9 @@ describe("auth guard routing and status enforcement", () => {
 
     it("routes every account status to an explicit destination", () => {
       for (const status of UserStatus.values) {
-        expect(defaultRedirectForUser({ status })).toBe(STATUS_TO_ROUTE[status]);
+        expect(defaultRedirectForUser({ status })).toBe(
+          STATUS_TO_ROUTE[status],
+        );
       }
       expect(
         defaultRedirectForUser({ status: UserStatus.active }, "/classes"),
@@ -99,9 +101,9 @@ describe("auth guard routing and status enforcement", () => {
     });
 
     it("fails closed to /auth/login for unexpected status values", () => {
-      expect(
-        defaultRedirectForUser({ status: "unknown" as UserStatus }),
-      ).toBe("/auth/login");
+      expect(defaultRedirectForUser({ status: "unknown" as UserStatus })).toBe(
+        "/auth/login",
+      );
     });
   });
 

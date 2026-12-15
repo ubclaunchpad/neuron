@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -50,50 +52,16 @@ export default function ForgotPasswordForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-lg space-y-8 p-8"
-    >
-      <div className="space-y-2">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-primary sm:text-4xl">
-          {isSubmitSuccessful ? "Check your email" : "Reset your password"}
-        </h1>
-        {!isSubmitSuccessful && (
-          <p className="text-sm text-muted-foreground">
-            Enter your email address and we&apos;ll send you reset instructions.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-5">
-        {!isSubmitSuccessful ? (
-          <FormInputField
-            labelWeight="normal"
-            control={control}
-            name="email"
-            type="email"
-            autoComplete="email"
-            label="Email"
-            placeholder="john.doe@example.com"
-            className="gap-1"
-          />
-        ) : (
-          <p
-            aria-live="polite"
-            className="text-sm leading-relaxed text-foreground"
-          >
-            If an account exists for{" "}
-            <span className="font-medium">{getValues("email")}</span>, you’ll
-            receive password reset instructions.
-            <br />
-            Didn’t receive the email? Check your spam folder or click below to
-            resend instructions.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-5">
+      title={isSubmitSuccessful ? "Check your email" : "Reset your password"}
+      description={
+        !isSubmitSuccessful
+          ? "Enter your email address and we’ll send you reset instructions."
+          : undefined
+      }
+      primaryAction={
         <Button
           type="submit"
           disabled={cooldown.isActive}
@@ -108,14 +76,38 @@ export default function ForgotPasswordForm() {
                 ? "Resend Instructions"
                 : "Send Instructions"}
         </Button>
-
-        <p className="text-center text-sm text-secondary-foreground">
-          <Button variant="link" render={<Link prefetch href="/auth/login" />}>
-            <ChevronLeft />
-            Back to login
-          </Button>
+      }
+      footer={
+        <Button variant="link" render={<Link prefetch href="/auth/login" />}>
+          <ChevronLeft />
+          Back to login
+        </Button>
+      }
+    >
+      {" "}
+      {!isSubmitSuccessful ? (
+        <FormInputField
+          labelWeight="normal"
+          control={control}
+          name="email"
+          type="email"
+          autoComplete="email"
+          label="Email"
+          placeholder="john.doe@example.com"
+        />
+      ) : (
+        <p
+          aria-live="polite"
+          className="text-sm leading-relaxed text-foreground"
+        >
+          If an account exists for{" "}
+          <span className="font-medium">{getValues("email")}</span>, you’ll
+          receive password reset instructions.
+          <br />
+          Didn’t receive the email? Check your spam folder or click below to
+          resend instructions.
         </p>
-      </div>
-    </form>
+      )}{" "}
+    </AuthForm>
   );
 }

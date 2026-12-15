@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleX, CheckCircle2, ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -85,22 +87,42 @@ export default function PasswordResetForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-lg space-y-8 p-8"
+      title={tokenError ? "Reset link unavailable" : "Set your new password"}
+      description={
+        tokenError
+          ? "Request a new link to reset your password."
+          : "Choose a secure password for your account."
+      }
+      primaryAction={
+        tokenError ? (
+          <Button
+            className="w-full"
+            render={<Link href="/auth/forgot-password" />}
+          >
+            Request a new reset link
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            disabled={!!successMessage}
+            pending={isSubmitting}
+            className="w-full"
+          >
+            {isSubmitting ? "Resetting…" : "Reset Password"}
+          </Button>
+        )
+      }
+      footer={
+        <Button variant="link" render={<Link href="/auth/login" />}>
+          <ChevronLeft />
+          Back to login
+        </Button>
+      }
     >
-      <div className="space-y-2">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-primary sm:text-4xl">
-          {tokenError ? "Reset link unavailable" : "Set your new password"}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {tokenError
-            ? "Request a new link to reset your password."
-            : "Choose a secure password for your account."}
-        </p>
-      </div>
-
+      {" "}
       {/* Token error from query param */}
       {tokenError && (
         <Alert variant="destructive-soft" role="alert" aria-live="assertive">
@@ -108,7 +130,6 @@ export default function PasswordResetForm() {
           <AlertDescription>{tokenError}</AlertDescription>
         </Alert>
       )}
-
       {/* Root error from submit */}
       {errors.root?.message && !tokenError && (
         <Alert variant="destructive-soft" role="alert" aria-live="assertive">
@@ -116,7 +137,6 @@ export default function PasswordResetForm() {
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-
       {/* Success */}
       {successMessage && (
         <Alert variant="success" role="status" aria-live="polite">
@@ -125,60 +145,31 @@ export default function PasswordResetForm() {
           <AlertDescription>{successMessage}</AlertDescription>
         </Alert>
       )}
-
-      {tokenError ? (
-        <Button
-          className="w-full"
-          render={<Link href="/auth/forgot-password" />}
-        >
-          Request a new reset link
-        </Button>
-      ) : (
+      {!tokenError && (
         <>
-          <div className="space-y-5">
-            <FormInputField
-              labelWeight="normal"
-              control={control}
-              type="password"
-              name="password"
-              label="Create password (at least 8 characters)"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              disabled={!!successMessage}
-              className="gap-1"
-            />
+          <FormInputField
+            labelWeight="normal"
+            control={control}
+            type="password"
+            name="password"
+            label="Create password (at least 8 characters)"
+            autoComplete="new-password"
+            placeholder="•••••••••••••"
+            disabled={!!successMessage}
+          />
 
-            <FormInputField
-              labelWeight="normal"
-              control={control}
-              type="password"
-              name="confirmPassword"
-              label="Confirm password"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              disabled={!!successMessage}
-              className="gap-1"
-            />
-          </div>
-
-          <div className="space-y-5">
-            <Button
-              type="submit"
-              disabled={!!successMessage}
-              pending={isSubmitting}
-              className="w-full"
-            >
-              {isSubmitting ? "Resetting…" : "Reset Password"}
-            </Button>
-          </div>
+          <FormInputField
+            labelWeight="normal"
+            control={control}
+            type="password"
+            name="confirmPassword"
+            label="Confirm password"
+            autoComplete="new-password"
+            placeholder="•••••••••••••"
+            disabled={!!successMessage}
+          />
         </>
       )}
-      <p className="text-center text-sm text-secondary-foreground">
-        <Button variant="link" render={<Link href="/auth/login" />}>
-          <ChevronLeft />
-          Back to login
-        </Button>
-      </p>
-    </form>
+    </AuthForm>
   );
 }

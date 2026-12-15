@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { X, Plus } from "lucide-react";
+import { X, Plus, CircleX } from "lucide-react";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, PasswordInput } from "@/components/ui/input";
@@ -256,6 +257,38 @@ export function CatalogueClient() {
         </CardHeader>
         <CardContent>
           <TermForm />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Feedback layout</CardTitle>
+          <CardDescription>
+            Single messages and titled alerts use only the rows they need.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Alert variant="destructive-soft">
+              <CircleX />
+              <AlertDescription>
+                Email or password is incorrect.
+              </AlertDescription>
+            </Alert>
+            <Alert variant="destructive-soft">
+              <CircleX />
+              <AlertDescription>
+                This reset link is invalid or has expired. Request a new link to
+                continue resetting your password.
+              </AlertDescription>
+            </Alert>
+            <Alert>
+              <CircleX />
+              <AlertTitle>Check your details</AlertTitle>
+              <AlertDescription>
+                A titled alert keeps its icon beside both rows.
+              </AlertDescription>
+            </Alert>
+          </div>
         </CardContent>
       </Card>
       <Card>

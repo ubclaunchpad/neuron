@@ -59,6 +59,11 @@ Montserrat display headings use `font-semibold tracking-tight`; Roboto owns
 body copy, labels, and controls. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
 
+[AuthForm](../../src/app/(public)/auth/auth-form.tsx) owns the auth page rhythm:
+8px within fields, 24px between fields and feedback, 32px before the primary
+action, and a separate footer with 16px vertical padding. Keep secondary
+navigation outside the form rather than adding nested spacing wrappers.
+
 ### Shared UI and legacy primitives
 
 New primitives belong in `src/components/ui/*`.

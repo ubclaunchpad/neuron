@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleX } from "lucide-react";
 import Link from "next/link";
@@ -59,56 +61,57 @@ export default function LoginForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-lg space-y-8 p-8"
+      title="Welcome!"
+      description="Sign in to continue to Neuron."
+      primaryAction={
+        <Button type="submit" pending={isSubmitting} className="w-full">
+          {isSubmitting ? "Signing in…" : "Log In"}
+        </Button>
+      }
+      footer={
+        <>
+          Don&apos;t have an account?{" "}
+          <Button variant="link" render={<Link href="/auth/signup" />}>
+            Sign Up
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-2">
-        <h1 className="font-display text-3xl font-normal tracking-tight text-primary sm:text-4xl">
-          Welcome!
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Sign in to continue to Neuron.
-        </p>
-      </div>
+      <FormInputField
+        labelWeight="normal"
+        control={control}
+        name="email"
+        type="email"
+        autoComplete="email"
+        label="Email"
+        placeholder="john.doe@example.com"
+      />
 
-      <div className="space-y-5">
-        <FormInputField
-          labelWeight="normal"
-          control={control}
-          name="email"
-          type="email"
-          autoComplete="email"
-          label="Email"
-          placeholder="john.doe@example.com"
-          className="gap-1"
-        />
-
-        <FormFieldController name="password" control={control}>
-          {(field) => (
-            <FormField>
-              <div className="flex items-center justify-between gap-4">
-                <FormLabel weight="normal">Password</FormLabel>
-                <Button
-                  variant="link-muted"
-                  render={<Link href="/auth/forgot-password" />}
-                >
-                  Forgot password?
-                </Button>
-              </div>
-              <FormInput
-                type="password"
-                autoComplete="current-password"
-                placeholder="•••••••••••••"
-                {...field}
-              />
-              <FormError />
-            </FormField>
-          )}
-        </FormFieldController>
-      </div>
-
+      <FormFieldController name="password" control={control}>
+        {(field) => (
+          <FormField>
+            <div className="flex items-center justify-between gap-4">
+              <FormLabel weight="normal">Password</FormLabel>
+              <Button
+                variant="link-muted"
+                render={<Link href="/auth/forgot-password" />}
+              >
+                Forgot password?
+              </Button>
+            </div>
+            <FormInput
+              type="password"
+              autoComplete="current-password"
+              placeholder="•••••••••••••"
+              {...field}
+            />
+            <FormError />
+          </FormField>
+        )}
+      </FormFieldController>
       {/* Root error */}
       {errors.root?.message && (
         <Alert variant="destructive-soft" role="alert" aria-live="assertive">
@@ -116,18 +119,6 @@ export default function LoginForm() {
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-
-      <div className="space-y-5">
-        <Button type="submit" pending={isSubmitting} className="w-full">
-          {isSubmitting ? "Signing in…" : "Log In"}
-        </Button>
-        <p className="text-center text-sm text-secondary-foreground">
-          Don&apos;t have an account?{" "}
-          <Button variant="link" render={<Link href="/auth/signup" />}>
-            Sign Up
-          </Button>
-        </p>
-      </div>
-    </form>
+    </AuthForm>
   );
 }

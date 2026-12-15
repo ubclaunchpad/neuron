@@ -188,7 +188,7 @@ const swatches = [
 export function CatalogueClient() {
   const [confirmed, setConfirmed] = useState(0);
   return (
-    <main className="mx-auto max-w-7xl space-y-8 p-4 sm:p-8">
+    <main className="mx-auto h-dvh max-w-7xl space-y-8 overflow-y-auto p-4 sm:p-8">
       <header className="space-y-2">
         <TypographyXLTitle>Neuron UI catalogue</TypographyXLTitle>
         <TypographyReg>

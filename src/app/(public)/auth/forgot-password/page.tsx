@@ -54,10 +54,10 @@ export default function ForgotPasswordForm() {
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-3xl space-y-8 p-8"
+      className="w-full max-w-lg space-y-8 p-8"
     >
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-medium tracking-tight text-primary sm:text-4xl">
+        <h1 className="font-display text-3xl font-normal tracking-tight text-primary sm:text-4xl">
           {isSubmitSuccessful ? "Check your email" : "Reset your password"}
         </h1>
         {!isSubmitSuccessful && (
@@ -109,7 +109,7 @@ export default function ForgotPasswordForm() {
           )}
         </Button>
 
-        <p className="text-center text-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           <Button variant="link" render={<Link prefetch href="/auth/login" />}>
             <ChevronLeft className="h-4 w-4" />
             Back to login

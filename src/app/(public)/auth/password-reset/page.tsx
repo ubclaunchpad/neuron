@@ -84,10 +84,10 @@ export default function PasswordResetForm() {
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-3xl space-y-8 p-8"
+      className="w-full max-w-lg space-y-8 p-8"
     >
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-medium tracking-tight text-primary sm:text-4xl">
+        <h1 className="font-display text-3xl font-normal tracking-tight text-primary sm:text-4xl">
           Set your new password
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -160,10 +160,10 @@ export default function PasswordResetForm() {
             "Reset Password"
           )}
         </Button>
-        <p className="text-center text-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           <Button variant="link" render={<Link href="/auth/login" />}>
             <ChevronLeft className="me-1 h-4 w-4" />
-            <strong>Back to login</strong>
+            Back to login
           </Button>
         </p>
       </div>

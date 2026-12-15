@@ -57,7 +57,7 @@ export default function ForgotPasswordForm() {
       className="w-full max-w-3xl space-y-8 p-8"
     >
       <div className="space-y-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
+        <h1 className="font-display text-3xl font-medium tracking-tight text-primary sm:text-4xl">
           {isSubmitSuccessful ? "Check your email" : "Reset your password"}
         </h1>
         {!isSubmitSuccessful && (

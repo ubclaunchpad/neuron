@@ -16,7 +16,7 @@ export default function RootLayout({
           <div className="w-[15rem] h-auto">
             <Logo className="w-full h-auto" />
           </div>
-          <div className="text-primary font-light leading-tight text-2xl">
+          <div className="text-primary font-light leading-tight text-4xl">
             BC Brain Wellness <br /> Program
           </div>
         </div>
@@ -30,7 +30,7 @@ export default function RootLayout({
             <div className="w-[7.5rem] h-auto shrink-0">
               <Logo className="w-full h-auto" />
             </div>
-            <div className="text-primary font-light text-lg leading-tight text-center">
+            <div className="text-primary font-light text-xl leading-tight text-center sm:text-2xl">
               BC Brain Wellness Program
             </div>
           </div>

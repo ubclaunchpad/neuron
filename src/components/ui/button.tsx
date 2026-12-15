@@ -27,7 +27,7 @@ const buttonVariants = cva(
         "outline-primary":
           "border border-primary bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
         sidebar: "text-sidebar-foreground not-disabled:hover:bg-sidebar-accent",
-        link: "text-secondary-foreground underline-offset-4 hover:underline",
+        link: "font-normal text-secondary-foreground underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-3.5 py-2",

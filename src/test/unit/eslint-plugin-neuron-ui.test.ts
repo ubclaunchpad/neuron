@@ -128,6 +128,7 @@ tester.run("no-static-inline-style", plugin.rules["no-static-inline-style"], {
 
 // Check the final flat-config merge: later import rules replace earlier rules.
 describe("frontend import guardrails", () => {
+  // Loading the Next/TypeScript ESLint configuration can exceed Vitest's 5s default on a cold run.
   it("bans the removed shared primitives folder without blocking domain primitives", async () => {
     const { ESLint, Linter } = await import("eslint");
     const eslint = new ESLint();
@@ -177,7 +178,7 @@ describe("frontend import guardrails", () => {
         },
       ),
     ).toHaveLength(0);
-  });
+  }, 15_000);
   it("preserves Temporal restrictions alongside feature and recipe boundaries", async () => {
     const { ESLint, Linter } = await import("eslint");
     const eslint = new ESLint();

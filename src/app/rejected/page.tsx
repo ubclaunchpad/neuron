@@ -16,9 +16,9 @@ export default function RejectedPage() {
         />
 
         <div className="flex flex-col items-center gap-2 text-center">
-          <h3 className="text-2xl font-display font-bold leading-none text-primary">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
             Your account request was not approved
-          </h3>
+          </h1>
 
           <p className="text-foreground/90">
             Your volunteer verification request has been declined.

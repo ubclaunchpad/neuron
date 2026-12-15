@@ -165,24 +165,6 @@
     "Noto Color Emoji", sans-serif;
 
   /* Font Sizes */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1.35;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.35;
-  --text-base: 1rem;
-  --text-base--line-height: 1.35;
-  --text-md: 1.25rem;
-  --text-md--line-height: 1.35;
-  --text-lg: 1.75rem;
-  --text-lg--line-height: 1.35;
-  --text-xl: 2rem;
-  --text-xl--line-height: 1.35;
-  --text-2xl: 2.5rem;
-  --text-2xl--line-height: 1.35;
-  --text-3xl: 3.5rem;
-  --text-3xl--line-height: 1.35;
-  --text-4xl: 4.5rem;
-  --text-4xl--line-height: 1.35;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

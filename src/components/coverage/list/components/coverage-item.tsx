@@ -65,9 +65,7 @@ export function CoverageItem({
           )}
         />
         <ItemContent className="flex-0 min-w-max">
-          <TypographyRegBold className="text-sm font-semibold">
-            {formatTime(startAt)}
-          </TypographyRegBold>
+          <TypographyRegBold>{formatTime(startAt)}</TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
           </TypographySmall>

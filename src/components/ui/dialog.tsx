@@ -11,7 +11,6 @@ import {
   renderFromAsChild,
   type AsChildProps,
 } from "@/lib/base-ui-compat";
-import { TypographyTitle } from "./typography";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -183,10 +182,13 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn(
+        "font-display text-lg font-semibold leading-snug tracking-tight",
+        className,
+      )}
       {...props}
     >
-      <TypographyTitle>{children}</TypographyTitle>
+      {children}
     </DialogPrimitive.Title>
   );
 }

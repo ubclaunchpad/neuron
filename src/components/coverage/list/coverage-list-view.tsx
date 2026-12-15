@@ -81,9 +81,7 @@ export function CoverageListView() {
           return (
             <section key={group.date.toString()} className="space-y-3">
               <div className="pt-3 pb-2">
-                <TypographyTitle
-                  className={cn("text-md", groupIsToday && "text-primary")}
-                >
+                <TypographyTitle className={cn(groupIsToday && "text-primary")}>
                   {formatDayHeading(group.date, { showMonth })}
                   {groupIsToday && " | Today"}
                 </TypographyTitle>

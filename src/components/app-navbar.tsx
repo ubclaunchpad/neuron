@@ -103,7 +103,7 @@ function ProfileCard() {
             "group-data-[state=collapsed]:w-0 group-data-[state=collapsed]:h-0 group-data-[state=collapsed]:overflow-hidden group-data-[state=collapsed]:opacity-0",
           )}
         >
-          <span className="truncate text-base text-foreground max-w-full">
+          <span className="truncate text-sm font-medium text-foreground max-w-full">
             {user?.name}
           </span>
           <span className="truncate text-xs text-muted-foreground max-w-full">
@@ -207,7 +207,7 @@ export function AppNavbar() {
                         >
                           <Link href={item.href as Route}>
                             <item.icon className="size-5" />
-                            <span className="text-base truncate">
+                            <span className="text-sm font-medium truncate">
                               {item.label}
                             </span>
                           </Link>

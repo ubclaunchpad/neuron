@@ -70,9 +70,7 @@ export function DashboardUpcomingShifts() {
     <Card className="flex flex-col h-full">
       <CardHeader className="pb-2">
         <Link href="/schedule" className="flex items-center gap-1">
-          <CardTitle className="text-base font-semibold">
-            My Upcoming Shifts
-          </CardTitle>
+          <CardTitle>My Upcoming Shifts</CardTitle>
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
       </CardHeader>

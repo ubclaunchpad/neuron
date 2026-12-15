@@ -26,7 +26,7 @@ function useCountdownToInstant(target: Temporal.Instant) {
 function CountdownUnit({ value, label }: { value: number; label: string }) {
   return (
     <span className="inline-flex items-baseline gap-1">
-      <span className="font-display text-5xl font-light tabular-nums leading-none">
+      <span className="font-display text-4xl sm:text-5xl font-light tabular-nums leading-none">
         {value}
       </span>
       <span className="text-sm text-muted-foreground">{label}</span>
@@ -70,7 +70,9 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
       disabled={isPending}
     >
       <div className="text-left">
-        <p className="font-display text-xl leading-tight">Check In</p>
+        <p className="font-display text-xl font-semibold tracking-tight">
+          Check In
+        </p>
         <p className="text-sm text-primary-foreground/80 mt-1 truncate max-w-55">
           {shift.className} • {timeRange}
         </p>

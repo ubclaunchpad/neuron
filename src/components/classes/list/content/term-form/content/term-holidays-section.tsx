@@ -65,9 +65,8 @@ export function TermHolidaysSection() {
                         <Button
                           type="button"
                           variant="outline"
-                          size="icon-lg"
+                          size="icon"
                           aria-label={`Remove holiday ${index + 1}`}
-                          className="shrink-0"
                           onClick={() => remove(index)}
                         >
                           <XIcon />
@@ -87,9 +86,8 @@ export function TermHolidaysSection() {
 
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="sm"
-                className="self-start px-0 text-muted-foreground hover:text-foreground"
                 onClick={() => append({ from: "", to: "" })}
               >
                 <AddIcon />

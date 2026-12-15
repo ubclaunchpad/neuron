@@ -34,7 +34,7 @@ const toggleGroupItemVariants = cva(
       variant: { default: "", outline: "", tab: "" },
       size: {
         default: "px-3",
-        sm: "h-7 px-2.5",
+        sm: "h-8 px-2.5",
         lg: "px-3",
         icon: "size-9 p-0",
       },

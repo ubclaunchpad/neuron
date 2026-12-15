@@ -49,16 +49,15 @@ Do not introduce Radix-style `data-[state=active]` selectors for Base UI control
 callers; new code should use the underlying Base UI API instead of more shims.
 Check the owning component before assuming a state attribute or render contract.
 
-### The text scale is not Tailwind's default
+### Typography and density
 
-In [globals.css](../../src/styles/globals.css), `--text-md` is `1.25rem` (20px),
-`--text-lg` is `1.75rem` (28px), and `--text-xl` is `2rem` (32px).
-Check the scale before applying `text-lg` or larger sizes to UI chrome.
-A familiar utility name does not imply the familiar Tailwind default size.
-
-Register any new custom `--text-*` token with `extendTailwindMerge` in
-[utils.ts](../../src/lib/utils.ts). Otherwise merging can confuse font sizes
-with text colors and discard the wrong class.
+Use Tailwind's standard typography scale: `text-xs` is 12px, `text-sm` is
+14px, `text-base` is 16px, and `text-lg` through `text-3xl` are 18–30px.
+UI copy uses a `text-sm` baseline and default controls are `h-9` (36px).
+Editable inputs use 16px on mobile to prevent focus zoom, then 14px on desktop.
+Montserrat display headings use `font-semibold tracking-tight`; Roboto owns
+body copy, labels, and controls. The development-only `/dev/ui` catalogue
+shows the canonical typography, tokens, and interactive controls together.
 
 ### Shared UI and legacy primitives
 

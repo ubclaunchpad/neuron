@@ -66,7 +66,7 @@ export default function LoginForm() {
       className="w-full max-w-3xl space-y-8 p-8"
     >
       <div className="space-y-2">
-        <h1 className="text-2xl font-display font-medium leading-none text-primary">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
           Welcome!
         </h1>
         <p className="text-sm text-muted-foreground">

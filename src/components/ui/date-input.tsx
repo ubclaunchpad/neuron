@@ -98,7 +98,7 @@ export function DatePicker({
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base truncate">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto overflow-hidden p-0" align="start">
@@ -201,7 +201,7 @@ export function DateRangePicker({
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto overflow-hidden p-0" align="start">
@@ -306,7 +306,7 @@ export function MonthPicker({
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base truncate">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
 

@@ -34,8 +34,8 @@ function FieldLegend({
       data-variant={variant}
       className={cn(
         "mb-3 font-medium",
-        "data-[variant=legend]:text-base",
-        "data-[variant=label]:text-sm",
+        "data-[variant=legend]:text-sm data-[variant=legend]:font-semibold",
+        "data-[variant=label]:text-sm data-[variant=label]:font-medium",
         className,
       )}
       {...props}
@@ -142,7 +142,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="field-description"
       className={cn(
-        "text-muted-foreground text-sm font-normal leading-normal group-has-[[data-orientation=horizontal]]/field:text-balance",
+        "text-muted-foreground text-xs font-normal leading-normal group-has-[[data-orientation=horizontal]]/field:text-balance",
         "nth-last-2:-mt-1 last:mt-0 [[data-variant=legend]+&]:-mt-1.5",
         "[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4",
         className,
@@ -234,7 +234,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-destructive text-base font-normal", className)}
+      className={cn("text-destructive text-xs font-normal", className)}
       {...props}
     >
       {content}
@@ -252,7 +252,7 @@ function ReadonlyField({
   return (
     <Field className="gap-1.5" orientation="horizontal">
       <FieldLabel className="text-sm font-medium">{label}</FieldLabel>
-      <div className="flex h-10 items-center rounded-md px-3 text-sm text-foreground overflow-hidden">
+      <div className="flex h-9 items-center rounded-md px-3 text-sm text-foreground overflow-hidden">
         {children}
       </div>
     </Field>

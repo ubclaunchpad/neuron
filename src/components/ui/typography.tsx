@@ -7,7 +7,10 @@ export function TypographyXLTitle({
 }: React.ComponentProps<"h1">) {
   return (
     <h1
-      className={cn("font-display text-4xl font-bold text-balance", className)}
+      className={cn(
+        "font-display text-3xl font-semibold tracking-tight text-balance",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -23,7 +26,7 @@ export function TypographyLargeTitle({
   return (
     <h2
       className={cn(
-        "font-display text-2xl font-medium text-balance",
+        "font-display text-2xl font-semibold tracking-tight text-balance",
         className,
       )}
       {...props}
@@ -40,7 +43,10 @@ export function TypographyPageTitle({
 }: React.ComponentProps<"h3">) {
   return (
     <h3
-      className={cn("font-display text-lg font-bold text-balance", className)}
+      className={cn(
+        "font-display text-xl font-semibold tracking-tight text-balance",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -55,7 +61,10 @@ export function TypographyTitle({
 }: React.ComponentProps<"span">) {
   return (
     <span
-      className={cn("font-display text-md font-semibold", className)}
+      className={cn(
+        "font-display text-base font-semibold tracking-tight",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -69,7 +78,7 @@ export function TypographyReg({
   ...props
 }: React.ComponentProps<"p">) {
   return (
-    <p className={cn("font-body text-base", className)} {...props}>
+    <p className={cn("font-body text-sm", className)} {...props}>
       {children}
     </p>
   );
@@ -82,7 +91,7 @@ export function TypographyRegBold({
 }: React.ComponentProps<"span">) {
   return (
     <span
-      className={cn("font-body text-base font-semibold", className)}
+      className={cn("font-body text-sm font-semibold", className)}
       {...props}
     >
       {children}

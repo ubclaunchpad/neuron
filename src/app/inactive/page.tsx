@@ -16,9 +16,9 @@ export default function InactivePage() {
         />
 
         <div className="flex flex-col items-center gap-2 text-center">
-          <h3 className="text-2xl font-display font-bold leading-none text-primary">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
             Your account has been deactivated
-          </h3>
+          </h1>
 
           <p className="text-foreground/90">
             This may be because you are not an active volunteer for this term or

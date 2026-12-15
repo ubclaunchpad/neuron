@@ -221,8 +221,8 @@ export function ViewVolunteerListItem({
             </DropdownMenuTrigger>
 
             <DropdownMenuContent className="w-60" align="end">
-              <DropdownMenuLabel>User Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
+                <DropdownMenuLabel>User Actions</DropdownMenuLabel>
                 <DropdownMenuItem
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {

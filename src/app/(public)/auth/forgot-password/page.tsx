@@ -8,7 +8,6 @@ import { z } from "zod";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import useCountdown from "@/hooks/use-countdown";
 import { authClient } from "@/lib/auth/client";
 
@@ -70,6 +69,7 @@ export default function ForgotPasswordForm() {
       <div className="space-y-5">
         {!isSubmitSuccessful ? (
           <FormInputField
+            labelWeight="normal"
             control={control}
             name="email"
             type="email"
@@ -79,9 +79,13 @@ export default function ForgotPasswordForm() {
             className="gap-1"
           />
         ) : (
-          <p aria-live="polite" className="text-foreground">
-            We’ve sent password reset instructions to{" "}
-            <strong>{getValues("email")}</strong>.
+          <p
+            aria-live="polite"
+            className="text-sm leading-relaxed text-foreground"
+          >
+            If an account exists for{" "}
+            <span className="font-medium">{getValues("email")}</span>, you’ll
+            receive password reset instructions.
             <br />
             Didn’t receive the email? Check your spam folder or click below to
             resend instructions.
@@ -92,26 +96,22 @@ export default function ForgotPasswordForm() {
       <div className="space-y-5">
         <Button
           type="submit"
-          disabled={cooldown.isActive || isSubmitting}
-          data-cooldown={cooldown.isActive}
-          className="w-full data-[cooldown=true]:bg-ring data-[cooldown=true]:text-foreground data-[cooldown=true]:opacity-100"
+          disabled={cooldown.isActive}
+          pending={isSubmitting}
+          className="w-full"
         >
-          {isSubmitting ? (
-            <>
-              <Spinner /> Sending…
-            </>
-          ) : cooldown.isActive ? (
-            <strong>{cooldown.formatted}</strong>
-          ) : isSubmitSuccessful ? (
-            "Resend Instructions"
-          ) : (
-            "Send Instructions"
-          )}
+          {isSubmitting
+            ? "Sending…"
+            : cooldown.isActive
+              ? `Resend in ${cooldown.formatted}`
+              : isSubmitSuccessful
+                ? "Resend Instructions"
+                : "Send Instructions"}
         </Button>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-secondary-foreground">
           <Button variant="link" render={<Link prefetch href="/auth/login" />}>
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft />
             Back to login
           </Button>
         </p>

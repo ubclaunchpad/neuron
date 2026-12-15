@@ -12,7 +12,7 @@ import { z } from "zod";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { CircleX, CheckCircle2 } from "lucide-react";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Spinner } from "@/components/ui/spinner";
@@ -208,9 +208,8 @@ export default function SignupForm() {
 
       {/* Root error */}
       {errors.root?.message && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn&apos;t create account</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
@@ -235,9 +234,8 @@ export default function SignupForm() {
       )}
 
       {!!invitationId && !isInviteFlow && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Invalid invitation</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>The invitation link is invalid.</AlertDescription>
         </Alert>
       )}
@@ -255,6 +253,7 @@ export default function SignupForm() {
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-3">
           <FormInputField
+            labelWeight="normal"
             control={control}
             name="firstName"
             placeholder="John"
@@ -263,6 +262,7 @@ export default function SignupForm() {
           />
 
           <FormInputField
+            labelWeight="normal"
             control={control}
             name="lastName"
             placeholder="Doe"
@@ -272,6 +272,7 @@ export default function SignupForm() {
         </div>
 
         <FormInputField
+          labelWeight="normal"
           control={control}
           type="email"
           name="email"
@@ -282,6 +283,7 @@ export default function SignupForm() {
         />
 
         <FormInputField
+          labelWeight="normal"
           control={control}
           type="password"
           name="password"
@@ -292,6 +294,7 @@ export default function SignupForm() {
         />
 
         <FormInputField
+          labelWeight="normal"
           control={control}
           type="password"
           name="confirmPassword"
@@ -316,7 +319,7 @@ export default function SignupForm() {
           </Button>
         </Field>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-secondary-foreground">
           Already have an account?{" "}
           <Button variant="link" render={<Link href="/auth/login" />}>
             Log In

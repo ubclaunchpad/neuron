@@ -17,8 +17,7 @@ const errorMessages: ErrorMessages = {
     "Your session information couldn't be retrieved. Please sign in again.",
   INVALID_PASSWORD: "The password you entered is incorrect. Please try again.",
   INVALID_EMAIL: "Please enter a valid email address.",
-  INVALID_EMAIL_OR_PASSWORD:
-    "The email or password you entered is incorrect. Please try again.",
+  INVALID_EMAIL_OR_PASSWORD: "Email or password is incorrect.",
   INVALID_USER: "We couldn't verify your account. Please try again.",
   SOCIAL_ACCOUNT_ALREADY_LINKED:
     "This social account is already connected to another user.",

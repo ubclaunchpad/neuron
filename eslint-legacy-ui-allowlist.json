@@ -25,7 +25,6 @@
   "shadcn/no-restyle": [
     "src/app/(authorized)/members/page.tsx",
     "src/app/(authorized)/schedule/schedule-list-view.tsx",
-    "src/app/(public)/auth/forgot-password/page.tsx",
     "src/components/app-navbar.tsx",
     "src/components/classes/edit/class-form-actions.tsx",
     "src/components/classes/edit/class-form-shell-skeleton.tsx",

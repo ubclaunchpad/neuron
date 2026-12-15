@@ -280,6 +280,7 @@ export function CatalogueClient() {
                 "outline-primary",
                 "sidebar",
                 "link",
+                "link-muted",
               ] as const
             ).map((variant) => (
               <div key={variant} className="flex flex-wrap items-center gap-2">

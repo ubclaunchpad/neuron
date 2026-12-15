@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle } from "lucide-react";
+import { CircleX } from "lucide-react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -13,9 +13,8 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { FormFieldController } from "@/components/form/FormField";
 import { FormInput, FormInputField } from "@/components/form/FormInput";
 import { FormError, FormField, FormLabel } from "@/components/form/FormLayout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 const LoginSchema = z.object({
   email: z
@@ -74,17 +73,9 @@ export default function LoginForm() {
         </p>
       </div>
 
-      {/* Root error */}
-      {errors.root?.message && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn’t sign you in</AlertTitle>
-          <AlertDescription>{errors.root.message}</AlertDescription>
-        </Alert>
-      )}
-
       <div className="space-y-5">
         <FormInputField
+          labelWeight="normal"
           control={control}
           name="email"
           type="email"
@@ -97,40 +88,40 @@ export default function LoginForm() {
         <FormFieldController name="password" control={control}>
           {(field) => (
             <FormField>
-              <FormLabel>Password</FormLabel>
+              <div className="flex items-center justify-between gap-4">
+                <FormLabel weight="normal">Password</FormLabel>
+                <Button
+                  variant="link-muted"
+                  render={<Link href="/auth/forgot-password" />}
+                >
+                  Forgot password?
+                </Button>
+              </div>
               <FormInput
                 type="password"
                 autoComplete="current-password"
                 placeholder="•••••••••••••"
                 {...field}
               />
-              <div className="flex items-center justify-between">
-                <FormError />
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="ms-auto"
-                  render={<Link href="/auth/forgot-password" />}
-                >
-                  Forgot password?
-                </Button>
-              </div>
+              <FormError />
             </FormField>
           )}
         </FormFieldController>
       </div>
 
+      {/* Root error */}
+      {errors.root?.message && (
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
+          <AlertDescription>{errors.root.message}</AlertDescription>
+        </Alert>
+      )}
+
       <div className="space-y-5">
-        <Button type="submit" disabled={isSubmitting} className="w-full">
-          {isSubmitting ? (
-            <>
-              <Spinner /> Signing in...
-            </>
-          ) : (
-            "Log In"
-          )}
+        <Button type="submit" pending={isSubmitting} className="w-full">
+          {isSubmitting ? "Signing in…" : "Log In"}
         </Button>
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-secondary-foreground">
           Don&apos;t have an account?{" "}
           <Button variant="link" render={<Link href="/auth/signup" />}>
             Sign Up

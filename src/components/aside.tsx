@@ -191,7 +191,7 @@ function AsideFieldContent({
       data-slot="aside-field-content"
       data-full={full}
       className={cn(
-        "flex flex-col items-center overflow-auto justify-center gap-1",
+        "flex flex-col overflow-auto justify-center gap-1",
         full && "col-span-2",
         className,
       )}

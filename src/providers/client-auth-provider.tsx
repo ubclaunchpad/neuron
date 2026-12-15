@@ -62,7 +62,7 @@ export default function ClientAuthProvider({
       router.refresh();
     previousSession.current.session = nextSession;
     previousSession.current.bootstrapped = true;
-  }, [router, isPending, nextSession, previousSession]);
+  }, [router, isPending, nextSession]);
 
   // Memoize context value to avoid repaints
   const value = useMemo<AuthContextValue>(

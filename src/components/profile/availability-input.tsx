@@ -374,13 +374,17 @@ export function AvailabilityInput({
                 moveProps.onPointerDown?.(event);
                 handleInitialPointerDown(event);
               }}
-              onPointerUp={() => {
+              onPointerUp={(event) => {
+                moveProps.onPointerUp?.(event);
                 if (editMode && dragging && !movedRef.current) {
                   commitRect();
                   resetDrag();
                 }
               }}
-              onPointerCancel={resetDrag}
+              onPointerCancel={(event) => {
+                moveProps.onPointerCancel?.(event);
+                resetDrag();
+              }}
               aria-hidden="true"
             />
           )}

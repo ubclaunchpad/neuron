@@ -7,6 +7,7 @@ import "./src/env.js";
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   output: "standalone",
+  reactCompiler: true,
   serverExternalPackages: [
     "postgres",
     "drizzle-orm",

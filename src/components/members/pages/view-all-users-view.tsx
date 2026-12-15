@@ -78,7 +78,7 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
     { userId: initialUser.id },
     {
       initialData: initialUser as User,
-      initialDataUpdatedAt: Date.now(),
+      // React Query timestamps initial data when the query is created.
       placeholderData: (prev) => prev,
     },
   );

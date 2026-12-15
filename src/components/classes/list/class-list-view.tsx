@@ -8,7 +8,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type RefObject,
 } from "react";
 
@@ -63,7 +62,6 @@ type ClassListViewProps = {
 
 export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   const contentScrollRef = useRef<HTMLDivElement>(null);
-  const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
   const [queryTerm, setQueryTerm] = useQueryState(
     "term",
     parseAsString.withDefault("current"),
@@ -87,17 +85,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
     { enabled: !!classId },
   );
 
-  useEffect(() => {
-    if (
-      classId &&
-      linkedClass?.termId &&
-      linkedClass.termId !== selectedTermId
-    ) {
-      setSelectedTermId(linkedClass.termId);
-      void setQueryTerm(linkedClass.termId);
-    }
-  }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
-
   const canCreateTerm = usePermission({ permission: { terms: ["create"] } });
 
   // Load terms first
@@ -109,34 +96,30 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       enabled: queryTerm === "current" && (terms?.length ?? 0) > 0,
     });
 
-  // Sync selected term once current term or query param changes
+  const selectedTermId =
+    queryTerm === "current"
+      ? (currentTerm?.id ??
+        (!isLoadingCurrentTerm ? terms?.[0]?.id : null) ??
+        null)
+      : terms?.some((term) => term.id === queryTerm)
+        ? queryTerm
+        : null;
+
   useEffect(() => {
-    if (!terms?.length) return;
-
-    if (queryTerm === "current") {
-      if (!selectedTermId && currentTerm) {
-        setSelectedTermId(currentTerm.id);
-      } else if (!selectedTermId && !isLoadingCurrentTerm && terms?.[0]) {
-        // No current term returned from backend; fall back to first term
-        setSelectedTermId(terms[0].id);
-      }
-      return;
-    }
-
     if (
-      terms.some((term) => term.id === queryTerm) &&
-      queryTerm !== selectedTermId
+      classId &&
+      linkedClass?.termId &&
+      linkedClass.termId !== selectedTermId
     ) {
-      setSelectedTermId(queryTerm);
+      void setQueryTerm(linkedClass.termId);
     }
-  }, [currentTerm, queryTerm, selectedTermId, terms]);
+  }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
 
   const handleSelectTerm = useCallback(
     (termId: string) => {
       if (termId === selectedTermId) return;
 
       closeAside();
-      setSelectedTermId(termId);
       void setQueryTerm(termId);
     },
     [closeAside, selectedTermId, setQueryTerm],

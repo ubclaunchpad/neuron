@@ -115,29 +115,26 @@ violations to evade the ratchet. Verification commands live in
 
 ## React Compiler
 
-React Compiler is enabled with `reactCompiler: true` in
-[next.config.js](../../next.config.js). It memoizes a component or hook only
-when it can prove the code follows React's rules. Unsupported patterns can
-skip the whole function without a build error.
-[eslint.config.js](../../eslint.config.js) enforces `react-hooks/refs`,
-`react-hooks/set-state-in-effect`, `react-hooks/purity`, and
-`react-hooks/immutability` as errors so these detected bailouts fail lint.
-Derive values during render, reset local state with a key or guarded render-time
-adjustment, and use `useSyncExternalStore` for browser snapshots such as media
-queries. Effects synchronize external systems rather than mirror derived state.
+React Compiler is enabled in [next.config.js](../../next.config.js). It can skip
+an entire component or hook without failing the build when it cannot establish
+that the code follows React's rules. [eslint.config.js](../../eslint.config.js)
+makes detected ref access during render, effect-driven state updates, impure
+rendering, and mutation violations errors.
 
-Let the compiler handle memoization for new code instead of adding redundant
-`useMemo` or `useCallback`, or hiding hook-ordering issues behind `"use memo"`.
-When a value reaches plain function calls on both sides of a hook call, reorder
-the plain uses before the hook, or inline the helper, so the compiler can create
-a cache scope. A `use*` helper that calls no hooks compiles as a plain function
-and caches nothing; either read the source hook inside it or give it a non-`use`
-name.
+Prefer compiler-managed memoization over adding `useMemo` or `useCallback`.
+Avoid using `"use memo"` to work around hook ordering: when plain function calls
+consume a value before and after a hook, move the plain uses before the hook or
+inline the helper so the compiler can form a cache scope.
 
-Lint is not a complete compiler coverage check. Patterns such as `try`/`finally`
-or `throw` inside `try` can cause additional bailouts; inspect compiler diagnostics
-when changing such code. Keep opt-outs narrow and explain their boundary.
-[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) uses `"use no memo"`
-and an explained `incompatible-library` suppression because TanStack Virtual's
-mutable methods must be read on each render. Preserve its measurement, scrolling,
-and item rendering behavior when editing this boundary.
+A helper named `use*` that calls no hooks is treated as a plain function, without
+hook memoization. Read its source hook inside the helper, or drop the `use`
+prefix.
+
+Lint does not detect every bailout, including some `try`/`finally` and
+`throw`-inside-`try` patterns. Neuron has no compiler coverage test, so a passing
+lint run does not mean every function was optimized.
+
+[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
+uses `"use no memo"` and an explained `incompatible-library` suppression.
+TanStack Virtual's mutable methods must be read on each render; preserve that
+boundary when changing its measurement, scrolling, or item rendering.

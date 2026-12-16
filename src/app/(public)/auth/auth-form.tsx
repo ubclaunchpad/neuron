@@ -41,7 +41,7 @@ export function AuthForm({
           {primaryAction}
         </div>
       </form>
-      <footer className="border-t px-8 py-4 text-center text-sm text-secondary-foreground">
+      <footer className="mx-8 border-t py-4 text-center text-sm text-secondary-foreground">
         {footer}
       </footer>
     </section>

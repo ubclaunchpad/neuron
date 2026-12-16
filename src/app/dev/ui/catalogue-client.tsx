@@ -288,6 +288,24 @@ export function CatalogueClient() {
                 A titled alert keeps its icon beside both rows.
               </AlertDescription>
             </Alert>
+            <div className="space-y-3">
+              <TypographyRegBold>Field validation</TypographyRegBold>
+              <FieldError errors={{ message: "Please fill out this field." }} />
+              <div className="max-w-xs">
+                <FieldError
+                  errors={{
+                    message:
+                      "Choose a password with at least eight characters before continuing to confirm your account details.",
+                  }}
+                />
+              </div>
+              <FieldError
+                errors={[
+                  { message: "Choose a start date." },
+                  { message: "Choose an end date after the start date." },
+                ]}
+              />
+            </div>
           </div>
         </CardContent>
       </Card>

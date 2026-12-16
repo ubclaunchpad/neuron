@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { wrapIfNotArray } from "@/utils/arrayUtils";
-import ErrorIcon from "@public/assets/icons/error.svg";
+import { CircleAlert } from "lucide-react";
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
@@ -186,7 +186,7 @@ function FieldError({
   className,
   children,
   errors,
-  icon: Icon = ErrorIcon,
+  icon: Icon = CircleAlert,
   ...props
 }: React.ComponentProps<"div"> & {
   errors?:
@@ -204,27 +204,25 @@ function FieldError({
       return null;
     }
 
-    const errorArray = wrapIfNotArray(errors).filter((e) => !!e);
-    if (errorArray?.length === 1 && errorArray[0]?.message) {
-      return (
-        <span className="inline-flex items-center gap-1">
-          <Icon className="h-4 w-4" />
-          {errorArray[0].message}
-        </span>
-      );
-    }
+    const messages = wrapIfNotArray(errors).flatMap((error) =>
+      error?.message ? [error.message] : [],
+    );
+    if (messages.length === 0) return null;
 
     return (
-      <ul className="ml-4 flex list-disc flex-col gap-1">
-        <Icon className="h-4 w-4" />
-        {errorArray
-          .filter((e) => !!e)
-          .map((e, i) => (
-            <li key={i} className="inline-flex items-center gap-1">
-              {e.message}
-            </li>
-          ))}
-      </ul>
+      <div className="flex items-start gap-1.5">
+        {/* Align the icon with the first 16px line, even when the message wraps. */}
+        <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+        {messages.length === 1 ? (
+          <span className="min-w-0">{messages[0]}</span>
+        ) : (
+          <ul role="list" className="min-w-0 space-y-1">
+            {messages.map((message, index) => (
+              <li key={index}>{message}</li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   }, [children, errors, Icon]);
 
@@ -234,7 +232,10 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-destructive text-xs font-normal", className)}
+      className={cn(
+        "text-destructive text-xs leading-4 font-normal",
+        className,
+      )}
       {...props}
     >
       {content}

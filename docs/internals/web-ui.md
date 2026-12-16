@@ -55,6 +55,8 @@ Use Tailwind's standard typography scale: `text-xs` is 12px, `text-sm` is
 14px, `text-base` is 16px, and `text-lg` through `text-3xl` are 18–30px.
 UI copy uses a `text-sm` baseline and default controls are `h-9` (36px).
 Editable inputs use 16px on mobile to prevent focus zoom, then 14px on desktop.
+Editable controls keep invalid borders subdued at rest and strengthen the error
+border and ring on focus. Own these states in the controls, not form wrappers.
 Montserrat display headings use `font-semibold tracking-tight`; Roboto owns
 body copy, labels, and controls. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.

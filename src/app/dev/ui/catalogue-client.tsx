@@ -311,6 +311,78 @@ export function CatalogueClient() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>Validation focus states</CardTitle>
+          <CardDescription>
+            Unfocused errors use a soft border. Focus each field to see its
+            stronger border and error ring.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <Field>
+              <Label htmlFor="invalid-email">Email</Label>
+              <Input
+                id="invalid-email"
+                aria-invalid="true"
+                aria-describedby="invalid-email-error"
+                placeholder="Email address"
+              />
+              <FieldError
+                id="invalid-email-error"
+                errors={{ message: "Enter a valid email address." }}
+              />
+            </Field>
+            <Field>
+              <Label htmlFor="invalid-password">Password</Label>
+              <PasswordInput
+                id="invalid-password"
+                aria-invalid="true"
+                aria-describedby="invalid-password-error"
+                placeholder="Password"
+              />
+              <FieldError
+                id="invalid-password-error"
+                errors={{ message: "Enter your password." }}
+              />
+            </Field>
+            <Field>
+              <Label htmlFor="invalid-notes">Notes</Label>
+              <Textarea
+                id="invalid-notes"
+                aria-invalid="true"
+                aria-describedby="invalid-notes-error"
+                placeholder="Notes"
+              />
+              <FieldError
+                id="invalid-notes-error"
+                errors={{ message: "Add a note before continuing." }}
+              />
+            </Field>
+            <Field>
+              <Label htmlFor="invalid-status">Status</Label>
+              <Select>
+                <SelectTrigger
+                  id="invalid-status"
+                  aria-invalid="true"
+                  aria-describedby="invalid-status-error"
+                >
+                  <SelectValue placeholder="Select a status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="published">Published</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldError
+                id="invalid-status-error"
+                errors={{ message: "Choose a status." }}
+              />
+            </Field>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Buttons</CardTitle>
           <CardDescription>
             All variants and sizes; small controls keep the same 14px baseline.

@@ -3,7 +3,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { useMemo } from "react";
 
-import { Label, useLabelWeight } from "@/components/ui/label";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { wrapIfNotArray } from "@/utils/arrayUtils";
@@ -28,7 +28,6 @@ function FieldLegend({
   variant = "legend",
   ...props
 }: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
-  const labelWeight = useLabelWeight();
   return (
     <legend
       data-slot="field-legend"
@@ -36,11 +35,7 @@ function FieldLegend({
       className={cn(
         "mb-2 text-sm",
         variant === "label" && "leading-snug",
-        variant === "legend"
-          ? "font-semibold"
-          : labelWeight === 500
-            ? "font-medium"
-            : "font-normal",
+        variant === "legend" ? "font-semibold" : "font-medium",
         className,
       )}
       {...props}
@@ -135,13 +130,11 @@ function FieldLabel({
 }
 
 function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
-  const labelWeight = useLabelWeight();
   return (
     <div
       data-slot="field-label"
       className={cn(
-        "flex w-fit items-center gap-2 text-sm leading-snug group-data-[disabled=true]/field:opacity-50",
-        labelWeight === 500 ? "font-medium" : "font-normal",
+        "flex w-fit items-center gap-2 text-sm leading-snug font-medium group-data-[disabled=true]/field:opacity-50",
         className,
       )}
       {...props}

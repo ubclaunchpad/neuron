@@ -61,8 +61,6 @@ Montserrat display headings use `font-semibold tracking-tight`; body copy,
 labels, and controls use variable Inter. Ordinary field labels use 500 weight;
 section legends retain semibold for grouping. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
-Its label-weight control previews 400/500 through `LabelWeightProvider`, including
-portalled dialogs. Both the application and catalogue default to 500.
 
 Form spacing follows the relationship between elements: 4px between a label and
 its supporting description, 8px from that label block to its control or error,

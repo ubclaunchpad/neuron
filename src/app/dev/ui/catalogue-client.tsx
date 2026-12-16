@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, PasswordInput } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label, LabelWeightProvider } from "@/components/ui/label";
+import { Label } from "@/components/ui/label";
 import {
   Field,
   FieldDescription,
@@ -198,27 +198,9 @@ const swatches = [
 ] as const;
 
 export function CatalogueClient() {
-  const [labelWeight, setLabelWeight] = useState<400 | 500>(500);
-  return (
-    <LabelWeightProvider weight={labelWeight}>
-      <CatalogueContent
-        labelWeight={labelWeight}
-        onLabelWeightChange={setLabelWeight}
-      />
-    </LabelWeightProvider>
-  );
-}
-
-function CatalogueContent({
-  labelWeight,
-  onLabelWeightChange,
-}: {
-  labelWeight: 400 | 500;
-  onLabelWeightChange: (weight: 400 | 500) => void;
-}) {
   const [confirmed, setConfirmed] = useState(0);
   return (
-    <main className="mx-auto h-dvh max-w-7xl scroll-pt-40 space-y-8 overflow-y-auto p-4 sm:scroll-pt-24 sm:p-8">
+    <main className="mx-auto h-dvh max-w-7xl space-y-8 overflow-y-auto p-4 sm:p-8">
       <header className="space-y-2">
         <TypographyXLTitle>Neuron UI catalogue</TypographyXLTitle>
         <TypographyReg>
@@ -226,29 +208,6 @@ function CatalogueContent({
         </TypographyReg>
         <Badge variant="secondary">Development only</Badge>
       </header>
-      <div
-        data-slot="catalogue-controls"
-        className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background py-3"
-      >
-        <Label id="label-weight-control">Label weight</Label>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={String(labelWeight)}
-          aria-labelledby="label-weight-control"
-          onValueChange={(value) => {
-            if (value === "400" || value === "500")
-              onLabelWeightChange(value === "500" ? 500 : 400);
-          }}
-        >
-          <ToggleGroupItem value="400">400 · Regular</ToggleGroupItem>
-          <ToggleGroupItem value="500">500 · Medium</ToggleGroupItem>
-        </ToggleGroup>
-        <TypographySmall>
-          Preview labels throughout this catalogue and its dialogs. Input text
-          stays 400.
-        </TypographySmall>
-      </div>
       <Card>
         <CardHeader>
           <CardTitle>Typography ramp</CardTitle>

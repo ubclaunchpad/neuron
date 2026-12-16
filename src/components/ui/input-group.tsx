@@ -22,15 +22,16 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+// Embedded buttons own their vertical padding so they fit inside the 36px group.
 const inputGroupAddonVariants = cva(
-  "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
+  "flex h-auto shrink-0 cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none has-[>button]:py-0 group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
   {
     variants: {
       align: {
         "inline-start":
-          "order-first pl-3 has-[>button]:ml-[-0.45rem] has-[>kbd]:ml-[-0.35rem]",
+          "order-first pl-3 has-[>button]:pl-0.5 has-[>kbd]:ml-[-0.35rem]",
         "inline-end":
-          "order-last pr-3 has-[>button]:mr-[-0.25rem] has-[>kbd]:mr-[-0.35rem]",
+          "order-last pr-3 has-[>button]:pr-1 has-[>kbd]:mr-[-0.35rem]",
         "block-start":
           "order-first w-full justify-start px-3 pt-3 group-has-[>input]/input-group:pt-2.5 [.border-b]:pb-3",
         "block-end":
@@ -123,7 +124,7 @@ function InputGroupInput({
   ...props
 }: React.ComponentProps<"input"> & { asChild?: boolean }) {
   const inputClassName = cn(
-    "flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent",
+    "h-full min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent",
     className,
   );
 

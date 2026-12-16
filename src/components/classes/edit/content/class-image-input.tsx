@@ -14,14 +14,12 @@ import {
   DropzoneLabel,
   DropzoneMedia,
 } from "@/components/ui/dropzone";
-import { Field, FieldContent } from "@/components/ui/field";
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import { cropImageToSquare } from "@/lib/crop-image";
-import { cn } from "@/lib/utils";
 import { Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useClassForm } from "../class-form-provider";
 import { FormFieldController } from "@/components/form/FormField";
-import { FormDescription, FormLabel } from "@/components/form/FormLayout";
 
 export function ClassImageInput() {
   const {
@@ -57,13 +55,11 @@ export function ClassImageInput() {
   return (
     <FormFieldController control={control} name="image">
       {({ onChange, value }) => (
-        <Field>
-          <FieldContent>
-            <FormLabel>Cover Image</FormLabel>
-            <FormDescription>
-              Choose a cover image to represent this class.
-            </FormDescription>
-          </FieldContent>
+        <FieldSet>
+          <FieldLegend variant="label">Cover Image</FieldLegend>
+          <FieldDescription>
+            Choose a cover image to represent this class.
+          </FieldDescription>
 
           <Dropzone
             accept="image/*"
@@ -88,14 +84,12 @@ export function ClassImageInput() {
               toast.error(errors[0]);
             }}
           >
-            <div
-              className={cn(
-                "grid gap-4 [grid-template-columns:min-content_1fr]",
-                "[grid-template-areas:'img_btn''drp_drp']",
-                "sm:[grid-template-areas:'img_drp''btn_drp']",
-              )}
-            >
-              <Avatar size="2xl" shape="rounded" className="[grid-area:img]">
+            <div className="grid gap-4 sm:grid-cols-[min-content_minmax(0,1fr)]">
+              <Avatar
+                size="2xl"
+                shape="rounded"
+                className="sm:col-start-1 sm:row-start-1"
+              >
                 <AvatarImage src={value ?? undefined} alt={currentClassName} />
                 <AvatarFallback>
                   {currentClassName.slice(0, 2).toUpperCase() || "CL"}
@@ -106,17 +100,12 @@ export function ClassImageInput() {
                 size="sm"
                 variant="destructive-outline"
                 onClick={() => onChange(null)}
-                className="[grid-area:btn] self-center not-sm:w-min"
+                className="justify-self-start sm:col-start-1 sm:row-start-2"
               >
                 <Trash2 />
                 <span>Clear Image</span>
               </Button>
-              <DropzoneArea
-                className={cn(
-                  "min-w-[260px] [grid-area:drp]",
-                  false ? "opacity-60 pointer-events-none" : "",
-                )}
-              >
+              <DropzoneArea className="min-w-0 sm:col-start-2 sm:row-start-1 sm:row-span-2">
                 <DropzoneHeader>
                   <DropzoneMedia variant="icon">
                     <Upload />
@@ -134,7 +123,7 @@ export function ClassImageInput() {
               </DropzoneArea>
             </div>
           </Dropzone>
-        </Field>
+        </FieldSet>
       )}
     </FormFieldController>
   );

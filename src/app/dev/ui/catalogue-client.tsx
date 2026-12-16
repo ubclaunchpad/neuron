@@ -8,7 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Input, PasswordInput } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label, LabelWeightProvider } from "@/components/ui/label";
-import { Field, FieldDescription, FieldError } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldSeparator,
+} from "@/components/ui/field";
 import { DatePicker, DateRangePicker } from "@/components/ui/date-input";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -83,7 +89,7 @@ function TermForm() {
   const [saved, setSaved] = useState(false);
   return (
     <form
-      className="@container space-y-5"
+      className="@container"
       onSubmit={(event) => {
         event.preventDefault();
         setSaved(true);
@@ -93,81 +99,86 @@ function TermForm() {
         setSaved(false);
       }}
     >
-      <div className="grid gap-4 @3xl:grid-cols-3">
+      <FieldGroup>
+        <div className="grid gap-4 @3xl:grid-cols-3">
+          <Field>
+            <Label htmlFor={`${id}-name`}>Term Name *</Label>
+            <Input id={`${id}-name`} defaultValue="Spring 2026" required />
+            <FieldDescription>Visible to all volunteers.</FieldDescription>
+          </Field>
+          <Field>
+            <Label htmlFor={`${id}-start`}>Start date</Label>
+            <DatePicker id={`${id}-start`} />
+          </Field>
+          <Field>
+            <Label htmlFor={`${id}-holiday`}>Holidays</Label>
+            {holiday ? (
+              <ButtonGroup>
+                <DateRangePicker id={`${id}-holiday`} />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Remove holiday"
+                  onClick={() => setHoliday(false)}
+                >
+                  <X />
+                </Button>
+              </ButtonGroup>
+            ) : (
+              <div className="flex justify-start">
+                <Button variant="outline" onClick={() => setHoliday(true)}>
+                  <Plus />
+                  Add holiday
+                </Button>
+              </div>
+            )}
+          </Field>
+          <Field>
+            <Label htmlFor={`${id}-status`}>Status</Label>
+            <Select defaultValue="draft">
+              <SelectTrigger id={`${id}-status`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <Label htmlFor={`${id}-password`}>Password input</Label>
+            <PasswordInput id={`${id}-password`} placeholder="Password" />
+          </Field>
+        </div>
+        <FieldSeparator />
         <Field>
-          <Label htmlFor={`${id}-name`}>Term Name *</Label>
-          <Input id={`${id}-name`} defaultValue="Spring 2026" required />
-          <FieldDescription>Visible to all volunteers.</FieldDescription>
+          <Label htmlFor={`${id}-notes`}>Notes</Label>
+          <Textarea id={`${id}-notes`} placeholder="Add term notes" />
+          <FieldDescription>Optional context for your team.</FieldDescription>
+          <FieldError>
+            Example validation: choose an end date after the start date.
+          </FieldError>
         </Field>
-        <Field>
-          <Label htmlFor={`${id}-start`}>Start date</Label>
-          <DatePicker id={`${id}-start`} />
-        </Field>
-        <Field>
-          <Label htmlFor={`${id}-holiday`}>Holidays</Label>
-          {holiday ? (
-            <ButtonGroup>
-              <DateRangePicker id={`${id}-holiday`} />
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Remove holiday"
-                onClick={() => setHoliday(false)}
-              >
-                <X />
-              </Button>
-            </ButtonGroup>
-          ) : (
-            <Button variant="outline" onClick={() => setHoliday(true)}>
-              <Plus />
-              Add holiday
-            </Button>
-          )}
-        </Field>
-        <Field>
-          <Label htmlFor={`${id}-status`}>Status</Label>
-          <Select defaultValue="draft">
-            <SelectTrigger id={`${id}-status`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="published">Published</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <Label htmlFor={`${id}-password`}>Password input</Label>
-          <PasswordInput id={`${id}-password`} placeholder="Password" />
-        </Field>
-      </div>
-      <Field>
-        <Label htmlFor={`${id}-notes`}>Notes</Label>
-        <Textarea id={`${id}-notes`} placeholder="Add term notes" />
-        <FieldDescription>Optional context for your team.</FieldDescription>
-        <FieldError>
-          Example validation: choose an end date after the start date.
-        </FieldError>
-      </Field>
-      <div className="flex flex-wrap gap-6">
-        <Label>
-          <Checkbox defaultChecked />
-          Enable registration
-        </Label>
-        <Label>
-          <Switch defaultChecked />
-          Publish term
-        </Label>
-      </div>
-      <div className="flex items-center justify-end gap-2">
-        <TypographySmall>
-          {saved ? "Saved locally for this preview." : "Preview only"}
-        </TypographySmall>
-        <Button type="reset" variant="outline">
-          Cancel
-        </Button>
-        <Button type="submit">Save</Button>
-      </div>
+        <div className="flex flex-wrap gap-6">
+          <Label>
+            <Checkbox defaultChecked />
+            Enable registration
+          </Label>
+          <Label>
+            <Switch defaultChecked />
+            Publish term
+          </Label>
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <TypographySmall>
+            {saved ? "Saved locally for this preview." : "Preview only"}
+          </TypographySmall>
+          <Button type="reset" variant="outline">
+            Cancel
+          </Button>
+          <Button type="submit">Save</Button>
+        </div>
+      </FieldGroup>
     </form>
   );
 }
@@ -187,7 +198,7 @@ const swatches = [
 ] as const;
 
 export function CatalogueClient() {
-  const [labelWeight, setLabelWeight] = useState<400 | 500>(400);
+  const [labelWeight, setLabelWeight] = useState<400 | 500>(500);
   return (
     <LabelWeightProvider weight={labelWeight}>
       <CatalogueContent
@@ -211,7 +222,8 @@ function CatalogueContent({
       <header className="space-y-2">
         <TypographyXLTitle>Neuron UI catalogue</TypographyXLTitle>
         <TypographyReg>
-          Montserrat display · Inter body · 14px UI · 36px default controls
+          Montserrat display · Inter / Roboto body · 14px UI · 36px default
+          controls
         </TypographyReg>
         <Badge variant="secondary">Development only</Badge>
       </header>

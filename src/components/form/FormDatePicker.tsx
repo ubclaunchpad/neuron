@@ -30,11 +30,13 @@ function FormDateInput({
   className,
   ...props
 }: FormDateInputProps) {
+  // A zero flex basis overrides the control height in vertical fields; grow
+  // only inside the horizontal clear-button group.
   const input = (
     <DateInput
       value={isoDateToJSDate(value)}
       onChange={(date) => onChange(jsDateToIsoDate(date))}
-      className={cn("flex-1", className)}
+      className={cn(clearable && "flex-1", className)}
       {...props}
     />
   );
@@ -49,7 +51,7 @@ function FormDateInput({
       <Button
         type="button"
         variant="outline"
-        size="icon-lg"
+        size="icon"
         aria-label="Clear date"
         className="shrink-0"
         onClick={() => onChange(null)}

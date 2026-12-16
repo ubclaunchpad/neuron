@@ -14,7 +14,7 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
     <fieldset
       data-slot="field-set"
       className={cn(
-        "flex flex-col gap-6",
+        "flex min-w-0 flex-col gap-4",
         "has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
         className,
       )}
@@ -34,7 +34,8 @@ function FieldLegend({
       data-slot="field-legend"
       data-variant={variant}
       className={cn(
-        "mb-3 text-sm",
+        "mb-2 text-sm",
+        variant === "label" && "leading-snug",
         variant === "legend"
           ? "font-semibold"
           : labelWeight === 500
@@ -47,12 +48,17 @@ function FieldLegend({
   );
 }
 
-function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
+function FieldGroup({
+  className,
+  spacing = "default",
+  ...props
+}: React.ComponentProps<"div"> & { spacing?: "default" | "compact" }) {
   return (
     <div
       data-slot="field-group"
       className={cn(
-        "group/field-group @container/field-group flex w-full flex-col gap-3 data-[slot=checkbox-group]:gap-3 [&>[data-slot=field-group]]:gap-4",
+        "group/field-group @container/field-group flex w-full flex-col",
+        spacing === "compact" ? "gap-3" : "gap-4",
         className,
       )}
       {...props}
@@ -102,7 +108,7 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="field-content"
       className={cn(
-        "group/field-content flex flex-col gap-1.5 leading-snug",
+        "group/field-content flex flex-col gap-1 leading-snug",
         className,
       )}
       {...props}
@@ -149,7 +155,6 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="field-description"
       className={cn(
         "text-muted-foreground text-xs font-normal leading-normal group-has-[[data-orientation=horizontal]]/field:text-balance",
-        "nth-last-2:-mt-1 last:mt-0 [[data-variant=legend]+&]:-mt-1.5",
         "[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4",
         className,
       )}
@@ -170,12 +175,15 @@ function FieldSeparator({
       data-slot="field-separator"
       data-content={!!children}
       className={cn(
-        "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
+        "relative my-2 text-sm",
+        children ? "h-5" : "h-px",
         className,
       )}
       {...props}
     >
-      <Separator className="absolute inset-0 top-1/2" />
+      <Separator
+        className={children ? "absolute inset-x-0 top-1/2" : undefined}
+      />
       {children && (
         <span
           className="bg-background text-muted-foreground relative mx-auto block w-fit px-2"
@@ -216,7 +224,7 @@ function FieldError({
     if (messages.length === 0) return null;
 
     return (
-      <div className="flex items-start gap-1.5">
+      <div className="flex items-start gap-1">
         {/* Align the icon with the first 16px line, even when the message wraps. */}
         <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
         {messages.length === 1 ? (

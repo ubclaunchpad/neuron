@@ -36,7 +36,7 @@ export function TermHolidaysSection() {
         keyName="key"
         render={({ fields, append, remove }) => (
           <>
-            <FieldGroup>
+            <FieldGroup spacing="compact">
               {fields.map((value, index) => (
                 <Controller
                   key={value.key}
@@ -84,15 +84,17 @@ export function TermHolidaysSection() {
                 />
               ))}
 
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="sm"
-                onClick={() => append({ from: "", to: "" })}
-              >
-                <AddIcon />
-                Add holiday
-              </Button>
+              <div className="flex justify-start">
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="sm"
+                  onClick={() => append({ from: "", to: "" })}
+                >
+                  <AddIcon />
+                  Add holiday
+                </Button>
+              </div>
             </FieldGroup>
             <FieldError
               errors={

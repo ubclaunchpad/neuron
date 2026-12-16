@@ -6,7 +6,7 @@ import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
-import { FieldGroup } from "@/components/ui/field";
+import { FieldGroup, FieldSeparator, FieldSet } from "@/components/ui/field";
 import {
   Dialog,
   DialogClose,
@@ -25,7 +25,6 @@ import {
   type ScheduleEditSchemaOutput,
 } from "./schema";
 import { FormInputField } from "@/components/form/FormInput";
-import { Separator } from "@/components/ui/separator";
 
 export const ScheduleFormDialog = NiceModal.create(
   ({
@@ -68,9 +67,9 @@ export const ScheduleFormDialog = NiceModal.create(
           }
         }}
       >
-        <DialogContent className="max-w-150!">
+        <DialogContent asChild className="sm:max-w-150">
           <form onSubmit={handleSubmit(onSubmit)}>
-            <DialogHeader className="mb-4">
+            <DialogHeader>
               <DialogTitle>
                 {isEditing ? "Edit schedule" : "Add a schedule"}
               </DialogTitle>
@@ -80,7 +79,7 @@ export const ScheduleFormDialog = NiceModal.create(
             </DialogHeader>
 
             <FieldGroup>
-              <FieldGroup className="flex-row">
+              <FieldSet aria-label="Class times" className="grid grid-cols-2">
                 <FormInputField
                   control={control}
                   name="localStartTime"
@@ -95,9 +94,9 @@ export const ScheduleFormDialog = NiceModal.create(
                   label="End Time"
                   required
                 />
-              </FieldGroup>
+              </FieldSet>
               <ScheduleRecurrenceFields control={control} initial={initial} />
-              <Separator />
+              <FieldSeparator />
               <ScheduleUsersSection control={control} />
               <ScheduleAdvancedDatesSection control={control} />
             </FieldGroup>

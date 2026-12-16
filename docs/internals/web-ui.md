@@ -57,18 +57,44 @@ UI copy uses a `text-sm` baseline and default controls are `h-9` (36px).
 Editable inputs use 16px on mobile to prevent focus zoom, then 14px on desktop.
 Editable controls keep invalid borders subdued at rest and strengthen the error
 border and ring on focus. Own these states in the controls, not form wrappers.
-Montserrat display headings use `font-semibold tracking-tight`; Inter owns
-body copy, labels, and controls. Ordinary field labels use regular weight;
+Montserrat display headings use `font-semibold tracking-tight`; body copy,
+labels, and controls use Inter by default. The floating
+[font toggle](../../src/components/body-font-toggle.tsx) switches body typography
+between variable Inter and Roboto on every page, persisting the choice in a cookie
+so the root layout renders the selected font on reload. Ordinary field labels use 500 weight;
 section legends retain semibold for grouping. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
 Its label-weight control previews 400/500 through `LabelWeightProvider`, including
-portalled dialogs. The application default stays regular while comparing.
+portalled dialogs. Both the application and catalogue default to 500.
 
-[AuthForm](../../src/app/(public)/auth/auth-form.tsx) owns the auth page rhythm:
+Form spacing follows the relationship between elements: 4px between a label and
+its supporting description, 8px from that label block to its control or error,
+and 16px between fields. [FieldGroup](../../src/components/ui/field.tsx) and
+`FieldSet` own the 16px default; use `spacing="compact"` for 12px between repeated date/holiday rows.
+Nested groups keep the same default rather than silently changing density.
+`FieldSeparator` adds 8px on each side inside a default group, giving section
+dividers 24px of space above and below. Keep the form body in one `FieldGroup`
+so dividers and neighbouring fields share this rhythm. An accordion following
+a divider uses `AccordionTrigger padding="none"` because the group supplies its spacing.
+
+`Field` represents one labelled control and its feedback. Use `FieldSet` with
+a legend or accessible name for related controls such as dates, recurrence,
+participants, or image actions; use `FieldGroup` for layout. The form body owns
+those groups and dividers, while the dialog owns its header and footer. Form
+adapters attach labels and refs to the interactive control, including participant
+picker buttons, rather than to a surrounding layout element.
+Compact inline inputs use `Input controlSize="sm"`; keep the Preferred count
+beside its label and participant add buttons at their compact width.
+[DialogContent](../../src/components/ui/dialog.tsx) owns 24px between the header,
+body, and footer, with 16px panel/footer padding. Use `asChild` when a form owns
+those children so that an extra wrapper does not bypass the layout. Page-level
+cards use 32px between sections.
+
+[AuthForm](<../../src/app/(public)/auth/auth-form.tsx>) owns the auth page rhythm:
 8px within fields, 24px between fields and feedback, 32px before the primary
 action, and 24px on each side of the shared `Separator` before the footer.
 Keep secondary navigation outside the form rather than adding nested spacing wrappers.
-The [auth layout](../../src/app/(public)/auth/layout.tsx) preserves the legacy
+The [auth layout](<../../src/app/(public)/auth/layout.tsx>) preserves the legacy
 wordmark typography independently of the shared UI type scale.
 
 ### Shared UI and legacy primitives

@@ -8,7 +8,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
+import { FieldSeparator } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
@@ -74,7 +74,7 @@ export function TermPublishToggle({
           />
         </ItemActions>
       </Item>
-      <Separator />
+      <FieldSeparator />
     </WithPermission>
   );
 }

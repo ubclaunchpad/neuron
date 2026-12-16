@@ -32,7 +32,10 @@ export type SelectEntity = {
 type InfiniteMultiSelectProps<
   TEntity extends SelectEntity,
   TQueryData extends { entities: TEntity[] },
-> = {
+> = Pick<
+  React.ComponentProps<typeof Button>,
+  "id" | "ref" | "onBlur" | "aria-invalid" | "aria-label" | "aria-describedby"
+> & {
   useInfiniteQuery: (search: string) => UseInfiniteQueryResult<TQueryData, any>;
   values: TEntity[];
   onAppend: (entity: TEntity) => void;
@@ -60,6 +63,12 @@ function InfiniteMultiSelect<
   placeholder = "Add item...",
   emptyText,
   entityName = "items",
+  id,
+  ref,
+  onBlur,
+  "aria-invalid": ariaInvalid,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
 }: InfiniteMultiSelectProps<TEntity, TQueryData>) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -70,7 +79,7 @@ function InfiniteMultiSelect<
   );
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex min-w-0 flex-wrap gap-2">
       {values.map((value, idx) => {
         const content = (
           <InputGroup className="w-fit gap-1">
@@ -114,12 +123,18 @@ function InfiniteMultiSelect<
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            id={id}
+            ref={ref}
+            onBlur={onBlur}
+            aria-invalid={ariaInvalid}
+            aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
             variant="outline-muted"
             role="combobox"
             aria-expanded={open}
-            className="w-50 justify-between"
+            className="min-w-0 w-50 max-w-full justify-between font-normal"
           >
-            {placeholder}
+            <span className="truncate">{placeholder}</span>
             <Plus className="opacity-50" />
           </Button>
         </PopoverTrigger>

@@ -37,7 +37,7 @@ export function TermDangerZone({
 
   return (
     <WithPermission permissions={{ permission: { terms: ["delete"] } }}>
-      <Accordion type="single" collapsible className="-mt-4">
+      <Accordion type="single" collapsible>
         <AccordionItem value="danger-zone">
           <AccordionTrigger className="text-muted-foreground hover:no-underline">
             Danger Zone

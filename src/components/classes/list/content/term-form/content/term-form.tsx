@@ -2,7 +2,7 @@
 
 import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
-import { FieldGroup, FieldSeparator } from "@/components/ui/field";
+import { FieldGroup, FieldSeparator, FieldSet } from "@/components/ui/field";
 import { getUpcomingSemester } from "@/utils/miscUtils";
 import { Temporal } from "@/lib/temporal";
 import { useTermForm } from "../term-form-provider";
@@ -15,7 +15,7 @@ export function TermForm({ termData }: { termData?: Term }) {
   const { form, editing, termId } = useTermForm();
 
   return (
-    <>
+    <FieldGroup>
       {editing && termId !== undefined && termData?.published !== undefined && (
         <TermPublishToggle
           termId={termId}
@@ -24,31 +24,29 @@ export function TermForm({ termData }: { termData?: Term }) {
         />
       )}
 
-      <FieldGroup>
-        <FormInputField
+      <FormInputField
+        control={form.control}
+        name="name"
+        label="Term Name"
+        placeholder={`${getUpcomingSemester()} ${Temporal.Now.plainDateISO().year}`}
+        required
+      />
+
+      <FieldSet aria-label="Term dates" className="grid sm:grid-cols-2">
+        <FormDateInputField
           control={form.control}
-          name="name"
-          label="Term Name"
-          placeholder={`${getUpcomingSemester()} ${Temporal.Now.plainDateISO().year}`}
+          name="startDate"
+          label="Start Date"
           required
         />
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-3">
-          <FormDateInputField
-            control={form.control}
-            name="startDate"
-            label="Start Date"
-            required
-          />
-
-          <FormDateInputField
-            control={form.control}
-            name="endDate"
-            label="End Date"
-            required
-          />
-        </div>
-      </FieldGroup>
+        <FormDateInputField
+          control={form.control}
+          name="endDate"
+          label="End Date"
+          required
+        />
+      </FieldSet>
 
       <FieldSeparator />
 
@@ -60,6 +58,6 @@ export function TermForm({ termData }: { termData?: Term }) {
           <TermDangerZone termId={termId} termData={termData} />
         </>
       )}
-    </>
+    </FieldGroup>
   );
 }

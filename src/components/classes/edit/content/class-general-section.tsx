@@ -17,7 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { FieldGroup, FieldLabel } from "@/components/ui/field";
+import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -103,8 +103,11 @@ export function ClassGeneralSection() {
           {isExercise && (
             <FormFieldController control={control} name="levelRange">
               {({ onChange, value, ...field }) => (
-                <>
-                  <FieldLabel className="w-full flex justify-between items-end">
+                <FieldSet>
+                  <FieldLegend
+                    variant="label"
+                    className="w-full flex justify-between items-end"
+                  >
                     <span>
                       Levels <LabelRequiredMarker />
                     </span>
@@ -112,9 +115,9 @@ export function ClassGeneralSection() {
                       Level {value?.[0] ?? 1}{" "}
                       {value?.[0] !== value?.[1] && `- ${value?.[1] ?? 4}`}
                     </span>
-                  </FieldLabel>
+                  </FieldLegend>
 
-                  <div>
+                  <div className="space-y-2">
                     <Slider
                       min={1}
                       max={4}
@@ -124,7 +127,6 @@ export function ClassGeneralSection() {
                       getAriaLabel={(index) =>
                         index === 0 ? "Lowest level" : "Highest level"
                       }
-                      className="my-2"
                       {...field}
                     />
 
@@ -138,7 +140,7 @@ export function ClassGeneralSection() {
                   </div>
 
                   <FormError />
-                </>
+                </FieldSet>
               )}
             </FormFieldController>
           )}
@@ -158,17 +160,10 @@ export function ClassGeneralSection() {
                 description="Add a meeting link for online classes or an address for in-person classes."
               >
                 <InputGroup>
-                  <InputGroupAddon
-                    align="inline-start"
-                    className="pl-[0.65rem]!"
-                  >
+                  <InputGroupAddon align="inline-start">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <InputGroupButton
-                          variant="ghost"
-                          size="sm"
-                          className="rounded ring-0!"
-                        >
+                        <InputGroupButton variant="ghost" size="sm">
                           {locationType === LocationType.InPerson ? (
                             <>
                               <MapPin />

@@ -261,7 +261,6 @@ export default function SignupForm() {
       )}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-4">
         <FormInputField
-          labelWeight="normal"
           control={control}
           name="firstName"
           placeholder="John"
@@ -269,7 +268,6 @@ export default function SignupForm() {
         />
 
         <FormInputField
-          labelWeight="normal"
           control={control}
           name="lastName"
           placeholder="Doe"
@@ -277,7 +275,6 @@ export default function SignupForm() {
         />
       </div>
       <FormInputField
-        labelWeight="normal"
         control={control}
         type="email"
         name="email"
@@ -286,7 +283,6 @@ export default function SignupForm() {
         readOnly={isInviteFlow}
       />
       <FormInputField
-        labelWeight="normal"
         control={control}
         type="password"
         name="password"
@@ -295,7 +291,6 @@ export default function SignupForm() {
         label="Create password (at least 8 characters)"
       />
       <FormInputField
-        labelWeight="normal"
         control={control}
         type="password"
         name="confirmPassword"

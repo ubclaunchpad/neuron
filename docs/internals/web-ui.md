@@ -58,7 +58,8 @@ Editable inputs use 16px on mobile to prevent focus zoom, then 14px on desktop.
 Editable controls keep invalid borders subdued at rest and strengthen the error
 border and ring on focus. Own these states in the controls, not form wrappers.
 Montserrat display headings use `font-semibold tracking-tight`; Roboto owns
-body copy, labels, and controls. The development-only `/dev/ui` catalogue
+body copy, labels, and controls. Ordinary field labels use regular weight;
+section legends retain semibold for grouping. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
 
 [AuthForm](../../src/app/(public)/auth/auth-form.tsx) owns the auth page rhythm:

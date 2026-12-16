@@ -87,7 +87,6 @@ export default function ForgotPasswordForm() {
       {" "}
       {!isSubmitSuccessful ? (
         <FormInputField
-          labelWeight="normal"
           control={control}
           name="email"
           type="email"

@@ -81,7 +81,6 @@ export default function LoginForm() {
       }
     >
       <FormInputField
-        labelWeight="normal"
         control={control}
         name="email"
         type="email"
@@ -94,7 +93,7 @@ export default function LoginForm() {
         {(field) => (
           <FormField>
             <div className="flex items-center justify-between gap-4">
-              <FormLabel weight="normal">Password</FormLabel>
+              <FormLabel>Password</FormLabel>
               <Button
                 variant="link-muted"
                 render={<Link href="/auth/forgot-password" />}

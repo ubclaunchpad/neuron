@@ -148,7 +148,6 @@ export default function PasswordResetForm() {
       {!tokenError && (
         <>
           <FormInputField
-            labelWeight="normal"
             control={control}
             type="password"
             name="password"
@@ -159,7 +158,6 @@ export default function PasswordResetForm() {
           />
 
           <FormInputField
-            labelWeight="normal"
             control={control}
             type="password"
             name="confirmPassword"

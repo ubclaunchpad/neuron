@@ -15,7 +15,6 @@ import { useFormFieldContext } from "./FormField";
 
 export interface FormFieldLayoutProps {
   label?: React.ReactNode;
-  labelWeight?: ComponentProps<typeof FieldLabel>["weight"];
   description?: React.ReactNode;
   required?: boolean;
   hideErrors?: boolean;
@@ -27,7 +26,6 @@ export interface FormFieldLayoutProps {
 
 function FormFieldLayout({
   label,
-  labelWeight,
   description,
   required,
   orientation,
@@ -37,9 +35,7 @@ function FormFieldLayout({
   className,
 }: FormFieldLayoutProps) {
   const labelElement = label && (
-    <FormLabel required={required} weight={labelWeight}>
-      {label}
-    </FormLabel>
+    <FormLabel required={required}>{label}</FormLabel>
   );
 
   const descriptionElement = description && (

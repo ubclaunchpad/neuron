@@ -7,7 +7,7 @@ import type {
 } from "react-hook-form";
 import { Input, PasswordInput } from "../ui/input";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout, type FormFieldLayoutProps } from "./FormLayout";
+import { FormFieldLayout } from "./FormLayout";
 import type { VariantProps } from "class-variance-authority";
 import type { fieldVariants } from "../ui/field";
 
@@ -38,7 +38,6 @@ export interface FormInputFieldProps<
   name: TName;
   control: Control<TFieldValues, any, TTransformedValues>;
   label?: React.ReactNode;
-  labelWeight?: FormFieldLayoutProps["labelWeight"];
   description?: React.ReactNode;
   required?: boolean;
   hideErrors?: boolean;
@@ -54,7 +53,6 @@ function FormInputField<
   name,
   control,
   label,
-  labelWeight,
   description,
   required,
   hideErrors,
@@ -67,7 +65,6 @@ function FormInputField<
       {(field) => (
         <FormFieldLayout
           label={label}
-          labelWeight={labelWeight}
           description={description}
           required={required}
           hideErrors={hideErrors}

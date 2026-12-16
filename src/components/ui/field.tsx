@@ -33,9 +33,9 @@ function FieldLegend({
       data-slot="field-legend"
       data-variant={variant}
       className={cn(
-        "mb-3 font-medium",
+        "mb-3",
         "data-[variant=legend]:text-sm data-[variant=legend]:font-semibold",
-        "data-[variant=label]:text-sm data-[variant=label]:font-medium",
+        "data-[variant=label]:text-sm data-[variant=label]:font-normal",
         className,
       )}
       {...props}
@@ -129,7 +129,7 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="field-label"
       className={cn(
-        "flex w-fit items-center gap-2 text-sm font-medium leading-snug group-data-[disabled=true]/field:opacity-50",
+        "flex w-fit items-center gap-2 text-sm font-normal leading-snug group-data-[disabled=true]/field:opacity-50",
         className,
       )}
       {...props}
@@ -252,7 +252,7 @@ function ReadonlyField({
 }) {
   return (
     <Field className="gap-1.5" orientation="horizontal">
-      <FieldLabel className="text-sm font-medium">{label}</FieldLabel>
+      <FieldLabel>{label}</FieldLabel>
       <div className="flex h-9 items-center rounded-md px-3 text-sm text-foreground overflow-hidden">
         {children}
       </div>

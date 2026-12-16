@@ -1,9 +1,7 @@
 import "@/styles/globals.css";
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
-import { Montserrat, Inter, Roboto } from "next/font/google";
+import { Montserrat, Inter } from "next/font/google";
 
-import { BodyFontToggle } from "@/components/body-font-toggle";
 import { ModalProvider } from "@/components/modal-wrapper";
 import HydrationGate from "@/components/utils/hydration-gate";
 import { Toaster } from "@/components/utils/toaster";
@@ -14,12 +12,6 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 const fontBody = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
-  display: "swap",
-});
-
-const fontRoboto = Roboto({
-  subsets: ["latin"],
-  variable: "--font-roboto",
   display: "swap",
 });
 
@@ -40,27 +32,20 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const bodyFont =
-    (await cookies()).get("neuron-body-font")?.value === "roboto"
-      ? "roboto"
-      : "inter";
-
   return (
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      data-ui-font={bodyFont}
-      className={`${fontBody.variable} ${fontRoboto.variable} ${fontDisplay.variable} scroll-smooth`}
+      className={`${fontBody.variable} ${fontDisplay.variable} scroll-smooth`}
     >
       <body>
         <Toaster />
         <HydrationGate />
-        <BodyFontToggle initialFont={bodyFont} />
         <NuqsAdapter>
           <TRPCReactProvider>
             <AuthProvider>

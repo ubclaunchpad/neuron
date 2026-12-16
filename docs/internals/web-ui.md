@@ -58,10 +58,7 @@ Editable inputs use 16px on mobile to prevent focus zoom, then 14px on desktop.
 Editable controls keep invalid borders subdued at rest and strengthen the error
 border and ring on focus. Own these states in the controls, not form wrappers.
 Montserrat display headings use `font-semibold tracking-tight`; body copy,
-labels, and controls use Inter by default. The floating
-[font toggle](../../src/components/body-font-toggle.tsx) switches body typography
-between variable Inter and Roboto on every page, persisting the choice in a cookie
-so the root layout renders the selected font on reload. Ordinary field labels use 500 weight;
+labels, and controls use variable Inter. Ordinary field labels use 500 weight;
 section legends retain semibold for grouping. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
 Its label-weight control previews 400/500 through `LabelWeightProvider`, including

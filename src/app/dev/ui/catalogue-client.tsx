@@ -222,8 +222,7 @@ function CatalogueContent({
       <header className="space-y-2">
         <TypographyXLTitle>Neuron UI catalogue</TypographyXLTitle>
         <TypographyReg>
-          Montserrat display · Inter / Roboto body · 14px UI · 36px default
-          controls
+          Montserrat display · Inter body · 14px UI · 36px default controls
         </TypographyReg>
         <Badge variant="secondary">Development only</Badge>
       </header>

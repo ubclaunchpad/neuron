@@ -74,7 +74,7 @@ export default function LoginForm() {
       footer={
         <>
           Don&apos;t have an account?{" "}
-          <Button variant="link" render={<Link href="/auth/signup" />}>
+          <Button variant="link-emphasis" render={<Link href="/auth/signup" />}>
             Sign Up
           </Button>
         </>

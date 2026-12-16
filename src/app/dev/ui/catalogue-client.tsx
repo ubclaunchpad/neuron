@@ -331,6 +331,7 @@ export function CatalogueClient() {
                 "outline-primary",
                 "sidebar",
                 "link",
+                "link-emphasis",
                 "link-muted",
               ] as const
             ).map((variant) => (

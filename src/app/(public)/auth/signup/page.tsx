@@ -213,7 +213,7 @@ export default function SignupForm() {
       footer={
         <>
           Already have an account?{" "}
-          <Button variant="link" render={<Link href="/auth/login" />}>
+          <Button variant="link-emphasis" render={<Link href="/auth/login" />}>
             Log In
           </Button>
         </>

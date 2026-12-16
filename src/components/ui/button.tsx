@@ -28,6 +28,8 @@ const buttonVariants = cva(
           "border border-primary bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
         sidebar: "text-sidebar-foreground not-disabled:hover:bg-sidebar-accent",
         link: "font-normal text-secondary-foreground underline-offset-4 hover:underline",
+        "link-emphasis":
+          "font-medium text-foreground underline-offset-4 hover:underline",
         "link-muted":
           "font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
       },
@@ -45,7 +47,10 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: ["link", "link-muted"], class: "h-fit px-0 py-0" },
+      {
+        variant: ["link", "link-emphasis", "link-muted"],
+        class: "h-fit px-0 py-0",
+      },
     ],
     defaultVariants: {
       variant: "default",

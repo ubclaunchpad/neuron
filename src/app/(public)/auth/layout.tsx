@@ -16,7 +16,8 @@ export default function RootLayout({
           <div className="w-[15rem] h-auto">
             <Logo className="w-full h-auto" />
           </div>
-          <div className="text-primary font-light leading-tight text-4xl">
+          {/* eslint-disable-next-line shadcn/no-arbitrary-values -- Preserve the established 40px system-font wordmark without changing the shared typography scale. */}
+          <div className="font-[ui-sans-serif,system-ui,sans-serif] text-[2.5rem] font-light leading-tight text-primary">
             BC Brain Wellness <br /> Program
           </div>
         </div>
@@ -30,7 +31,8 @@ export default function RootLayout({
             <div className="w-[7.5rem] h-auto shrink-0">
               <Logo className="w-full h-auto" />
             </div>
-            <div className="text-primary font-light text-xl leading-tight text-center sm:text-2xl">
+            {/* eslint-disable-next-line shadcn/no-arbitrary-values -- The mobile wordmark uses the same legacy system-font branding as the desktop wordmark. */}
+            <div className="font-[ui-sans-serif,system-ui,sans-serif] text-primary font-light text-xl leading-tight text-center sm:text-2xl">
               BC Brain Wellness Program
             </div>
           </div>

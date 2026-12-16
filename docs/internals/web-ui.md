@@ -63,6 +63,8 @@ shows the canonical typography, tokens, and interactive controls together.
 8px within fields, 24px between fields and feedback, 32px before the primary
 action, and 24px on each side of the shared `Separator` before the footer.
 Keep secondary navigation outside the form rather than adding nested spacing wrappers.
+The [auth layout](../../src/app/(public)/auth/layout.tsx) preserves the legacy
+wordmark typography independently of the shared UI type scale.
 
 ### Shared UI and legacy primitives
 

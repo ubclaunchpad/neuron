@@ -43,7 +43,7 @@ function PasswordInput(props: Omit<React.ComponentProps<"input">, "type">) {
         <InputGroupButton
           aria-label="Toggle Password Visibility"
           title="Toggle Password Visibility"
-          size="icon-xs"
+          size="icon-sm"
           onClick={() => {
             setIsPassVisible(!isPassVisible);
           }}

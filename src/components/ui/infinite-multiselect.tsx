@@ -93,7 +93,7 @@ function InfiniteMultiSelect<
                 <TooltipTrigger asChild>
                   <InputGroupButton
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon-sm"
                     aria-label="Remove"
                     onClick={() => onRemove(idx, value)}
                   >

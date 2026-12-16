@@ -22,16 +22,16 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-// Embedded buttons own their vertical padding so they fit inside the 36px group.
+// A 28px embedded button has 4px clearance, including the 1px group border.
 const inputGroupAddonVariants = cva(
   "flex h-auto shrink-0 cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none has-[>button]:py-0 group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
   {
     variants: {
       align: {
         "inline-start":
-          "order-first pl-3 has-[>button]:pl-0.5 has-[>kbd]:ml-[-0.35rem]",
+          "order-first pl-3 has-[>button]:pl-0.75 has-[>button[data-size=xs]]:pl-1.25 has-[>button[data-size=icon-xs]]:pl-1.25 has-[>kbd]:ml-[-0.35rem]",
         "inline-end":
-          "order-last pr-3 has-[>button]:pr-1 has-[>kbd]:mr-[-0.35rem]",
+          "order-last pr-3 has-[>button]:pr-0.75 has-[>button[data-size=xs]]:pr-1.25 has-[>button[data-size=icon-xs]]:pr-1.25 has-[>kbd]:mr-[-0.35rem]",
         "block-start":
           "order-first w-full justify-start px-3 pt-3 group-has-[>input]/input-group:pt-2.5 [.border-b]:pb-3",
         "block-end":
@@ -66,16 +66,19 @@ function InputGroupAddon({
   );
 }
 
+// Concentric corners use the input's radius minus the clearance from its outer
+// edge: 4px for 28px buttons, 6px for 24px buttons in the 36px group.
 const inputGroupButtonVariants = cva(
   "flex items-center gap-2 text-sm shadow-none",
   {
     variants: {
       size: {
-        xs: "h-6 gap-1 rounded-[calc(var(--radius)-5px)] px-2 has-[>svg]:px-2 [&>svg:not([class*='size-'])]:size-3.5",
-        sm: "h-8 gap-1.5 rounded-md px-2.5 has-[>svg]:px-2.5",
+        xs: "h-6 gap-1 rounded-[calc(var(--radius-md)-6px)] px-2 has-[>svg]:px-2 [&>svg:not([class*='size-'])]:size-3.5",
+        sm: "h-7 gap-1.5 rounded-[calc(var(--radius-md)-4px)] px-2 has-[>svg]:px-2",
         "icon-xs":
-          "size-6 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0",
-        "icon-sm": "size-8 p-0 has-[>svg]:p-0",
+          "size-6 rounded-[calc(var(--radius-md)-6px)] p-0 has-[>svg]:p-0",
+        "icon-sm":
+          "size-7 rounded-[calc(var(--radius-md)-4px)] p-0 has-[>svg]:p-0",
       },
     },
     defaultVariants: {

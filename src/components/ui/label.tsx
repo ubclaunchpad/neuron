@@ -4,7 +4,7 @@ import type * as React from "react";
 import { createContext, useContext } from "react";
 import { cn } from "@/lib/utils";
 
-const LabelWeightContext = createContext<400 | 500>(400);
+const LabelWeightContext = createContext<400 | 500>(500);
 
 export function LabelWeightProvider({
   weight,

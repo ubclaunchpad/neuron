@@ -98,6 +98,7 @@
 }
 
 :root {
+  --font-ui: var(--font-inter, "Inter");
   --radius: 0.625rem;
   --control-radius: calc(var(--radius) - 2px);
   --page-gutter: 2.25rem;
@@ -150,17 +151,20 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+:root[data-ui-font="roboto"] {
+  --font-ui: var(--font-roboto, "Roboto");
+}
+
 @theme inline {
   /* Fonts */
   --font-sans: var(--font-body);
   --font-body:
-    var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI",
-    "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans",
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
-    "Noto Color Emoji", sans-serif;
+    var(--font-ui), system-ui, -apple-system, "Segoe UI", "Helvetica Neue",
+    Arial, "Noto Sans", "Liberation Sans", "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji", sans-serif;
   --font-display:
-    var(--font-montserrat, "Montserrat"), var(--font-inter, "Inter"),
-    system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans",
+    var(--font-montserrat, "Montserrat"), var(--font-ui), system-ui,
+    -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans",
     "Liberation Sans", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
     "Noto Color Emoji", sans-serif;
 

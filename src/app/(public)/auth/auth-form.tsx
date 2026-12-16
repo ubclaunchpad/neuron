@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { Separator } from "@/components/ui/separator";
 
 type AuthFormProps = Omit<ComponentProps<"form">, "title" | "className"> & {
   title: ReactNode;
@@ -9,7 +10,7 @@ type AuthFormProps = Omit<ComponentProps<"form">, "title" | "className"> & {
   footer: ReactNode;
 };
 
-/** Auth spacing: 4px heading copy, 24px fields, 32px action, 16px footer padding. */
+/** Auth spacing: 4px heading copy, 24px fields, 32px action, 24px on each side of the separator. */
 export function AuthForm({
   title,
   description,
@@ -33,17 +34,20 @@ export function AuthForm({
           <p className="text-sm text-muted-foreground">{description}</p>
         )}
       </header>
-      <form aria-labelledby={titleId} className="px-8 pb-8" {...props}>
-        <div data-slot="auth-fields" className="flex flex-col gap-6">
-          {children}
-        </div>
-        <div data-slot="auth-action" className="mt-8">
-          {primaryAction}
-        </div>
-      </form>
-      <footer className="mx-8 border-t py-4 text-center text-sm text-secondary-foreground">
-        {footer}
-      </footer>
+      <div className="flex flex-col gap-6 px-8 pb-8">
+        <form aria-labelledby={titleId} {...props}>
+          <div data-slot="auth-fields" className="flex flex-col gap-6">
+            {children}
+          </div>
+          <div data-slot="auth-action" className="mt-8">
+            {primaryAction}
+          </div>
+        </form>
+        <Separator />
+        <footer className="text-center text-sm text-secondary-foreground">
+          {footer}
+        </footer>
+      </div>
     </section>
   );
 }

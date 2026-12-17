@@ -19,6 +19,11 @@ env:
 
 jobs:
   checks:
+    # GitHub matches the main branch filter against the entire stack.
+    # Run CI when this PR directly targets the stack base, even after earlier merges.
+    if: &run-ci >-
+      github.event.pull_request.stack == null ||
+      github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -54,6 +59,7 @@ jobs:
         run: ${{ matrix.command }}
 
   test-integration:
+    if: *run-ci
     name: Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -94,6 +100,7 @@ jobs:
         run: pnpm test:integration
 
   docker-build:
+    if: *run-ci
     name: Docker Build (Dry Run)
     runs-on: ubuntu-latest
     timeout-minutes: 15

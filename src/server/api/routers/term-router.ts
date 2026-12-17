@@ -1,3 +1,4 @@
+import { hasPermission } from "@/lib/auth/extensions/permissions";
 import {
   CreateTermInput,
   TermIdInput,
@@ -5,6 +6,22 @@ import {
 } from "@/models/api/term";
 import { authorizedProcedure } from "@/server/api/procedures";
 import { createTRPCRouter } from "@/server/api/trpc";
+import type { TRPCContext } from "@/server/api/trpc-context";
+import { TRPCError } from "@trpc/server";
+
+/** create and update only require terms:create; publishing through either
+ * also needs terms:publish, matching the publish procedure. */
+function assertCanPublish(ctx: TRPCContext, published: boolean | undefined) {
+  if (
+    published &&
+    !hasPermission({
+      user: ctx.currentSessionService.requireUser(),
+      permission: { terms: ["publish"] },
+    })
+  ) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+}
 
 export const termRouter = createTRPCRouter({
   all: authorizedProcedure({ permission: { terms: ["view"] } }).query(
@@ -27,12 +44,14 @@ export const termRouter = createTRPCRouter({
   create: authorizedProcedure({ permission: { terms: ["create"] } })
     .input(CreateTermInput)
     .mutation(async ({ input, ctx }) => {
+      assertCanPublish(ctx, input.published);
       const id = await ctx.termService.createTerm(input);
       return id;
     }),
   update: authorizedProcedure({ permission: { terms: ["create"] } })
     .input(UpdateTermInput)
     .mutation(async ({ input, ctx }) => {
+      assertCanPublish(ctx, input.published);
       await ctx.termService.updateTerm(input);
     }),
   delete: authorizedProcedure({ permission: { terms: ["delete"] } })

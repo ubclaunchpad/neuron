@@ -2,61 +2,59 @@
 
 import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
-import { FieldGroup, FieldSeparator, FieldSet } from "@/components/ui/field";
+import { FieldGroup, FieldSeparator } from "@/components/ui/field";
 import { getUpcomingSemester } from "@/utils/miscUtils";
 import { Temporal } from "@/lib/temporal";
 import { useTermForm } from "../term-form-provider";
 import { TermDangerZone } from "./term-danger-zone";
 import { TermHolidaysSection } from "./term-holidays-section";
-import { TermPublishToggle } from "./term-publish-toggle";
 import type { Term } from "@/models/term";
 
-export function TermForm({ termData }: { termData?: Term }) {
+export function TermForm({
+  termData,
+  onDeleted,
+}: {
+  termData?: Term;
+  onDeleted?: () => Promise<unknown>;
+}) {
   const { form, editing, termId } = useTermForm();
 
   return (
     <FieldGroup>
-      {editing && termId !== undefined && termData?.published !== undefined && (
-        <TermPublishToggle
-          termId={termId}
-          termName={termData.name}
-          published={termData.published}
-        />
-      )}
-
       <FormInputField
         control={form.control}
         name="name"
-        label="Term Name"
-        placeholder={`${getUpcomingSemester()} ${Temporal.Now.plainDateISO().year}`}
+        label="Name"
+        placeholder={`e.g. ${getUpcomingSemester()} ${Temporal.Now.plainDateISO().year}`}
         required
       />
 
-      <FieldSet aria-label="Term dates" className="grid sm:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
         <FormDateInputField
           control={form.control}
           name="startDate"
-          label="Start Date"
+          label="Start date"
           required
         />
 
         <FormDateInputField
           control={form.control}
           name="endDate"
-          label="End Date"
+          label="End date"
           required
         />
-      </FieldSet>
+      </div>
 
       <FieldSeparator />
 
       <TermHolidaysSection />
 
       {editing && termId !== undefined && termData !== undefined && (
-        <>
-          <FieldSeparator />
-          <TermDangerZone termId={termId} termData={termData} />
-        </>
+        <TermDangerZone
+          termId={termId}
+          termData={termData}
+          onDeleted={onDeleted}
+        />
       )}
     </FieldGroup>
   );

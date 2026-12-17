@@ -100,6 +100,71 @@ describe("TermService", () => {
       expect(fetchedTerm.name).toBe("Winter 2025");
       expect(fetchedTerm.holidays).toHaveLength(1);
     });
+
+    it.each([
+      ["ends before it starts", "2025-04-15", "2025-01-06"],
+      ["ends the day it starts", "2025-01-06", "2025-01-06"],
+    ])("should reject a term that %s", async (_, startDate, endDate) => {
+      await expect(
+        termService.createTerm({
+          name: "Inverted",
+          startDate,
+          endDate,
+          holidays: [],
+        }),
+      ).rejects.toThrow("A term's end date must be after its start date.");
+    });
+  });
+
+  describe("updateTerm", () => {
+    it("should publish alongside an edit and keep it published on later saves", async () => {
+      const termId = await termService.createTerm({
+        name: "Fall 2025",
+        startDate: "2025-09-02",
+        endDate: "2025-12-12",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+      const edit = {
+        id: termId,
+        addedHolidays: [],
+        updatedHolidays: [],
+        deletedHolidays: [],
+      };
+
+      await termService.updateTerm({
+        ...edit,
+        name: "Fall 2025 A",
+        published: true,
+      });
+      expect((await termService.getTerm(termId)).published).toBe(true);
+
+      await termService.updateTerm({ ...edit, name: "Fall 2025 B" });
+      const result = await termService.getTerm(termId);
+      expect(result.name).toBe("Fall 2025 B");
+      expect(result.published).toBe(true);
+    });
+
+    it("should reject an end date before the stored start date", async () => {
+      const termId = await termService.createTerm({
+        name: "Spring 2025",
+        startDate: "2025-01-06",
+        endDate: "2025-04-15",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+
+      await expect(
+        termService.updateTerm({
+          id: termId,
+          name: "Spring 2025",
+          endDate: "2025-01-01",
+          addedHolidays: [],
+          updatedHolidays: [],
+          deletedHolidays: [],
+        }),
+      ).rejects.toThrow("A term's end date must be after its start date.");
+    });
   });
 
   describe("deleteTerm", () => {
@@ -199,6 +264,20 @@ describe("TermService", () => {
 
       const result = await termService.getTerm(termId);
       expect(result.published).toBe(false);
+    });
+
+    it("should create a term as published when requested", async () => {
+      const termId = await termService.createTerm({
+        name: "Created Published",
+        startDate: "2026-01-01",
+        endDate: "2026-04-01",
+        holidays: [],
+        published: true,
+      });
+      createdTermIds.push(termId);
+
+      const result = await termService.getTerm(termId);
+      expect(result.published).toBe(true);
     });
 
     it("admin should see unpublished terms in getAllTerms", async () => {

@@ -13,6 +13,22 @@ import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 
+// Matches the term form: a term spans at least two days. Checking here gives
+// callers a readable error instead of the chk_term_date_ok violation.
+function assertEndAfterStart(startDate: string, endDate: string): void {
+  if (
+    Temporal.PlainDate.compare(
+      Temporal.PlainDate.from(startDate),
+      Temporal.PlainDate.from(endDate),
+    ) >= 0
+  ) {
+    throw new NeuronError(
+      "A term's end date must be after its start date.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+}
+
 export interface ITermService {
   getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
@@ -134,6 +150,7 @@ export class TermService implements ITermService {
 
   async createTerm(input: CreateTermInput): Promise<string> {
     const { holidays, ...termData } = input;
+    assertEndAfterStart(termData.startDate, termData.endDate);
 
     return await this.db.transaction(async (tx) => {
       const [createdTerm] = await tx
@@ -162,6 +179,19 @@ export class TermService implements ITermService {
       input;
 
     return await this.db.transaction(async (tx) => {
+      if (termData.startDate !== undefined || termData.endDate !== undefined) {
+        const [stored] = await tx
+          .select({ startDate: term.startDate, endDate: term.endDate })
+          .from(term)
+          .where(eq(term.id, id));
+        if (stored) {
+          assertEndAfterStart(
+            termData.startDate ?? stored.startDate,
+            termData.endDate ?? stored.endDate,
+          );
+        }
+      }
+
       const [updatedTerm] = await tx
         .update(term)
         .set(termData)

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AttendanceStatus } from "@/models/interfaces";
@@ -9,30 +9,14 @@ import {
   type ListShiftWithPersonalStatus,
   type ShiftAttendanceSummary,
 } from "@/models/shift";
+import { Temporal } from "@/lib/temporal";
 import { clientApi } from "@/trpc/client";
-import { cva } from "class-variance-authority";
-import {
-  addMinutes,
-  formatDuration,
-  intervalToDuration,
-  subMinutes,
-} from "date-fns";
+
 import { Clock4Icon } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-
-const statusBadgeStyles = cva("z-10", {
-  variants: {
-    status: {
-      present: "border-emerald-200 bg-emerald-50 text-emerald-700",
-      late: "border-amber-200 bg-amber-50 text-amber-800",
-      excused: "border-blue-200 bg-blue-50 text-blue-700",
-      absent: "border-destructive bg-destructive/10 text-destructive",
-    },
-  },
-});
 
 export function CheckInButton({
   shift,
@@ -46,29 +30,28 @@ export function CheckInButton({
   const now = useCurrentTime();
 
   const checkInOpensAt = useMemo(
-    () => subMinutes(shift.startAt, 15),
+    () => shift.startAt.subtract({ minutes: 15 }),
     [shift.startAt],
   );
   const checkInClosesAt = useMemo(
-    () => addMinutes(shift.startAt, 30),
+    () => shift.startAt.add({ minutes: 30 }),
     [shift.startAt],
   );
   const timeUntilCheckIn = useMemo(() => {
-    if (now >= checkInOpensAt) return "0m";
+    if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) return "0m";
 
-    const duration = intervalToDuration({
-      start: now,
-      end: checkInOpensAt,
-    });
-    const longFormat = formatDuration(duration, {
-      format: ["hours", "minutes"],
-      zero: false,
-    });
-
-    return longFormat.replace("hours", "h").replace("minutes", "m");
+    const totalMinutes = Math.floor(
+      now.until(checkInOpensAt).total({ unit: "minutes" }),
+    );
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    const parts: string[] = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    return parts.length > 0 ? parts.join(" ") : "0m";
   }, [checkInOpensAt, now]);
 
-  const attendance = shift.attendance as ShiftAttendanceSummary | undefined;
+  const attendance = shift.attendance;
 
   const apiUtils = clientApi.useUtils();
   const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
@@ -80,17 +63,21 @@ export function CheckInButton({
 
   if (shift.status === ShiftStatus.cancelled) return null;
 
-  const msUntilStart = shift.startAt.getTime() - now.getTime();
-  const isBeforeWindow = now < checkInOpensAt;
-  const isWithinWindow = now >= checkInOpensAt && now <= checkInClosesAt;
-  const isAfterWindow = now > checkInClosesAt;
+  const msUntilStart = shift.startAt.epochMilliseconds - now.epochMilliseconds;
+  const isBeforeWindow = Temporal.Instant.compare(now, checkInOpensAt) < 0;
+  const isWithinWindow =
+    Temporal.Instant.compare(now, checkInOpensAt) >= 0 &&
+    Temporal.Instant.compare(now, checkInClosesAt) <= 0;
+  const isAfterWindow = Temporal.Instant.compare(now, checkInClosesAt) > 0;
 
   if (attendance) {
     switch (attendance.status) {
       case AttendanceStatus.present:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "present" }), className)}
+            variant="colored-outline"
+            color="success"
+            className={cn("z-10", className)}
           >
             Checked in
           </Badge>
@@ -98,7 +85,9 @@ export function CheckInButton({
       case AttendanceStatus.late:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "late" }), className)}
+            variant="colored-outline"
+            color="warning"
+            className={cn("z-10", className)}
           >
             Checked in late
           </Badge>
@@ -106,7 +95,9 @@ export function CheckInButton({
       case AttendanceStatus.excused:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "excused" }), className)}
+            variant="colored-outline"
+            color="info"
+            className={cn("z-10", className)}
           >
             Checked in (excused)
           </Badge>
@@ -114,7 +105,9 @@ export function CheckInButton({
       case AttendanceStatus.absent:
         return (
           <Badge
-            className={cn(statusBadgeStyles({ status: "absent" }), className)}
+            variant="colored-outline"
+            color="error"
+            className={cn("z-10", className)}
           >
             Absent
           </Badge>
@@ -130,7 +123,11 @@ export function CheckInButton({
 
   if (isAfterWindow) {
     return (
-      <Badge className={cn(statusBadgeStyles({ status: "absent" }), className)}>
+      <Badge
+        variant="colored-outline"
+        color="error"
+        className={cn("z-10", className)}
+      >
         Absent
       </Badge>
     );
@@ -148,12 +145,13 @@ export function CheckInButton({
   if (isWithinWindow) {
     return (
       <Button
-        variant="outline"
-        className={cn("border-primary", className)}
+        variant="outline-primary"
+        size={size}
+        className={className}
         pending={isPending}
-        startIcon={<Clock4Icon aria-hidden />}
         onClick={() => checkIn({ shiftId: shift.id })}
       >
+        <Clock4Icon aria-hidden />
         Check In
       </Button>
     );

@@ -71,9 +71,10 @@ export function useClassUpsert({
         await publishClass({ classId });
       }
       router.back();
-    } catch (e: any) {
+    } catch (e) {
+      const message = e instanceof Error ? e.message : undefined;
       toast.error(
-        e.message || `Failed to ${isEditing ? "update" : "create"} class.`,
+        message || `Failed to ${isEditing ? "update" : "create"} class.`,
       );
     } finally {
       saveAndPublishRef.current = false;

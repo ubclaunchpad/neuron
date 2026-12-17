@@ -42,7 +42,7 @@ export function ListEmptyState({ query }: { query: string }) {
       {query && (
         <>
           {" "}
-          for <span className="font-medium">"{query}"</span>
+          for <span className="font-medium">&quot;{query}&quot;</span>
         </>
       )}
     </ListStateWrapper>

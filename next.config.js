@@ -6,7 +6,9 @@ import "./src/env.js";
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+  agentRules: false,
   output: "standalone",
+  reactCompiler: true,
   serverExternalPackages: [
     "postgres",
     "drizzle-orm",
@@ -16,7 +18,7 @@ const nextConfig = {
     "awilix",
   ],
   outputFileTracingIncludes: {
-    "/*": ["src/server/db/migrations/**/*", "drizzle.config.*"],
+    "/*": ["src/server/db/migrations/**/*"],
   },
 
   webpack(config, { isServer, dev }) {

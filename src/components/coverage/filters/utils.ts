@@ -1,3 +1,4 @@
+import { Temporal } from "@/lib/temporal";
 import type {
   DateRangeValue,
   FilterBarValues,
@@ -18,7 +19,7 @@ export function buildFilterInput(
   switch (tab) {
     case "upcoming":
       input.status = "open";
-      input.from = new Date();
+      input.from = Temporal.Now.instant();
       input.sortOrder = "asc";
       break;
     case "resolved":
@@ -26,7 +27,7 @@ export function buildFilterInput(
       input.sortOrder = "desc";
       break;
     case "past":
-      input.to = new Date();
+      input.to = Temporal.Now.instant();
       input.sortOrder = "desc";
       break;
     case "withdrawn":
@@ -35,8 +36,8 @@ export function buildFilterInput(
       break;
   }
 
-  if (dateRange?.from) input.from = new Date(dateRange.from);
-  if (dateRange?.to) input.to = new Date(dateRange.to);
+  if (dateRange?.from) input.from = Temporal.Instant.from(dateRange.from);
+  if (dateRange?.to) input.to = Temporal.Instant.from(dateRange.to);
   if (courseIds.length > 0) input.courseIds = courseIds;
 
   return input;

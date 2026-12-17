@@ -14,14 +14,12 @@ import {
   DropzoneLabel,
   DropzoneMedia,
 } from "@/components/ui/dropzone";
-import { Field, FieldContent } from "@/components/ui/field";
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import { cropImageToSquare } from "@/lib/crop-image";
-import { cn } from "@/lib/utils";
 import { Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useClassForm } from "../class-form-provider";
 import { FormFieldController } from "@/components/form/FormField";
-import { FormDescription, FormLabel } from "@/components/form/FormLayout";
 
 export function ClassImageInput() {
   const {
@@ -57,13 +55,11 @@ export function ClassImageInput() {
   return (
     <FormFieldController control={control} name="image">
       {({ onChange, value }) => (
-        <Field>
-          <FieldContent>
-            <FormLabel>Cover Image</FormLabel>
-            <FormDescription>
-              Choose a cover image to represent this class.
-            </FormDescription>
-          </FieldContent>
+        <FieldSet>
+          <FieldLegend variant="label">Cover image</FieldLegend>
+          <FieldDescription>
+            Shown on the class card. Images are cropped to a square.
+          </FieldDescription>
 
           <Dropzone
             accept="image/*"
@@ -88,39 +84,32 @@ export function ClassImageInput() {
               toast.error(errors[0]);
             }}
           >
-            <div
-              className={cn(
-                "grid gap-4 [grid-template-columns:min-content_1fr]",
-                "[grid-template-areas:'img_btn''drp_drp']",
-                "sm:[grid-template-areas:'img_drp''btn_drp']",
-              )}
-            >
-              <Avatar className="[grid-area:img] aspect-square size-[140px] shrink-0 rounded-md pointer-events-none [container-type:inline-size]">
-                <AvatarImage
-                  src={value ?? undefined}
-                  alt={currentClassName}
-                  className="rounded-md object-cover"
-                />
-                <AvatarFallback className="rounded-md text-[50cqw]">
-                  {currentClassName.slice(0, 2).toUpperCase() || "CL"}
-                </AvatarFallback>
-              </Avatar>
+            {/* One 16px gap everywhere: preview to button, and that column to
+                the dropzone. The dropzone stretches to the column's height
+                rather than the column stretching to fit the dropzone. */}
+            <div className="flex flex-col gap-4 sm:flex-row">
+              <div className="flex flex-col items-start gap-4">
+                <Avatar size="2xl" shape="rounded">
+                  <AvatarImage
+                    src={value ?? undefined}
+                    alt={currentClassName}
+                  />
+                  <AvatarFallback>
+                    {currentClassName.slice(0, 2).toUpperCase() || "CL"}
+                  </AvatarFallback>
+                </Avatar>
 
-              <Button
-                size="sm"
-                variant="destructive-outline"
-                onClick={() => onChange(null)}
-                className="[grid-area:btn] self-center not-sm:w-min"
-              >
-                <Trash2 />
-                <span>Clear Image</span>
-              </Button>
-              <DropzoneArea
-                className={cn(
-                  "min-w-[260px] [grid-area:drp]",
-                  false ? "opacity-60 pointer-events-none" : "",
-                )}
-              >
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  onClick={() => onChange(null)}
+                  className="w-full"
+                >
+                  <Trash2 />
+                  <span>Remove image</span>
+                </Button>
+              </div>
+              <DropzoneArea className="min-w-0">
                 <DropzoneHeader>
                   <DropzoneMedia variant="icon">
                     <Upload />
@@ -132,13 +121,13 @@ export function ClassImageInput() {
                   </DropzoneDescription>
 
                   <DropzoneHint>
-                    SVG, PNG, JPG, or other supported image formats (max. 4 MB)
+                    PNG, JPG, SVG, or WebP, up to 4 MB
                   </DropzoneHint>
                 </DropzoneHeader>
               </DropzoneArea>
             </div>
           </Dropzone>
-        </Field>
+        </FieldSet>
       )}
     </FormFieldController>
   );

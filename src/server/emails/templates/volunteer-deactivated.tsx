@@ -19,8 +19,8 @@ export function VolunteerDeactivatedEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        volunteer account has been deactivated. If you have any questions, please
-        reach out to an administrator.
+        volunteer account has been deactivated. If you have any questions,
+        please reach out to an administrator.
       </Text>
     </EmailLayout>
   );

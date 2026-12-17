@@ -3,18 +3,19 @@ import { AttendanceStatus } from "@/models/interfaces";
 import { course } from "@/server/db/schema/course";
 import { schedule } from "@/server/db/schema/schedule";
 import { user, volunteer } from "@/server/db/schema/user";
+import { instant } from "../custom-types";
 import { eq, not, relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
   smallint,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -35,8 +36,8 @@ export const shift = pgTable(
     scheduleId: uuid("schedule_id")
       .notNull()
       .references(() => schedule.id, { onDelete: "cascade" }),
-    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
-    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    startAt: instant("start_at").notNull(),
+    endAt: instant("end_at").notNull(),
     date: date("date").notNull(),
 
     canceled: boolean("canceled").notNull().default(false),
@@ -44,15 +45,15 @@ export const shift = pgTable(
     cancelledByUserId: uuid("cancelled_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledAt: instant("canceled_at"),
   },
   (table) => [
     index().on(table.courseId),
-    index().on(table.scheduleId),
     index("idx_shift_date")
       .on(table.date, table.courseId)
       .where(not(table.canceled)),
     index("idx_shift_start").on(table.startAt).where(not(table.canceled)),
+    index("idx_shift_end").on(table.endAt).where(not(table.canceled)),
     index("idx_shift_slot").on(table.scheduleId),
     check("chk_shift_time", sql`${table.endAt} > ${table.startAt}`),
   ],
@@ -69,6 +70,7 @@ export const shiftRelations = relations(shift, ({ one, many }) => ({
     references: [schedule.id],
   }),
   coverageRequests: many(coverageRequest),
+  attendances: many(shiftAttendance),
 }));
 
 export const coverageRequest = pgTable(
@@ -81,10 +83,11 @@ export const coverageRequest = pgTable(
     category: coverageCategory("category").notNull(),
     details: text("details").notNull(),
     comments: text("comments"),
-    requestedAt: timestamp("requested_at", { withTimezone: true })
+    requestedAt: instant("requested_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`),
     status: coverageStatus("status").notNull().default(CoverageStatus.open),
+    version: integer("version").notNull().default(1),
     requestingVolunteerUserId: uuid("requesting_volunteer_user_id")
       .notNull()
       .references(() => volunteer.userId, { onDelete: "cascade" }),
@@ -123,10 +126,12 @@ export const coverageRequestRelations = relations(
     requestingVolunteer: one(volunteer, {
       fields: [coverageRequest.requestingVolunteerUserId],
       references: [volunteer.userId],
+      relationName: "coverageRequester",
     }),
     coveredByVolunteer: one(volunteer, {
       fields: [coverageRequest.coveredByVolunteerUserId],
       references: [volunteer.userId],
+      relationName: "coverageCoverer",
     }),
   }),
 );
@@ -146,7 +151,7 @@ export const shiftAttendance = pgTable(
       .notNull()
       .references(() => volunteer.userId, { onDelete: "restrict" }),
     status: attendanceStatus("status").notNull(),
-    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    checkedInAt: instant("checked_in_at"),
     minutesWorked: smallint("minutes_worked"),
   },
   (table) => [

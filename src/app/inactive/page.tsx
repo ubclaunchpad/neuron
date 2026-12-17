@@ -16,19 +16,17 @@ export default function InactivePage() {
         />
 
         <div className="flex flex-col items-center gap-2 text-center">
-          <h3 className="text-2xl font-display font-bold leading-none text-primary">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
             Your account has been deactivated
-          </h3>
+          </h1>
 
           <p className="text-foreground/90">
             This may be because you are not an active volunteer for this term or
             for other administrative reasons.
             <br />
             Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
+            <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+              <strong>bwp@gmail.com</strong>
             </Button>{" "}
             to reactivate your account.
           </p>

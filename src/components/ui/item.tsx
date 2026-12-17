@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -40,7 +40,7 @@ const itemVariants = cva(
     variants: {
       variant: {
         default: "border bg-transparent",
-        outline: "border-border",
+        outline: "border border-border",
         muted: "border bg-muted/50",
         noBorder: "bg-transparent",
       },

@@ -7,7 +7,7 @@ interface StoredImage {
 }
 
 export class MockImageService implements IImageService {
-  public storedImages: Map<string, StoredImage> = new Map();
+  public storedImages = new Map<string, StoredImage>();
   public presignedUrls: string[] = [];
 
   async getPresignedUrl(

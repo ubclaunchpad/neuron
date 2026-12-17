@@ -11,7 +11,7 @@ export function ClassesPageView() {
     <PageLayout
       open={!!classId}
       onOpenChange={(open) => {
-        if (!open) setClassId(null);
+        if (!open) void setClassId(null);
       }}
     >
       <ClassListView classId={classId} setClassId={setClassId} />

@@ -73,10 +73,11 @@ function SidebarProvider({
   const [openMobile, setOpenMobile] = React.useState(false);
   const pathname = usePathname();
 
-  React.useEffect(() => setOpenMobile(false), [pathname]);
-  React.useEffect(() => {
-    if (!isMobile) setOpenMobile(false);
-  }, [isMobile]);
+  const [previousPathname, setPreviousPathname] = React.useState(pathname);
+  if (previousPathname !== pathname || (!isMobile && openMobile)) {
+    setPreviousPathname(pathname);
+    setOpenMobile(false);
+  }
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.

@@ -1,4 +1,5 @@
 "use client";
+
 import { parseAsString, useQueryState } from "nuqs";
 import {
   createContext,
@@ -8,7 +9,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type RefObject,
 } from "react";
 
@@ -32,7 +32,7 @@ import { ClassListSkeleton } from "./class-list-skeleton";
 import AddIcon from "@public/assets/icons/add.svg";
 import Link from "next/link";
 import { WithPermission } from "@/components/utils/with-permission";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
 
 export type ClassesPageContextValue = {
@@ -40,7 +40,7 @@ export type ClassesPageContextValue = {
   selectedClassId: string | null;
   queryTerm: string;
   hasTerms: boolean;
-  setSelectedClassId: (id: string | null) => void;
+  setSelectedClassId: (id: string | null) => Promise<URLSearchParams>;
   setSelectedTermId: (id: string) => void;
   openAsideFor: (id: string) => void;
   closeAside: () => void;
@@ -63,7 +63,6 @@ type ClassListViewProps = {
 
 export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   const contentScrollRef = useRef<HTMLDivElement>(null);
-  const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
   const [queryTerm, setQueryTerm] = useQueryState(
     "term",
     parseAsString.withDefault("current"),
@@ -71,13 +70,13 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
 
   const openAsideFor = useCallback(
     (id: string) => {
-      setClassId(id);
+      void setClassId(id);
     },
     [setClassId],
   );
 
   const closeAside = useCallback(() => {
-    setClassId(null);
+    void setClassId(null);
   }, [setClassId]);
 
   // When a classId is present (e.g. from URL), fetch the class and navigate
@@ -86,17 +85,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
     { classId: classId ?? "" },
     { enabled: !!classId },
   );
-
-  useEffect(() => {
-    if (
-      classId &&
-      linkedClass?.termId &&
-      linkedClass.termId !== selectedTermId
-    ) {
-      setSelectedTermId(linkedClass.termId);
-      void setQueryTerm(linkedClass.termId);
-    }
-  }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
 
   const canCreateTerm = usePermission({ permission: { terms: ["create"] } });
 
@@ -109,34 +97,30 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       enabled: queryTerm === "current" && (terms?.length ?? 0) > 0,
     });
 
-  // Sync selected term once current term or query param changes
+  const selectedTermId =
+    queryTerm === "current"
+      ? (currentTerm?.id ??
+        (!isLoadingCurrentTerm ? terms?.[0]?.id : null) ??
+        null)
+      : terms?.some((term) => term.id === queryTerm)
+        ? queryTerm
+        : null;
+
   useEffect(() => {
-    if (!terms?.length) return;
-
-    if (queryTerm === "current") {
-      if (!selectedTermId && currentTerm) {
-        setSelectedTermId(currentTerm.id);
-      } else if (!selectedTermId && !isLoadingCurrentTerm && terms?.[0]) {
-        // No current term returned from backend; fall back to first term
-        setSelectedTermId(terms[0].id);
-      }
-      return;
-    }
-
     if (
-      terms.some((term) => term.id === queryTerm) &&
-      queryTerm !== selectedTermId
+      classId &&
+      linkedClass?.termId &&
+      linkedClass.termId !== selectedTermId
     ) {
-      setSelectedTermId(queryTerm);
+      void setQueryTerm(linkedClass.termId);
     }
-  }, [currentTerm, queryTerm, selectedTermId, terms]);
+  }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
 
   const handleSelectTerm = useCallback(
     (termId: string) => {
       if (termId === selectedTermId) return;
 
       closeAside();
-      setSelectedTermId(termId);
       void setQueryTerm(termId);
     },
     [closeAside, selectedTermId, setQueryTerm],
@@ -216,16 +200,18 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
             <WithPermission
               permissions={{ permission: { classes: ["create"] } }}
             >
-              <Button asChild>
-                <Link
-                  href={{
-                    pathname: "classes/edit",
-                    query: { term: selectedTermId },
-                  }}
-                >
-                  <AddIcon />
-                  Create Class
-                </Link>
+              <Button
+                render={
+                  <Link
+                    href={{
+                      pathname: "classes/edit",
+                      query: { term: selectedTermId },
+                    }}
+                  />
+                }
+              >
+                <AddIcon />
+                Create Class
               </Button>
             </WithPermission>
           )}

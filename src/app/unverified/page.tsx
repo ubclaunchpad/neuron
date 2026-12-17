@@ -16,18 +16,16 @@ export default function UnverifiedPage() {
         />
 
         <div className="flex flex-col items-center gap-2 text-center">
-          <h3 className="text-lg font-display font-bold text-primary">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-primary">
             Your account is waiting for admin verification
-          </h3>
+          </h1>
 
           <p className="text-foreground/90">
             We’ll email you once your account is approved.
             <br />
             Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
+            <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+              <strong>bwp@gmail.com</strong>
             </Button>{" "}
             if you have any questions.
           </p>

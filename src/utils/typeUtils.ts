@@ -14,11 +14,12 @@ export function createStringEnum<E extends z.ZodEnum<any>>(
   e: E,
 ): EnumRecordFromUnion<E> {
   const record = Object.fromEntries(e.options.map((v) => [v, v]));
+  // zod types `def.entries` as `any` for `ZodEnum<any>`.
+  const entries: Record<string, string> = e.def.entries;
 
   return Object.assign(record, {
     values: e.options,
-    getName: (value: E["def"]["entries"][keyof E["def"]["entries"]]) =>
-      e.def.entries[value],
+    getName: (value: string) => entries[value],
   }) as EnumRecordFromUnion<E>;
 }
 
@@ -26,15 +27,14 @@ export type Prettify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
-export type Replace<T, TKey extends keyof T, TNew> = Omit<T, TKey> & {
-  [K in TKey]: TNew;
-};
+export type Replace<T, TKey extends keyof T, TNew> = Omit<T, TKey> &
+  Record<TKey, TNew>;
 
 export type Subtract<A, B> = Omit<A, keyof B>;
 
 // Utils
 type IsPlainObject<T> = T extends object
-  ? T extends Function | any[]
+  ? T extends ((...args: any[]) => any) | any[]
     ? false
     : true
   : false;

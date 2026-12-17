@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { SingleShiftWithPersonalContext } from "@/models/shift";
 import { clientApi } from "@/trpc/client";

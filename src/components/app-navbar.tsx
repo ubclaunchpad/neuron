@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -95,11 +95,7 @@ function ProfileCard() {
           "group-data-[state=collapsed]:gap-0",
         )}
       >
-        <Avatar
-          className="size-10 shrink-0 group-data-[state=collapsed]:rounded-md"
-          src={imageUrl}
-          fallbackText={userFullname}
-        />
+        <UserAvatar size="md" src={imageUrl} fallbackText={userFullname} />
 
         <div
           className={cn(
@@ -107,7 +103,7 @@ function ProfileCard() {
             "group-data-[state=collapsed]:w-0 group-data-[state=collapsed]:h-0 group-data-[state=collapsed]:overflow-hidden group-data-[state=collapsed]:opacity-0",
           )}
         >
-          <span className="truncate text-base text-foreground max-w-full">
+          <span className="truncate text-sm font-medium text-foreground max-w-full">
             {user?.name}
           </span>
           <span className="truncate text-xs text-muted-foreground max-w-full">
@@ -138,7 +134,7 @@ export function AppNavbar() {
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-between w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
+                "transition-opacity duration-200 ease-in-out",
                 "opacity-100 group-data-[state=collapsed]:opacity-0",
                 "pointer-events-auto group-data-[state=collapsed]:pointer-events-none",
               )}
@@ -169,7 +165,7 @@ export function AppNavbar() {
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-end gap-1 w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
+                "transition-opacity duration-200 ease-in-out",
                 "opacity-0 group-data-[state=collapsed]:opacity-100",
                 "group-data-[state=collapsed]:pointer-events-auto pointer-events-none",
               )}
@@ -206,12 +202,12 @@ export function AppNavbar() {
                           className={cn(
                             "relative gap-3.5 h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
                             "overflow-visible transition-all",
-                            "before:absolute before:-left-6.25 before:top-0 before:bottom-0  `before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
+                            "before:absolute before:-left-6.25 before:top-0 before:bottom-0  before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
                           )}
                         >
                           <Link href={item.href as Route}>
                             <item.icon className="size-5" />
-                            <span className="text-base truncate">
+                            <span className="text-sm font-medium truncate">
                               {item.label}
                             </span>
                           </Link>

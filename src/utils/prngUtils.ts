@@ -61,7 +61,7 @@ export function createPrng(seed = ""): Prng {
 
       return arr[integer(0, arr.length - 1)] ?? fallback;
     },
-    shuffle(arr: any[]) {
+    shuffle<T>(arr: T[]): T[] {
       // Each method call should call the `next` function only once.
       // Therefore, we use a separate instance of the PRNG here.
       const internalPrng = createPrng(next().toString());
@@ -74,7 +74,9 @@ export function createPrng(seed = ""): Prng {
       for (let i = workingArray.length - 1; i > 0; i--) {
         const j = internalPrng.integer(0, i);
 
-        [workingArray[i], workingArray[j]] = [workingArray[j], workingArray[i]];
+        const swap = workingArray[i] as T;
+        workingArray[i] = workingArray[j] as T;
+        workingArray[j] = swap;
       }
 
       return workingArray;

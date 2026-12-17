@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 /**
  * @name Time
@@ -79,99 +79,42 @@ const useCountdown = ({
   autoStart = false,
   onCompleted,
 }: useCountdownParams = {}): Countdown => {
-  const id = useRef(0);
-
-  // time
-  const [remainingTimeMs, setRemainingTimeMs] = useState(
+  const [remainingTimeMs, setRemainingTimeMs] = useState(() =>
     calculateInitialTime({ minutes, seconds }),
   );
-
-  // status
-  const [isActive, setIsActive] = useState(false);
-  const [isInactive, setIsInactive] = useState(true);
-  const [isRunning, setIsRunning] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-
-  useEffect(
-    () => {
-      if (autoStart) {
-        id.current = window.setInterval(calculateRemainingTime, 1000);
-
-        setIsActive(true);
-        setIsInactive(false);
-        setIsRunning(true);
-        setIsPaused(false);
-      }
-
-      return () => window.clearInterval(id.current);
-    },
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  const [status, setStatus] = useState<"inactive" | "running" | "paused">(
+    autoStart ? "running" : "inactive",
   );
-
-  const calculateRemainingTime = () => {
-    setRemainingTimeMs((time) => {
-      if (time - 1000 <= 0) {
-        window.clearInterval(id.current);
-        onCompleted?.();
-
-        setIsActive(false);
-        setIsInactive(true);
-        setIsRunning(false);
-        setIsPaused(false);
-
-        return 0;
-      }
-
-      return time - 1000;
-    });
-  };
-
-  const pause = (): void => {
-    if (isPaused || isInactive) {
-      return;
+  const [generation, setGeneration] = useState(0);
+  const tick = useEffectEvent(() => {
+    const remaining = Math.max(0, remainingTimeMs - 1000);
+    setRemainingTimeMs(remaining);
+    if (remaining === 0) {
+      setStatus("inactive");
+      onCompleted?.();
     }
+    return remaining === 0;
+  });
+  useEffect(() => {
+    if (status !== "running") return;
+    const interval = window.setInterval(() => {
+      if (tick()) window.clearInterval(interval);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [status, generation]);
 
-    window.clearInterval(id.current);
-
-    setIsActive(true);
-    setIsInactive(false);
-    setIsRunning(false);
-    setIsPaused(true);
+  const isRunning = status === "running";
+  const isPaused = status === "paused";
+  const isInactive = status === "inactive";
+  const isActive = !isInactive;
+  const pause = () => {
+    if (isRunning) setStatus("paused");
   };
-
-  const start = (): void => {
-    if (isRunning) {
-      return;
-    }
-
-    id.current = window.setInterval(calculateRemainingTime, 1000);
-
-    setIsActive(true);
-    setIsInactive(false);
-    setIsRunning(true);
-    setIsPaused(false);
-  };
-
+  const start = () => setStatus("running");
   const reset = (time: Time = { minutes, seconds }) => {
-    window.clearInterval(id.current);
-
-    if (autoStart) {
-      id.current = window.setInterval(calculateRemainingTime, 1000);
-
-      setIsActive(true);
-      setIsInactive(false);
-      setIsRunning(true);
-      setIsPaused(false);
-    } else {
-      setIsActive(false);
-      setIsInactive(true);
-      setIsRunning(false);
-      setIsPaused(false);
-    }
-
     setRemainingTimeMs(calculateInitialTime(time));
+    setStatus(autoStart ? "running" : "inactive");
+    setGeneration((value) => value + 1);
   };
 
   const countdown: Countdown = {

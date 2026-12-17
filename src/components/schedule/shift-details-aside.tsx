@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   AsideBody,
   AsideContainer,
@@ -12,9 +14,10 @@ import {
   AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { UserList } from "@/components/users/user-list";
+import { formatTimeRange, formatWeekdayDate } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
 import { Video } from "lucide-react";
 import type { Route } from "next";
@@ -45,36 +48,15 @@ export function ShiftDetailsAside() {
     return <SkeletonAside />;
   }
 
-  const startAt =
-    shift.startAt instanceof Date ? shift.startAt : new Date(shift.startAt);
-  const endAt =
-    shift.endAt instanceof Date ? shift.endAt : new Date(shift.endAt);
-
-  const dateOptions: Intl.DateTimeFormatOptions = {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  };
-
-  const timeOptions: Intl.DateTimeFormatOptions = {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  };
-
-  const day = startAt.toLocaleDateString("en-US", dateOptions);
-  const startTime = startAt.toLocaleTimeString("en-US", timeOptions);
-  const endTime = endAt.toLocaleTimeString("en-US", timeOptions);
-
   const instructors = "instructors" in shift ? shift.instructors : [];
   const volunteers = "volunteers" in shift ? shift.volunteers : [];
 
   return (
     <AsideContainer>
       <AsideHeader className="border-0">
-        <AsideDescription>{day}</AsideDescription>
+        <AsideDescription>{formatWeekdayDate(shift.startAt)}</AsideDescription>
         <AsideDescription>
-          {startTime} - {endTime}
+          {formatTimeRange(shift.startAt, shift.endAt)}
         </AsideDescription>
         <AsideTitle>{shift.class.name}</AsideTitle>
       </AsideHeader>
@@ -140,11 +122,15 @@ export function ShiftDetailsAside() {
                 {shift.class.location ? (
                   shift.class.locationType === "MeetingLink" ? (
                     <Button
-                      asChild
                       className="cursor-pointer"
                       variant="outline"
-                      href={shift.class.location as Route}
-                      target="_blank"
+                      render={
+                        <Link
+                          href={shift.class.location as Route}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      }
                     >
                       <Video /> Join Class
                     </Button>
@@ -175,10 +161,8 @@ export function ShiftDetailsAside() {
           <WithPermission
             permissions={{ permission: { shifts: ["check-in"] } }}
           >
-            <CheckInButton shift={shift as ListShiftWithPersonalStatus} />
-            <RequestCoverageButton
-              shift={shift as SingleShiftWithPersonalContext}
-            />
+            <CheckInButton shift={shift} />
+            <RequestCoverageButton shift={shift} />
           </WithPermission>
         </div>
       </AsideBody>

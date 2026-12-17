@@ -42,7 +42,7 @@ export function CoverageFilters() {
           spacing={0.5}
           value={tab}
           onValueChange={(value) => {
-            if (value) setTab(value as CoverageTab);
+            if (value) void setTab(value as CoverageTab);
           }}
         >
           {COVERAGE_TABS.map((t) => (

@@ -1,104 +1,84 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 import { z } from "zod";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 import type { Weekday } from "@/models/api/schedule";
 import { UserStatus } from "@/models/interfaces";
-import {
-  course,
-  term,
-  schedule,
-  user,
-  volunteerToSchedule,
-} from "@/server/db/schema";
 import { renderScheduleAssignment } from "@/server/emails/templates/schedule-assignment";
+import { lockScheduleAssignmentForShare } from "@/server/services/entity/classQueries";
+import { lockUserForShare } from "@/server/services/entity/userQueries";
 import type { RegisteredJob } from "../types";
+
+export const NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME =
+  "jobs.notify-schedule-assignment" as const;
 
 const assignmentChange = z.object({
   scheduleId: z.uuid(),
   volunteerUserId: z.uuid(),
   change: z.enum(["added", "removed"]),
+  version: z.int().positive(),
 });
 export type ScheduleAssignmentChange = z.infer<typeof assignmentChange>;
 
-export const notifyScheduleAssignmentJob = {
-  name: "jobs.notify-schedule-assignment",
-  retryOpts: { retryLimit: 3, retryDelay: 30, retryBackoff: true },
-  async handler(payload, { cradle, isCancelled }) {
-    payload = assignmentChange.parse(payload);
-    const email = await cradle.db.transaction(async (tx) => {
-      await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
-      // Lock term -> course -> schedule -> user, matching class saves and
-      // cascading term deletion. Release these locks before contacting SMTP.
-      const [details] = await tx
-        .select({
-          className: course.name,
-          classPublished: course.published,
-          termPublished: term.published,
-          rrule: schedule.rrule,
-          durationMinutes: schedule.durationMinutes,
-        })
-        .from(term)
-        .innerJoin(course, eq(course.termId, term.id))
-        .innerJoin(schedule, eq(schedule.courseId, course.id))
-        .where(eq(schedule.id, payload.scheduleId))
-        .for("share");
-      const [volunteer] = await tx
-        .select({ name: user.name, email: user.email, status: user.status })
-        .from(user)
-        .where(eq(user.id, payload.volunteerUserId))
-        .for("share");
-      const [assignment] = await tx
-        .select()
-        .from(volunteerToSchedule)
-        .where(
-          and(
-            eq(volunteerToSchedule.scheduleId, payload.scheduleId),
-            eq(volunteerToSchedule.volunteerUserId, payload.volunteerUserId),
-          ),
-        );
-      if (
-        !details?.classPublished ||
-        !details.termPublished ||
-        volunteer?.status !== UserStatus.active
-      )
-        return;
-      if ((payload.change === "added") !== !!assignment) return;
+export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange> =
+  {
+    name: NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+    retryOpts: { retryLimit: 3, retryDelay: 30, retryBackoff: true },
+    async handler(payload, { cradle }) {
+      const parsed = assignmentChange.parse(payload);
+      const delivery = await cradle.db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+        // Lock term -> course -> schedule -> schedule_assignment_revision -> user,
+        // matching class saves and cascading term deletion. Release these locks
+        // before rendering and contacting SMTP.
+        const { details, revisionVersion, isAssigned } =
+          await lockScheduleAssignmentForShare(
+            tx,
+            parsed.scheduleId,
+            parsed.volunteerUserId,
+          );
+        const volunteer = await lockUserForShare(tx, parsed.volunteerUserId);
+        if (
+          !details?.classPublished ||
+          !details.termPublished ||
+          revisionVersion !== parsed.version ||
+          volunteer?.status !== UserStatus.active ||
+          (parsed.change === "added") !== isAssigned
+        ) {
+          return null;
+        }
+        return {
+          to: volunteer.email,
+          volunteerName: volunteer.name,
+          className: details.className,
+          rrule: details.rrule,
+          durationMinutes: details.durationMinutes,
+          change: parsed.change,
+        };
+      });
+      if (!delivery) return;
+
       const { html, text } = await renderScheduleAssignment({
-        volunteerName: volunteer.name,
-        className: details.className,
+        volunteerName: delivery.volunteerName,
+        className: delivery.className,
         scheduleDescription: describeSchedule(
-          details.rrule,
-          details.durationMinutes,
+          delivery.rrule,
+          delivery.durationMinutes,
         ),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,
         ).toString(),
-        change: payload.change,
+        change: delivery.change,
       });
-      return {
-        to: volunteer.email,
-        subject:
-          payload.change === "added"
-            ? `New schedule assignment: ${details.className}`
-            : `Schedule assignment removed: ${details.className}`,
-        text,
-        html,
-      };
-    });
-    // Recheck native cancellation after releasing the database transaction.
-    // Once SMTP starts, later edits cannot retract an in-flight message.
-    if (!email || (await isCancelled?.())) return;
-    await cradle.emailService.send(
-      email.to,
-      email.subject,
-      email.text,
-      email.html,
-    );
-  },
-} as const satisfies RegisteredJob<ScheduleAssignmentChange>;
+      const subject =
+        delivery.change === "added"
+          ? `New schedule assignment: ${delivery.className}`
+          : `Schedule assignment removed: ${delivery.className}`;
+
+      await cradle.emailService.send(delivery.to, subject, text, html);
+    },
+  };
 
 function describeSchedule(rruleString: string, durationMinutes: number) {
   const options = new RRuleTemporal({ rruleString }).options();

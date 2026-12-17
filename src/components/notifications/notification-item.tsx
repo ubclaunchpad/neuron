@@ -1,16 +1,18 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Archive, ArchiveRestore, Expand, MailOpen, Mail } from "lucide-react";
 import type { ListNotification } from "@/models/notification";
-import { Button as UIButton } from "@/components/ui/button";
-import { Button } from "@/components/primitives/button";
+
+import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { formatRelativeTime } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
 import { NotificationDetailDialog } from "./notification-detail-dialog";
-import { timeAgo } from "./utils";
 import { cn } from "@/lib/utils";
 
 interface NotificationItemProps {
@@ -87,9 +89,9 @@ export function NotificationItem({
       }`}
     >
       {/* Overlay button for the entire item click area */}
-      <UIButton
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={notification.title}
         className="absolute z-10 inset-0 cursor-pointer"
         onClick={handleClick}
@@ -115,7 +117,7 @@ export function NotificationItem({
       <div className="relative z-10 shrink-0 flex items-start">
         {/* Date — hidden on hover */}
         <span className="flex items-center gap-1 text-xs text-muted-foreground group-hover/item:invisible">
-          {timeAgo(new Date(notification.createdAt))}
+          {formatRelativeTime(notification.createdAt)}
           <span
             className={cn(
               "size-2 rounded-full bg-blue-500",
@@ -127,41 +129,55 @@ export function NotificationItem({
         {/* Actions — shown on hover, positioned over the date */}
         <div className="absolute -right-1 invisible group-hover/item:visible">
           <ButtonGroup>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              tooltip="View"
-              onClick={handleView}
-              startIcon={<Expand />}
-            ></Button>
-            {isArchivedView ? (
+            <SimpleTooltip content={"View"}>
               <Button
                 variant="outline"
                 size="icon-sm"
-                tooltip="Unarchive"
-                onClick={() =>
-                  unarchive.mutate({ notificationId: notification.id })
-                }
-                startIcon={<ArchiveRestore />}
-              ></Button>
+                onClick={handleView}
+                aria-label={"View"}
+              >
+                <Expand />
+              </Button>
+            </SimpleTooltip>
+            {isArchivedView ? (
+              <SimpleTooltip content={"Unarchive"}>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() =>
+                    unarchive.mutate({ notificationId: notification.id })
+                  }
+                  aria-label={"Unarchive"}
+                >
+                  <ArchiveRestore />
+                </Button>
+              </SimpleTooltip>
             ) : (
               <>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  tooltip={isUnread ? "Mark as read" : "Mark as unread"}
-                  onClick={handleToggleRead}
-                  startIcon={isUnread ? <MailOpen /> : <Mail />}
-                ></Button>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  tooltip="Archive"
-                  onClick={() =>
-                    archive.mutate({ notificationId: notification.id })
-                  }
-                  startIcon={<Archive />}
-                ></Button>
+                <SimpleTooltip
+                  content={isUnread ? "Mark as read" : "Mark as unread"}
+                >
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={handleToggleRead}
+                    aria-label={isUnread ? "Mark as read" : "Mark as unread"}
+                  >
+                    {isUnread ? <MailOpen /> : <Mail />}
+                  </Button>
+                </SimpleTooltip>
+                <SimpleTooltip content={"Archive"}>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() =>
+                      archive.mutate({ notificationId: notification.id })
+                    }
+                    aria-label={"Archive"}
+                  >
+                    <Archive />
+                  </Button>
+                </SimpleTooltip>
               </>
             )}
           </ButtonGroup>

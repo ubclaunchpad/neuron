@@ -1,5 +1,4 @@
 import type { ScheduleDB } from "@/server/db/schema";
-import { Temporal } from "@js-temporal/polyfill";
 import type { ScheduleType, Weekday } from "./api/schedule";
 import { getEmbeddedUser, type User } from "./user";
 import type { Volunteer } from "./volunteer";

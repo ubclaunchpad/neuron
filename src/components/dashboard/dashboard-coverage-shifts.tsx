@@ -3,9 +3,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import { AlertDialog } from "@/components/primitives/alert-dialog";
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Item,
   ItemActions,
@@ -18,9 +18,10 @@ import { backgroundColors } from "@/components/ui/avatar";
 import { clientApi } from "@/trpc/client";
 import { createPrng } from "@/utils/prngUtils";
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { formatDuration, formatMonthDay, formatTime } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { CoverageStatus } from "@/models/api/coverage";
-import { differenceInMinutes, format, isToday } from "date-fns";
 import { ChevronRight, Plus, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,15 +29,6 @@ import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
-
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (mins === 0) return `${hours} hour${hours > 1 ? "s" : ""}`;
-  return `${hours} hr ${mins} min`;
-}
 
 function DashboardCoverageItem({
   item,
@@ -78,13 +70,13 @@ function DashboardCoverageItem({
       size="sm"
       className="gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent"
     >
-      <Button
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open coverage request for ${item.shift.class.name}`}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => onOpen(item)}
-      />
+      ></button>
 
       <ItemContent className="flex-row gap-4">
         <div
@@ -95,9 +87,7 @@ function DashboardCoverageItem({
           )}
         />
         <ItemContent className="flex-0 min-w-max">
-          <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
-          </TypographyRegBold>
+          <TypographyRegBold>{formatTime(startAt)}</TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
           </TypographySmall>
@@ -114,20 +104,22 @@ function DashboardCoverageItem({
 
       <ItemActions className="ml-auto gap-2 relative z-10">
         {isOpen && !isMyRequest && (
-          <AlertDialog
-            alertTitle="Take this shift?"
-            alertDescription="You will be assigned to cover this shift. The requesting volunteer will be notified."
-            alertActionContent="Yes, take shift"
-            onAccept={() => fillCoverageRequest({ coverageRequestId: item.id })}
+          <ConfirmDialog
+            title="Take this shift?"
+            description="You will be assigned to cover this shift. The requesting volunteer will be notified."
+            confirmLabel="Yes, take shift"
           >
             <Button
+              onClick={() =>
+                fillCoverageRequest({ coverageRequestId: item.id })
+              }
               variant="outline"
               pending={isFilling}
-              startIcon={<Plus className="size-3.5" />}
             >
+              <Plus className="size-3.5" />
               Cover
             </Button>
-          </AlertDialog>
+          </ConfirmDialog>
         )}
 
         {isOpen && isMyRequest && (
@@ -179,6 +171,7 @@ export function DashboardCoverageShifts() {
   );
 
   const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const today = Temporal.Now.plainDateISO();
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);
@@ -188,9 +181,7 @@ export function DashboardCoverageShifts() {
     <Card className="flex flex-col h-full">
       <CardHeader className="pb-2">
         <Link href="/coverage" className="inline-flex items-center gap-0.5">
-          <CardTitle className="text-base font-semibold">
-            Shifts in Need of Coverage
-          </CardTitle>
+          <CardTitle>Shifts in Need of Coverage</CardTitle>
           <ChevronRight className="size-3.5 text-muted-foreground" />
         </Link>
       </CardHeader>
@@ -210,12 +201,12 @@ export function DashboardCoverageShifts() {
         ) : (
           <div className="space-y-3">
             {dayGroups.map((group) => (
-              <div key={group.date.toISOString()}>
+              <div key={group.date.toString()}>
                 <div className="flex items-center gap-2 mb-1 px-1">
                   <span className="text-xs font-medium text-muted-foreground">
-                    {format(group.date, "MMM d")}
+                    {formatMonthDay(group.date)}
                   </span>
-                  {isToday(group.date) && (
+                  {group.date.equals(today) && (
                     <span className="text-xs font-semibold text-primary">
                       Today
                     </span>

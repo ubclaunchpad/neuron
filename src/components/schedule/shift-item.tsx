@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { SchedulePageContext } from "@/components/schedule/schedule-page-context";
 import {
   Item,
@@ -10,29 +10,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
+import { formatDuration, formatTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { ListShift } from "@/models/shift";
 import { createPrng } from "@/utils/prngUtils";
-import { differenceInMinutes, format } from "date-fns";
 import { useContext, useMemo } from "react";
 import { backgroundColors } from "../ui/avatar";
 import { WithPermission } from "../utils/with-permission";
 import { CheckInButton } from "./check-in-button";
-
-function formatDuration(start: Date, end: Date) {
-  const minutes = differenceInMinutes(end, start);
-
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"}`;
-
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-
-  if (mins === 0) {
-    return `${hours} hour${hours > 1 ? "s" : ""}`;
-  }
-
-  return `${hours} hr ${mins} min`;
-}
 
 export function ShiftItem({
   shift,
@@ -46,6 +31,7 @@ export function ShiftItem({
 }) {
   const schedulePage = useContext(SchedulePageContext);
   const handleOpen = onOpen ?? schedulePage?.openAsideFor ?? (() => {});
+  const isSelected = schedulePage?.selectedShiftId === shift.id;
 
   const { startAt, endAt } = shift;
 
@@ -59,17 +45,19 @@ export function ShiftItem({
       size="sm"
       className={cn(
         "gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent",
+        isSelected && "border-primary ring-1 ring-primary",
         className,
       )}
     >
       {/* Button that covers the entire card */}
-      <Button
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open ${shift.className}`}
+        aria-pressed={isSelected}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => handleOpen(shift.id)}
-      />
+      ></button>
 
       <ItemContent className="flex-row gap-4">
         <div
@@ -80,9 +68,7 @@ export function ShiftItem({
           )}
         />
         <ItemContent className="flex-0 min-w-max">
-          <TypographyRegBold className="text-sm font-semibold">
-            {format(startAt, "hh:mm a")}
-          </TypographyRegBold>
+          <TypographyRegBold>{formatTime(startAt)}</TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
           </TypographySmall>

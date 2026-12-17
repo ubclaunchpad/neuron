@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Inbox } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -103,19 +103,21 @@ export function NotificationInbox() {
         <Button
           variant="outline"
           size="icon"
+          aria-label="Notifications"
           className="relative"
-          startIcon={<Inbox className="size-5" />}
         >
+          <Inbox className="size-5" />
           {unreadCount > 0 && (
             <span className="absolute top-2 right-2 size-2 rounded-full bg-red-500" />
           )}
-          Notifications
+          <span className="sr-only">Notifications</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
         side="bottom"
-        className="w-96 p-0 overflow-hidden rounded-lg"
+        padding="none"
+        className="w-96 overflow-hidden rounded-lg"
         sideOffset={8}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -144,7 +146,7 @@ export function NotificationInbox() {
           {isLoading ? (
             <NotificationInboxSkeleton />
           ) : items.length === 0 ? (
-            <div className="flex items-center justify-center py-8">
+            <div className="px-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">
                 {emptyMessages[filter]}
               </p>

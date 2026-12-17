@@ -40,7 +40,7 @@ export const ReportIssueDialog = NiceModal.create(() => {
   const submitBugReport = clientApi.bugReport.submit.useMutation({
     onSuccess: () => {
       toast.success("Issue reported successfully. Thank you!");
-      modal.hide();
+      void modal.hide();
       form.reset();
     },
     onError: (error) => {
@@ -91,6 +91,7 @@ export const ReportIssueDialog = NiceModal.create(() => {
             <FormInputField
               control={form.control}
               name="email"
+              autoComplete="email"
               label="Contact Email"
               placeholder="your.email@example.com"
               type="email"

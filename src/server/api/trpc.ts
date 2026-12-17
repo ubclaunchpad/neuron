@@ -1,5 +1,5 @@
 import { initTRPC } from "@trpc/server";
-import superjson from "superjson";
+import { superjson } from "@/trpc/superjson";
 import { ZodError } from "zod";
 import type { TRPCContext } from "./trpc-context";
 

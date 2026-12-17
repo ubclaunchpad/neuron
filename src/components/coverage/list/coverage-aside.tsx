@@ -24,20 +24,9 @@ import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdra
 import { Separator } from "@/components/ui/separator";
 import { UserList } from "@/components/users/user-list";
 import { Button } from "@/components/ui/button";
+import { formatDate, formatTimeRange } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
 import { SkeletonAside } from "@/components/ui/skeleton";
-
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
-
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
 
 export function CoverageAside() {
   const { selectedCoverageId, goToNext, goToPrev, hasNext, hasPrev } =
@@ -57,18 +46,12 @@ export function CoverageAside() {
     return <SkeletonAside />;
   }
 
-  const shiftDate: string = dateFormatter.format(
+  const shiftDate = formatDate(coverateRequestData.shift.startAt);
+  const shiftTimeRange = formatTimeRange(
     coverateRequestData.shift.startAt,
-  );
-  const shiftStartTime: string = timeFormatter.format(
-    coverateRequestData.shift.startAt,
-  );
-  const shiftEndTime: string = timeFormatter.format(
     coverateRequestData.shift.endAt,
   );
-  const requestedOn: string = dateFormatter.format(
-    coverateRequestData.requestedAt,
-  );
+  const requestedOn = formatDate(coverateRequestData.requestedAt);
 
   const instructors = coverateRequestData.shift.instructors;
   const requestingVolunteer = coverateRequestData.requestingVolunteer;
@@ -78,9 +61,7 @@ export function CoverageAside() {
     <AsideContainer>
       <AsideHeader className="border-0">
         <AsideDescription>{shiftDate}</AsideDescription>
-        <AsideDescription>
-          {shiftStartTime} - {shiftEndTime}
-        </AsideDescription>
+        <AsideDescription>{shiftTimeRange}</AsideDescription>
         <AsideTitle>{coverateRequestData.shift.class.name}</AsideTitle>
       </AsideHeader>
 

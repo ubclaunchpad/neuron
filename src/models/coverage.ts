@@ -6,7 +6,7 @@ import { getEmbeddedVolunteer, type Volunteer } from "./volunteer";
 export type CoverageRequest = {
   id: string;
   shift: EmbeddedShift;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatus;
   category: CoverageRequestCategory;
   details: string;

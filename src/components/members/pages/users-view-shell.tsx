@@ -1,16 +1,11 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { cn } from "@/lib/utils";
-import { Role, UserStatus } from "@/models/interfaces";
+import { type Role, type UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
-import React, {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type JSX,
-} from "react";
+import type React from "react";
+import { createContext, useContext, useMemo, useState, type JSX } from "react";
 import { ListBody, ListEmptyState, ListStateWrapper } from "../list";
 import { SearchInput } from "../search-input";
 import { SkeletonList } from "@/components/ui/skeleton";
@@ -168,7 +163,7 @@ export function UsersList({
   return (
     <ScrollArea onScroll={handleScroll} className="-mx-9 px-9">
       <div className="pb-10">
-        {!isReloading && <ListBody items={users} children={children} />}
+        {!isReloading && <ListBody items={users}>{children}</ListBody>}
 
         {isLoading && (
           <SkeletonList

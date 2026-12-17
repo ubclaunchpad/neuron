@@ -1,22 +1,23 @@
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/env";
 import {
   course,
+  scheduleAssignmentRevision,
   term,
   user,
   volunteer,
   volunteerToSchedule,
 } from "@/server/db/schema";
 import {
+  NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
   notifyScheduleAssignmentJob as job,
   type ScheduleAssignmentChange,
 } from "@/server/jobs/definitions/notify-schedule-assignment.job";
-import { JobService } from "@/server/services/jobService";
+import { JobService, type IJobService } from "@/server/services/jobService";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { MockEmailService } from "../mocks/mock-email-service";
@@ -36,15 +37,15 @@ describe("schedule assignment notification job", () => {
   let termId: string;
   let classId: string;
   let scheduleId: string;
-  const year = new Date().getUTCFullYear() + 1;
+  const year = Temporal.Now.plainDateISO("UTC").add({ years: 1 }).year;
 
   beforeEach(async () => {
     scope = createTestScope();
     scope.mockSession.setAsAdmin();
-    classes = scope.resolve("classService");
-    terms = scope.resolve("termService");
-    mail = scope.resolve("emailService");
-    jobs = scope.resolve("jobService");
+    classes = scope.resolve<IClassService>("classService");
+    terms = scope.resolve<ITermService>("termService");
+    mail = scope.resolve<MockEmailService>("emailService");
+    jobs = scope.resolve<MockJobService>("jobService");
     volunteerId = randomUUID();
     await scope.db.insert(user).values({
       id: volunteerId,
@@ -81,7 +82,6 @@ describe("schedule assignment notification job", () => {
     await classes.publishClass(classId);
     await terms.publishTerm(termId);
     jobs.calls.length = 0;
-    jobs.cancellations.length = 0;
   });
 
   afterEach(async () => {
@@ -110,23 +110,37 @@ describe("schedule assignment notification job", () => {
     classes.updateClass(updateInput(added, removed));
   const queued = () =>
     jobs.calls.filter(
-      (call) => call.jobName === "jobs.notify-schedule-assignment",
+      (call) => call.jobName === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
     );
   const latest = () => queued().at(-1)!.data as ScheduleAssignmentChange;
-  const execute = (payload = latest(), isCancelled = async () => false) =>
+  const execute = (payload = latest()) =>
     job.handler(payload, {
       container: scope.container,
       cradle: scope.container.cradle,
-      isCancelled,
     });
+  const getRevisions = () =>
+    scope.db
+      .select()
+      .from(scheduleAssignmentRevision)
+      .where(
+        and(
+          eq(scheduleAssignmentRevision.scheduleId, scheduleId),
+          eq(scheduleAssignmentRevision.volunteerUserId, volunteerId),
+        ),
+      );
 
-  it("enqueues with the application transaction and native replacement key", async () => {
+  it("enqueues with the application transaction and deterministic versioned idempotency key", async () => {
     await update([volunteerId], []);
     expect(queued()).toHaveLength(1);
+    expect(queued()[0]?.data).toMatchObject({
+      scheduleId,
+      volunteerUserId: volunteerId,
+      change: "added",
+      version: 1,
+    });
     expect(queued()[0]?.options).toMatchObject({
       transaction: expect.any(Object),
-      singletonKey: `${scheduleId}:${volunteerId}`,
-      replacePending: true,
+      idempotencyKey: `schedule-assignment:${scheduleId}:${volunteerId}:v1`,
     });
     await execute();
     expect(mail.sentEmails).toHaveLength(1);
@@ -139,7 +153,7 @@ describe("schedule assignment notification job", () => {
     expect(queued()).toHaveLength(1); // No second rendered-email queue.
   });
 
-  it("rolls back the assignment when enqueueing fails", async () => {
+  it("rolls back the assignment and revision when enqueueing fails", async () => {
     vi.spyOn(jobs, "run").mockRejectedValueOnce(new Error("queue unavailable"));
     await expect(update([volunteerId], [])).rejects.toThrow(
       "queue unavailable",
@@ -150,36 +164,49 @@ describe("schedule assignment notification job", () => {
         .from(volunteerToSchedule)
         .where(eq(volunteerToSchedule.scheduleId, scheduleId)),
     ).toHaveLength(0);
+    expect(await getRevisions()).toHaveLength(0);
   });
 
-  it("ignores cancelled additions after add/remove/add and sends the latest addition", async () => {
+  it("ignores superseded revisions after add/remove/add and sends the latest addition", async () => {
     await update([volunteerId], []);
-    const old = latest();
+    const v1 = latest();
     await update([], [volunteerId]);
+    const v2 = latest();
     await update([volunteerId], []);
+    const v3 = latest();
+
     expect(queued()).toHaveLength(3);
-    expect(
-      queued().every(
-        (call) =>
-          call.options?.singletonKey === `${scheduleId}:${volunteerId}` &&
-          call.options.replacePending,
-      ),
-    ).toBe(true);
-    await execute(old, async () => true);
+    expect(v1.version).toBe(1);
+    expect(v2.version).toBe(2);
+    expect(v3.version).toBe(3);
+    expect(queued().map((call) => call.options?.idempotencyKey)).toEqual([
+      `schedule-assignment:${scheduleId}:${volunteerId}:v1`,
+      `schedule-assignment:${scheduleId}:${volunteerId}:v2`,
+      `schedule-assignment:${scheduleId}:${volunteerId}:v3`,
+    ]);
+
+    await execute(v1);
+    await execute(v2);
     expect(mail.sentEmails).toHaveLength(0);
-    await execute();
+
+    await execute(v3);
     expect(mail.sentEmails).toHaveLength(1);
+    expect(mail.sentEmails[0]?.subject).toBe(
+      "New schedule assignment: Assignment class",
+    );
   });
 
   it("does not enqueue unchanged assignments", async () => {
     await update([volunteerId], []);
     await update([volunteerId], []);
     expect(queued()).toHaveLength(1);
+    expect(await getRevisions()).toMatchObject([{ version: 1 }]);
   });
 
   it("does not notify net-zero insert/remove changes", async () => {
     await update([volunteerId], [volunteerId]);
     expect(queued()).toHaveLength(0);
+    expect(await getRevisions()).toHaveLength(0);
   });
 
   it("describes the removed schedule clearly", async () => {
@@ -194,7 +221,7 @@ describe("schedule assignment notification job", () => {
   });
 
   it.each(["added", "removed"] as const)(
-    "rechecks current membership for stale %s jobs",
+    "rechecks current revision and membership for stale %s jobs",
     async (change) => {
       await update([volunteerId], []);
       let old = latest();
@@ -228,13 +255,13 @@ describe("schedule assignment notification job", () => {
     },
   );
 
-  it("throws SMTP failures for pg-boss to retry and rechecks state on the next attempt", async () => {
+  it("throws SMTP failures for pg-boss to retry and drops superseded jobs on retry", async () => {
     await update([volunteerId], []);
     const old = latest();
     vi.spyOn(mail, "send").mockRejectedValueOnce(new Error("SMTP unavailable"));
     await expect(execute(old)).rejects.toThrow("SMTP unavailable");
     await update([], [volunteerId]);
-    await execute(old, async () => true);
+    await execute(old);
     expect(mail.sentEmails).toHaveLength(0);
     await execute();
     expect(mail.sentEmails).toHaveLength(1);
@@ -265,34 +292,16 @@ describe("schedule assignment notification job", () => {
         await tx`UPDATE term SET term_name = term_name WHERE id = ${termId}`;
         await tx`UPDATE course SET name = name WHERE id = ${classId}`;
         await tx`UPDATE schedule SET preferred_volunteer_count = preferred_volunteer_count WHERE id = ${scheduleId}`;
+        await tx`UPDATE schedule_assignment_revision SET version = version WHERE schedule_id = ${scheduleId} AND volunteer_user_id = ${volunteerId}`;
         await tx`UPDATE "user" SET name = name WHERE id = ${volunteerId}`;
       });
       // Exercise the real save path using the test pool's single connection.
       await update([], [volunteerId]);
-      expect(latest().change).toBe("removed");
+      expect(latest()).toMatchObject({ change: "removed", version: 2 });
       expect(completed).toBe(false);
     } finally {
       release();
       await delivery.finally(() => connection.end());
-    }
-  });
-
-  it("checks cancellation after releasing domain locks and suppresses the email", async () => {
-    await update([volunteerId], []);
-    const connection = postgres(env.DATABASE_URL, { max: 1 });
-    const isCancelled = vi.fn(async () => {
-      await connection.begin(async (tx) => {
-        await tx`SET LOCAL lock_timeout = '500ms'`;
-        await tx`UPDATE "user" SET status = 'inactive' WHERE id = ${volunteerId}`;
-      });
-      return true;
-    });
-    try {
-      await execute(latest(), isCancelled);
-      expect(isCancelled).toHaveBeenCalledOnce();
-      expect(mail.sentEmails).toHaveLength(0);
-    } finally {
-      await connection.end();
     }
   });
 
@@ -307,6 +316,7 @@ describe("schedule assignment notification job", () => {
       .set({ published: true })
       .where(eq(course.id, classId));
     expect(queued()).toHaveLength(0);
+    expect(await getRevisions()).toHaveLength(0);
   });
 
   it("does not retrospectively enqueue unpublished term assignments", async () => {
@@ -314,9 +324,10 @@ describe("schedule assignment notification job", () => {
     await update([volunteerId], []);
     await terms.publishTerm(termId);
     expect(queued()).toHaveLength(0);
+    expect(await getRevisions()).toHaveLength(0);
   });
 
-  it("requests native cancellation of an older job when hidden assignments change", async () => {
+  it("invalidates older revisions when hidden assignments change", async () => {
     await update([volunteerId], []);
     const old = latest();
     await terms.unpublishTerm(termId);
@@ -324,20 +335,15 @@ describe("schedule assignment notification job", () => {
     await update([volunteerId], []);
     await terms.publishTerm(termId);
     expect(queued()).toHaveLength(1);
-    expect(jobs.cancellations).toHaveLength(2);
-    expect(
-      jobs.cancellations.every(
-        (call) => call.singletonKey === `${scheduleId}:${volunteerId}`,
-      ),
-    ).toBe(true);
-    await execute(old, async () => true);
+    expect(await getRevisions()).toMatchObject([{ version: 3 }]);
+    await execute(old);
     expect(mail.sentEmails).toHaveLength(0);
   });
 
   it("delivers additions and removals through the real pg-boss worker", async () => {
     const container = scope.container.createScope();
     const realJobs = new JobService({ container, env });
-    container.register({ jobService: asValue(realJobs) });
+    container.register({ jobService: asValue<IJobService>(realJobs) });
     const realClasses = container.resolve<IClassService>("classService");
     try {
       await realJobs.start();
@@ -352,8 +358,9 @@ describe("schedule assignment notification job", () => {
       });
       expect(mail.sentEmails[1]?.subject).toContain("removed");
     } finally {
-      await realJobs.stop();
-      await container.dispose();
+      await realJobs.stop().catch(() => undefined);
+      await container.dispose().catch(() => undefined);
+      await scope.db.execute(sql`DROP SCHEMA IF EXISTS pgboss CASCADE`);
     }
   });
 });

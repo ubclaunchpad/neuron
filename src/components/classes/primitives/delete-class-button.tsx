@@ -1,7 +1,7 @@
 import { clientApi } from "@/trpc/client";
 import { Trash2 } from "lucide-react";
-import { Button } from "../../primitives/button";
-import { ConfirmDialog } from "../../primitives/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WithPermission } from "../../utils/with-permission";
 
 export function DeleteClassButton({
@@ -19,7 +19,7 @@ export function DeleteClassButton({
   const { mutate: deleteClass, isPending } = clientApi.class.delete.useMutation(
     {
       onSuccess: (_, { classId }) => {
-        onSuccess?.();
+        void onSuccess?.();
         apiUtils.class.byId.setData({ classId }, undefined);
         void apiUtils.class.byId.invalidate(
           { classId },
@@ -42,12 +42,16 @@ export function DeleteClassButton({
         <Button
           variant="destructive-outline"
           className={className}
-          startIcon={<Trash2 />}
           pending={isPending}
           onClick={() => deleteClass({ classId })}
           {...props}
         >
-          Delete
+          <Trash2 />
+          <span
+            className={props.size?.startsWith("icon") ? "sr-only" : "contents"}
+          >
+            Delete
+          </span>
         </Button>
       </ConfirmDialog>
     </WithPermission>

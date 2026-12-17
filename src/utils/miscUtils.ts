@@ -1,4 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/temporal";
 
 /** Jan–Apr = Spring, May–Aug = Summer, Sep–Dec = Fall */
 function semesterForMonth(month: number): string {

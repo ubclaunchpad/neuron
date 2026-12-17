@@ -2,7 +2,7 @@
 
 import { FormInputField } from "@/components/form/FormInput";
 import { FormSelectField } from "@/components/form/FormSelect";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -21,7 +21,7 @@ import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import z from "zod";
+import type z from "zod";
 
 type CreateUserSchemaType = z.infer<typeof CreateUserInput>;
 
@@ -34,7 +34,7 @@ export const CreateUserDialog = NiceModal.create(() => {
     mode: "onSubmit",
     reValidateMode: "onChange",
     defaultValues: {
-      role: "" as Role,
+      role: "" as CreateUserSchemaType["role"],
       name: "",
       lastName: "",
       email: "",
@@ -46,7 +46,7 @@ export const CreateUserDialog = NiceModal.create(() => {
       onSuccess: async () => {
         await apiUtils.user.list.invalidate();
         toast.success("User created successfully.");
-        modal.hide();
+        void modal.hide();
         form.reset();
       },
     });
@@ -110,6 +110,7 @@ export const CreateUserDialog = NiceModal.create(() => {
               label="Email Address"
               placeholder="name@example.com"
               type="email"
+              autoComplete="off"
               required
             />
           </FieldGroup>

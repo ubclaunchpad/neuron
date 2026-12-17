@@ -10,7 +10,7 @@ const authMiddleware = (permissions?: Permissions) =>
   createTRPCMiddleware(({ ctx, next }) => {
     const user = ctx.currentSessionService.getUser();
 
-    if (!user || user.status !== UserStatus.active) {
+    if (user?.status !== UserStatus.active) {
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 

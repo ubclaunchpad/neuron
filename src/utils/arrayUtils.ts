@@ -20,3 +20,15 @@ export function range(start: number, end: number, step = 1) {
     (v, i) => start + i * step,
   );
 }
+
+/**
+ * Collects the rejection reasons from `Promise.allSettled` results.
+ * `PromiseRejectedResult.reason` is typed `any`; this narrows it to `unknown`.
+ */
+export function rejectionReasons(
+  results: readonly PromiseSettledResult<unknown>[],
+): unknown[] {
+  return results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  );
+}

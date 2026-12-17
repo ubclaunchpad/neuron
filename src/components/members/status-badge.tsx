@@ -9,7 +9,7 @@ export function StatusBadge({
   status: UserStatus;
   className?: string;
 }) {
-  let variant;
+  let variant: React.ComponentProps<typeof Badge>["variant"];
   switch (status) {
     case UserStatus.active:
     case UserStatus.unverified:
@@ -21,7 +21,7 @@ export function StatusBadge({
   }
 
   return (
-    <Badge variant={variant as any} className={cn(className)}>
+    <Badge variant={variant} className={cn(className)}>
       {UserStatus.getName(status)}
     </Badge>
   );

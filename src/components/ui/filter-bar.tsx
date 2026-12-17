@@ -1,6 +1,8 @@
 "use client";
 
-import * as React from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
+import type * as React from "react";
 import {
   createContext,
   useCallback,
@@ -9,8 +11,8 @@ import {
   useMemo,
   useState,
 } from "react";
+import { formatShortDate } from "@/lib/date-format";
 import { createParser, useQueryState } from "nuqs";
-import { format } from "date-fns";
 import {
   CalendarIcon,
   Check,
@@ -19,7 +21,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Popover,
@@ -40,6 +42,8 @@ import { cn } from "@/lib/utils";
 export type FilterOption = { label: string; value: string };
 export type DateRangeValue = { from?: string; to?: string };
 export type FilterBarValues = Record<string, FilterOption[] | DateRangeValue>;
+
+const EMPTY_FILTER_VALUES: FilterBarValues = {};
 
 type FilterRegistration = {
   label: string;
@@ -97,7 +101,7 @@ function useFilterBarContext() {
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
   const [values] = useQueryState(queryKey, filterBarParser);
-  return (values ?? {}) as FilterBarValues;
+  return values ?? EMPTY_FILTER_VALUES;
 }
 
 function FilterBar({
@@ -110,7 +114,7 @@ function FilterBar({
   className?: string;
 }) {
   const [values, setValues] = useQueryState(queryKey, filterBarParser);
-  const currentValues = (values ?? {}) as FilterBarValues;
+  const currentValues = values ?? EMPTY_FILTER_VALUES;
 
   const [registry, setRegistry] = useState<Map<string, FilterRegistration>>(
     () => new Map(),
@@ -145,8 +149,8 @@ function FilterBar({
 
   const setValue = useCallback(
     (key: string, value: FilterOption[] | DateRangeValue | undefined) => {
-      setValues((prev) => {
-        const current = (prev ?? {}) as FilterBarValues;
+      void setValues((prev) => {
+        const current = prev ?? {};
         if (value === undefined) {
           const { [key]: _, ...rest } = current;
           return Object.keys(rest).length > 0 ? rest : null;
@@ -159,8 +163,8 @@ function FilterBar({
 
   const clearValue = useCallback(
     (key: string) => {
-      setValues((prev) => {
-        const current = (prev ?? {}) as FilterBarValues;
+      void setValues((prev) => {
+        const current = prev ?? {};
         const { [key]: _, ...rest } = current;
         return Object.keys(rest).length > 0 ? rest : null;
       });
@@ -169,7 +173,7 @@ function FilterBar({
   );
 
   const clearAll = useCallback(() => {
-    setValues(null);
+    void setValues(null);
     setManualVisibleChips(new Set());
     setOpenKey(null);
     setExpanded(false);
@@ -450,11 +454,9 @@ function FilterBarMultiSelect({
   const isVisible = visibleChips.has(filterKey);
   const isOpen = openKey === filterKey;
 
+  if (!isVisible && search) setSearch("");
   useEffect(() => {
-    if (!isVisible) {
-      setSearch("");
-      if (isOpen) setOpenKey(null);
-    }
+    if (!isVisible && isOpen) setOpenKey(null);
   }, [isVisible, isOpen, setOpenKey]);
 
   if (!isVisible) return null;
@@ -607,9 +609,9 @@ function FilterBarDateRange({
 
   const dateLabel =
     fromDate && toDate
-      ? `${format(fromDate, "MMM dd, yyyy")} - ${format(toDate, "MMM dd, yyyy")}`
+      ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
       : fromDate
-        ? format(fromDate, "MMM dd, yyyy")
+        ? formatShortDate(fromDate)
         : null;
 
   const handleDayClick = (day: Date) => {
@@ -684,16 +686,18 @@ function FilterBarAdd({ className }: { className?: string }) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("size-8 p-0", className)}
-          tooltip="Add Filter"
-        >
-          <Plus />
-        </Button>
-      </PopoverTrigger>
+      <SimpleTooltip content={"Add Filter"}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Add filter"
+            className={className}
+          >
+            <Plus />
+          </Button>
+        </PopoverTrigger>
+      </SimpleTooltip>
       <PopoverContent
         className="w-45 p-1"
         align="start"
@@ -730,16 +734,17 @@ function FilterBarClear({ className }: { className?: string }) {
   if (visibleChips.size === 0) return null;
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      tooltip="Clear Filters"
-      onClick={clearAll}
-      className={cn("text-muted-foreground ml-auto", className)}
-    >
-      <X />
-      Clear
-    </Button>
+    <SimpleTooltip content={"Clear Filters"}>
+      <Button
+        variant="ghost-muted"
+        size="sm"
+        onClick={clearAll}
+        className={cn("ml-auto", className)}
+      >
+        <X />
+        Clear
+      </Button>
+    </SimpleTooltip>
   );
 }
 

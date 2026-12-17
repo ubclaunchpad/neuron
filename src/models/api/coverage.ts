@@ -1,5 +1,6 @@
 import { StringEnum } from "@/lib/base-enum";
 import { createStringEnum } from "@/utils/typeUtils";
+import { TemporalInstant } from "../extensions/Instant";
 import { z } from "zod";
 import { ListRequest, SortOrder } from "./common";
 
@@ -44,8 +45,8 @@ export const CoverageRequestIdInput = z.object({
 
 export const ListCoverageRequestsInput = ListRequest.extend({
   status: CoverageStatusEnum.optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
+  from: TemporalInstant.optional(),
+  to: TemporalInstant.optional(),
   courseIds: z.array(z.uuid()).optional(),
   sortOrder: SortOrder.default("desc"),
 });

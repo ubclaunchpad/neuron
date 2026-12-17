@@ -57,13 +57,13 @@ export function CoveragePageProvider({
 
   const openAsideFor = useCallback(
     (item: CoverageListItem) => {
-      setCoverageId(item.id);
+      void setCoverageId(item.id);
     },
     [setCoverageId],
   );
 
   const closeAside = useCallback(() => {
-    setCoverageId(null);
+    void setCoverageId(null);
   }, [setCoverageId]);
 
   const goToNext = useCallback(() => {
@@ -72,7 +72,7 @@ export function CoveragePageProvider({
       (item) => item.id === coverageId,
     );
     if (currentIndex >= 0 && currentIndex < coverageRequests.length - 1) {
-      setCoverageId(coverageRequests[currentIndex + 1]!.id);
+      void setCoverageId(coverageRequests[currentIndex + 1]!.id);
     }
   }, [coverageRequests, coverageId, setCoverageId]);
 
@@ -82,7 +82,7 @@ export function CoveragePageProvider({
       (item) => item.id === coverageId,
     );
     if (currentIndex > 0) {
-      setCoverageId(coverageRequests[currentIndex - 1]!.id);
+      void setCoverageId(coverageRequests[currentIndex - 1]!.id);
     }
   }, [coverageRequests, coverageId, setCoverageId]);
 
@@ -91,7 +91,8 @@ export function CoveragePageProvider({
     return coverageRequests.findIndex((item) => item.id === coverageId);
   }, [coverageRequests, coverageId]);
 
-  const hasNext = currentIndex >= 0 && currentIndex < coverageRequests.length - 1;
+  const hasNext =
+    currentIndex >= 0 && currentIndex < coverageRequests.length - 1;
   const hasPrev = currentIndex > 0;
 
   return (

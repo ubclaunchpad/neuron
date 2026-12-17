@@ -24,9 +24,8 @@ export function ShiftReminderEmail({
         Shift Reminder
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Your shift for{" "}
-        <strong className="text-foreground">{className}</strong> starts at{" "}
-        <strong className="text-foreground">{shiftTime}</strong> on{" "}
+        Your shift for <strong className="text-foreground">{className}</strong>{" "}
+        starts at <strong className="text-foreground">{shiftTime}</strong> on{" "}
         <strong className="text-foreground">{shiftDate}</strong>.
       </Text>
       <Section className="my-4 text-center">

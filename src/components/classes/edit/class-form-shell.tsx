@@ -31,6 +31,10 @@ export function ClassEditShell({
   const isEditing = !!editingClass;
   const publicConfig = usePublicConfig();
   const initial = classToFormValues(editingClass, publicConfig);
+  // Same resolution as useClassUpsert's create path.
+  const termId =
+    editingClass?.termId ??
+    (!queryTermId || queryTermId === "current" ? currentTerm?.id : queryTermId);
 
   const { onSubmit, isPending, handleSaveAndPublish } = useClassUpsert({
     isEditing,
@@ -57,6 +61,7 @@ export function ClassEditShell({
       onSubmit={onSubmit}
       isEditing={isEditing}
       editingClassId={editingClass?.id}
+      termId={termId}
       isClassPublished={isEditing && (editingClass?.published ?? false)}
     >
       <PageLayout>

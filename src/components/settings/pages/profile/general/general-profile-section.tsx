@@ -12,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 
 export function GeneralProfileSection({
   fallbackName,
@@ -49,12 +49,14 @@ export function GeneralProfileSection({
         <div className="flex gap-8">
           <FormInputField
             name="firstName"
+            autoComplete="given-name"
             control={control}
             label="First Name"
             required
           />
           <FormInputField
             name="lastName"
+            autoComplete="family-name"
             control={control}
             label="Last Name"
             required
@@ -63,6 +65,7 @@ export function GeneralProfileSection({
 
         <FormInputField
           name="email"
+          autoComplete="email"
           control={control}
           label="Email"
           type="email"

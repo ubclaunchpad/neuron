@@ -4,13 +4,14 @@ import {
   check,
   date,
   index,
+  integer,
   pgTable,
   primaryKey,
   smallint,
   text,
   uuid,
 } from "drizzle-orm/pg-core";
-import { course } from "./course";
+import { blackout, course } from "./course";
 import { user, volunteer } from "./user";
 
 export const schedule = pgTable(
@@ -45,6 +46,7 @@ export const scheduleRelations = relations(schedule, ({ one, many }) => ({
     references: [course.id],
   }),
   shifts: many(shift),
+  blackouts: many(blackout),
   instructors: many(instructorToSchedule),
   volunteers: many(volunteerToSchedule),
 }));
@@ -64,7 +66,6 @@ export const volunteerToSchedule = pgTable(
       name: "pk_volunteer_schedule",
       columns: [table.volunteerUserId, table.scheduleId],
     }),
-    index().on(table.volunteerUserId),
     index().on(table.scheduleId),
   ],
 );
@@ -99,11 +100,32 @@ export const instructorToSchedule = pgTable(
       name: "pk_instructor_schedule",
       columns: [table.instructorUserId, table.scheduleId],
     }),
-    index().on(table.instructorUserId),
     index().on(table.scheduleId),
   ],
 );
 export type InstructorToScheduleDB = typeof instructorToSchedule.$inferSelect;
+
+export const scheduleAssignmentRevision = pgTable(
+  "schedule_assignment_revision",
+  {
+    scheduleId: uuid("schedule_id")
+      .notNull()
+      .references(() => schedule.id, { onDelete: "cascade" }),
+    volunteerUserId: uuid("volunteer_user_id")
+      .notNull()
+      .references(() => volunteer.userId, { onDelete: "cascade" }),
+    version: integer("version").notNull().default(1),
+  },
+  (table) => [
+    primaryKey({
+      name: "pk_schedule_assignment_revision",
+      columns: [table.scheduleId, table.volunteerUserId],
+    }),
+    index().on(table.volunteerUserId),
+  ],
+);
+export type ScheduleAssignmentRevisionDB =
+  typeof scheduleAssignmentRevision.$inferSelect;
 
 export const instructorToScheduleRelations = relations(
   instructorToSchedule,

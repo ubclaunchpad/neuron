@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrayController } from "@/components/form/utils/ArrayController";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { DateRangeInput } from "@/components/ui/date-input";
 import {
   Field,
@@ -11,10 +10,9 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
-import AddIcon from "@public/assets/icons/add.svg";
-import { XIcon } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Controller, type FieldErrors } from "react-hook-form";
 import type { TermEditSchemaInput } from "../schema";
 import { useTermForm } from "../term-form-provider";
@@ -26,8 +24,7 @@ export function TermHolidaysSection() {
     <FieldSet>
       <FieldLegend>Holidays</FieldLegend>
       <FieldDescription>
-        Add holidays to exclude certain dates or date ranges from all classes in
-        the term.
+        No classes in this term run on these dates.
       </FieldDescription>
 
       <ArrayController
@@ -36,7 +33,7 @@ export function TermHolidaysSection() {
         keyName="key"
         render={({ fields, append, remove }) => (
           <>
-            <FieldGroup>
+            <FieldGroup spacing="compact">
               {fields.map((value, index) => (
                 <Controller
                   key={value.key}
@@ -47,7 +44,7 @@ export function TermHolidaysSection() {
                     fieldState,
                   }) => (
                     <Field data-invalid={fieldState.invalid}>
-                      <ButtonGroup className="w-full">
+                      <div className="flex items-center gap-2">
                         <DateRangeInput
                           value={{
                             from: isoDateToJSDate(value!.from),
@@ -55,23 +52,27 @@ export function TermHolidaysSection() {
                           }}
                           onChange={(dateRange) =>
                             onChange({
+                              // Keep the saved row's id so the edit updates it.
+                              ...value,
                               from: jsDateToIsoDate(dateRange?.from),
                               to: jsDateToIsoDate(dateRange?.to),
                             })
                           }
-                          className="flex-1"
+                          className="min-w-0 flex-1"
+                          aria-label={`Holiday ${index + 1}`}
+                          aria-invalid={fieldState.invalid}
                           {...field}
                         />
                         <Button
                           type="button"
-                          variant="outline"
-                          size="icon-lg"
+                          variant="ghost-muted"
+                          size="icon"
                           aria-label={`Remove holiday ${index + 1}`}
-                          className="shrink-0"
                           onClick={() => remove(index)}
-                          startIcon={<XIcon />}
-                        ></Button>
-                      </ButtonGroup>
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
                       <FieldError
                         errors={
                           fullErrors.holidays?.[index]?.root ??
@@ -84,16 +85,17 @@ export function TermHolidaysSection() {
                 />
               ))}
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="self-start px-0 text-muted-foreground hover:text-foreground"
-                onClick={() => append({ from: "", to: "" })}
-                startIcon={<AddIcon />}
-              >
-                Add holiday
-              </Button>
+              <div className="flex justify-start">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => append({ from: "", to: "" })}
+                >
+                  <Plus />
+                  Add holiday
+                </Button>
+              </div>
             </FieldGroup>
             <FieldError
               errors={

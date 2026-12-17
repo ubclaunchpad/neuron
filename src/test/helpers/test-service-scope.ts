@@ -1,6 +1,6 @@
 import type { NeuronCradle, NeuronContainer } from "@/server/api/di-container";
 import { createTestContainer } from "../test-container";
-import { MockCurrentSessionService } from "../mocks/mock-current-session-service";
+import { type MockCurrentSessionService } from "../mocks/mock-current-session-service";
 
 type Drizzle = NeuronCradle["db"];
 

@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
 import { shift, user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
@@ -20,6 +19,16 @@ describe("CoverageService", () => {
   let createdUserIds: string[] = [];
   let createdTermIds: string[] = [];
   let createdClassIds: string[] = [];
+
+  const futureBaseDate = Temporal.Now.plainDateISO().add({ days: 30 });
+  const termStartDate = futureBaseDate.toString();
+  const termEndDate = futureBaseDate.add({ days: 90 }).toString();
+  const defaultShiftDate = futureBaseDate.add({ days: 30 }).toString();
+  const sortShiftDates = [
+    futureBaseDate.add({ days: 15 }).toString(),
+    futureBaseDate.add({ days: 30 }).toString(),
+    futureBaseDate.add({ days: 45 }).toString(),
+  ];
 
   let volunteer1Id: string;
   let volunteer2Id: string;
@@ -101,8 +110,8 @@ describe("CoverageService", () => {
 
     const termId = await termService.createTerm({
       name: `Test Term ${randomUUID()}`,
-      startDate: "2026-06-01",
-      endDate: "2026-08-31",
+      startDate: termStartDate,
+      endDate: termEndDate,
       holidays: [],
     });
     createdTermIds.push(termId);
@@ -124,7 +133,7 @@ describe("CoverageService", () => {
           instructorUserIds: [instructorId],
           rule: {
             type: "single",
-            extraDates: ["2026-07-15"],
+            extraDates: [defaultShiftDate],
           },
         },
       ],
@@ -180,10 +189,10 @@ describe("CoverageService", () => {
       const item = result.data[0]!;
       expect(item.shift).toBeDefined();
       expect(item.shift.id).toBe(shiftId);
-      expect(item.requestedAt).toBeInstanceOf(Date);
+      expect(item.requestedAt).toBeInstanceOf(Temporal.Instant);
       expect(item.shift.date).toBeDefined();
-      expect(item.shift.startAt).toBeInstanceOf(Date);
-      expect(item.shift.endAt).toBeInstanceOf(Date);
+      expect(item.shift.startAt).toBeInstanceOf(Temporal.Instant);
+      expect(item.shift.endAt).toBeInstanceOf(Temporal.Instant);
       expect(item.shift.class.id).toBe(classId);
       expect(item.shift.class.name).toBe(className);
       expect(item.shift.instructors).toHaveLength(1);
@@ -250,14 +259,14 @@ describe("CoverageService", () => {
         details: "Need coverage",
       });
 
-      const openResult = await coverageService.listCoverageRequests(
-        { status: "open" },
-      );
+      const openResult = await coverageService.listCoverageRequests({
+        status: "open",
+      });
       expect(openResult.data).toHaveLength(1);
 
-      const withdrawnResult = await coverageService.listCoverageRequests(
-        { status: "withdrawn" },
-      );
+      const withdrawnResult = await coverageService.listCoverageRequests({
+        status: "withdrawn",
+      });
       expect(withdrawnResult.data).toHaveLength(0);
     });
 
@@ -281,7 +290,7 @@ describe("CoverageService", () => {
               instructorUserIds: [instructorId],
               rule: {
                 type: "single",
-                extraDates: ["2026-07-01", "2026-07-15", "2026-08-01"],
+                extraDates: sortShiftDates,
               },
             },
           ],
@@ -296,7 +305,7 @@ describe("CoverageService", () => {
           .where(eq(shift.courseId, multiShiftClassId));
 
         // Sort by startAt ascending so shiftIds[0] is earliest, [2] is latest
-        shifts.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+        shifts.sort((a, b) => Temporal.Instant.compare(a.startAt, b.startAt));
         shiftIds = shifts.map((s) => s.id);
 
         // Create coverage requests on each shift
@@ -310,18 +319,18 @@ describe("CoverageService", () => {
       });
 
       it("should return results in ascending order when sortOrder is asc", async () => {
-        const result = await coverageService.listCoverageRequests(
-          { sortOrder: "asc" },
-        );
+        const result = await coverageService.listCoverageRequests({
+          sortOrder: "asc",
+        });
 
         const resultShiftIds = result.data.map((item) => item.shift.id);
         expect(resultShiftIds).toEqual(shiftIds);
       });
 
       it("should return results in descending order when sortOrder is desc", async () => {
-        const result = await coverageService.listCoverageRequests(
-          { sortOrder: "desc" },
-        );
+        const result = await coverageService.listCoverageRequests({
+          sortOrder: "desc",
+        });
 
         const resultShiftIds = result.data.map((item) => item.shift.id);
         expect(resultShiftIds).toEqual([...shiftIds].reverse());
@@ -360,10 +369,10 @@ describe("CoverageService", () => {
       expect(request.shift.class.id).toBe(classId);
       expect(request.shift.class.name).toBe(className);
       expect(request.shift.instructors).toHaveLength(1);
-      expect(request.requestedAt).toBeInstanceOf(Date);
+      expect(request.requestedAt).toBeInstanceOf(Temporal.Instant);
       expect(request.shift.date).toBeDefined();
-      expect(request.shift.startAt).toBeInstanceOf(Date);
-      expect(request.shift.endAt).toBeInstanceOf(Date);
+      expect(request.shift.startAt).toBeInstanceOf(Temporal.Instant);
+      expect(request.shift.endAt).toBeInstanceOf(Temporal.Instant);
     });
 
     it("should throw when ID not found", async () => {

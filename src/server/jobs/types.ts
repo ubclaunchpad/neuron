@@ -1,3 +1,4 @@
+import type { WorkOptions } from "pg-boss";
 import type { Transaction } from "@/server/db";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 
@@ -16,7 +17,6 @@ interface SharedJobOptions extends JobRetryOptions {
   singletonHours?: number;
   singletonDays?: number;
   expireInSeconds?: number;
-  tz?: string;
 }
 
 type OneOffJobOptions = SharedJobOptions & {
@@ -24,65 +24,43 @@ type OneOffJobOptions = SharedJobOptions & {
   correlationId?: never;
   startAt?: never;
   endAt?: never;
+  tz?: never;
+  /** Insert the job in the caller's PostgreSQL transaction. */
+  transaction?: Transaction;
+  /** Any supplied key, including an empty string, maps to a stable job ID while pg-boss retains it. */
+  idempotencyKey?: string;
 } & (
-    | { runAt: Date | string; startAfter?: never }
-    | { runAt?: never; startAfter?: Date | string | number }
-  ) &
-  (
-    | {
-        /** Cancel matching pending/active jobs atomically before inserting a fresh job. */
-        replacePending: true;
-        transaction: Transaction;
-        singletonKey: string;
-        idempotencyKey?: never;
-      }
-    | {
-        replacePending?: false;
-        /** Insert the job in the caller's PostgreSQL transaction. */
-        transaction?: Transaction;
-        /** Stable job ID, deduplicated while pg-boss retains the job. */
-        idempotencyKey?: string;
-      }
+    | { runAt: Temporal.Instant; startAfter?: never }
+    | { runAt?: never; startAfter?: Temporal.Instant | Temporal.Duration }
   );
 
 type RecurringJobOptions = SharedJobOptions & {
   cron: string;
   // Logical identifier used to target specific schedule instances.
   correlationId?: string;
-  startAt?: Date | string;
-  endAt?: Date | string;
+  startAt?: Temporal.Instant;
+  endAt?: Temporal.Instant;
+  tz?: string;
   runAt?: never;
   startAfter?: never;
   transaction?: never;
-  replacePending?: never;
   idempotencyKey?: never;
 };
 
 export type RunJobOptions = OneOffJobOptions | RecurringJobOptions;
 
-export interface WorkRegistrationOptions {
-  teamSize?: number;
-  teamConcurrency?: number;
-  batchSize?: number;
-  includeMetadata?: boolean;
-}
+/** Options forwarded verbatim to `PgBoss.work`. */
+export type WorkRegistrationOptions = WorkOptions;
 
 export interface JobRuntimeContext {
   container: NeuronContainer;
   cradle: NeuronCradle;
-  /** Cooperative cancellation: check immediately before an external side effect. */
-  isCancelled?: () => Promise<boolean>;
 }
 
 type StartupRecurringOptions = Omit<RecurringJobOptions, "cron">;
-type StartupOneOffOptions = Omit<
-  OneOffJobOptions,
-  "runAt" | "transaction" | "replacePending" | "tz"
-> & {
+type StartupOneOffOptions = Omit<OneOffJobOptions, "runAt" | "transaction"> & {
   runAt?: never;
   transaction?: never;
-  replacePending?: never;
-  tz?: never;
 };
 
 export type StartupSchedule<TPayload extends object> =

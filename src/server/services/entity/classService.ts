@@ -1,5 +1,5 @@
 import { buildScheduleRuleFromRRule } from "./scheduleRule";
-import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, type SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
@@ -422,7 +422,6 @@ export class ClassService implements IClassService {
           NeuronErrorCodes.NOT_FOUND,
         );
       }
-      const term = await this.termService.getTerm(publication.termId, tx);
       if (publication.published) return;
 
       const schedulesToPublish = await tx
@@ -430,7 +429,13 @@ export class ClassService implements IClassService {
         .from(schedule)
         .where(eq(schedule.courseId, classId))
         .orderBy(asc(schedule.id));
-      if (schedulesToPublish.length === 0) return;
+      if (schedulesToPublish.length === 0) {
+        throw new NeuronError(
+          "Add at least one schedule before publishing this class.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+      const term = await this.termService.getTerm(publication.termId, tx);
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
@@ -509,7 +514,17 @@ export class ClassService implements IClassService {
     const courseIds = await this.db
       .select({ id: course.id })
       .from(course)
-      .where(eq(course.published, false));
+      .where(
+        and(
+          eq(course.published, false),
+          exists(
+            this.db
+              .select({ id: schedule.id })
+              .from(schedule)
+              .where(eq(schedule.courseId, course.id)),
+          ),
+        ),
+      );
 
     if (courseIds.length === 0) return;
 

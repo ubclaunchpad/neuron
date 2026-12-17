@@ -122,7 +122,7 @@ export function DatePicker({
           disabled={disabled}
           className={cn(
             // Field triggers share the input/select inset, not the button's.
-            "justify-start min-w-0 shrink px-2.5 font-normal",
+            "justify-start min-w-0 shrink px-2.5 text-base font-normal sm:text-sm",
             !selected && "text-muted-foreground",
             // Keep the label clear of the inline Clear action.
             clearable && "pr-16",
@@ -255,7 +255,7 @@ export function DateRangePicker({
           disabled={disabled}
           className={cn(
             // Field triggers share the input/select inset, not the button's.
-            "justify-start min-w-0 shrink px-2.5 font-normal",
+            "justify-start min-w-0 shrink px-2.5 text-base font-normal sm:text-sm",
             !label && "text-muted-foreground",
             className,
           )}
@@ -361,7 +361,7 @@ export function MonthPicker({
           disabled={disabled}
           className={cn(
             // Field triggers share the input/select inset, not the button's.
-            "justify-start min-w-0 shrink px-2.5 font-normal",
+            "justify-start min-w-0 shrink px-2.5 text-base font-normal sm:text-sm",
             !label && "text-muted-foreground",
             className,
           )}

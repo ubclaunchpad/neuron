@@ -84,7 +84,7 @@ export default function LoginForm() {
         control={control}
         name="email"
         type="email"
-        autoComplete="email"
+        autoComplete="username"
         label="Email"
         placeholder="john.doe@example.com"
       />

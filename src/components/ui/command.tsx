@@ -1,5 +1,6 @@
 "use client";
 
+import { autofillProps } from "@/lib/autofill";
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,7 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  autoComplete,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
@@ -81,6 +83,7 @@ function CommandInput({
           "flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
+        {...autofillProps(autoComplete)}
         {...props}
       />
     </div>

@@ -122,7 +122,6 @@ export default function PasswordResetForm() {
         </Button>
       }
     >
-      {" "}
       {/* Token error from query param */}
       {tokenError && (
         <Alert variant="destructive-soft" role="alert" aria-live="assertive">

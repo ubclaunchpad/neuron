@@ -30,6 +30,7 @@ export function VolunteerProfileSection({ isPending }: { isPending: boolean }) {
       <CardContent className="grid gap-4">
         <FormInputField
           name="preferredName"
+          autoComplete="nickname"
           control={control}
           label="Preferred Name"
         />
@@ -37,8 +38,18 @@ export function VolunteerProfileSection({ isPending }: { isPending: boolean }) {
         <FormInputField name="pronouns" control={control} label="Pronouns" />
 
         <div className="grid grid-cols-2 gap-4">
-          <FormInputField name="city" control={control} label="City" />
-          <FormInputField name="province" control={control} label="Province" />
+          <FormInputField
+            name="city"
+            autoComplete="address-level2"
+            control={control}
+            label="City"
+          />
+          <FormInputField
+            name="province"
+            autoComplete="address-level1"
+            control={control}
+            label="Province"
+          />
         </div>
 
         <FormTextareaField name="bio" control={control} label="Bio" />

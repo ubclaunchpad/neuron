@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { autofillProps } from "@/lib/autofill";
 import { cn } from "@/lib/utils";
 import HideIcon from "@public/assets/icons/eye-off.svg";
 import ShowIcon from "@public/assets/icons/eye.svg";
@@ -14,6 +15,7 @@ function Input({
   className,
   type,
   controlSize = "default",
+  autoComplete,
   ...props
 }: React.ComponentProps<"input"> & { controlSize?: "default" | "sm" }) {
   return (
@@ -29,6 +31,7 @@ function Input({
         "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive/40 aria-invalid:focus-visible:border-destructive dark:aria-invalid:border-destructive/50 dark:aria-invalid:focus-visible:border-destructive",
         className,
       )}
+      {...autofillProps(autoComplete, type)}
       {...props}
     />
   );

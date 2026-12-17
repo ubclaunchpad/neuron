@@ -84,7 +84,6 @@ export default function ForgotPasswordForm() {
         </Button>
       }
     >
-      {" "}
       {!isSubmitSuccessful ? (
         <FormInputField
           control={control}
@@ -106,7 +105,7 @@ export default function ForgotPasswordForm() {
           Didn’t receive the email? Check your spam folder or click below to
           resend instructions.
         </p>
-      )}{" "}
+      )}
     </AuthForm>
   );
 }

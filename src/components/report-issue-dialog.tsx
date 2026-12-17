@@ -91,6 +91,7 @@ export const ReportIssueDialog = NiceModal.create(() => {
             <FormInputField
               control={form.control}
               name="email"
+              autoComplete="email"
               label="Contact Email"
               placeholder="your.email@example.com"
               type="email"

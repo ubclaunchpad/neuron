@@ -219,7 +219,6 @@ export default function SignupForm() {
         </>
       }
     >
-      {" "}
       {/* Root error */}
       {errors.root?.message && (
         <Alert variant="destructive-soft" role="alert" aria-live="assertive">
@@ -263,6 +262,7 @@ export default function SignupForm() {
         <FormInputField
           control={control}
           name="firstName"
+          autoComplete="given-name"
           placeholder="John"
           label="First name"
         />
@@ -270,6 +270,7 @@ export default function SignupForm() {
         <FormInputField
           control={control}
           name="lastName"
+          autoComplete="family-name"
           placeholder="Doe"
           label="Last name"
         />
@@ -278,6 +279,7 @@ export default function SignupForm() {
         control={control}
         type="email"
         name="email"
+        autoComplete="username"
         placeholder="john.doe@example.com"
         label="Email"
         readOnly={isInviteFlow}

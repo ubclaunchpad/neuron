@@ -57,6 +57,45 @@ export interface IClassService {
   }): Promise<Class[]>;
 }
 
+/** Schedules can't be zero-length or run backwards; the form checks this too,
+ * but partial updates only reveal the final times after merging here. */
+function assertPositiveDuration(durationMinutes: number): number {
+  if (durationMinutes <= 0) {
+    throw new NeuronError(
+      "End time must be after start time.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+  // The column is a whole-minute smallint; seconds in API input would
+  // otherwise surface as a database error.
+  if (!Number.isInteger(durationMinutes)) {
+    throw new NeuronError(
+      "Start and end times must be whole minutes.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+  return durationMinutes;
+}
+
+type TermDates = { startDate: string; endDate: string };
+
+/** Unset custom dates follow the term, so the range can only be checked once
+ * merged with it; an inverted range would publish no shifts. */
+function assertValidDateRange(
+  effectiveStart: string | null | undefined,
+  effectiveEnd: string | null | undefined,
+  termDates: TermDates,
+): void {
+  const start = Temporal.PlainDate.from(effectiveStart ?? termDates.startDate);
+  const end = Temporal.PlainDate.from(effectiveEnd ?? termDates.endDate);
+  if (Temporal.PlainDate.compare(start, end) > 0) {
+    throw new NeuronError(
+      "A schedule's end date can't be before its start date.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+}
+
 export class ClassService implements IClassService {
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
@@ -188,7 +227,12 @@ export class ClassService implements IClassService {
         .returning({ id: course.id });
 
       // Insert schedules
-      await this.insertSchedules(tx, row!.id, schedules);
+      await this.insertSchedules(
+        tx,
+        row!.id,
+        schedules,
+        await this.getTermDates(tx, dbClassCreate.termId),
+      );
 
       return row!.id;
     });
@@ -257,11 +301,13 @@ export class ClassService implements IClassService {
         );
       }
 
+      const termDates = await this.getTermDates(tx, originalClass.termId);
+
       // Update schedules
-      await this.updateSchedules(tx, id, updatedSchedules);
+      await this.updateSchedules(tx, id, updatedSchedules, termDates);
 
       // Insert schedules
-      await this.insertSchedules(tx, id, addedSchedules);
+      await this.insertSchedules(tx, id, addedSchedules, termDates);
 
       // Delete schedules
       if (deletedSchedules.length > 0) {
@@ -526,10 +572,28 @@ export class ClassService implements IClassService {
     );
   }
 
+  private async getTermDates(
+    tx: Transaction,
+    termId: string,
+  ): Promise<TermDates> {
+    const [row] = await tx
+      .select({ startDate: term.startDate, endDate: term.endDate })
+      .from(term)
+      .where(eq(term.id, termId));
+    if (!row) {
+      throw new NeuronError(
+        `Could not find Term with id ${termId}`,
+        NeuronErrorCodes.NOT_FOUND,
+      );
+    }
+    return row;
+  }
+
   private async updateSchedules(
     tx: Transaction,
     classId: string,
     schedules: UpdateScheduleInput[],
+    termDates: TermDates,
   ): Promise<void> {
     if (schedules.length === 0) return;
 
@@ -578,6 +642,22 @@ export class ClassService implements IClassService {
         );
       }
 
+      // undefined keeps the saved date; null unsets it to follow the term.
+      if (
+        scheduleUpdate.effectiveStart !== undefined ||
+        scheduleUpdate.effectiveEnd !== undefined
+      ) {
+        assertValidDateRange(
+          scheduleUpdate.effectiveStart === undefined
+            ? originalSchedule.effectiveStart
+            : scheduleUpdate.effectiveStart,
+          scheduleUpdate.effectiveEnd === undefined
+            ? originalSchedule.effectiveEnd
+            : scheduleUpdate.effectiveEnd,
+          termDates,
+        );
+      }
+
       const originalRRruleObject = this.buildScheduleRuleFromRRule(
         originalSchedule.rrule,
       );
@@ -604,6 +684,7 @@ export class ClassService implements IClassService {
           );
 
         durationMinutes = newStartTime.until(newEndTime).total("minutes");
+        assertPositiveDuration(durationMinutes);
       }
 
       const updated = await tx
@@ -705,6 +786,7 @@ export class ClassService implements IClassService {
     tx: Transaction,
     courseId: string,
     schedules: CreateScheduleInput[],
+    termDates: TermDates,
   ): Promise<void> {
     // Insert schedules
     for (const scheduleCreate of schedules) {
@@ -717,6 +799,12 @@ export class ClassService implements IClassService {
         ...scheduleData
       } = scheduleCreate;
 
+      assertValidDateRange(
+        scheduleData.effectiveStart,
+        scheduleData.effectiveEnd,
+        termDates,
+      );
+
       const rruleObject = this.buildRRuleFromScheduleRule({
         ...rule,
         localStartTime: localStartTime.toString(),
@@ -727,7 +815,9 @@ export class ClassService implements IClassService {
         .insert(schedule)
         .values({
           courseId,
-          durationMinutes: localStartTime.until(localEndTime).total("minutes"),
+          durationMinutes: assertPositiveDuration(
+            localStartTime.until(localEndTime).total("minutes"),
+          ),
           rrule: rruleObject.toString(),
           ...scheduleData,
         })

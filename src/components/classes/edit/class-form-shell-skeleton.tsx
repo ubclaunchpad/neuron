@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FieldGroup } from "@/components/ui/field";
@@ -5,7 +6,7 @@ import { FieldGroup } from "@/components/ui/field";
 function FormFieldRow({ labelWidth = "w-20" }: { labelWidth?: string }) {
   return (
     <div>
-      <Skeleton className={`${labelWidth} h-4 mb-2`} />
+      <Skeleton className={cn(labelWidth, "h-4 mb-2")} />
       <Skeleton className="w-full h-9" />
     </div>
   );

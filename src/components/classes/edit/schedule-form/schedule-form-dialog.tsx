@@ -6,7 +6,7 @@ import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
-import { FieldGroup, FieldSeparator, FieldSet } from "@/components/ui/field";
+import { FieldGroup, FieldSeparator } from "@/components/ui/field";
 import {
   Dialog,
   DialogClose,
@@ -20,9 +20,10 @@ import { ScheduleAdvancedDatesSection } from "./content/schedule-advanced-dates-
 import { ScheduleRecurrenceFields } from "./content/schedule-recurrence-fields";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
 import {
-  ScheduleEditSchema,
+  scheduleEditSchemaFor,
   type ScheduleEditSchemaInput,
   type ScheduleEditSchemaOutput,
+  type TermDates,
 } from "./schema";
 import { FormInputField } from "@/components/form/FormInput";
 
@@ -30,13 +31,15 @@ export const ScheduleFormDialog = NiceModal.create(
   ({
     initial,
     isEditing,
+    termDates,
   }: {
     initial: ScheduleEditSchemaInput;
     isEditing?: boolean;
+    termDates?: TermDates;
   }) => {
     const modal = useModal();
     const { control, handleSubmit, reset } = useForm({
-      resolver: zodResolver(ScheduleEditSchema),
+      resolver: zodResolver(scheduleEditSchemaFor(termDates)),
       values: initial,
       mode: "onSubmit",
       reValidateMode: "onChange",
@@ -66,46 +69,59 @@ export const ScheduleFormDialog = NiceModal.create(
             await modal.hide();
           }
         }}
+        // Unmount after the close animation so the next open starts fresh.
+        onOpenChangeComplete={(open) => {
+          if (!open) modal.remove();
+        }}
       >
         <DialogContent asChild className="sm:max-w-150">
           <form onSubmit={handleSubmit(onSubmit)}>
             <DialogHeader>
               <DialogTitle>
-                {isEditing ? "Edit schedule" : "Add a schedule"}
+                {isEditing ? "Edit schedule" : "New schedule"}
               </DialogTitle>
               <DialogDescription>
-                Configure the timing and recurrence for this class schedule.
+                Set when this schedule repeats and who staffs it.
               </DialogDescription>
             </DialogHeader>
 
+            {/* Reads as one sentence: how often, on which days, at what time,
+                then who staffs it. Wrapper fieldsets that only carried an
+                aria-label are gone; each control keeps its own label. */}
             <FieldGroup>
-              <FieldSet aria-label="Class times" className="grid grid-cols-2">
+              <ScheduleRecurrenceFields control={control} initial={initial} />
+              <div className="grid grid-cols-2 gap-x-4">
                 <FormInputField
                   control={control}
                   name="localStartTime"
                   type="time"
-                  label="Start Time"
+                  label="Start time"
                   required
                 />
                 <FormInputField
                   control={control}
                   name="localEndTime"
                   type="time"
-                  label="End Time"
+                  label="End time"
                   required
                 />
-              </FieldSet>
-              <ScheduleRecurrenceFields control={control} initial={initial} />
+              </div>
               <FieldSeparator />
               <ScheduleUsersSection control={control} />
-              <ScheduleAdvancedDatesSection control={control} />
+              <FieldSeparator />
+              <ScheduleAdvancedDatesSection
+                control={control}
+                termDates={termDates}
+                defaultOpen={
+                  Boolean(initial.effectiveStart) ||
+                  Boolean(initial.effectiveEnd)
+                }
+              />
             </FieldGroup>
 
             <DialogFooter>
-              <DialogClose asChild>
-                <Button size="sm" variant="outline">
-                  Cancel
-                </Button>
+              <DialogClose render={<Button size="sm" variant="outline" />}>
+                Cancel
               </DialogClose>
               <Button type="submit" size="sm">
                 Done

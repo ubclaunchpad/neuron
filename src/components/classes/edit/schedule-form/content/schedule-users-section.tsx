@@ -7,7 +7,7 @@ import {
 import { FormInput } from "@/components/form/FormInput";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormLabel } from "@/components/form/FormLayout";
-import { Field, FieldSet } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Role } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
 import { type UseInfiniteQueryResult } from "@tanstack/react-query";
@@ -77,12 +77,12 @@ export function ScheduleUsersSection({
   );
 
   return (
-    <FieldSet aria-label="Class participants">
+    <>
       <FormInfiniteMultiSelectField
         control={control}
         name="instructors"
         label="Instructors"
-        placeholder="Add instructor..."
+        placeholder="Search instructors"
         entityName="instructors"
         renderListItem={renderUser}
         renderTooltip={renderUser}
@@ -105,13 +105,23 @@ export function ScheduleUsersSection({
                 name="preferredVolunteerCount"
               >
                 {(countField) => (
-                  <Field orientation="horizontal" className="w-fit">
-                    <FormLabel required>Preferred:</FormLabel>
+                  <Field
+                    orientation="horizontal"
+                    className="w-fit"
+                    data-invalid={Boolean(errors.preferredVolunteerCount)}
+                  >
+                    {/* Inline sub-label: quieter than the field label it sits beside. */}
+                    <FormLabel required>
+                      <span className="font-normal text-muted-foreground">
+                        Preferred
+                      </span>
+                    </FormLabel>
                     <FormInput
                       type="number"
                       controlSize="sm"
                       className="w-14"
-                      min={0}
+                      min={1}
+                      aria-label="Preferred volunteer count"
                       {...countField}
                       value={String(countField.value ?? "")}
                     />
@@ -120,7 +130,7 @@ export function ScheduleUsersSection({
               </FormFieldController>
             </div>
             <FormInfiniteMultiSelect
-              placeholder="Add volunteer..."
+              placeholder="Search volunteers"
               entityName="volunteers"
               renderListItem={renderUser}
               renderTooltip={renderUser}
@@ -133,6 +143,6 @@ export function ScheduleUsersSection({
           </Field>
         )}
       </FormFieldController>
-    </FieldSet>
+    </>
   );
 }

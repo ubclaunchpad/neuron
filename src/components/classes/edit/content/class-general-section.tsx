@@ -60,8 +60,10 @@ export function ClassGeneralSection() {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle>Class Info</CardTitle>
-        <CardDescription>Basic details about the class.</CardDescription>
+        <CardTitle>Details</CardTitle>
+        <CardDescription>
+          What volunteers and instructors see about this class.
+        </CardDescription>
       </CardHeader>
 
       <CardContent>
@@ -74,12 +76,12 @@ export function ClassGeneralSection() {
             required
           />
 
-          <FieldGroup className="sm:flex-row">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <FormSelectField
               control={control}
               name="category"
               label="Category"
-              placeholder="Select Category"
+              placeholder="Choose a category"
               required
             >
               <SelectGroup>
@@ -96,9 +98,9 @@ export function ClassGeneralSection() {
               control={control}
               name="subcategory"
               label="Subcategory"
-              placeholder="Enter Subcategory"
+              placeholder="Optional, e.g. Chair yoga"
             />
-          </FieldGroup>
+          </div>
 
           {isExercise && (
             <FormFieldController control={control} name="levelRange">
@@ -117,7 +119,7 @@ export function ClassGeneralSection() {
                     </span>
                   </FieldLegend>
 
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-2">
                     <Slider
                       min={1}
                       max={4}
@@ -148,16 +150,15 @@ export function ClassGeneralSection() {
           <FormTextareaField
             control={control}
             name="description"
-            label="Description"
-            placeholder="Enter Description"
-            description="Provide a brief overview for users."
+            label="About this class"
+            placeholder="What happens in a session, and who it's for"
           />
 
           <FormFieldController control={control} name="location">
             {({ value, onChange, ...field }) => (
               <FormFieldLayout
                 label="Location"
-                description="Add a meeting link for online classes or an address for in-person classes."
+                description="A meeting link for online classes, or an address for in-person ones."
               >
                 <InputGroup>
                   <InputGroupAddon align="inline-start">

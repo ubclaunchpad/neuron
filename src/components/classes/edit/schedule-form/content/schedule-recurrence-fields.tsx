@@ -1,18 +1,11 @@
-import {
-  useFormState,
-  useWatch,
-  type Control,
-  type FieldErrors,
-} from "react-hook-form";
+import { useFormState, useWatch, type FieldErrors } from "react-hook-form";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { PrimitiveArrayController } from "@/components/form/utils/PrimitiveArrayController";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { DateInput } from "@/components/ui/date-input";
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
@@ -23,15 +16,9 @@ import { SelectItem } from "@/components/ui/select";
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
 import type { DeepAllUnionFields } from "@/utils/typeUtils";
-import AddIcon from "@public/assets/icons/add.svg";
-import { XIcon } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { FormSelectField } from "@/components/form/FormSelect";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
-
-interface ScheduleRecurrenceFieldsProps {
-  control: ScheduleFormControl;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
-}
 
 export function ScheduleRecurrenceFields({
   control,
@@ -53,12 +40,12 @@ export function ScheduleRecurrenceFields({
     errors;
 
   return (
-    <FieldSet aria-label="Schedule recurrence">
+    <>
       <FormSelectField
         control={control}
         name="rule.type"
         label="Frequency"
-        placeholder="Select frequency"
+        placeholder="Choose how often"
         required
       >
         <SelectItem key={ScheduleType.weekly} value={ScheduleType.weekly}>
@@ -68,7 +55,7 @@ export function ScheduleRecurrenceFields({
           Monthly
         </SelectItem>
         <SelectItem key={ScheduleType.single} value={ScheduleType.single}>
-          Choose Dates
+          Specific dates
         </SelectItem>
       </FormSelectField>
 
@@ -83,7 +70,7 @@ export function ScheduleRecurrenceFields({
       {ruleType === "single" && (
         <SingleDateFields control={control} fullErrors={fullErrors} />
       )}
-    </FieldSet>
+    </>
   );
 }
 
@@ -94,43 +81,45 @@ function WeeklyFields({
   control: ScheduleFormControl;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
+  const interval = useWatch({ control, name: "rule.interval" });
+
   return (
     <FieldSet>
-      <FieldLegend variant="label">Recurrence</FieldLegend>
-      <div className="space-y-2">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-sm @xs/field-group:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
-          <span className="text-muted-foreground shrink-0">Every</span>
-          <FormInputField
-            control={control}
-            name="rule.interval"
-            type="number"
-            aria-label="Repeat every number of weeks"
-            placeholder="1"
-            min={1}
-            step={1}
-            fieldClassName="min-w-0"
-            hideErrors
-          />
-          <span className="text-muted-foreground shrink-0">weeks on</span>
-          <FormSelectField
-            control={control}
-            name="rule.weekday"
-            placeholder="Select day"
-            aria-label="Weekday"
-            fieldClassName="min-w-0"
-            hideErrors
-          >
-            {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </FormSelectField>
-        </div>
-        <FieldError
-          errors={fullErrors.rule?.interval ?? fullErrors.rule?.weekday}
+      <FieldLegend variant="label">Repeats</FieldLegend>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground shrink-0">Every</span>
+        <FormInputField
+          control={control}
+          name="rule.interval"
+          type="number"
+          aria-label="Repeat every number of weeks"
+          placeholder="1"
+          min={1}
+          step={1}
+          fieldClassName="min-w-16 flex-1"
+          hideErrors
         />
+        <span className="text-muted-foreground shrink-0">
+          {Number(interval) === 1 ? "week on" : "weeks on"}
+        </span>
+        <FormSelectField
+          control={control}
+          name="rule.weekday"
+          placeholder="Day"
+          aria-label="Weekday"
+          fieldClassName="min-w-36 flex-1"
+          hideErrors
+        >
+          {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </FormSelectField>
       </div>
+      <FieldError
+        errors={fullErrors.rule?.interval ?? fullErrors.rule?.weekday}
+      />
     </FieldSet>
   );
 }
@@ -144,43 +133,41 @@ function MonthlyFields({
 }) {
   return (
     <FieldSet>
-      <FieldLegend variant="label">Recurrence</FieldLegend>
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 items-center gap-2 text-sm @xs/field-group:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
-          <span className="col-span-2 text-muted-foreground @xs/field-group:col-span-1">
-            Every month on the
-          </span>
-          <FormSelectField
-            control={control}
-            name="rule.nth"
-            placeholder="Select Week"
-            aria-label="Week of month"
-            fieldClassName="min-w-0"
-            hideErrors
-          >
-            <SelectItem value="1">First</SelectItem>
-            <SelectItem value="2">Second</SelectItem>
-            <SelectItem value="3">Third</SelectItem>
-            <SelectItem value="4">Fourth</SelectItem>
-            <SelectItem value="5">Fifth</SelectItem>
-          </FormSelectField>
-          <FormSelectField
-            control={control}
-            name="rule.weekday"
-            placeholder="Select day"
-            aria-label="Weekday"
-            fieldClassName="min-w-0"
-            hideErrors
-          >
-            {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </FormSelectField>
-        </div>
-        <FieldError errors={fullErrors.rule?.nth ?? fullErrors.rule?.weekday} />
+      <FieldLegend variant="label">Repeats</FieldLegend>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground shrink-0">
+          Every month on the
+        </span>
+        <FormSelectField
+          control={control}
+          name="rule.nth"
+          placeholder="Week"
+          aria-label="Week of month"
+          fieldClassName="min-w-28 flex-1"
+          hideErrors
+        >
+          <SelectItem value="1">First</SelectItem>
+          <SelectItem value="2">Second</SelectItem>
+          <SelectItem value="3">Third</SelectItem>
+          <SelectItem value="4">Fourth</SelectItem>
+          <SelectItem value="5">Fifth</SelectItem>
+        </FormSelectField>
+        <FormSelectField
+          control={control}
+          name="rule.weekday"
+          placeholder="Day"
+          aria-label="Weekday"
+          fieldClassName="min-w-28 flex-1"
+          hideErrors
+        >
+          {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </FormSelectField>
       </div>
+      <FieldError errors={fullErrors.rule?.nth ?? fullErrors.rule?.weekday} />
     </FieldSet>
   );
 }
@@ -194,12 +181,8 @@ function SingleDateFields({
 }) {
   return (
     <FieldSet>
-      <FieldLegend variant="label">Specific Dates</FieldLegend>
-      <FieldContent>
-        <FieldDescription>
-          Add one or more specific dates for this class.
-        </FieldDescription>
-      </FieldContent>
+      <FieldLegend variant="label">Dates</FieldLegend>
+      <FieldDescription>Each date this schedule runs.</FieldDescription>
 
       <PrimitiveArrayController
         control={control}
@@ -214,25 +197,24 @@ function SingleDateFields({
                   key={index}
                   data-invalid={!!fullErrors.rule?.extraDates?.[index]}
                 >
-                  <ButtonGroup className="w-full">
+                  <div className="flex items-center gap-2">
                     <DateInput
                       aria-label={`Class date ${index + 1}`}
                       aria-invalid={!!fullErrors.rule?.extraDates?.[index]}
                       value={isoDateToJSDate(value)}
                       onChange={(date) => update(index, jsDateToIsoDate(date))}
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                     />
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost-muted"
                       size="icon"
                       aria-label={`Remove date ${index + 1}`}
-                      className="shrink-0"
                       onClick={() => remove(index)}
                     >
-                      <XIcon className="size-4" />
+                      <Trash2 />
                     </Button>
-                  </ButtonGroup>
+                  </div>
                   <FieldError errors={fullErrors.rule?.extraDates?.[index]} />
                 </Field>
               ))}
@@ -240,12 +222,12 @@ function SingleDateFields({
               <div className="flex justify-start">
                 <Button
                   type="button"
-                  variant="ghost-muted"
+                  variant="outline"
                   size="sm"
                   onClick={() => append("")}
                 >
-                  <AddIcon />
-                  <span>Add a date</span>
+                  <Plus />
+                  Add a date
                 </Button>
               </div>
             </FieldGroup>

@@ -56,9 +56,9 @@ export function ClassImageInput() {
     <FormFieldController control={control} name="image">
       {({ onChange, value }) => (
         <FieldSet>
-          <FieldLegend variant="label">Cover Image</FieldLegend>
+          <FieldLegend variant="label">Cover image</FieldLegend>
           <FieldDescription>
-            Choose a cover image to represent this class.
+            Shown on the class card. Images are cropped to a square.
           </FieldDescription>
 
           <Dropzone
@@ -84,28 +84,32 @@ export function ClassImageInput() {
               toast.error(errors[0]);
             }}
           >
-            <div className="grid gap-4 sm:grid-cols-[min-content_minmax(0,1fr)]">
-              <Avatar
-                size="2xl"
-                shape="rounded"
-                className="sm:col-start-1 sm:row-start-1"
-              >
-                <AvatarImage src={value ?? undefined} alt={currentClassName} />
-                <AvatarFallback>
-                  {currentClassName.slice(0, 2).toUpperCase() || "CL"}
-                </AvatarFallback>
-              </Avatar>
+            {/* One 16px gap everywhere: preview to button, and that column to
+                the dropzone. The dropzone stretches to the column's height
+                rather than the column stretching to fit the dropzone. */}
+            <div className="flex flex-col gap-4 sm:flex-row">
+              <div className="flex flex-col items-start gap-4">
+                <Avatar size="2xl" shape="rounded">
+                  <AvatarImage
+                    src={value ?? undefined}
+                    alt={currentClassName}
+                  />
+                  <AvatarFallback>
+                    {currentClassName.slice(0, 2).toUpperCase() || "CL"}
+                  </AvatarFallback>
+                </Avatar>
 
-              <Button
-                size="sm"
-                variant="destructive-outline"
-                onClick={() => onChange(null)}
-                className="justify-self-start sm:col-start-1 sm:row-start-2"
-              >
-                <Trash2 />
-                <span>Clear Image</span>
-              </Button>
-              <DropzoneArea className="min-w-0 sm:col-start-2 sm:row-start-1 sm:row-span-2">
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  onClick={() => onChange(null)}
+                  className="w-full"
+                >
+                  <Trash2 />
+                  <span>Remove image</span>
+                </Button>
+              </div>
+              <DropzoneArea className="min-w-0">
                 <DropzoneHeader>
                   <DropzoneMedia variant="icon">
                     <Upload />
@@ -117,7 +121,7 @@ export function ClassImageInput() {
                   </DropzoneDescription>
 
                   <DropzoneHint>
-                    SVG, PNG, JPG, or other supported image formats (max. 4 MB)
+                    PNG, JPG, SVG, or WebP, up to 4 MB
                   </DropzoneHint>
                 </DropzoneHeader>
               </DropzoneArea>

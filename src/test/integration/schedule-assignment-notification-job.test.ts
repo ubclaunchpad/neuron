@@ -1,12 +1,11 @@
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/env";
 import {
   course,
-  scheduleAssignmentRevision,
   term,
   user,
   volunteer,
@@ -118,29 +117,17 @@ describe("schedule assignment notification job", () => {
       container: scope.container,
       cradle: scope.container.cradle,
     });
-  const getRevisions = () =>
-    scope.db
-      .select()
-      .from(scheduleAssignmentRevision)
-      .where(
-        and(
-          eq(scheduleAssignmentRevision.scheduleId, scheduleId),
-          eq(scheduleAssignmentRevision.volunteerUserId, volunteerId),
-        ),
-      );
 
-  it("enqueues with the application transaction and deterministic versioned idempotency key", async () => {
+  it("enqueues with the application transaction", async () => {
     await update([volunteerId], []);
     expect(queued()).toHaveLength(1);
     expect(queued()[0]?.data).toMatchObject({
       scheduleId,
       volunteerUserId: volunteerId,
       change: "added",
-      version: 1,
     });
     expect(queued()[0]?.options).toMatchObject({
       transaction: expect.any(Object),
-      idempotencyKey: `schedule-assignment:${scheduleId}:${volunteerId}:v1`,
     });
     await execute();
     expect(mail.sentEmails).toHaveLength(1);
@@ -153,7 +140,7 @@ describe("schedule assignment notification job", () => {
     expect(queued()).toHaveLength(1); // No second rendered-email queue.
   });
 
-  it("rolls back the assignment and revision when enqueueing fails", async () => {
+  it("rolls back the assignment when enqueueing fails", async () => {
     vi.spyOn(jobs, "run").mockRejectedValueOnce(new Error("queue unavailable"));
     await expect(update([volunteerId], [])).rejects.toThrow(
       "queue unavailable",
@@ -164,49 +151,17 @@ describe("schedule assignment notification job", () => {
         .from(volunteerToSchedule)
         .where(eq(volunteerToSchedule.scheduleId, scheduleId)),
     ).toHaveLength(0);
-    expect(await getRevisions()).toHaveLength(0);
-  });
-
-  it("ignores superseded revisions after add/remove/add and sends the latest addition", async () => {
-    await update([volunteerId], []);
-    const v1 = latest();
-    await update([], [volunteerId]);
-    const v2 = latest();
-    await update([volunteerId], []);
-    const v3 = latest();
-
-    expect(queued()).toHaveLength(3);
-    expect(v1.version).toBe(1);
-    expect(v2.version).toBe(2);
-    expect(v3.version).toBe(3);
-    expect(queued().map((call) => call.options?.idempotencyKey)).toEqual([
-      `schedule-assignment:${scheduleId}:${volunteerId}:v1`,
-      `schedule-assignment:${scheduleId}:${volunteerId}:v2`,
-      `schedule-assignment:${scheduleId}:${volunteerId}:v3`,
-    ]);
-
-    await execute(v1);
-    await execute(v2);
-    expect(mail.sentEmails).toHaveLength(0);
-
-    await execute(v3);
-    expect(mail.sentEmails).toHaveLength(1);
-    expect(mail.sentEmails[0]?.subject).toBe(
-      "New schedule assignment: Assignment class",
-    );
   });
 
   it("does not enqueue unchanged assignments", async () => {
     await update([volunteerId], []);
     await update([volunteerId], []);
     expect(queued()).toHaveLength(1);
-    expect(await getRevisions()).toMatchObject([{ version: 1 }]);
   });
 
   it("does not notify net-zero insert/remove changes", async () => {
     await update([volunteerId], [volunteerId]);
     expect(queued()).toHaveLength(0);
-    expect(await getRevisions()).toHaveLength(0);
   });
 
   it("describes the removed schedule clearly", async () => {
@@ -221,7 +176,7 @@ describe("schedule assignment notification job", () => {
   });
 
   it.each(["added", "removed"] as const)(
-    "rechecks current revision and membership for stale %s jobs",
+    "rechecks current membership for stale %s jobs",
     async (change) => {
       await update([volunteerId], []);
       let old = latest();
@@ -255,7 +210,7 @@ describe("schedule assignment notification job", () => {
     },
   );
 
-  it("throws SMTP failures for pg-boss to retry and drops superseded jobs on retry", async () => {
+  it("throws SMTP failures for pg-boss to retry and drops stale jobs on retry", async () => {
     await update([volunteerId], []);
     const old = latest();
     vi.spyOn(mail, "send").mockRejectedValueOnce(new Error("SMTP unavailable"));
@@ -292,12 +247,11 @@ describe("schedule assignment notification job", () => {
         await tx`UPDATE term SET term_name = term_name WHERE id = ${termId}`;
         await tx`UPDATE course SET name = name WHERE id = ${classId}`;
         await tx`UPDATE schedule SET preferred_volunteer_count = preferred_volunteer_count WHERE id = ${scheduleId}`;
-        await tx`UPDATE schedule_assignment_revision SET version = version WHERE schedule_id = ${scheduleId} AND volunteer_user_id = ${volunteerId}`;
         await tx`UPDATE "user" SET name = name WHERE id = ${volunteerId}`;
       });
       // Exercise the real save path using the test pool's single connection.
       await update([], [volunteerId]);
-      expect(latest()).toMatchObject({ change: "removed", version: 2 });
+      expect(latest().change).toBe("removed");
       expect(completed).toBe(false);
     } finally {
       release();
@@ -316,7 +270,6 @@ describe("schedule assignment notification job", () => {
       .set({ published: true })
       .where(eq(course.id, classId));
     expect(queued()).toHaveLength(0);
-    expect(await getRevisions()).toHaveLength(0);
   });
 
   it("does not retrospectively enqueue unpublished term assignments", async () => {
@@ -324,20 +277,15 @@ describe("schedule assignment notification job", () => {
     await update([volunteerId], []);
     await terms.publishTerm(termId);
     expect(queued()).toHaveLength(0);
-    expect(await getRevisions()).toHaveLength(0);
   });
 
-  it("invalidates older revisions when hidden assignments change", async () => {
+  it("does not enqueue additional jobs for hidden edits after an earlier published edit", async () => {
     await update([volunteerId], []);
-    const old = latest();
     await terms.unpublishTerm(termId);
     await update([], [volunteerId]);
     await update([volunteerId], []);
     await terms.publishTerm(termId);
     expect(queued()).toHaveLength(1);
-    expect(await getRevisions()).toMatchObject([{ version: 3 }]);
-    await execute(old);
-    expect(mail.sentEmails).toHaveLength(0);
   });
 
   it("delivers additions and removals through the real pg-boss worker", async () => {

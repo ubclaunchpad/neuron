@@ -16,7 +16,6 @@ const assignmentChange = z.object({
   scheduleId: z.uuid(),
   volunteerUserId: z.uuid(),
   change: z.enum(["added", "removed"]),
-  version: z.int().positive(),
 });
 export type ScheduleAssignmentChange = z.infer<typeof assignmentChange>;
 
@@ -28,20 +27,18 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
       const parsed = assignmentChange.parse(payload);
       const delivery = await cradle.db.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
-        // Lock term -> course -> schedule -> schedule_assignment_revision -> user,
-        // matching class saves and cascading term deletion. Release these locks
-        // before rendering and contacting SMTP.
-        const { details, revisionVersion, isAssigned } =
-          await lockScheduleAssignmentForShare(
-            tx,
-            parsed.scheduleId,
-            parsed.volunteerUserId,
-          );
+        // Lock term -> course -> schedule -> user, matching class saves and
+        // cascading term deletion. Release these locks before rendering and
+        // contacting SMTP.
+        const { details, isAssigned } = await lockScheduleAssignmentForShare(
+          tx,
+          parsed.scheduleId,
+          parsed.volunteerUserId,
+        );
         const volunteer = await lockUserForShare(tx, parsed.volunteerUserId);
         if (
           !details?.classPublished ||
           !details.termPublished ||
-          revisionVersion !== parsed.version ||
           volunteer?.status !== UserStatus.active ||
           (parsed.change === "added") !== isAssigned
         ) {

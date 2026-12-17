@@ -99,13 +99,6 @@
       "when": 1796753522304,
       "tag": "0013_append_only_domain_events",
       "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1797532450631,
-      "tag": "0014_add_schedule_assignment_revision",
-      "breakpoints": true
     }
   ]
 }

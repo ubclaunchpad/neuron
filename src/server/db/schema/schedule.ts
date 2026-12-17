@@ -4,7 +4,6 @@ import {
   check,
   date,
   index,
-  integer,
   pgTable,
   primaryKey,
   smallint,
@@ -104,28 +103,6 @@ export const instructorToSchedule = pgTable(
   ],
 );
 export type InstructorToScheduleDB = typeof instructorToSchedule.$inferSelect;
-
-export const scheduleAssignmentRevision = pgTable(
-  "schedule_assignment_revision",
-  {
-    scheduleId: uuid("schedule_id")
-      .notNull()
-      .references(() => schedule.id, { onDelete: "cascade" }),
-    volunteerUserId: uuid("volunteer_user_id")
-      .notNull()
-      .references(() => volunteer.userId, { onDelete: "cascade" }),
-    version: integer("version").notNull().default(1),
-  },
-  (table) => [
-    primaryKey({
-      name: "pk_schedule_assignment_revision",
-      columns: [table.scheduleId, table.volunteerUserId],
-    }),
-    index().on(table.volunteerUserId),
-  ],
-);
-export type ScheduleAssignmentRevisionDB =
-  typeof scheduleAssignmentRevision.$inferSelect;
 
 export const instructorToScheduleRelations = relations(
   instructorToSchedule,

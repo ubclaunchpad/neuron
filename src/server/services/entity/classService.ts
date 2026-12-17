@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
@@ -24,7 +24,6 @@ import {
   term,
   instructorToSchedule,
   schedule,
-  scheduleAssignmentRevision,
   user,
   volunteerToSchedule,
 } from "@/server/db/schema";
@@ -32,7 +31,10 @@ import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { rejectionReasons, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
-import { NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME } from "@/server/jobs/definitions/notify-schedule-assignment.job";
+import {
+  NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+  type ScheduleAssignmentChange,
+} from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import type { IJobService } from "../jobService";
 import type { IShiftService } from "./shiftService";
 import type { ITermService } from "./termService";
@@ -80,12 +82,6 @@ function assertPositiveDuration(durationMinutes: number): number {
 }
 
 type TermDates = { startDate: string; endDate: string };
-
-type ScheduleAssignmentDelta = {
-  scheduleId: string;
-  volunteerUserId: string;
-  change: "added" | "removed";
-};
 
 /** Unset custom dates follow the term, so the range can only be checked once
  * merged with it; an inverted range would publish no shifts. */
@@ -268,8 +264,8 @@ export class ClassService implements IClassService {
         );
       }
 
-      // Lock term before course -> schedule -> schedule_assignment_revision,
-      // matching cascading term deletion and assignment notification checks.
+      // Lock term before course -> schedule, matching cascading term deletion
+      // and assignment notification checks.
       const [originalTerm] = await tx
         .select({
           published: term.published,
@@ -652,9 +648,9 @@ export class ClassService implements IClassService {
     classId: string,
     schedules: UpdateScheduleInput[],
     termDates: TermDates,
-  ): Promise<ScheduleAssignmentDelta[]> {
+  ): Promise<ScheduleAssignmentChange[]> {
     if (schedules.length === 0) return [];
-    const assignments: ScheduleAssignmentDelta[] = [];
+    const assignments: ScheduleAssignmentChange[] = [];
     const originalSchedules = await tx
       .select()
       .from(schedule)
@@ -867,8 +863,8 @@ export class ClassService implements IClassService {
     courseId: string,
     schedules: CreateScheduleInput[],
     termDates: TermDates,
-  ): Promise<ScheduleAssignmentDelta[]> {
-    const assignments: ScheduleAssignmentDelta[] = [];
+  ): Promise<ScheduleAssignmentChange[]> {
+    const assignments: ScheduleAssignmentChange[] = [];
     // Insert schedules
     for (const scheduleCreate of schedules) {
       const {
@@ -952,10 +948,12 @@ export class ClassService implements IClassService {
 
   private async enqueueScheduleAssignments(
     tx: Transaction,
-    assignments: ScheduleAssignmentDelta[],
+    assignments: ScheduleAssignmentChange[],
     shouldNotify: boolean,
   ): Promise<void> {
-    const changes = new Map<string, ScheduleAssignmentDelta>();
+    if (!shouldNotify || assignments.length === 0) return;
+
+    const changes = new Map<string, ScheduleAssignmentChange>();
     for (const assignment of assignments) {
       const key = `${assignment.scheduleId}:${assignment.volunteerUserId}`;
       // Insert then remove in one save is a net-zero change.
@@ -965,60 +963,11 @@ export class ClassService implements IClassService {
     const sortedChanges = [...changes.entries()].sort(([a], [b]) =>
       a.localeCompare(b),
     );
-    for (const [assignmentKey, assignment] of sortedChanges) {
-      if (!shouldNotify) {
-        // Hidden edits also bump existing revisions so republishing before
-        // a worker tick cannot deliver a stale assignment notice.
-        await tx
-          .update(scheduleAssignmentRevision)
-          .set({ version: sql`${scheduleAssignmentRevision.version} + 1` })
-          .where(
-            and(
-              eq(scheduleAssignmentRevision.scheduleId, assignment.scheduleId),
-              eq(
-                scheduleAssignmentRevision.volunteerUserId,
-                assignment.volunteerUserId,
-              ),
-            ),
-          );
-        continue;
-      }
-
-      const [revision] = await tx
-        .insert(scheduleAssignmentRevision)
-        .values({
-          scheduleId: assignment.scheduleId,
-          volunteerUserId: assignment.volunteerUserId,
-          version: 1,
-        })
-        .onConflictDoUpdate({
-          target: [
-            scheduleAssignmentRevision.scheduleId,
-            scheduleAssignmentRevision.volunteerUserId,
-          ],
-          set: { version: sql`${scheduleAssignmentRevision.version} + 1` },
-        })
-        .returning({ version: scheduleAssignmentRevision.version });
-
-      if (!revision) {
-        throw new NeuronError(
-          "Failed to update schedule assignment revision",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
-      }
-
+    for (const [, assignment] of sortedChanges) {
       await this.jobService.run(
         NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
-        {
-          scheduleId: assignment.scheduleId,
-          volunteerUserId: assignment.volunteerUserId,
-          change: assignment.change,
-          version: revision.version,
-        },
-        {
-          transaction: tx,
-          idempotencyKey: `schedule-assignment:${assignmentKey}:v${revision.version}`,
-        },
+        assignment,
+        { transaction: tx },
       );
     }
   }

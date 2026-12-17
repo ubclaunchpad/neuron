@@ -306,7 +306,6 @@ describe("ClassService", () => {
         scheduleId,
         volunteerUserId: addedVolunteerId,
         change: "added",
-        version: 1,
       });
 
       await classService.updateClass(update);
@@ -331,7 +330,6 @@ describe("ClassService", () => {
         scheduleId,
         volunteerUserId: addedVolunteerId,
         change: "removed",
-        version: 2,
       });
 
       await classService.updateClass(update);
@@ -340,7 +338,6 @@ describe("ClassService", () => {
         scheduleId,
         volunteerUserId: addedVolunteerId,
         change: "added",
-        version: 3,
       });
     });
   });

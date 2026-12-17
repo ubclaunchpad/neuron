@@ -5,7 +5,6 @@ import { course, term } from "@/server/db/schema/course";
 import {
   instructorToSchedule,
   schedule,
-  scheduleAssignmentRevision,
   volunteerToSchedule,
 } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
@@ -99,8 +98,8 @@ export async function isClassImageReferenced(
 }
 
 /**
- * Lock term -> course -> schedule -> schedule_assignment_revision with FOR SHARE
- * and inspect the volunteer's current schedule assignment.
+ * Lock term -> course -> schedule with FOR SHARE and inspect the volunteer's
+ * current schedule assignment.
  */
 export async function lockScheduleAssignmentForShare(
   tx: Transaction,
@@ -121,17 +120,6 @@ export async function lockScheduleAssignmentForShare(
     .where(eq(schedule.id, scheduleId))
     .for("share");
 
-  const [revision] = await tx
-    .select({ version: scheduleAssignmentRevision.version })
-    .from(scheduleAssignmentRevision)
-    .where(
-      and(
-        eq(scheduleAssignmentRevision.scheduleId, scheduleId),
-        eq(scheduleAssignmentRevision.volunteerUserId, volunteerUserId),
-      ),
-    )
-    .for("share");
-
   const [assignment] = await tx
     .select({ volunteerUserId: volunteerToSchedule.volunteerUserId })
     .from(volunteerToSchedule)
@@ -145,7 +133,6 @@ export async function lockScheduleAssignmentForShare(
 
   return {
     details,
-    revisionVersion: revision?.version,
     isAssigned: Boolean(assignment),
   };
 }

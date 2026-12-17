@@ -1,9 +1,7 @@
-import type { Route } from "next";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { usePublicConfig } from "@/lib/public-config";
 import type { SingleClass } from "@/models/class";
 import type { Term } from "@/models/term";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -85,59 +83,19 @@ function ClassEditorLayout({
   isPending: boolean;
   handleSaveAndPublish: () => void;
 }) {
-  const router = useRouter();
   const {
     form: {
       formState: { isDirty },
     },
   } = useClassForm();
-  const [destination, setDestination] = useState<string | null>(null);
-  const warn = isDirty || isPending;
-
-  useEffect(() => {
-    if (!warn) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    // Catch sidebar links before Next handles client-side navigation.
-    const onClick = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      const link =
-        event.target instanceof Element
-          ? event.target.closest("a[href]")
-          : null;
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        (link.target && link.target !== "_self") ||
-        link.hasAttribute("download") ||
-        link.origin !== location.origin ||
-        (link.pathname === location.pathname && link.search === location.search)
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      setDestination(link.href);
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [warn]);
+  const guard = useUnsavedChangesGuard(isDirty || isPending);
 
   return (
     <PageLayout>
       <AlertDialog
-        open={destination !== null}
+        open={guard.isOpen}
         onOpenChange={(open) => {
-          if (!open) setDestination(null);
+          if (!open) guard.cancel();
         }}
       >
         <AlertDialogContent>
@@ -150,24 +108,14 @@ function ClassEditorLayout({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Stay</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (destination === "back") router.back();
-                else if (destination) router.push(destination as Route);
-              }}
-            >
+            <AlertDialogAction variant="destructive" onClick={guard.confirm}>
               Leave without saving
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <PageLayoutHeader border="scroll">
-        <PageLayoutHeaderContent
-          showBackButton
-          onBack={warn ? () => setDestination("back") : undefined}
-          hideInbox
-        >
+        <PageLayoutHeaderContent showBackButton onBack={guard.onBack} hideInbox>
           <PageLayoutHeaderTitle>
             {isEditing ? "Edit Class" : "Create Class"}
           </PageLayoutHeaderTitle>

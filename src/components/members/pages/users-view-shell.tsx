@@ -6,7 +6,8 @@ import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
 import type React from "react";
 import { createContext, useContext, useMemo, useState, type JSX } from "react";
-import { ListBody, ListEmptyState, ListStateWrapper } from "../list";
+import { ListEmptyState, ListStateWrapper } from "@/components/ui/list-state";
+import { ListBody } from "../list";
 import { SearchInput } from "../search-input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { UserCardSkeleton } from "../list-skeleton";
@@ -174,9 +175,7 @@ export function UsersList({
         )}
 
         {showNoMoreResults && (
-          <ListStateWrapper className="text-muted-foreground">
-            No more results
-          </ListStateWrapper>
+          <ListStateWrapper tone="muted">No more results</ListStateWrapper>
         )}
 
         {isEmpty && <ListEmptyState query={query} />}

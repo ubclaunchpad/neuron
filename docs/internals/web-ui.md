@@ -33,6 +33,17 @@ Use their public props to select appearance; keep class recipes in the owner.
 feature content without pulling domain state into the shared layout.
 Keep the slot API narrow enough that its role remains obvious at the call site.
 
+[ScheduleItemRow](../../src/components/ui/schedule-item-row.tsx),
+[DayGroupedList](../../src/components/ui/day-grouped-list.tsx),
+[ListStateWrapper](../../src/components/ui/list-state.tsx),
+[StatusPage](../../src/components/ui/status-page.tsx), and
+[SquareImageInput](../../src/components/ui/square-image-input.tsx) are the
+canonical shared composition patterns for interactive accent rows, day-grouped
+lists, standalone status screens, and square image uploads. Use
+[getEntityAccentColor](../../src/lib/entity-accent.ts) (backed by
+`--entity-accent-*` tokens in [globals.css](../../src/styles/globals.css))
+for deterministic entity accents rather than raw color arrays.
+
 [Dialog](../../src/components/ui/dialog.tsx) owns dialog structure and behavior.
 Use the existing [form components](../../src/components/form) to connect controls
 to `react-hook-form` and validation. Follow nearby field error and label patterns

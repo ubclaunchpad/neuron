@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import type { JSX } from "react";
 import { Card } from "../ui/card";
 
@@ -33,35 +32,4 @@ export function ListBody<TItem>({
   children: (value: TItem, index: number, array: TItem[]) => JSX.Element;
 }) {
   return <div className="space-y-2">{items.map(children)}</div>;
-}
-
-export function ListEmptyState({ query }: { query: string }) {
-  return (
-    <ListStateWrapper>
-      No results found.
-      {query && (
-        <>
-          {" "}
-          for <span className="font-medium">&quot;{query}&quot;</span>
-        </>
-      )}
-    </ListStateWrapper>
-  );
-}
-
-export function ListLoadingState() {
-  return (
-    <ListStateWrapper className="text-muted-foreground">
-      Loading...
-    </ListStateWrapper>
-  );
-}
-
-export function ListStateWrapper({
-  className,
-  ...rest
-}: React.ComponentProps<"div">) {
-  return (
-    <div className={cn("py-6 text-center text-sm", className)} {...rest} />
-  );
 }

@@ -232,6 +232,27 @@ describe("frontend import guardrails", () => {
         'import { backgroundColors } from "../ui/avatar";',
       ],
       [
+        "src/app/(authorized)/schedule/schedule-list-view.tsx",
+        'import { ListStateWrapper } from "@/components/members/list";',
+      ],
+      [
+        "src/components/coverage/list/coverage-list-view.tsx",
+        'import { ListStateWrapper } from "@/components/members/list";',
+      ],
+    ] as const) {
+      const blocked = (await eslint.calculateConfigForFile(
+        filename,
+      )) as ESLintLinter.Config;
+      expect(
+        new Linter().verify(code, {
+          rules: {
+            "no-restricted-imports": blocked.rules?.["no-restricted-imports"],
+          },
+        }),
+      ).toHaveLength(1);
+    }
+    for (const [filename, code] of [
+      [
         "src/components/members/example.tsx",
         'import { ListStateWrapper } from "../members/list";',
       ],

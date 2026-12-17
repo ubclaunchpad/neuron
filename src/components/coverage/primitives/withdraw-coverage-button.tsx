@@ -11,7 +11,7 @@ export function WithdrawCoverageButton({
   item,
   className,
 }: {
-  item: CoverageListItem;
+  item: Pick<CoverageListItem, "id" | "status">;
   className?: string;
 }) {
   const apiUtils = clientApi.useUtils();
@@ -19,6 +19,7 @@ export function WithdrawCoverageButton({
     clientApi.coverage.cancelCoverageRequest.useMutation({
       onSuccess: () => {
         void apiUtils.coverage.invalidate();
+        void apiUtils.shift.list.invalidate();
       },
     });
 

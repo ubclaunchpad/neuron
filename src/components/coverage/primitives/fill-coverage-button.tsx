@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -10,15 +11,20 @@ import { clientApi } from "@/trpc/client";
 export function FillCoverageButton({
   item,
   className,
+  variant = "default",
+  children = "Take Shift",
 }: {
-  item: CoverageListItem;
+  item: Pick<CoverageListItem, "id" | "status">;
   className?: string;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  children?: React.ReactNode;
 }) {
   const apiUtils = clientApi.useUtils();
   const { mutate: fillCoverageRequest, isPending } =
     clientApi.coverage.fillCoverageRequest.useMutation({
       onSuccess: () => {
         void apiUtils.coverage.invalidate();
+        void apiUtils.shift.list.invalidate();
       },
     });
 
@@ -38,11 +44,11 @@ export function FillCoverageButton({
             coverageRequestId: item.id,
           })
         }
-        variant="default"
+        variant={variant}
         className={className}
         pending={isPending}
       >
-        Take Shift
+        {children}
       </Button>
     </ConfirmDialog>
   );

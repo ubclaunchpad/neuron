@@ -68,16 +68,24 @@ describe("schedule assignment notification job", () => {
       category: "literacy",
       schedules: [
         {
-          localStartTime: Temporal.PlainTime.from("10:00"),
-          localEndTime: Temporal.PlainTime.from("11:00"),
-          volunteerUserIds: [],
-          instructorUserIds: [],
-          preferredVolunteerCount: 2,
-          rule: { type: "single", extraDates: [`${year}-07-15`] },
+          type: "single" as const,
+          extraDates: [`${year}-07-15`, `${year}-07-22`],
         },
-      ],
+        { type: "weekly" as const, weekday: "MO" as const, interval: 1 },
+        { type: "weekly" as const, weekday: "TU" as const, interval: 2 },
+        { type: "monthly" as const, weekday: "WE" as const, nth: 2 },
+      ].map((rule) => ({
+        localStartTime: Temporal.PlainTime.from("10:00"),
+        localEndTime: Temporal.PlainTime.from("11:00"),
+        volunteerUserIds: [],
+        instructorUserIds: [],
+        preferredVolunteerCount: 2,
+        rule,
+      })),
     });
-    scheduleId = (await classes.getClass(classId)).schedules[0]!.id;
+    scheduleId = (await classes.getClass(classId)).schedules.find(
+      (s) => s.rule.type === "single",
+    )!.id;
     await classes.publishClass(classId);
     await terms.publishTerm(termId);
     jobs.calls.length = 0;
@@ -164,13 +172,45 @@ describe("schedule assignment notification job", () => {
     expect(queued()).toHaveLength(0);
   });
 
-  it("describes the removed schedule clearly", async () => {
+  it("formats each schedule recurrence and time range", async () => {
+    const { schedules } = await classes.getClass(classId);
+    for (const schedule of schedules) {
+      scheduleId = schedule.id;
+      await update([volunteerId], []);
+      await execute();
+    }
+    expect(mail.sentEmails.map((email) => email.text)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/On Jul 15, 22, 10–11AM/),
+        expect.stringContaining("Weekly on Mondays, 10–11AM"),
+        expect.stringContaining("Every other week on Tuesday, 10–11AM"),
+        expect.stringContaining("Monthly on the 2nd Wednesday, 10–11AM"),
+      ]),
+    );
+  });
+
+  it("describes removal from one schedule while retaining another", async () => {
+    const other = (await classes.getClass(classId)).schedules.find(
+      (s) => s.id !== scheduleId,
+    )!;
+    const input = updateInput([volunteerId], []);
+    input.updatedSchedules[0]!.id = other.id;
+    await classes.updateClass(input);
     await update([volunteerId], []);
     await update([], [volunteerId]);
     await execute();
     expect(mail.sentEmails).toHaveLength(1);
     expect(mail.sentEmails[0]).toMatchObject({
       subject: "Schedule assignment removed: Assignment class",
+      text: expect.stringMatching(
+        /removed from the following volunteer schedule for/i,
+      ),
+    });
+    expect(
+      (await classes.getClass(classId)).schedules.find((s) => s.id === other.id)
+        ?.volunteers,
+    ).toHaveLength(1);
+    expect(mail.sentEmails[0]).toMatchObject({
       text: expect.stringContaining("Removed schedule"),
     });
   });

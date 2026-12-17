@@ -24,8 +24,8 @@ export function ScheduleAssignmentEmail({
     <EmailLayout
       preview={
         isAdded
-          ? `You have been added to ${className}`
-          : `You have been removed from ${className}`
+          ? `You have been added to a volunteer schedule for ${className}`
+          : `You have been removed from a volunteer schedule for ${className}`
       }
     >
       <Heading
@@ -38,7 +38,8 @@ export function ScheduleAssignmentEmail({
         Hi {volunteerName},
       </Text>
       <Text className="text-base leading-relaxed text-muted-foreground">
-        You have been {isAdded ? "added as" : "removed as"} a volunteer for{" "}
+        You have been {isAdded ? "added to" : "removed from"} the following
+        volunteer schedule for{" "}
         <strong className="text-foreground">{className}</strong>.
       </Text>
       <Section className="my-4 rounded-lg bg-muted p-4">

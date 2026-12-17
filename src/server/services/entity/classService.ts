@@ -1,3 +1,4 @@
+import { buildScheduleRuleFromRRule } from "./scheduleRule";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
@@ -13,7 +14,6 @@ import {
   ScheduleType,
   type CreateScheduleInput,
   type UpdateScheduleInput,
-  type Weekday,
 } from "@/models/api/schedule";
 import { buildClass, type Class, type ClassResponse } from "@/models/class";
 import { buildSchedule, type ScheduleRule } from "@/models/schedule";
@@ -350,12 +350,7 @@ export class ClassService implements IClassService {
       );
 
       // Insert schedules
-      const addedScheduleAssignments = await this.insertSchedules(
-        tx,
-        id,
-        addedSchedules,
-        termDates,
-      );
+      await this.insertSchedules(tx, id, addedSchedules, termDates);
 
       // Delete schedules
       if (deletedSchedules.length > 0) {
@@ -371,7 +366,7 @@ export class ClassService implements IClassService {
 
       await this.enqueueScheduleAssignments(
         tx,
-        [...updatedScheduleAssignments, ...addedScheduleAssignments],
+        updatedScheduleAssignments,
         originalClass.published && originalTerm.published,
       );
 
@@ -441,7 +436,7 @@ export class ClassService implements IClassService {
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = this.buildScheduleRuleFromRRule(schedule.rrule);
+        const rule = buildScheduleRuleFromRRule(schedule.rrule);
         const dtstart = this.toTemporalZonedDateTime(startDate, rule);
         const until = this.toTemporalZonedDateTime(endDate, rule);
 
@@ -613,7 +608,7 @@ export class ClassService implements IClassService {
         course.schedules.map((schedule) =>
           buildSchedule(
             schedule,
-            this.buildScheduleRuleFromRRule(schedule.rrule),
+            buildScheduleRuleFromRRule(schedule.rrule),
             schedule.instructors.map(
               (ins) => instructors.get(ins.instructorUserId)!,
             ),
@@ -712,7 +707,7 @@ export class ClassService implements IClassService {
         );
       }
 
-      const originalRRruleObject = this.buildScheduleRuleFromRRule(
+      const originalRRruleObject = buildScheduleRuleFromRRule(
         originalSchedule.rrule,
       );
       const rruleObject = this.buildRRuleFromScheduleRule({
@@ -863,8 +858,7 @@ export class ClassService implements IClassService {
     courseId: string,
     schedules: CreateScheduleInput[],
     termDates: TermDates,
-  ): Promise<ScheduleAssignmentChange[]> {
-    const assignments: ScheduleAssignmentChange[] = [];
+  ): Promise<void> {
     // Insert schedules
     for (const scheduleCreate of schedules) {
       const {
@@ -911,22 +905,10 @@ export class ClassService implements IClassService {
       // Insert volunteers to schedule
       if (volunteerUserIds.length > 0) {
         await this.ensureUsersAreRole(tx, Role.volunteer, volunteerUserIds);
-        const insertedAssignments = await tx
-          .insert(volunteerToSchedule)
-          .values(
-            volunteerUserIds.map((volunteerId) => ({
-              scheduleId: row.id,
-              volunteerUserId: volunteerId,
-            })),
-          )
-          .returning({
-            scheduleId: volunteerToSchedule.scheduleId,
-            volunteerUserId: volunteerToSchedule.volunteerUserId,
-          });
-        assignments.push(
-          ...insertedAssignments.map((assignment) => ({
-            ...assignment,
-            change: "added" as const,
+        await tx.insert(volunteerToSchedule).values(
+          volunteerUserIds.map((volunteerId) => ({
+            scheduleId: row.id,
+            volunteerUserId: volunteerId,
           })),
         );
       }
@@ -942,8 +924,6 @@ export class ClassService implements IClassService {
         );
       }
     }
-
-    return assignments;
   }
 
   private async enqueueScheduleAssignments(
@@ -960,10 +940,7 @@ export class ClassService implements IClassService {
       if (changes.has(key)) changes.delete(key);
       else changes.set(key, assignment);
     }
-    const sortedChanges = [...changes.entries()].sort(([a], [b]) =>
-      a.localeCompare(b),
-    );
-    for (const [, assignment] of sortedChanges) {
+    for (const assignment of changes.values()) {
       await this.jobService.run(
         NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
         assignment,
@@ -1040,49 +1017,5 @@ export class ClassService implements IClassService {
       timeZone: rule.tzid,
       plainTime: Temporal.PlainTime.from(rule.localStartTime),
     });
-  }
-
-  private buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
-    const rule = new RRuleTemporal({ rruleString });
-    const options = rule.options();
-
-    // Build base schedule rule
-    const baseScheduleRule = {
-      tzid: NEURON_TIMEZONE,
-      localStartTime: new Temporal.PlainTime(
-        options.byHour?.[0] ?? 0,
-        options.byMinute?.[0] ?? 0,
-        options.bySecond?.[0] ?? 0,
-      ).toString(),
-    };
-
-    switch (options.freq) {
-      case "WEEKLY":
-        return {
-          type: "weekly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          interval: options.interval ?? 1,
-          ...baseScheduleRule,
-        };
-      case "MONTHLY":
-        return {
-          type: "monthly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          nth: options.bySetPos?.[0] ?? 1,
-          ...baseScheduleRule,
-        };
-      case "YEARLY":
-        return {
-          type: "single",
-          extraDates:
-            options.rDate?.map((date) => date.toPlainDate().toString()) ?? [],
-          ...baseScheduleRule,
-        };
-      default:
-        throw new NeuronError(
-          "Unable to build ScheduleRule from RRule",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
-    }
   }
 }

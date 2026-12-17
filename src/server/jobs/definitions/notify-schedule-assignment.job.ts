@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { RRuleTemporal } from "rrule-temporal";
+import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
-import type { Weekday } from "@/models/api/schedule";
+
 import { UserStatus } from "@/models/interfaces";
 import { renderScheduleAssignment } from "@/server/emails/templates/schedule-assignment";
 import { lockScheduleAssignmentForShare } from "@/server/services/entity/classQueries";
@@ -78,38 +78,8 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
   };
 
 function describeSchedule(rruleString: string, durationMinutes: number) {
-  const options = new RRuleTemporal({ rruleString }).options();
-  const startTime = new Temporal.PlainTime(
-    options.byHour?.[0] ?? 0,
-    options.byMinute?.[0] ?? 0,
-    options.bySecond?.[0] ?? 0,
-  );
+  const rule = buildScheduleRuleFromRRule(rruleString);
+  const startTime = Temporal.PlainTime.from(rule.localStartTime);
   const endTime = startTime.add({ minutes: durationMinutes });
-
-  const recurrence = (() => {
-    switch (options.freq) {
-      case "WEEKLY":
-        return formatScheduleRecurrence({
-          type: "weekly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          interval: options.interval ?? 1,
-        });
-      case "MONTHLY":
-        return formatScheduleRecurrence({
-          type: "monthly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          nth: options.bySetPos?.[0] ?? 1,
-        });
-      case "YEARLY":
-        return formatScheduleRecurrence({
-          type: "single",
-          extraDates:
-            options.rDate?.map((date) => date.toPlainDate().toString()) ?? [],
-        });
-      default:
-        return "Scheduled class";
-    }
-  })();
-
-  return `${recurrence}, ${formatTimeRange(startTime.toString(), endTime.toString())}`;
+  return `${formatScheduleRecurrence(rule)}, ${formatTimeRange(rule.localStartTime, endTime.toString())}`;
 }

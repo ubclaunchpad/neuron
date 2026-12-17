@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -6,11 +6,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+const hint = "Add at least one schedule before publishing this class.";
+
 export function DisabledPublishButton({
   size,
   className,
   children,
 }: Pick<ComponentProps<typeof Button>, "size" | "className" | "children">) {
+  const hintId = useId();
   const [open, setOpen] = useState(false);
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
@@ -25,14 +28,16 @@ export function DisabledPublishButton({
             size={size}
             disabled
             focusableWhenDisabled
+            aria-describedby={hintId}
           >
             {children}
           </Button>
         }
       />
-      <TooltipContent>
-        Add at least one schedule before publishing this class.
-      </TooltipContent>
+      <span id={hintId} className="sr-only">
+        {hint}
+      </span>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   );
 }

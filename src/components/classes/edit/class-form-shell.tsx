@@ -43,16 +43,13 @@ export function ClassEditShell({
   const isEditing = !!editingClass;
   const publicConfig = usePublicConfig();
   const initial = classToFormValues(editingClass, publicConfig);
-  // Same resolution as useClassUpsert's create path.
   const termId =
     editingClass?.termId ??
     (!queryTermId || queryTermId === "current" ? currentTerm?.id : queryTermId);
 
   const { onSubmit, pending, isSaved } = useClassUpsert({
-    isEditing,
     editingClass,
-    currentTerm,
-    queryTermId,
+    termId,
   });
 
   return (
@@ -138,7 +135,10 @@ function ClassEditorLayout({
       </PageLayoutHeader>
 
       <PageLayoutContent>
-        <div className="flex flex-col gap-8 px-(--page-gutter) pt-0 pb-9">
+        <div
+          inert={pending !== null || isSaved}
+          className="flex flex-col gap-8 px-(--page-gutter) pt-0 pb-9"
+        >
           {isLoading ? (
             <ClassFormShellSkeleton />
           ) : (

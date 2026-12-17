@@ -1,3 +1,6 @@
+import { useIsMutating } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
+import { clientApi } from "@/trpc/client";
 import { DisabledPublishButton } from "../primitives/disabled-publish-button";
 import { useFormState, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
@@ -28,7 +31,9 @@ export function ClassFormActions({
   });
   const publishLabel =
     editingClassId && !isDirty ? "Publish" : "Save & publish";
-  const busy = isSaved || isSubmitting || pending !== null;
+  const deleting =
+    useIsMutating({ mutationKey: getMutationKey(clientApi.class.delete) }) > 0;
+  const busy = deleting || isSaved || isSubmitting || pending !== null;
   return (
     <div className="self-justify-end ml-auto flex flex-wrap items-center justify-end gap-2">
       {editingClassId && (

@@ -51,7 +51,7 @@ import {
   Calendar,
   Copy,
   Ellipsis,
-  PencilLine,
+  SquarePen,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -224,7 +224,7 @@ export function ClassSchedulesSection() {
                                 }
                                 aria-label="Edit schedule"
                               >
-                                <PencilLine />
+                                <SquarePen />
                               </Button>
                             </SimpleTooltip>
                             <SimpleTooltip content={"Duplicate schedule"}>
@@ -256,7 +256,7 @@ export function ClassSchedulesSection() {
                                   handleEditSchedule(index, schedule)
                                 }
                               >
-                                <PencilLine />
+                                <SquarePen />
                                 Edit
                               </DropdownMenuItem>
                               <DropdownMenuItem

@@ -31,7 +31,8 @@ export function TermSelect({
   disableIfSingle?: boolean;
   className?: string;
 }) {
-  const { selectedTermId, setSelectedTermId } = useClassesPage();
+  const { selectedTermId, setSelectedTermId, setSelectedClassId } =
+    useClassesPage();
   const {
     data: terms,
     isPending: isLoadingTerms,
@@ -129,6 +130,9 @@ export function TermSelect({
                       void NiceModal.show(TermFormDialog, {
                         editingId: t.id,
                         onCreated: setSelectedTermId,
+                        onDeleted: isSelected
+                          ? () => setSelectedClassId(null)
+                          : undefined,
                       });
                     }}
                   >

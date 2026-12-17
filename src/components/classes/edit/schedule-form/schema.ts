@@ -1,3 +1,4 @@
+import { Temporal } from "@/lib/temporal";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
 import z from "zod";
@@ -46,22 +47,81 @@ export const UserSchema = z.object({
   email: z.string("Please fill out this field."),
 });
 
-export const ScheduleEditSchema = z.object({
-  id: z.uuid().optional(),
-  localStartTime: z.iso.time("Please fill out this field."),
-  localEndTime: z.iso.time("Please fill out this field."),
-  volunteers: z.array(UserSchema),
-  preferredVolunteerCount: z.coerce
-    .number<
-      string | number
-    >("Please fill out the preferred number of volunteers.")
-    .int("Please enter only whole numbers.")
-    .min(1, "The preferred volunteer count must be at least 1."),
-  instructors: z.array(UserSchema),
-  effectiveStart: z.iso.date().optional(),
-  effectiveEnd: z.iso.date().optional(),
-  rule: ScheduleRuleEditSchema,
-});
+/** A cleared date picker yields null or ""; both mean "follow the term". */
+const optionalDate = z
+  .union([z.literal(""), z.iso.date()])
+  .nullish()
+  .transform((value) => (value === "" || value === null ? undefined : value));
+
+export const ScheduleEditSchema = z
+  .object({
+    id: z.uuid().optional(),
+    localStartTime: z.iso.time("Please fill out this field."),
+    localEndTime: z.iso.time("Please fill out this field."),
+    volunteers: z.array(UserSchema),
+    preferredVolunteerCount: z.coerce
+      .number<
+        string | number
+      >("Please fill out the preferred number of volunteers.")
+      .int("Please enter only whole numbers.")
+      .min(1, "The preferred volunteer count must be at least 1."),
+    instructors: z.array(UserSchema),
+    effectiveStart: optionalDate,
+    effectiveEnd: optionalDate,
+    rule: ScheduleRuleEditSchema,
+  })
+  .superRefine((value, ctx): void => {
+    // Mirrors the server's duration check; only compare once both parse.
+    const start = z.iso.time().safeParse(value.localStartTime);
+    const end = z.iso.time().safeParse(value.localEndTime);
+    if (!start.success || !end.success) return;
+    if (
+      Temporal.PlainTime.compare(
+        Temporal.PlainTime.from(start.data),
+        Temporal.PlainTime.from(end.data),
+      ) >= 0
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["localEndTime"],
+        message: "End time must be after start time.",
+      });
+    }
+  });
+
+/** The term's ISO dates, which an unset custom range falls back to. */
+export type TermDates = { start: string; end: string };
+
+/** Adds the date-range check, which needs the term's dates for any custom
+ * date left unset. Mirrors the server's check. */
+export function scheduleEditSchemaFor(termDates: TermDates | undefined) {
+  return ScheduleEditSchema.superRefine((value, ctx): void => {
+    const start = value.effectiveStart ?? termDates?.start;
+    const end = value.effectiveEnd ?? termDates?.end;
+    if (!start || !end) return;
+    if (
+      Temporal.PlainDate.compare(
+        Temporal.PlainDate.from(start),
+        Temporal.PlainDate.from(end),
+      ) > 0
+    ) {
+      // Flag the date the user set; an unset one shows the term's date.
+      ctx.addIssue(
+        value.effectiveEnd
+          ? {
+              code: "custom",
+              path: ["effectiveEnd"],
+              message: "End date can't be before the start date.",
+            }
+          : {
+              code: "custom",
+              path: ["effectiveStart"],
+              message: "Start date can't be after the term ends.",
+            },
+      );
+    }
+  });
+}
 
 export type ScheduleEditSchemaInput = z.input<typeof ScheduleEditSchema>;
 export type ScheduleEditSchemaOutput = z.output<typeof ScheduleEditSchema>;

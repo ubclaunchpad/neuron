@@ -4,18 +4,17 @@ import {
   FormInfiniteMultiSelect,
   FormInfiniteMultiSelectField,
 } from "@/components/form/FormInfiniteMultiSelect";
-import { Field, FieldContent, FieldSet } from "@/components/ui/field";
+import { FormInput } from "@/components/form/FormInput";
+import { FormFieldController } from "@/components/form/FormField";
+import { FormError, FormLabel } from "@/components/form/FormLayout";
+import { Field } from "@/components/ui/field";
 import { Role } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
 import { type UseInfiniteQueryResult } from "@tanstack/react-query";
-import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
+import type { ScheduleFormControl } from "../schema";
 import type { ListUser } from "@/models/user";
 import type { SelectEntity } from "@/components/ui/infinite-multiselect";
-import { FormFieldController } from "@/components/form/FormField";
-import { FormError, FormLabel } from "@/components/form/FormLayout";
-import { FormInput, FormInputField } from "@/components/form/FormInput";
-import type { DeepAllUnionFields } from "@/utils/typeUtils";
-import { useFormState, type FieldErrors } from "react-hook-form";
+import { useFormState, useWatch } from "react-hook-form";
 
 type SelectUser = ListUser & SelectEntity;
 type UsersInfiniteQueryData = { entities: SelectUser[] };
@@ -56,10 +55,12 @@ export function ScheduleUsersSection({
 }: {
   control: ScheduleFormControl;
 }) {
-  // Deep union to get all type combinations for errors
+  const preferredVolunteerCount = useWatch({
+    control,
+    name: "preferredVolunteerCount",
+  });
+  const preferred = Number.parseInt(String(preferredVolunteerCount));
   const { errors } = useFormState({ control });
-  const fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>> =
-    errors;
 
   const renderUser = useCallback(
     (user: SelectUser) => (
@@ -76,63 +77,60 @@ export function ScheduleUsersSection({
   );
 
   return (
-    <FieldSet>
+    <>
       <FormInfiniteMultiSelectField
         control={control}
         name="instructors"
         label="Instructors"
-        placeholder="Add instructor..."
+        placeholder="Search instructors"
         entityName="instructors"
         renderListItem={renderUser}
         renderTooltip={renderUser}
         useInfiniteQuery={useInstructorsInfiniteQuery}
       />
 
-      <FormFieldController name={"volunteers"} control={control}>
+      <FormFieldController control={control} name="volunteers">
         {({ value, onChange, ...field }) => (
           <Field>
-            <FieldContent className="flex flex-row justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              {/* Keep this label outside the count controller so it targets the picker. */}
+              <FormLabel>
+                Volunteers{" "}
+                <span className="text-muted-foreground">
+                  ({value.length} / {preferred > 0 ? preferred : "*"})
+                </span>
+              </FormLabel>
               <FormFieldController
                 control={control}
                 name="preferredVolunteerCount"
               >
-                {(field) => (
-                  <>
-                    <FormLabel>
-                      Volunteers{" "}
-                      <span className="text-muted-foreground text-sm">
-                        ({value.length} /{" "}
-                        {Number.parseInt(String(field.value)) > 0
-                          ? field.value
-                          : "*"}
-                        )
+                {(countField) => (
+                  <Field
+                    orientation="horizontal"
+                    className="w-fit"
+                    data-invalid={Boolean(errors.preferredVolunteerCount)}
+                  >
+                    {/* Inline sub-label: quieter than the field label it sits beside. */}
+                    <FormLabel required>
+                      <span className="font-normal text-muted-foreground">
+                        Preferred
                       </span>
                     </FormLabel>
-
-                    <Field
-                      orientation="horizontal"
-                      className="w-fit items-center! gap-3"
-                    >
-                      <FieldContent className="w-fit items-center!">
-                        <FormLabel className="text-muted-foreground" required>
-                          Preferred:
-                        </FormLabel>
-                      </FieldContent>
-                      <FormInput
-                        type="number"
-                        className="h-8 p-2 w-14"
-                        min={0}
-                        {...field}
-                        value={String(field.value ?? "")}
-                      />
-                    </Field>
-                  </>
+                    <FormInput
+                      type="number"
+                      controlSize="sm"
+                      className="w-14"
+                      min={1}
+                      aria-label="Preferred volunteer count"
+                      {...countField}
+                      value={String(countField.value ?? "")}
+                    />
+                  </Field>
                 )}
               </FormFieldController>
-            </FieldContent>
-
+            </div>
             <FormInfiniteMultiSelect
-              placeholder="Add volunteer..."
+              placeholder="Search volunteers"
               entityName="volunteers"
               renderListItem={renderUser}
               renderTooltip={renderUser}
@@ -140,14 +138,11 @@ export function ScheduleUsersSection({
               {...field}
             />
             <FormError
-              errors={[
-                fullErrors.preferredVolunteerCount,
-                fullErrors.volunteers,
-              ]}
+              errors={[errors.preferredVolunteerCount, errors.volunteers]}
             />
           </Field>
         )}
       </FormFieldController>
-    </FieldSet>
+    </>
   );
 }

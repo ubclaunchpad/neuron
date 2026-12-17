@@ -73,7 +73,7 @@ export function ScheduleListView() {
               >
                 <div className="pt-3 pb-2">
                   <TypographyTitle
-                    className={cn("text-md", groupIsToday && "text-primary")}
+                    className={cn(groupIsToday && "text-primary")}
                   >
                     {formatDayHeading(group.date)}
                     {groupIsToday && " | Today"}

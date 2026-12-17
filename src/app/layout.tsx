@@ -1,6 +1,6 @@
 import "@/styles/globals.css";
 import type { Metadata, Viewport } from "next";
-import { Montserrat, Roboto } from "next/font/google";
+import { Montserrat, Inter } from "next/font/google";
 
 import { ModalProvider } from "@/components/modal-wrapper";
 import HydrationGate from "@/components/utils/hydration-gate";
@@ -9,16 +9,15 @@ import { AuthProvider } from "@/providers/auth-provider";
 import { TRPCReactProvider } from "@/trpc/client";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
-const fontBody = Roboto({
+const fontBody = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-roboto",
+  variable: "--font-inter",
   display: "swap",
 });
 
 const fontDisplay = Montserrat({
   subsets: ["latin"],
-  weight: ["400", "600", "700"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-montserrat",
   display: "swap",
 });

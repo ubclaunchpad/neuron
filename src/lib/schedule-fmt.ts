@@ -27,7 +27,7 @@ export function formatTimeRange(
   const endTime = typeof end === "string" ? timeToJSDate(end)! : end;
 
   if (startTime.getTime() === endTime.getTime()) {
-    return format(start, "h:mm a", { locale });
+    return format(startTime, "h:mm a", { locale });
   }
 
   let startPattern = "h";

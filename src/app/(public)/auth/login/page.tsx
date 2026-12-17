@@ -1,7 +1,9 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle } from "lucide-react";
+import { CircleX } from "lucide-react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -13,9 +15,8 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { FormFieldController } from "@/components/form/FormField";
 import { FormInput, FormInputField } from "@/components/form/FormInput";
 import { FormError, FormField, FormLabel } from "@/components/form/FormLayout";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 const LoginSchema = z.object({
   email: z
@@ -60,83 +61,63 @@ export default function LoginForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-3xl space-y-8 p-8"
+      title="Welcome!"
+      description="Sign in to continue to Neuron."
+      primaryAction={
+        <Button type="submit" pending={isSubmitting} className="w-full">
+          {isSubmitting ? "Signing in…" : "Log In"}
+        </Button>
+      }
+      footer={
+        <>
+          Don&apos;t have an account?{" "}
+          <Button variant="link-emphasis" render={<Link href="/auth/signup" />}>
+            Sign Up
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-2">
-        <h1 className="text-2xl font-display font-medium leading-none text-primary">
-          Welcome!
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Sign in to continue to Neuron.
-        </p>
-      </div>
+      <FormInputField
+        control={control}
+        name="email"
+        type="email"
+        autoComplete="username"
+        label="Email"
+        placeholder="john.doe@example.com"
+      />
 
+      <FormFieldController name="password" control={control}>
+        {(field) => (
+          <FormField>
+            <div className="flex items-center justify-between gap-4">
+              <FormLabel>Password</FormLabel>
+              <Button
+                variant="link-muted"
+                render={<Link href="/auth/forgot-password" />}
+              >
+                Forgot password?
+              </Button>
+            </div>
+            <FormInput
+              type="password"
+              autoComplete="current-password"
+              placeholder="•••••••••••••"
+              {...field}
+            />
+            <FormError />
+          </FormField>
+        )}
+      </FormFieldController>
       {/* Root error */}
       {errors.root?.message && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn’t sign you in</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-
-      <div className="space-y-5">
-        <FormInputField
-          control={control}
-          name="email"
-          type="email"
-          autoComplete="email"
-          label="Email"
-          placeholder="john.doe@example.com"
-          className="gap-1"
-        />
-
-        <FormFieldController name="password" control={control}>
-          {(field) => (
-            <FormField>
-              <FormLabel>Password</FormLabel>
-              <FormInput
-                type="password"
-                autoComplete="current-password"
-                placeholder="•••••••••••••"
-                {...field}
-              />
-              <div className="flex items-center justify-between">
-                <FormError />
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="ms-auto"
-                  render={<Link href="/auth/forgot-password" />}
-                >
-                  Forgot password?
-                </Button>
-              </div>
-            </FormField>
-          )}
-        </FormFieldController>
-      </div>
-
-      <div className="space-y-5">
-        <Button type="submit" disabled={isSubmitting} className="w-full">
-          {isSubmitting ? (
-            <>
-              <Spinner /> Signing in...
-            </>
-          ) : (
-            "Log In"
-          )}
-        </Button>
-        <p className="text-center text-foreground">
-          Don&apos;t have an account?{" "}
-          <Button variant="link" render={<Link href="/auth/signup" />}>
-            <strong>Sign Up</strong>
-          </Button>
-        </p>
-      </div>
-    </form>
+    </AuthForm>
   );
 }

@@ -87,9 +87,7 @@ function DashboardCoverageItem({
           )}
         />
         <ItemContent className="flex-0 min-w-max">
-          <TypographyRegBold className="text-sm font-semibold">
-            {formatTime(startAt)}
-          </TypographyRegBold>
+          <TypographyRegBold>{formatTime(startAt)}</TypographyRegBold>
           <TypographySmall className="text-muted-foreground">
             {formatDuration(startAt, endAt)}
           </TypographySmall>
@@ -183,9 +181,7 @@ export function DashboardCoverageShifts() {
     <Card className="flex flex-col h-full">
       <CardHeader className="pb-2">
         <Link href="/coverage" className="inline-flex items-center gap-0.5">
-          <CardTitle className="text-base font-semibold">
-            Shifts in Need of Coverage
-          </CardTitle>
+          <CardTitle>Shifts in Need of Coverage</CardTitle>
           <ChevronRight className="size-3.5 text-muted-foreground" />
         </Link>
       </CardHeader>

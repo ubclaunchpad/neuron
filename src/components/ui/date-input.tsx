@@ -40,6 +40,10 @@ export type DatePickerProps = Omit<
   formatDateLabel?: (date: Date) => string;
   /** Pass-through props to the internal Calendar. */
   calendarProps?: CalendarOwnProps;
+  /** Shows a "Clear" action inside the field while a date is set. */
+  onClear?: () => void;
+  /** Accessible name for the Clear action, e.g. "Clear start date". */
+  clearLabel?: string;
 };
 
 export function DatePicker({
@@ -53,10 +57,33 @@ export function DatePicker({
   className,
   formatDateLabel: formatDateLabelProp = formatDate,
   calendarProps,
+  onClear,
+  clearLabel = "Clear date",
+  ref,
   ...buttonProps
 }: DatePickerProps) {
   const isControlled = onChange !== undefined;
   const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  // Callers (e.g. react-hook-form's field ref) still get the trigger; Clear
+  // uses our copy to return focus to it.
+  const setTriggerRef = (node: HTMLButtonElement | null) => {
+    triggerRef.current = node;
+    if (typeof ref === "function") {
+      // Pass through a React 19 cleanup so the caller's ref detaches its way.
+      const cleanup = ref(node);
+      return () => {
+        triggerRef.current = null;
+        if (typeof cleanup === "function") cleanup();
+        else ref(null);
+      };
+    }
+    if (ref) ref.current = node;
+    return () => {
+      triggerRef.current = null;
+      if (ref) ref.current = null;
+    };
+  };
 
   const [internal, setInternal] = React.useState<Date | undefined>(
     defaultValue,
@@ -76,7 +103,9 @@ export function DatePicker({
 
   const label = selected ? formatDateLabelProp(selected) : undefined;
 
-  return (
+  const clearable = !!onClear && !!selected;
+
+  const picker = (
     <Popover
       open={open}
       onOpenChange={(o) => {
@@ -87,18 +116,22 @@ export function DatePicker({
       <PopoverTrigger asChild>
         <Button
           type="button"
+          ref={setTriggerRef}
           variant="outline"
           id={id}
           disabled={disabled}
           className={cn(
-            "justify-start min-w-0 shrink-1 font-normal",
+            // Field triggers share the input/select inset, not the button's.
+            "justify-start min-w-0 shrink px-2.5 font-normal",
             !selected && "text-muted-foreground",
-            className,
+            // Keep the label clear of the inline Clear action.
+            clearable && "pr-16",
+            onClear ? "w-full" : className,
           )}
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base truncate">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto overflow-hidden p-0" align="start">
@@ -118,6 +151,33 @@ export function DatePicker({
         />
       </PopoverContent>
     </Popover>
+  );
+
+  if (!onClear) return picker;
+
+  // A sibling, not a child: buttons can't nest inside the trigger button.
+  return (
+    <div className={cn("relative flex min-w-0", className)}>
+      {picker}
+      {clearable && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          className="absolute inset-y-0 right-1 my-auto h-7 px-2 font-normal text-muted-foreground hover:text-foreground"
+          aria-label={clearLabel}
+          onClick={() => {
+            if (!isControlled) setInternal(undefined);
+            onClear();
+            // Clearing unmounts this button; keep focus in the field.
+            triggerRef.current?.focus();
+          }}
+        >
+          Clear
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -194,14 +254,15 @@ export function DateRangePicker({
           id={id}
           disabled={disabled}
           className={cn(
-            "justify-start min-w-0 shrink font-normal",
+            // Field triggers share the input/select inset, not the button's.
+            "justify-start min-w-0 shrink px-2.5 font-normal",
             !label && "text-muted-foreground",
             className,
           )}
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto overflow-hidden p-0" align="start">
@@ -299,14 +360,15 @@ export function MonthPicker({
           id={id}
           disabled={disabled}
           className={cn(
-            "justify-start min-w-0 shrink-1 font-normal",
+            // Field triggers share the input/select inset, not the button's.
+            "justify-start min-w-0 shrink px-2.5 font-normal",
             !label && "text-muted-foreground",
             className,
           )}
           {...buttonProps}
         >
           <CalendarIcon className="size-4" />
-          <span className="text-base truncate">{label ?? placeholder}</span>
+          <span className="truncate">{label ?? placeholder}</span>
         </Button>
       </PopoverTrigger>
 

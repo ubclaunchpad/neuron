@@ -40,7 +40,7 @@ export type ClassesPageContextValue = {
   selectedClassId: string | null;
   queryTerm: string;
   hasTerms: boolean;
-  setSelectedClassId: (id: string | null) => void;
+  setSelectedClassId: (id: string | null) => Promise<URLSearchParams>;
   setSelectedTermId: (id: string) => void;
   openAsideFor: (id: string) => void;
   closeAside: () => void;

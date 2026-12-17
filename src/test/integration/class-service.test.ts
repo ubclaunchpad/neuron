@@ -159,6 +159,79 @@ describe("ClassService", () => {
       expect(result.lowerLevel).toBeNull();
       expect(result.upperLevel).toBeNull();
     });
+
+    it.each([
+      ["09:00", "End time must be after start time."],
+      ["09:30:30", "Start and end times must be whole minutes."],
+    ])("rejects a schedule ending at %s", async (localEndTime, message) => {
+      const termId = await termService.createTerm({
+        name: `Test Term ${randomUUID()}`,
+        startDate: "2026-06-01",
+        endDate: "2026-08-31",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+
+      await expect(
+        classService.createClass({
+          termId,
+          name: `Zero-Length Class ${randomUUID()}`,
+          lowerLevel: null,
+          upperLevel: null,
+          category: "Literacy",
+          schedules: [
+            {
+              localStartTime: Temporal.PlainTime.from("09:00"),
+              localEndTime: Temporal.PlainTime.from(localEndTime),
+              volunteerUserIds: [],
+              preferredVolunteerCount: 1,
+              instructorUserIds: [],
+              rule: { type: "single", extraDates: ["2026-06-10"] },
+            },
+          ],
+        }),
+      ).rejects.toThrow(message);
+    });
+
+    it.each([
+      ["an end before its start", "2026-07-15", "2026-07-01"],
+      ["a start after the term ends", "2026-09-15", undefined],
+    ])(
+      "rejects a schedule with %s",
+      async (_case, effectiveStart, effectiveEnd) => {
+        const termId = await termService.createTerm({
+          name: `Test Term ${randomUUID()}`,
+          startDate: "2026-06-01",
+          endDate: "2026-08-31",
+          holidays: [],
+        });
+        createdTermIds.push(termId);
+
+        await expect(
+          classService.createClass({
+            termId,
+            name: `Inverted Range Class ${randomUUID()}`,
+            lowerLevel: null,
+            upperLevel: null,
+            category: "Literacy",
+            schedules: [
+              {
+                localStartTime: Temporal.PlainTime.from("09:00"),
+                localEndTime: Temporal.PlainTime.from("10:00"),
+                volunteerUserIds: [],
+                preferredVolunteerCount: 1,
+                instructorUserIds: [],
+                effectiveStart,
+                effectiveEnd,
+                rule: { type: "weekly", weekday: "MO", interval: 1 },
+              },
+            ],
+          }),
+        ).rejects.toThrow(
+          "A schedule's end date can't be before its start date.",
+        );
+      },
+    );
   });
 
   describe("term published visibility", () => {

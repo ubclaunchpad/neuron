@@ -15,6 +15,7 @@ const ClassFormContext = createContext<{
   isClassPublished: boolean;
   isEditing: boolean;
   editingClassId?: string;
+  termId?: string;
 } | null>(null);
 
 export type ClassFormValues = Omit<UpdateClassInput, "id">;
@@ -25,6 +26,7 @@ export function ClassFormProvider({
   isClassPublished,
   isEditing,
   editingClassId,
+  termId,
   children,
 }: {
   initial: ClassEditSchemaInput;
@@ -32,6 +34,7 @@ export function ClassFormProvider({
   isClassPublished: boolean;
   isEditing: boolean;
   editingClassId?: string;
+  termId?: string;
   children?: React.ReactNode;
 }) {
   const form = useForm({
@@ -43,7 +46,14 @@ export function ClassFormProvider({
 
   return (
     <ClassFormContext.Provider
-      value={{ form, initial, isClassPublished, isEditing, editingClassId }}
+      value={{
+        form,
+        initial,
+        isClassPublished,
+        isEditing,
+        editingClassId,
+        termId,
+      }}
     >
       <ClassFormWrapper onSubmit={onSubmit}>{children}</ClassFormWrapper>
     </ClassFormContext.Provider>

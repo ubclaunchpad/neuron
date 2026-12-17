@@ -55,7 +55,7 @@ export function SearchInput({
       <InputGroupAddon align="inline-end">
         <InputGroupButton
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           className={cn(
             "transition-opacity",
             query ? "opacity-60" : "opacity-0 pointer-events-none",

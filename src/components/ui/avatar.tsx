@@ -83,7 +83,8 @@ function AvatarFallback({
       data-slot="avatar-fallback"
       style={{ "--avatar-bg": bgColor } as React.CSSProperties}
       className={cn(
-        "flex size-full items-center justify-center bg-(--avatar-bg) text-[50cqw] text-primary-foreground",
+        "flex size-full items-center justify-center bg-(--avatar-bg) text-sm leading-none font-medium text-primary-foreground",
+        "group-data-[size=sm]/avatar:text-xs group-data-[size=md]/avatar:text-base group-data-[size=lg]/avatar:text-lg group-data-[size=xl]/avatar:text-3xl group-data-[size=2xl]/avatar:text-5xl group-data-[size=full]/avatar:text-5xl",
         className,
       )}
       {...props}

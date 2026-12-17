@@ -99,6 +99,7 @@ export function SecuritySettingsContent() {
               control={control}
               type="password"
               name="currentPassword"
+              autoComplete="current-password"
               placeholder="•••••••••••••"
               label="Current Password"
             />

@@ -3,8 +3,10 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Spinner } from "./spinner";
 import { cn } from "@/lib/utils";
 
+// leading-5, not leading-none: sizes fix the height, and labels in a
+// `truncate` span (pickers) clip Inter's descenders in a 1.0 line box.
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-base leading-none font-normal whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm leading-5 font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive/40 aria-invalid:ring-destructive/20 aria-invalid:focus-visible:border-destructive dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:aria-invalid:focus-visible:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -13,7 +15,7 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground not-disabled:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
         "destructive-outline":
-          "border border-input bg-background text-destructive shadow-xs not-disabled:hover:bg-destructive/10 not-disabled:hover:text-destructive dark:bg-input/30 dark:not-disabled:hover:bg-destructive/20",
+          "border border-input bg-background text-destructive shadow-xs not-disabled:hover:border-destructive/30 not-disabled:hover:bg-destructive/10 not-disabled:hover:text-destructive dark:bg-input/30 dark:not-disabled:hover:border-destructive/50 dark:not-disabled:hover:bg-destructive/20",
         outline:
           "border bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:not-disabled:hover:bg-input/50",
         "outline-muted":
@@ -27,22 +29,33 @@ const buttonVariants = cva(
         "outline-primary":
           "border border-primary bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
         sidebar: "text-sidebar-foreground not-disabled:hover:bg-sidebar-accent",
-        link: "text-secondary-foreground underline-offset-4 hover:underline",
+        link: "font-normal text-secondary-foreground underline-offset-4 hover:underline",
+        "link-emphasis":
+          "font-medium text-foreground underline-offset-4 hover:underline",
+        "link-muted":
+          "font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
       },
       size: {
-        default: "h-10 px-4 py-2",
+        default: "h-9 px-3.5 py-2",
         sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-11 rounded-md px-6 has-[>svg]:px-4",
+        lg: "h-10 rounded-md px-5 has-[>svg]:px-4",
         icon: "size-9",
         "icon-xs": "size-7",
         "icon-sm": "size-8",
         "icon-lg": "size-10",
       },
       pending: {
-        true: "cursor-wait disabled:cursor-wait",
+        // The spinner stands in for the button's icon rather than adding a
+        // second mark beside it; text-only buttons just gain the spinner.
+        true: "cursor-wait disabled:cursor-wait [&>svg:not([data-slot=spinner])]:hidden",
       },
     },
-    compoundVariants: [{ variant: "link", class: "h-fit px-0 py-0" }],
+    compoundVariants: [
+      {
+        variant: ["link", "link-emphasis", "link-muted"],
+        class: "h-fit px-0 py-0",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

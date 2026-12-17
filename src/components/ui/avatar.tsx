@@ -46,7 +46,7 @@ function Avatar({
           lg: "size-10.5",
           xl: "size-22",
           "2xl": "size-35",
-          full: "size-full",
+          full: "w-full h-auto",
         }[size],
         { circle: "rounded-full", rounded: "rounded-md", lg: "rounded-lg" }[
           shape
@@ -84,7 +84,7 @@ function AvatarFallback({
       style={{ "--avatar-bg": bgColor } as React.CSSProperties}
       className={cn(
         "flex size-full items-center justify-center bg-(--avatar-bg) text-sm leading-none font-medium text-primary-foreground",
-        "group-data-[size=sm]/avatar:text-xs group-data-[size=md]/avatar:text-base group-data-[size=lg]/avatar:text-lg group-data-[size=xl]/avatar:text-3xl group-data-[size=2xl]/avatar:text-5xl group-data-[size=full]/avatar:text-5xl",
+        "group-data-[size=sm]/avatar:text-xs group-data-[size=md]/avatar:text-base group-data-[size=lg]/avatar:text-lg group-data-[size=xl]/avatar:text-3xl group-data-[size=2xl]/avatar:text-5xl group-data-[size=full]/avatar:text-[50cqw]",
         className,
       )}
       {...props}

@@ -174,11 +174,13 @@ function PageLayoutHeader({
 function PageLayoutHeaderContent({
   className,
   showBackButton,
+  onBack,
   hideInbox,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showBackButton?: boolean;
+  onBack?: () => void;
   hideInbox?: boolean;
 }) {
   const router = useRouter();
@@ -199,7 +201,8 @@ function PageLayoutHeaderContent({
           size="icon-xs"
           className="self-justify-start"
           aria-label="Go back"
-          onClick={() => router.back()}
+          type="button"
+          onClick={onBack ?? (() => router.back())}
         >
           <CaretLeftIcon />
         </Button>

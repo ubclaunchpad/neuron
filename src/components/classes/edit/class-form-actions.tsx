@@ -45,7 +45,7 @@ export function ClassFormActions({
               onClick={onSaveAndPublish}
               aria-label={"Save and publish"}
             >
-              <BookOpen className="scale-90" />
+              <BookOpen />
               <span className="sr-only">Save and publish</span>
             </Button>
           </SimpleTooltip>

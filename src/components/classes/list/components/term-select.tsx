@@ -78,12 +78,12 @@ export function TermSelect({
           <DropdownMenuTrigger asChild disabled={isDisabled}>
             <Button
               variant="outline"
-              className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
+              className="min-w-45 max-w-80 shrink justify-between"
             >
               <span className="truncate text-left">
                 {selectedTerm?.name ?? "Select term"}
               </span>
-              <ChevronDown className="ml-2" />
+              <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
         </span>

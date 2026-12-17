@@ -83,7 +83,7 @@ function AsideClose({
       onClick={() => setOpen(false)}
       {...props}
     >
-      <X className="size-4" />
+      <X />
     </Button>
   );
 }

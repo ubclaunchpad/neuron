@@ -32,7 +32,7 @@ export function PublishClassButton({
         disabled={published}
         {...props}
       >
-        {published ? <CircleCheck /> : <BookOpen className="scale-90" />}
+        {published ? <CircleCheck /> : <BookOpen />}
         <span
           className={props.size?.startsWith("icon") ? "sr-only" : "contents"}
         >

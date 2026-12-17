@@ -136,7 +136,7 @@ export function AppNavbar() {
                 "opacity-100 group-data-[state=collapsed]:opacity-0",
                 "pointer-events-auto group-data-[state=collapsed]:pointer-events-none",
               )}
-              aria-hidden={false}
+              inert={!isMobile && !open}
             >
               <div className="inline-flex items-center gap-3">
                 <Logo className="h-10 w-10 shrink-0" />
@@ -151,10 +151,10 @@ export function AppNavbar() {
                   aria-label="Toggle sidebar"
                   className="h-10"
                 >
-                  {isMobile && open ? (
-                    <X className="size-5 text-muted-foreground" />
+                  {isMobile ? (
+                    <X className="text-muted-foreground" />
                   ) : (
-                    <PanelLeft className="size-5 text-muted-foreground" />
+                    <PanelLeft className="text-muted-foreground" />
                   )}
                 </SidebarMenuButton>
               </div>
@@ -167,14 +167,14 @@ export function AppNavbar() {
                 "opacity-0 group-data-[state=collapsed]:opacity-100",
                 "group-data-[state=collapsed]:pointer-events-auto pointer-events-none",
               )}
-              aria-hidden={false}
+              inert={isMobile || open}
             >
               <SidebarMenuButton
                 onClick={toggleSidebar}
                 aria-label="Toggle sidebar"
                 className="h-10"
               >
-                <PanelLeft className="size-5 text-muted-foreground" />
+                <PanelLeft className="text-muted-foreground" />
               </SidebarMenuButton>
             </div>
           </SidebarMenuItem>
@@ -198,13 +198,13 @@ export function AppNavbar() {
                           isActive={isActive}
                           tooltip={item.label}
                           className={cn(
-                            "relative gap-3.5 h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
+                            "relative h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
                             "overflow-visible transition-all",
                             "before:absolute before:-left-6.25 before:top-0 before:bottom-0  before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
                           )}
                         >
                           <Link href={item.href as Route}>
-                            <item.icon className="size-5" />
+                            <item.icon aria-hidden="true" />
                             <span className="text-sm font-medium truncate">
                               {item.label}
                             </span>

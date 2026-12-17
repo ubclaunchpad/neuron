@@ -238,7 +238,7 @@ export function AvailabilityInput({
                   onClick={() => setEditMode(true)}
                   aria-label="Edit availability"
                 >
-                  <Pencil className="size-4 text-muted-foreground" />
+                  <Pencil className="text-muted-foreground" />
                 </Button>
               ) : (
                 <>

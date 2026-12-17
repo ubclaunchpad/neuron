@@ -64,3 +64,12 @@ export async function isUserImageReferenced(
     .limit(1);
   return row !== undefined;
 }
+
+export async function lockUserForShare(tx: Transaction, userId: string) {
+  const [row] = await tx
+    .select({ name: user.name, email: user.email, status: user.status })
+    .from(user)
+    .where(eq(user.id, userId))
+    .for("share");
+  return row;
+}

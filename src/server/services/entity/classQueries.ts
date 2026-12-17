@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
-import { course } from "@/server/db/schema/course";
+import { course, term } from "@/server/db/schema/course";
 import {
   instructorToSchedule,
   schedule,
@@ -95,4 +95,44 @@ export async function isClassImageReferenced(
     .where(eq(course.image, imageKey))
     .limit(1);
   return row !== undefined;
+}
+
+/**
+ * Lock term -> course -> schedule with FOR SHARE and inspect the volunteer's
+ * current schedule assignment.
+ */
+export async function lockScheduleAssignmentForShare(
+  tx: Transaction,
+  scheduleId: string,
+  volunteerUserId: string,
+) {
+  const [details] = await tx
+    .select({
+      className: course.name,
+      classPublished: course.published,
+      termPublished: term.published,
+      rrule: schedule.rrule,
+      durationMinutes: schedule.durationMinutes,
+    })
+    .from(term)
+    .innerJoin(course, eq(course.termId, term.id))
+    .innerJoin(schedule, eq(schedule.courseId, course.id))
+    .where(eq(schedule.id, scheduleId))
+    .for("share");
+
+  const [assignment] = await tx
+    .select({ volunteerUserId: volunteerToSchedule.volunteerUserId })
+    .from(volunteerToSchedule)
+    .where(
+      and(
+        eq(volunteerToSchedule.scheduleId, scheduleId),
+        eq(volunteerToSchedule.volunteerUserId, volunteerUserId),
+      ),
+    )
+    .limit(1);
+
+  return {
+    details,
+    isAssigned: Boolean(assignment),
+  };
 }

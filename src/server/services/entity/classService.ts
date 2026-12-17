@@ -1,3 +1,4 @@
+import { buildScheduleRuleFromRRule } from "./scheduleRule";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
@@ -13,7 +14,6 @@ import {
   ScheduleType,
   type CreateScheduleInput,
   type UpdateScheduleInput,
-  type Weekday,
 } from "@/models/api/schedule";
 import { buildClass, type Class, type ClassResponse } from "@/models/class";
 import { buildSchedule, type ScheduleRule } from "@/models/schedule";
@@ -31,6 +31,10 @@ import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { rejectionReasons, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
+import {
+  NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+  type ScheduleAssignmentChange,
+} from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import type { IJobService } from "../jobService";
 import type { IShiftService } from "./shiftService";
 import type { ITermService } from "./termService";
@@ -219,7 +223,7 @@ export class ClassService implements IClassService {
   async createClass(classCreate: CreateClassOutput): Promise<string> {
     const { schedules, ...dbClassCreate } = classCreate;
 
-    return await this.db.transaction(async (tx: Transaction) => {
+    return this.db.transaction(async (tx: Transaction) => {
       // Insert class itself
       const [row] = await tx
         .insert(course)
@@ -248,6 +252,37 @@ export class ClassService implements IClassService {
     } = classUpdate;
 
     await this.db.transaction(async (tx: Transaction) => {
+      const [courseTerm] = await tx
+        .select({ termId: course.termId })
+        .from(course)
+        .where(eq(course.id, id));
+
+      if (!courseTerm) {
+        throw new NeuronError(
+          "Class does not exist",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      // Lock term before course -> schedule, matching cascading term deletion
+      // and assignment notification checks.
+      const [originalTerm] = await tx
+        .select({
+          published: term.published,
+          startDate: term.startDate,
+          endDate: term.endDate,
+        })
+        .from(term)
+        .where(eq(term.id, courseTerm.termId))
+        .for("share");
+
+      if (!originalTerm) {
+        throw new NeuronError(
+          "Term does not exist",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
       const originalClass = (
         await tx.select().from(course).where(eq(course.id, id)).for("update")
       )[0];
@@ -301,10 +336,18 @@ export class ClassService implements IClassService {
         );
       }
 
-      const termDates = await this.getTermDates(tx, originalClass.termId);
+      const termDates: TermDates = {
+        startDate: originalTerm.startDate,
+        endDate: originalTerm.endDate,
+      };
 
       // Update schedules
-      await this.updateSchedules(tx, id, updatedSchedules, termDates);
+      const updatedScheduleAssignments = await this.updateSchedules(
+        tx,
+        id,
+        updatedSchedules,
+        termDates,
+      );
 
       // Insert schedules
       await this.insertSchedules(tx, id, addedSchedules, termDates);
@@ -320,6 +363,12 @@ export class ClassService implements IClassService {
             ),
           );
       }
+
+      await this.enqueueScheduleAssignments(
+        tx,
+        updatedScheduleAssignments,
+        originalClass.published && originalTerm.published,
+      );
 
       const oldImageKey = originalClass.image;
       if (oldImageKey && oldImageKey !== updatedImage) {
@@ -387,7 +436,7 @@ export class ClassService implements IClassService {
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = this.buildScheduleRuleFromRRule(schedule.rrule);
+        const rule = buildScheduleRuleFromRRule(schedule.rrule);
         const dtstart = this.toTemporalZonedDateTime(startDate, rule);
         const until = this.toTemporalZonedDateTime(endDate, rule);
 
@@ -559,7 +608,7 @@ export class ClassService implements IClassService {
         course.schedules.map((schedule) =>
           buildSchedule(
             schedule,
-            this.buildScheduleRuleFromRRule(schedule.rrule),
+            buildScheduleRuleFromRRule(schedule.rrule),
             schedule.instructors.map(
               (ins) => instructors.get(ins.instructorUserId)!,
             ),
@@ -594,9 +643,9 @@ export class ClassService implements IClassService {
     classId: string,
     schedules: UpdateScheduleInput[],
     termDates: TermDates,
-  ): Promise<void> {
-    if (schedules.length === 0) return;
-
+  ): Promise<ScheduleAssignmentChange[]> {
+    if (schedules.length === 0) return [];
+    const assignments: ScheduleAssignmentChange[] = [];
     const originalSchedules = await tx
       .select()
       .from(schedule)
@@ -658,7 +707,7 @@ export class ClassService implements IClassService {
         );
       }
 
-      const originalRRruleObject = this.buildScheduleRuleFromRRule(
+      const originalRRruleObject = buildScheduleRuleFromRRule(
         originalSchedule.rrule,
       );
       const rruleObject = this.buildRRuleFromScheduleRule({
@@ -711,7 +760,7 @@ export class ClassService implements IClassService {
           Role.volunteer,
           addedVolunteerUserIds,
         );
-        await tx
+        const insertedAssignments = await tx
           .insert(volunteerToSchedule)
           .values(
             addedVolunteerUserIds?.map((volunteerId) => ({
@@ -724,12 +773,22 @@ export class ClassService implements IClassService {
               volunteerToSchedule.volunteerUserId,
               volunteerToSchedule.scheduleId,
             ],
+          })
+          .returning({
+            scheduleId: volunteerToSchedule.scheduleId,
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
           });
+        assignments.push(
+          ...insertedAssignments.map((assignment) => ({
+            ...assignment,
+            change: "added" as const,
+          })),
+        );
       }
 
       // Remove volunteers from schedule
       if (removedVolunteerUserIds.length > 0) {
-        await tx
+        const removedAssignments = await tx
           .delete(volunteerToSchedule)
           .where(
             and(
@@ -739,7 +798,17 @@ export class ClassService implements IClassService {
                 removedVolunteerUserIds,
               ),
             ),
-          );
+          )
+          .returning({
+            scheduleId: volunteerToSchedule.scheduleId,
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
+          });
+        assignments.push(
+          ...removedAssignments.map((assignment) => ({
+            ...assignment,
+            change: "removed" as const,
+          })),
+        );
       }
 
       // Insert instructors to schedule
@@ -780,6 +849,8 @@ export class ClassService implements IClassService {
           );
       }
     }
+
+    return assignments;
   }
 
   private async insertSchedules(
@@ -855,6 +926,29 @@ export class ClassService implements IClassService {
     }
   }
 
+  private async enqueueScheduleAssignments(
+    tx: Transaction,
+    assignments: ScheduleAssignmentChange[],
+    shouldNotify: boolean,
+  ): Promise<void> {
+    if (!shouldNotify || assignments.length === 0) return;
+
+    const changes = new Map<string, ScheduleAssignmentChange>();
+    for (const assignment of assignments) {
+      const key = `${assignment.scheduleId}:${assignment.volunteerUserId}`;
+      // Insert then remove in one save is a net-zero change.
+      if (changes.has(key)) changes.delete(key);
+      else changes.set(key, assignment);
+    }
+    for (const assignment of changes.values()) {
+      await this.jobService.run(
+        NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        assignment,
+        { transaction: tx },
+      );
+    }
+  }
+
   private async ensureUsersAreRole(
     tx: Transaction,
     role: Role,
@@ -923,49 +1017,5 @@ export class ClassService implements IClassService {
       timeZone: rule.tzid,
       plainTime: Temporal.PlainTime.from(rule.localStartTime),
     });
-  }
-
-  private buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
-    const rule = new RRuleTemporal({ rruleString });
-    const options = rule.options();
-
-    // Build base schedule rule
-    const baseScheduleRule = {
-      tzid: NEURON_TIMEZONE,
-      localStartTime: new Temporal.PlainTime(
-        options.byHour?.[0] ?? 0,
-        options.byMinute?.[0] ?? 0,
-        options.bySecond?.[0] ?? 0,
-      ).toString(),
-    };
-
-    switch (options.freq) {
-      case "WEEKLY":
-        return {
-          type: "weekly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          interval: options.interval ?? 1,
-          ...baseScheduleRule,
-        };
-      case "MONTHLY":
-        return {
-          type: "monthly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          nth: options.bySetPos?.[0] ?? 1,
-          ...baseScheduleRule,
-        };
-      case "YEARLY":
-        return {
-          type: "single",
-          extraDates:
-            options.rDate?.map((date) => date.toPlainDate().toString()) ?? [],
-          ...baseScheduleRule,
-        };
-      default:
-        throw new NeuronError(
-          "Unable to build ScheduleRule from RRule",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
-    }
   }
 }

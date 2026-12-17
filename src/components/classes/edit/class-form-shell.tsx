@@ -1,3 +1,4 @@
+import { useFormState } from "react-hook-form";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { usePublicConfig } from "@/lib/public-config";
 import type { SingleClass } from "@/models/class";
@@ -84,10 +85,9 @@ function ClassEditorLayout({
   handleSaveAndPublish: () => void;
 }) {
   const {
-    form: {
-      formState: { isDirty },
-    },
+    form: { control },
   } = useClassForm();
+  const { isDirty } = useFormState({ control });
   const guard = useUnsavedChangesGuard(isDirty || isPending);
 
   return (

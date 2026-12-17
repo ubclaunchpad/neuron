@@ -1,5 +1,6 @@
 "use client";
 
+import { BookOpen } from "lucide-react";
 import { useMemo } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -13,7 +14,6 @@ import {
   FilterBarClear,
 } from "@/components/ui/filter-bar";
 import { clientApi } from "@/trpc/client";
-import ClassesIcon from "@public/assets/icons/nav/classes.svg";
 import {
   COVERAGE_FILTERS_QUERY_KEY,
   COVERAGE_TABS,
@@ -59,7 +59,7 @@ export function CoverageFilters() {
         <FilterBarMultiSelect
           filterKey="classes"
           label="Class"
-          icon={ClassesIcon}
+          icon={BookOpen}
           options={classOptions}
           multiple={true}
           searchPlaceholder="Search classes..."

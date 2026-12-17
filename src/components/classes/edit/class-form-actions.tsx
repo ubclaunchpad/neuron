@@ -1,3 +1,4 @@
+import { BookOpen } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { DeleteClassButton } from "@/components/classes/primitives/delete-class-button";
 import { Button } from "@/components/ui/button";
@@ -5,7 +6,6 @@ import {
   ButtonGroup,
   ButtonGroupSeparator,
 } from "@/components/ui/button-group";
-import ClassIcon from "@public/assets/icons/nav/classes.svg";
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { useClassForm } from "./class-form-provider";
 import { useFormState } from "react-hook-form";
@@ -45,7 +45,7 @@ export function ClassFormActions({
               onClick={onSaveAndPublish}
               aria-label={"Save and publish"}
             >
-              <ClassIcon className="scale-90" />
+              <BookOpen className="scale-90" />
               <span className="sr-only">Save and publish</span>
             </Button>
           </SimpleTooltip>

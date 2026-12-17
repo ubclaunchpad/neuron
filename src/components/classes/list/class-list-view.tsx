@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import {
   createContext,
@@ -29,7 +30,6 @@ import {
 } from "@/components/page-layout";
 import { ClassList } from "./content/class-list";
 import { ClassListSkeleton } from "./class-list-skeleton";
-import AddIcon from "@public/assets/icons/add.svg";
 import Link from "next/link";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
@@ -210,7 +210,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
                   />
                 }
               >
-                <AddIcon />
+                <Plus />
                 Create Class
               </Button>
             </WithPermission>

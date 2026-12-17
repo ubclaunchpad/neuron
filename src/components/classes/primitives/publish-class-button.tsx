@@ -1,6 +1,5 @@
 import { clientApi } from "@/trpc/client";
-import ClassIcon from "@public/assets/icons/nav/classes.svg";
-import { CircleCheck } from "lucide-react";
+import { BookOpen, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WithPermission } from "../../utils/with-permission";
 
@@ -33,7 +32,7 @@ export function PublishClassButton({
         disabled={published}
         {...props}
       >
-        {published ? <CircleCheck /> : <ClassIcon className="scale-90" />}
+        {published ? <CircleCheck /> : <BookOpen className="scale-90" />}
         <span
           className={props.size?.startsWith("icon") ? "sr-only" : "contents"}
         >

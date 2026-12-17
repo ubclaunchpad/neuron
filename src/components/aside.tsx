@@ -1,10 +1,10 @@
 "use client";
 
+import { X } from "lucide-react";
 import type * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import CloseIcon from "@public/assets/icons/close.svg";
 import { usePageAside } from "./page-layout";
 import { TypographyTitle } from "./ui/typography";
 
@@ -83,7 +83,7 @@ function AsideClose({
       onClick={() => setOpen(false)}
       {...props}
     >
-      <CloseIcon className="size-4" />
+      <X className="size-4" />
     </Button>
   );
 }

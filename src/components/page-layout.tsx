@@ -1,11 +1,11 @@
 "use client";
 
+import { ChevronLeft } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { TypographyPageTitle } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
-import CaretLeftIcon from "@public/assets/icons/caret-left.svg";
 import { useRouter } from "next/navigation";
 import { NotificationInbox } from "./notifications/notification-inbox";
 import { SidebarTrigger } from "./ui/sidebar";
@@ -204,7 +204,7 @@ function PageLayoutHeaderContent({
           type="button"
           onClick={onBack ?? (() => router.back())}
         >
-          <CaretLeftIcon />
+          <ChevronLeft />
         </Button>
       )}
 

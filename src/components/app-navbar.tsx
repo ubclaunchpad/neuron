@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight, X, PanelLeft } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -23,10 +24,7 @@ import type { Permissions } from "@/lib/auth/extensions/permissions";
 import { useImageUrl } from "@/lib/build-image-url";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
-import ChevronRight from "@public/assets/icons/caret-right.svg";
-import CloseIcon from "@public/assets/icons/close.svg";
 import ClassesIcon from "@public/assets/icons/nav/classes.svg";
-import NavToggleIcon from "@public/assets/icons/nav/close.svg";
 import CoverageIcon from "@public/assets/icons/nav/coverage.svg";
 import DashboardIcon from "@public/assets/icons/nav/dashboard.svg";
 import LogIcon from "@public/assets/icons/nav/log.svg";
@@ -154,9 +152,9 @@ export function AppNavbar() {
                   className="h-10"
                 >
                   {isMobile && open ? (
-                    <CloseIcon className="size-5 text-muted-foreground" />
+                    <X className="size-5 text-muted-foreground" />
                   ) : (
-                    <NavToggleIcon className="size-5 text-muted-foreground" />
+                    <PanelLeft className="size-5 text-muted-foreground" />
                   )}
                 </SidebarMenuButton>
               </div>
@@ -176,7 +174,7 @@ export function AppNavbar() {
                 aria-label="Toggle sidebar"
                 className="h-10"
               >
-                <NavToggleIcon className="size-5 text-muted-foreground" />
+                <PanelLeft className="size-5 text-muted-foreground" />
               </SidebarMenuButton>
             </div>
           </SidebarMenuItem>

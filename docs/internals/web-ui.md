@@ -30,7 +30,7 @@ using semantic tokens so themes stay coherent.
   than using `!` overrides.
 - Use `lucide-react` for standard UI icons; omit explicit sizes inside
   [Button](../../src/components/ui/button.tsx) and `Badge` so their SVG rules
-  size icons. Reserve `public/assets/icons/nav/*` for custom navigation glyphs.
+  size icons. Keep custom navigation glyphs in the sidebar and preserve brand artwork.
 - Inspect canonical typography, tokens, and control states on `/dev/ui` in
   development rather than duplicating measurements in docs or feature wrappers.
 

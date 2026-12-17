@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import React, { useRef, useState } from "react";
 import { useMove } from "react-aria";
@@ -27,7 +28,6 @@ import {
   isSlotAvailable,
   isValidAvailabilityBitstring,
 } from "@/utils/availabilityUtils";
-import EditIcon from "@public/assets/icons/edit.svg";
 
 export type AvailabilityGridProps = {
   availability: string;
@@ -238,7 +238,7 @@ export function AvailabilityInput({
                   onClick={() => setEditMode(true)}
                   aria-label="Edit availability"
                 >
-                  <EditIcon className="size-4 text-muted-foreground" />
+                  <Pencil className="size-4 text-muted-foreground" />
                 </Button>
               ) : (
                 <>

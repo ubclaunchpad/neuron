@@ -1,7 +1,7 @@
 "use client";
 
+import { Menu } from "lucide-react";
 import * as React from "react";
-import BarsIcon from "@public/assets/icons/bars.svg";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -266,7 +266,7 @@ function Sidebar({
 function SidebarTrigger({
   className,
   onClick,
-  icon: Icon = <BarsIcon />,
+  icon: Icon = <Menu />,
   ...props
 }: React.ComponentProps<typeof Button> & { icon?: React.ReactNode }) {
   const { toggleSidebar } = useSidebar();

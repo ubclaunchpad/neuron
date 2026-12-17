@@ -1,9 +1,8 @@
+import { EyeOff, Eye } from "lucide-react";
 import * as React from "react";
 
 import { autofillProps } from "@/lib/autofill";
 import { cn } from "@/lib/utils";
-import HideIcon from "@public/assets/icons/eye-off.svg";
-import ShowIcon from "@public/assets/icons/eye.svg";
 import {
   InputGroup,
   InputGroupAddon,
@@ -51,7 +50,7 @@ function PasswordInput(props: Omit<React.ComponentProps<"input">, "type">) {
             setIsPassVisible(!isPassVisible);
           }}
         >
-          {isPassVisible ? <HideIcon /> : <ShowIcon />}
+          {isPassVisible ? <EyeOff /> : <Eye />}
         </InputGroupButton>
       </InputGroupAddon>
     </InputGroup>

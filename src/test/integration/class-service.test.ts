@@ -11,6 +11,7 @@ import {
   DELETE_IMAGE_JOB_NAME,
   deleteImageJob,
 } from "@/server/jobs/definitions/delete-image.job";
+import { NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME } from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import { jobsByName } from "@/server/jobs/registry";
 import type { MockImageService } from "../mocks/mock-image-service";
 import type { MockJobService } from "../mocks/mock-job-service";
@@ -232,6 +233,113 @@ describe("ClassService", () => {
         );
       },
     );
+
+    it("does not queue assignment changes for an unpublished class", async () => {
+      const { classId } = await createTermAndClass();
+      const classData = await classService.getClass(classId);
+      const scheduleId = classData.schedules[0]!.id;
+
+      await classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [volunteerId],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+
+      expect(
+        mockJobService.calls.filter(
+          (call) => call.jobName === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        ),
+      ).toHaveLength(0);
+    });
+
+    it("records only newly inserted schedule assignments", async () => {
+      const { classId } = await createTermAndClass({ publishTerm: true });
+      const classData = await classService.getClass(classId);
+      const scheduleId = classData.schedules[0]!.id;
+      const addedVolunteerId = randomUUID();
+      createdUserIds.push(addedVolunteerId);
+
+      await scope.db.insert(user).values({
+        id: addedVolunteerId,
+        name: "Vol",
+        lastName: "Two",
+        email: `vol-${randomUUID()}@test.com`,
+        role: "volunteer",
+        status: "active",
+        emailVerified: true,
+      });
+      await scope.db.insert(volunteer).values({ userId: addedVolunteerId });
+      await classService.publishClass(classId);
+
+      const update = {
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [addedVolunteerId],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      };
+
+      await classService.updateClass(update);
+
+      const queued = () =>
+        mockJobService.calls.filter(
+          (call) => call.jobName === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        );
+      expect(queued()).toHaveLength(1);
+      expect(queued()[0]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "added",
+      });
+
+      await classService.updateClass(update);
+      expect(queued()).toHaveLength(1);
+
+      await classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [addedVolunteerId],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+      expect(queued()).toHaveLength(2);
+      expect(queued()[1]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "removed",
+      });
+
+      await classService.updateClass(update);
+      expect(queued()).toHaveLength(3);
+      expect(queued()[2]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "added",
+      });
+    });
   });
 
   describe("term published visibility", () => {

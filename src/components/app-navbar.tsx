@@ -149,7 +149,7 @@ export function AppNavbar() {
                 <SidebarMenuButton
                   onClick={toggleSidebar}
                   aria-label="Toggle sidebar"
-                  className="h-10"
+                  className="h-10 [&_svg]:size-6.25 group-data-[collapsible=icon]:p-[7.5px]!"
                 >
                   {isMobile ? (
                     <X className="text-muted-foreground" />
@@ -172,7 +172,7 @@ export function AppNavbar() {
               <SidebarMenuButton
                 onClick={toggleSidebar}
                 aria-label="Toggle sidebar"
-                className="h-10"
+                className="h-10 [&_svg]:size-6.25 group-data-[collapsible=icon]:p-[7.5px]!"
               >
                 <PanelLeftOpen className="text-muted-foreground" />
               </SidebarMenuButton>

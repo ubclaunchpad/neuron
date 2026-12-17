@@ -189,7 +189,7 @@ function PageLayoutHeaderContent({
     <div
       className={cn(
         "mx-auto w-full min-w-0",
-        "flex flex-wrap justify-auto items-center gap-2 pt-5 pb-7 px-(--page-gutter)",
+        "flex flex-wrap justify-auto items-center gap-2 py-5 px-(--page-gutter)",
         className,
       )}
       {...props}

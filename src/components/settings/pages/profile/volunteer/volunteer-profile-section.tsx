@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 
 export function VolunteerProfileSection({ isPending }: { isPending: boolean }) {
   const {

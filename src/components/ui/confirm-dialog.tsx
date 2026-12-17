@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRender } from "@base-ui/react/use-render";
 
 import {
   AlertDialog,
@@ -49,16 +50,6 @@ export function ConfirmDialog({
   const triggerRef = React.useRef<HTMLElement>(null);
   const replayingClickRef = React.useRef(false);
   const originalOnClick = children.props.onClick;
-  const originalRef = children.props.ref;
-
-  const setTriggerRef = React.useCallback(
-    (node: HTMLElement | null) => {
-      triggerRef.current = node;
-      return attachRef(originalRef, node);
-    },
-    [originalRef],
-  );
-
   const handleChildClick = React.useCallback(
     (event: BaseUIClickEvent) => {
       if (replayingClickRef.current) {
@@ -87,9 +78,10 @@ export function ConfirmDialog({
     replayingClickRef.current = false;
   }, []);
 
-  const trigger = React.cloneElement(children, {
-    onClick: handleChildClick,
-    ref: setTriggerRef,
+  // Base UI merges the child's ref, including React 19 callback cleanup.
+  const trigger = useRender({
+    render: React.cloneElement(children, { onClick: handleChildClick }),
+    ref: triggerRef,
   });
 
   return (
@@ -111,10 +103,4 @@ export function ConfirmDialog({
       </AlertDialog>
     </>
   );
-}
-
-// Ref attachment runs in the commit phase and preserves React 19 callback cleanup.
-function attachRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") return ref(node);
-  if (ref) ref.current = node;
 }

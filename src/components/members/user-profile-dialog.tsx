@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,10 +60,10 @@ export const UserProfileDialog = NiceModal.create(
           </DialogHeader>
 
           <div className="flex flex-col items-center gap-3">
-            <Avatar
+            <UserAvatar
               src={avatarSrc}
               fallbackText={`${user.name} ${user.lastName}`}
-              className="size-22"
+              size="xl"
             />
 
             <div className="space-y-1 text-center">

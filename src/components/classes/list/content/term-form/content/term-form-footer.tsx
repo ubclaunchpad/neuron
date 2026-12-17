@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { useTermForm } from "../term-form-provider";
 

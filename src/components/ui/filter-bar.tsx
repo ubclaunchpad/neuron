@@ -1,5 +1,7 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import type * as React from "react";
 import {
   createContext,
@@ -19,7 +21,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Popover,
@@ -684,16 +686,18 @@ function FilterBarAdd({ className }: { className?: string }) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("size-8 p-0", className)}
-          tooltip="Add Filter"
-        >
-          <Plus />
-        </Button>
-      </PopoverTrigger>
+      <SimpleTooltip content={"Add Filter"}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Add filter"
+            className={className}
+          >
+            <Plus />
+          </Button>
+        </PopoverTrigger>
+      </SimpleTooltip>
       <PopoverContent
         className="w-45 p-1"
         align="start"
@@ -730,16 +734,17 @@ function FilterBarClear({ className }: { className?: string }) {
   if (visibleChips.size === 0) return null;
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      tooltip="Clear Filters"
-      onClick={clearAll}
-      className={cn("text-muted-foreground ml-auto", className)}
-    >
-      <X />
-      Clear
-    </Button>
+    <SimpleTooltip content={"Clear Filters"}>
+      <Button
+        variant="ghost-muted"
+        size="sm"
+        onClick={clearAll}
+        className={cn("ml-auto", className)}
+      >
+        <X />
+        Clear
+      </Button>
+    </SimpleTooltip>
   );
 }
 

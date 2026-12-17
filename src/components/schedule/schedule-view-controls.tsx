@@ -1,5 +1,6 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CalendarDays, Menu } from "lucide-react";
 import {
@@ -49,22 +50,20 @@ export function ScheduleViewControls() {
           value && void setLayout(value as ScheduleLayout)
         }
       >
-        <ToggleGroupItem
-          value="list"
-          aria-label="List layout"
-          title="List layout"
-          className="size-9 p-0"
-        >
-          <Menu />
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="calendar"
-          aria-label="Calendar layout"
-          title="Calendar layout"
-          className="size-9 p-0"
-        >
-          <CalendarDays />
-        </ToggleGroupItem>
+        <SimpleTooltip content="List layout">
+          <ToggleGroupItem value="list" aria-label="List layout" size="icon">
+            <Menu />
+          </ToggleGroupItem>
+        </SimpleTooltip>
+        <SimpleTooltip content="Calendar layout">
+          <ToggleGroupItem
+            value="calendar"
+            aria-label="Calendar layout"
+            size="icon"
+          >
+            <CalendarDays />
+          </ToggleGroupItem>
+        </SimpleTooltip>
       </ToggleGroup>
     </div>
   );

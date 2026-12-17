@@ -17,7 +17,7 @@ const toggleGroupVariants = cva(
         outline: "",
         tab: "rounded-lg bg-muted text-muted-foreground gap-1",
       },
-      size: { default: "", sm: "", lg: "" },
+      size: { default: "", sm: "", lg: "", icon: "" },
     },
     compoundVariants: [
       { variant: "tab", size: "default", className: "p-1" },
@@ -32,7 +32,12 @@ const toggleGroupItemVariants = cva(
   {
     variants: {
       variant: { default: "", outline: "", tab: "" },
-      size: { default: "px-3", sm: "h-7 px-2.5", lg: "px-3" },
+      size: {
+        default: "px-3",
+        sm: "h-7 px-2.5",
+        lg: "px-3",
+        icon: "size-9 p-0",
+      },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

@@ -1,4 +1,5 @@
 "use client";
+
 import { parseAsString, useQueryState } from "nuqs";
 import {
   createContext,
@@ -31,7 +32,7 @@ import { ClassListSkeleton } from "./class-list-skeleton";
 import AddIcon from "@public/assets/icons/add.svg";
 import Link from "next/link";
 import { WithPermission } from "@/components/utils/with-permission";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
 
 export type ClassesPageContextValue = {
@@ -199,16 +200,18 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
             <WithPermission
               permissions={{ permission: { classes: ["create"] } }}
             >
-              <Button asChild>
-                <Link
-                  href={{
-                    pathname: "classes/edit",
-                    query: { term: selectedTermId },
-                  }}
-                >
-                  <AddIcon />
-                  Create Class
-                </Link>
+              <Button
+                render={
+                  <Link
+                    href={{
+                      pathname: "classes/edit",
+                      query: { term: selectedTermId },
+                    }}
+                  />
+                }
+              >
+                <AddIcon />
+                Create Class
               </Button>
             </WithPermission>
           )}

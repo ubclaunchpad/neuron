@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -79,8 +79,8 @@ function CancelShiftForm({
             size="sm"
             variant="destructive"
             pending={isSubmitting}
-            startIcon={<X />}
           >
+            <X />
             Cancel Class
           </Button>
         </ConfirmDialog>

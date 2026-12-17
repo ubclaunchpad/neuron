@@ -9,7 +9,9 @@ Standard UI icons come from `lucide-react`.
 ## Where code lives
 
 - `src/app`: routes, layouts, and API entry points; keep route glue small.
-- `src/components/ui`: shared controls; `form`: form adapters; feature folders:
+- `src/components/ui`: canonical shared controls (the shadow
+  `src/components/primitives` folder is removed and its imports are banned); `form`: form adapters;
+  feature folders:
   domain UI and composition.
 - `src/server/api`: tRPC procedures and routers; `services`: domain operations.
 - `src/server/db`: schema, queries, and migrations; `jobs` and `emails`:

@@ -161,11 +161,9 @@ export default function PasswordResetForm() {
           )}
         </Button>
         <p className="text-center text-foreground">
-          <Button asChild variant="link" className="p-0">
-            <Link href="/auth/login">
-              <ChevronLeft className="me-1 h-4 w-4" />
-              <strong>Back to login</strong>
-            </Link>
+          <Button variant="link" render={<Link href="/auth/login" />}>
+            <ChevronLeft className="me-1 h-4 w-4" />
+            <strong>Back to login</strong>
           </Button>
         </p>
       </div>

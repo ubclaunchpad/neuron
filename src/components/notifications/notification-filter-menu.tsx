@@ -1,7 +1,9 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { ListFilter } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuRadioGroup,
@@ -30,15 +32,17 @@ export function NotificationFilterMenu({
 }: NotificationFilterMenuProps) {
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          tooltip="Filter"
-          aria-label="Filter notifications"
-          startIcon={<ListFilter />}
-        ></Button>
-      </DropdownMenuTrigger>
+      <SimpleTooltip content={"Filter"}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Filter notifications"
+          >
+            <ListFilter />
+          </Button>
+        </DropdownMenuTrigger>
+      </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuRadioGroup
           value={filter}

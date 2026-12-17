@@ -74,21 +74,21 @@ function DialogOverlay({
 function DialogContent({
   className,
   contentClassName,
+  padding = "default",
   children,
-  showCloseButton,
-  hideCloseButton = false,
+  showCloseButton = true,
   asChild = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   contentClassName?: string;
+  padding?: "default" | "none";
   showCloseButton?: boolean;
-  hideCloseButton?: boolean;
   asChild?: boolean;
 }) {
-  const shouldShowCloseButton = showCloseButton ?? !hideCloseButton;
   // The scroll padding keeps scrolled-into-view controls clear of a sticky footer
   const innerClassName = cn(
-    "relative grid max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto rounded-xl p-4 hide-scrollbar has-data-[slot=dialog-footer]:scroll-pb-20",
+    "relative grid max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-xl hide-scrollbar has-data-[slot=dialog-footer]:scroll-pb-20",
+    padding === "none" ? "gap-0 p-0" : "gap-4 p-4",
     contentClassName,
   );
   const content =
@@ -118,7 +118,7 @@ function DialogContent({
         {...props}
       >
         {content}
-        {shouldShowCloseButton && (
+        {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
             render={

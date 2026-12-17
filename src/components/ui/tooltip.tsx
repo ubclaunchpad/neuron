@@ -96,3 +96,23 @@ function TooltipContent({
 }
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+
+export function SimpleTooltip({
+  children,
+  content,
+  side = "top",
+  ...props
+}: Omit<React.ComponentProps<typeof TooltipContent>, "content"> & {
+  children: React.ReactElement;
+  content: React.ReactNode;
+}) {
+  if (content == null || content === false) return children;
+  return (
+    <Tooltip delayDuration={50}>
+      <TooltipTrigger render={children} />
+      <TooltipContent side={side} {...props}>
+        {content}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

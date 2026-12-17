@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { SchedulePageContext } from "@/components/schedule/schedule-page-context";
 import {
   Item,
@@ -50,14 +50,14 @@ export function ShiftItem({
       )}
     >
       {/* Button that covers the entire card */}
-      <Button
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open ${shift.className}`}
         aria-pressed={isSelected}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => handleOpen(shift.id)}
-      />
+      ></button>
 
       <ItemContent className="flex-row gap-4">
         <div

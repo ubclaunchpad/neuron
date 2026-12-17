@@ -19,6 +19,7 @@ const badgeVariants = cva(
           "flex h-5 min-w-5 items-center justify-center border-transparent bg-destructive/80 px-1.5 text-destructive-foreground shadow-xs",
         filter: "rounded border-transparent px-1 py-px font-medium",
         colored: "border-transparent",
+        "colored-outline": "bg-transparent",
       },
       color: {
         default: "",
@@ -31,6 +32,28 @@ const badgeVariants = cva(
         info: "bg-info-surface text-info-foreground",
       },
     },
+    compoundVariants: [
+      {
+        variant: "colored-outline",
+        color: "success",
+        class: "border-success bg-success-surface text-success-foreground",
+      },
+      {
+        variant: "colored-outline",
+        color: "warning",
+        class: "border-warning bg-warning-surface text-warning-foreground",
+      },
+      {
+        variant: "colored-outline",
+        color: "info",
+        class: "border-info bg-info-surface text-info-foreground",
+      },
+      {
+        variant: "colored-outline",
+        color: "error",
+        class: "border-destructive bg-destructive/10 text-destructive",
+      },
+    ],
     defaultVariants: { variant: "default", color: "default" },
   },
 );

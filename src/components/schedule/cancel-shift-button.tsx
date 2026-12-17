@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { ShiftStatus, type SingleShift } from "@/models/shift";
@@ -22,9 +22,9 @@ export function CancelShiftButton({
   return (
     <Button
       variant="destructive-outline"
-      startIcon={<X aria-hidden />}
       onClick={() => NiceModal.show(CancelShiftModal, { shift })}
     >
+      <X aria-hidden />
       Cancel
     </Button>
   );

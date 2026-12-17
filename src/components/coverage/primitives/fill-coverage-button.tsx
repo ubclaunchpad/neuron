@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertDialog } from "@/components/primitives/alert-dialog";
-import { Button } from "@/components/primitives/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+
+import { Button } from "@/components/ui/button";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { CoverageListItem } from "@/components/coverage/list/coverage-page-context";
 import { clientApi } from "@/trpc/client";
@@ -26,19 +27,23 @@ export function FillCoverageButton({
   }
 
   return (
-    <AlertDialog
-      alertTitle="Take this shift?"
-      alertDescription="You will be assigned to cover this shift. The requesting volunteer will be notified."
-      alertActionContent="Yes, take shift"
-      onAccept={() =>
-        fillCoverageRequest({
-          coverageRequestId: item.id,
-        })
-      }
+    <ConfirmDialog
+      title="Take this shift?"
+      description="You will be assigned to cover this shift. The requesting volunteer will be notified."
+      confirmLabel="Yes, take shift"
     >
-      <Button variant="default" className={className} pending={isPending}>
+      <Button
+        onClick={() =>
+          fillCoverageRequest({
+            coverageRequestId: item.id,
+          })
+        }
+        variant="default"
+        className={className}
+        pending={isPending}
+      >
         Take Shift
       </Button>
-    </AlertDialog>
+    </ConfirmDialog>
   );
 }

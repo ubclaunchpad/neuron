@@ -24,10 +24,8 @@ export default function UnverifiedPage() {
             We’ll email you once your account is approved.
             <br />
             Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
+            <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+              <strong>bwp@gmail.com</strong>
             </Button>{" "}
             if you have any questions.
           </p>

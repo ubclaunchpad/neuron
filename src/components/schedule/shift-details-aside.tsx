@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   AsideBody,
   AsideContainer,
@@ -12,7 +14,7 @@ import {
   AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { UserList } from "@/components/users/user-list";
 import { formatTimeRange, formatWeekdayDate } from "@/lib/date-format";
@@ -120,11 +122,15 @@ export function ShiftDetailsAside() {
                 {shift.class.location ? (
                   shift.class.locationType === "MeetingLink" ? (
                     <Button
-                      asChild
                       className="cursor-pointer"
                       variant="outline"
-                      href={shift.class.location as Route}
-                      target="_blank"
+                      render={
+                        <Link
+                          href={shift.class.location as Route}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      }
                     >
                       <Video /> Join Class
                     </Button>

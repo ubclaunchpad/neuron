@@ -1,4 +1,5 @@
 "use client";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 
 import { useEffect, useMemo } from "react";
 
@@ -153,25 +154,34 @@ export function ClassDetailsAside() {
             <StarClassButton classId={classData.id} />
           </WithPermission>
           <WithPermission permissions={{ permission: { classes: ["create"] } }}>
-            <Button variant="outline" asChild>
-              <Link
-                href={{
-                  pathname: "/classes/edit",
-                  query: { class: classData.id },
-                }}
-              >
-                <EditIcon />
-                <span>Edit</span>
-              </Link>
+            <Button
+              variant="outline"
+              render={
+                <Link
+                  href={{
+                    pathname: "/classes/edit",
+                    query: { class: classData.id },
+                  }}
+                />
+              }
+            >
+              <EditIcon />
+              <span>Edit</span>
             </Button>
           </WithPermission>
-          <PublishClassButton
-            classId={classData.id}
-            published={classData.published}
-            tooltip={
+          <SimpleTooltip
+            content={
               classData.published ? "Class already published" : undefined
             }
-          />
+          >
+            <PublishClassButton
+              classId={classData.id}
+              published={classData.published}
+              aria-label={
+                classData.published ? "Class already published" : undefined
+              }
+            ></PublishClassButton>
+          </SimpleTooltip>
           <DeleteClassButton
             classId={classData.id}
             classLabel={classData.name}

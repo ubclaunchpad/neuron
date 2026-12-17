@@ -59,7 +59,7 @@ export function ScheduleDateSelect({
           />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent padding="none" className="w-auto" align="start">
         <Calendar
           mode="single"
           required

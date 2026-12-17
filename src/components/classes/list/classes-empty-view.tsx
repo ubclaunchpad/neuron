@@ -39,16 +39,19 @@ export function ClassesEmptyView() {
       </EmptyHeader>
       <EmptyContent>
         {hasTerms ? (
-          <Button asChild variant="outline">
-            <Link
-              href={{
-                pathname: "classes/edit",
-                query: { term: selectedTermId },
-              }}
-            >
-              <Plus />
-              <span>Create Class</span>
-            </Link>
+          <Button
+            variant="outline"
+            render={
+              <Link
+                href={{
+                  pathname: "classes/edit",
+                  query: { term: selectedTermId },
+                }}
+              />
+            }
+          >
+            <Plus />
+            <span>Create Class</span>
           </Button>
         ) : (
           <Button

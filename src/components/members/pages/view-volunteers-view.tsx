@@ -1,6 +1,6 @@
-import { Avatar } from "@/components/primitives/avatar";
-import { Button as PrimitivesButton } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { UserAvatar } from "@/components/ui/avatar";
+
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -88,14 +88,14 @@ function ExportAvailabilityButton() {
   };
 
   return (
-    <PrimitivesButton
+    <Button
       variant="outline"
       onClick={() => void handleExport()}
       pending={isExporting}
-      startIcon={<DownloadIcon />}
     >
+      <DownloadIcon />
       Export as CSV
-    </PrimitivesButton>
+    </Button>
   );
 }
 
@@ -192,11 +192,7 @@ export function ViewVolunteerListItem({
   return (
     <ListItem
       leadingContent={
-        <Avatar
-          src={avatarSrc}
-          fallbackText={user.name}
-          className="size-10.5"
-        />
+        <UserAvatar src={avatarSrc} fallbackText={user.name} size="lg" />
       }
       mainContent={
         <>
@@ -225,8 +221,8 @@ export function ViewVolunteerListItem({
             </DropdownMenuTrigger>
 
             <DropdownMenuContent className="w-60" align="end">
-              <DropdownMenuLabel>User Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
+                <DropdownMenuLabel>User Actions</DropdownMenuLabel>
                 <DropdownMenuItem
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {

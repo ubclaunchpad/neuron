@@ -1,6 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import * as React from "react";
+import { Spinner } from "./spinner";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -16,22 +16,30 @@ const buttonVariants = cva(
           "border border-input bg-background text-destructive shadow-xs not-disabled:hover:bg-destructive/10 not-disabled:hover:text-destructive dark:bg-input/30 dark:not-disabled:hover:bg-destructive/20",
         outline:
           "border bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:not-disabled:hover:bg-input/50",
+        "outline-muted":
+          "border bg-background text-muted-foreground shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground not-disabled:hover:bg-secondary/80",
         ghost:
           "not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground dark:not-disabled:hover:bg-accent/50",
+        "ghost-muted":
+          "text-muted-foreground not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
+        "outline-primary":
+          "border border-primary bg-background shadow-xs not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground",
+        sidebar: "text-sidebar-foreground not-disabled:hover:bg-sidebar-accent",
         link: "text-secondary-foreground underline-offset-4 hover:underline",
       },
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
+        lg: "h-11 rounded-md px-6 has-[>svg]:px-4",
         icon: "size-9",
+        "icon-xs": "size-7",
         "icon-sm": "size-8",
         "icon-lg": "size-10",
       },
-      loading: {
-        true: "cursor-wait",
+      pending: {
+        true: "cursor-wait disabled:cursor-wait",
       },
     },
     compoundVariants: [{ variant: "link", class: "h-fit px-0 py-0" }],
@@ -46,37 +54,32 @@ function Button({
   className,
   variant,
   size,
-  loading,
+  pending = false,
+  disabled = false,
   type = "button",
-  asChild = false,
-  unstyled = false,
   render,
-  nativeButton = !asChild,
+  nativeButton = !render,
   children,
   ...props
 }: Omit<ButtonPrimitive.Props, "className" | "render"> &
   VariantProps<typeof buttonVariants> & {
     className?: string;
-    asChild?: boolean;
-    unstyled?: boolean;
+    pending?: boolean;
     render?: ButtonPrimitive.Props["render"];
   }) {
-  const childRender =
-    asChild && React.isValidElement(children) ? children : render;
-
   return (
     <ButtonPrimitive
-      type={asChild ? undefined : type}
+      type={nativeButton ? type : undefined}
       nativeButton={nativeButton}
       data-slot="button"
-      className={cn(
-        !unstyled && buttonVariants({ variant, size, loading }),
-        className,
-      )}
-      render={childRender}
+      disabled={disabled || pending}
+      data-pending={pending || undefined}
+      className={cn(buttonVariants({ variant, size, pending }), className)}
+      render={render}
       {...props}
     >
-      {asChild ? undefined : children}
+      {pending && <Spinner />}
+      {children}
     </ButtonPrimitive>
   );
 }

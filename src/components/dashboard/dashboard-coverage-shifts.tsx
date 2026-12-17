@@ -3,9 +3,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import { AlertDialog } from "@/components/primitives/alert-dialog";
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Item,
   ItemActions,
@@ -70,13 +70,13 @@ function DashboardCoverageItem({
       size="sm"
       className="gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent"
     >
-      <Button
+      <button
+        type="button"
         data-overlay
-        unstyled
         aria-label={`Open coverage request for ${item.shift.class.name}`}
         className="absolute inset-0 z-0 cursor-pointer"
         onClick={() => onOpen(item)}
-      />
+      ></button>
 
       <ItemContent className="flex-row gap-4">
         <div
@@ -106,20 +106,22 @@ function DashboardCoverageItem({
 
       <ItemActions className="ml-auto gap-2 relative z-10">
         {isOpen && !isMyRequest && (
-          <AlertDialog
-            alertTitle="Take this shift?"
-            alertDescription="You will be assigned to cover this shift. The requesting volunteer will be notified."
-            alertActionContent="Yes, take shift"
-            onAccept={() => fillCoverageRequest({ coverageRequestId: item.id })}
+          <ConfirmDialog
+            title="Take this shift?"
+            description="You will be assigned to cover this shift. The requesting volunteer will be notified."
+            confirmLabel="Yes, take shift"
           >
             <Button
+              onClick={() =>
+                fillCoverageRequest({ coverageRequestId: item.id })
+              }
               variant="outline"
               pending={isFilling}
-              startIcon={<Plus className="size-3.5" />}
             >
+              <Plus className="size-3.5" />
               Cover
             </Button>
-          </AlertDialog>
+          </ConfirmDialog>
         )}
 
         {isOpen && isMyRequest && (

@@ -4,6 +4,7 @@ import {
   getFormValues,
   type DirtyFields,
 } from "@/utils/formUtils";
+import { useFormState } from "react-hook-form";
 import { useCallback } from "react";
 import type {
   ScheduleEditSchemaInput,
@@ -18,9 +19,7 @@ export function useClassFormSubmit({
   onSubmit: (data: Record<string, unknown>) => void;
 }) {
   const { form, initial, isEditing } = useClassForm();
-  const {
-    formState: { dirtyFields },
-  } = form;
+  const { dirtyFields } = useFormState({ control: form.control });
 
   const getUpdatedScheduleValues = useCallback(
     (

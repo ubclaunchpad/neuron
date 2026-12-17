@@ -8,6 +8,7 @@ import {
 import ClassIcon from "@public/assets/icons/nav/classes.svg";
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { useClassForm } from "./class-form-provider";
+import { useFormState } from "react-hook-form";
 import { useRouter } from "next/navigation";
 
 export function ClassFormActions({
@@ -18,14 +19,14 @@ export function ClassFormActions({
   onSaveAndPublish: () => void;
 }) {
   const {
-    form: { formState },
+    form: { control },
     isClassPublished,
     isEditing,
     editingClassId,
   } = useClassForm();
   const router = useRouter();
-  const isDirty = formState.isDirty;
-  const classLabel = formState.defaultValues?.name ?? "this class";
+  const { isDirty, defaultValues } = useFormState({ control });
+  const classLabel = defaultValues?.name ?? "this class";
 
   const canPublish = !isEditing || !isClassPublished;
   const showSaveAndPublish = canPublish && isDirty;

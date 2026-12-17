@@ -110,7 +110,7 @@ export function SearchableSelect<
           className="justify-between"
         >
           {selectedItem ? selectedItem.label : placeholder}
-          <ChevronDownIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          <ChevronDownIcon className="opacity-50" />
         </Button>
       </PopoverTrigger>
 

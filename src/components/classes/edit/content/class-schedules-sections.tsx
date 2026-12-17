@@ -47,7 +47,14 @@ import {
   joinWithSeparators,
 } from "@/lib/schedule-fmt";
 import NiceModal from "@ebay/nice-modal-react";
-import { Calendar, Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Calendar,
+  Copy,
+  Ellipsis,
+  SquarePen,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 import { useFieldArray } from "react-hook-form";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
@@ -217,7 +224,7 @@ export function ClassSchedulesSection() {
                                 }
                                 aria-label="Edit schedule"
                               >
-                                <Pencil />
+                                <SquarePen />
                               </Button>
                             </SimpleTooltip>
                             <SimpleTooltip content={"Duplicate schedule"}>
@@ -249,7 +256,7 @@ export function ClassSchedulesSection() {
                                   handleEditSchedule(index, schedule)
                                 }
                               >
-                                <Pencil />
+                                <SquarePen />
                                 Edit
                               </DropdownMenuItem>
                               <DropdownMenuItem

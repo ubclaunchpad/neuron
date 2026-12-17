@@ -45,15 +45,15 @@ export default function DashboardPage() {
       </PageLayoutHeader>
 
       <PageLayoutContent>
-        <div className="p-9">
+        <div className="px-(--page-gutter) py-9">
           {user?.role === Role.volunteer ? (
             <VolunteerDashboard />
           ) : (
             user && (
-              <Empty className="m-9">
+              <Empty className="my-9">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <Hammer className="size-6" />
+                    <Hammer />
                   </EmptyMedia>
                   <EmptyTitle>Welcome back, {user.name}!</EmptyTitle>
                   <EmptyDescription>

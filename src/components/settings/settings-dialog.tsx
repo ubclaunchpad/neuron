@@ -80,7 +80,7 @@ export function SettingsDialog() {
       <DialogContent
         showCloseButton={false}
         padding="none"
-        className="sm:max-w-[min(calc(100vw-2rem),48rem)] md:h-[60vh] max-h-[85lvh] h-auto flex flex-col"
+        className="sm:max-w-[min(calc(100vw-2rem),48rem)] not-md:h-[calc(100dvh-2rem)] md:h-[60vh] md:max-h-[85lvh] flex flex-col"
         contentClassName="h-full overflow-hidden min-h-0 flex flex-col"
       >
         <Tabs

@@ -15,7 +15,8 @@ import { useAuth } from "@/providers/client-auth-provider";
 import NiceModal from "@ebay/nice-modal-react";
 import { useQueryState } from "nuqs";
 import { ReportIssueDialog } from "../report-issue-dialog";
-import { SettingsDialog, settingsTabParser } from "./settings-dialog";
+import { useSidebar } from "@/components/ui/sidebar";
+import { settingsTabParser } from "./settings-dialog";
 
 export function SettingsDropdown({
   children,
@@ -25,6 +26,7 @@ export function SettingsDropdown({
   className?: string;
 }) {
   const { user } = useAuth();
+  const { setOpenMobile } = useSidebar();
   const [, setSettingsTab] = useQueryState("settings", settingsTabParser);
   const handleLogout = async () => {
     await forceLogout();
@@ -42,7 +44,13 @@ export function SettingsDropdown({
               <UserCircle2 />
               <span>{user?.email}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void setSettingsTab("profile")}>
+            <DropdownMenuItem
+              onSelect={() => {
+                // The dialog lives outside the drawer so it survives this close.
+                setOpenMobile(false);
+                void setSettingsTab("profile");
+              }}
+            >
               <Settings />
               Settings
             </DropdownMenuItem>
@@ -62,7 +70,6 @@ export function SettingsDropdown({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsDialog />
     </>
   );
 }

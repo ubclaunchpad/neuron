@@ -30,9 +30,14 @@ using semantic tokens so themes stay coherent.
   than using `!` overrides.
 - Use `lucide-react` for standard UI icons; omit explicit sizes inside
   [Button](../../src/components/ui/button.tsx) and `Badge` so their SVG rules
-  size icons. Reserve `public/assets/icons/nav/*` for custom navigation glyphs.
+  size icons. Keep custom navigation glyphs in the sidebar and preserve brand artwork.
 - Inspect canonical typography, tokens, and control states on `/dev/ui` in
   development rather than duplicating measurements in docs or feature wrappers.
+
+[PageLayout](../../src/components/page-layout.tsx) sets the responsive
+`--page-gutter`. Apply `px-(--page-gutter)` once at each inset edge, including
+header controls and scrollable content. Keep full-width surfaces such as the
+calendar grid flush.
 
 ## Composition
 

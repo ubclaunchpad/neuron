@@ -1,5 +1,15 @@
 import { buildScheduleRuleFromRRule } from "./scheduleRule";
-import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  gt,
+  not,
+  between,
+  or,
+  eq,
+  inArray,
+  type SQL,
+} from "drizzle-orm";
 import { RRuleTemporal } from "rrule-temporal";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
@@ -20,6 +30,8 @@ import { buildSchedule, type ScheduleRule } from "@/models/schedule";
 import type { Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
 import {
+  blackout,
+  shift,
   course,
   term,
   instructorToSchedule,
@@ -425,11 +437,11 @@ export class ClassService implements IClassService {
       const term = await this.termService.getTerm(publication.termId, tx);
       if (publication.published) return;
 
-      const schedulesToPublish = await tx
-        .select()
-        .from(schedule)
-        .where(eq(schedule.courseId, classId))
-        .orderBy(asc(schedule.id));
+      const schedulesToPublish = await tx.query.schedule.findMany({
+        where: eq(schedule.courseId, classId),
+        orderBy: asc(schedule.id),
+        with: { blackouts: true },
+      });
       if (schedulesToPublish.length === 0) return;
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
@@ -455,6 +467,13 @@ export class ClassService implements IClassService {
         const durationMinutes = schedule.durationMinutes;
 
         for (const dt of occurrences) {
+          const date = dt.toPlainDate().toString();
+          if (
+            schedule.blackouts.some(
+              (h) => h.startsOn <= date && date <= h.endsOn,
+            )
+          )
+            continue;
           // store start/end times in UTC
           await this.shiftService.createShift(
             {
@@ -575,6 +594,7 @@ export class ClassService implements IClassService {
       with: {
         schedules: {
           with: {
+            blackouts: true,
             volunteers: true,
             instructors: true,
           },
@@ -681,6 +701,7 @@ export class ClassService implements IClassService {
         removedVolunteerUserIds,
         addedInstructorUserIds,
         removedInstructorUserIds,
+        holidays,
         ...scheduleUpdate
       } = updateSchedule;
       const originalSchedule = originalSchedulesById.get(id);
@@ -751,6 +772,31 @@ export class ClassService implements IClassService {
           "Failed to update schedule",
           "INTERNAL_SERVER_ERROR",
         );
+      }
+
+      if (holidays !== undefined) {
+        await tx.delete(blackout).where(eq(blackout.scheduleId, id));
+        await this.insertScheduleHolidays(tx, id, holidays);
+        if (holidays.length) {
+          const affected = await tx
+            .select({ shiftId: shift.id })
+            .from(shift)
+            .where(
+              and(
+                eq(shift.scheduleId, id),
+                not(shift.canceled),
+                gt(shift.startAt, Temporal.Now.instant()),
+                or(...holidays.map((h) => between(shift.date, h.from, h.to))),
+              ),
+            )
+            .orderBy(asc(shift.startAt));
+          for (const { shiftId } of affected) {
+            await this.shiftService.cancelShift(
+              { shiftId, cancelReason: "This class is not held on this date." },
+              tx,
+            );
+          }
+        }
       }
 
       // Insert volunteers to schedule
@@ -853,6 +899,21 @@ export class ClassService implements IClassService {
     return assignments;
   }
 
+  private async insertScheduleHolidays(
+    tx: Transaction,
+    scheduleId: string,
+    holidays: NonNullable<CreateScheduleInput["holidays"]>,
+  ) {
+    if (holidays.length)
+      await tx.insert(blackout).values(
+        holidays.map(({ from, to }) => ({
+          scheduleId,
+          startsOn: from,
+          endsOn: to,
+        })),
+      );
+  }
+
   private async insertSchedules(
     tx: Transaction,
     courseId: string,
@@ -867,6 +928,7 @@ export class ClassService implements IClassService {
         localEndTime,
         localStartTime,
         rule,
+        holidays,
         ...scheduleData
       } = scheduleCreate;
 
@@ -902,6 +964,7 @@ export class ClassService implements IClassService {
         );
       }
 
+      await this.insertScheduleHolidays(tx, row.id, holidays ?? []);
       // Insert volunteers to schedule
       if (volunteerUserIds.length > 0) {
         await this.ensureUsersAreRole(tx, Role.volunteer, volunteerUserIds);

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScheduleAdvancedDatesSection } from "./content/schedule-advanced-dates-section";
 import { ScheduleRecurrenceFields } from "./content/schedule-recurrence-fields";
+import { ScheduleHolidaysSection } from "./content/schedule-holidays-section";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
 import {
   scheduleEditSchemaFor,
@@ -31,10 +32,12 @@ export const ScheduleFormDialog = NiceModal.create(
   ({
     initial,
     isEditing,
+    published = false,
     termDates,
   }: {
     initial: ScheduleEditSchemaInput;
     isEditing?: boolean;
+    published?: boolean;
     termDates?: TermDates;
   }) => {
     const modal = useModal();
@@ -108,6 +111,11 @@ export const ScheduleFormDialog = NiceModal.create(
               </div>
               <FieldSeparator />
               <ScheduleUsersSection control={control} />
+              <FieldSeparator />
+              <ScheduleHolidaysSection
+                control={control}
+                published={published}
+              />{" "}
               <FieldSeparator />
               <ScheduleAdvancedDatesSection
                 control={control}

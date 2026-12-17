@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { user, volunteer, term, course } from "@/server/db/schema";
+import { user, volunteer, term, course, shift } from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";
 import type { IClassService } from "@/server/services/entity/classService";
@@ -134,6 +134,86 @@ describe("ClassService", () => {
 
     return { termId, classId };
   }
+
+  it("limits holiday exclusions and cancellations to one schedule", async () => {
+    scope.mockSession.setAsAdmin({ id: instructorId });
+    const termId = await termService.createTerm({
+      name: randomUUID(),
+      startDate: "2099-01-01",
+      endDate: "2099-01-31",
+      holidays: [{ startsOn: "2099-01-19", endsOn: "2099-01-19" }],
+    });
+    createdTermIds.push(termId);
+    const first = { from: "2099-01-04", to: "2099-01-05" };
+    const classId = await classService.createClass({
+      termId,
+      name: randomUUID(),
+      category: "literacy",
+      schedules: [10, 14].map((hour) => ({
+        localStartTime: Temporal.PlainTime.from({ hour }),
+        localEndTime: Temporal.PlainTime.from({ hour: hour + 1 }),
+        volunteerUserIds: [],
+        instructorUserIds: [instructorId],
+        preferredVolunteerCount: 1,
+        rule: { type: "weekly", weekday: "MO", interval: 1 },
+        holidays: hour === 10 ? [first] : [],
+      })),
+    });
+    createdClassIds.push(classId);
+    await classService.publishClass(classId);
+    const { schedules } = await classService.getClass(classId);
+    const morning = schedules.find((s) => s.holidays?.length)!;
+    expect(morning.holidays).toEqual([first]);
+    const update = (holidays: (typeof first)[]) =>
+      classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: morning.id,
+            holidays,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+    await update([{ from: "2099-01-12", to: "2099-01-12" }]);
+    await update([]);
+    const rows = await scope.db
+      .select({
+        date: shift.date,
+        canceled: shift.canceled,
+        schedule: shift.scheduleId,
+      })
+      .from(shift)
+      .where(eq(shift.courseId, classId))
+      .orderBy(shift.date);
+    expect(
+      rows
+        .filter((r) => r.schedule === morning.id)
+        .map((r) => [r.date, r.canceled]),
+    ).toEqual([
+      ["2099-01-12", true],
+      ["2099-01-26", false],
+    ]);
+    expect(
+      rows
+        .filter((r) => r.schedule !== morning.id)
+        .map((r) => [r.date, r.canceled]),
+    ).toEqual([
+      ["2099-01-05", false],
+      ["2099-01-12", false],
+      ["2099-01-26", false],
+    ]);
+    expect(
+      (await classService.getClass(classId)).schedules.find(
+        (s) => s.id === morning.id,
+      )?.holidays,
+    ).toEqual([]);
+  });
 
   describe("class creation", () => {
     it("should allow creating a non-exercise class without levels", async () => {

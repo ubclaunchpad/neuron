@@ -1,18 +1,14 @@
 "use client";
 
 import { ArrayController } from "@/components/form/utils/ArrayController";
-import { DateRangeInput } from "@/components/ui/date-input";
 import {
-  Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import { Button } from "@/components/ui/button";
-import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
-import { Plus, Trash2 } from "lucide-react";
+import { HolidayRow, AddHolidayButton } from "@/components/classes/holiday-row";
 import { Controller, type FieldErrors } from "react-hook-form";
 import type { TermEditSchemaInput } from "../schema";
 import { useTermForm } from "../term-form-provider";
@@ -39,63 +35,18 @@ export function TermHolidaysSection() {
                   key={value.key}
                   name={`holidays.${index}`}
                   control={form.control}
-                  render={({
-                    field: { value, onChange, ...field },
-                    fieldState,
-                  }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <div className="flex items-center gap-2">
-                        <DateRangeInput
-                          value={{
-                            from: isoDateToJSDate(value!.from),
-                            to: isoDateToJSDate(value!.to),
-                          }}
-                          onChange={(dateRange) =>
-                            onChange({
-                              // Keep the saved row's id so the edit updates it.
-                              ...value,
-                              from: jsDateToIsoDate(dateRange?.from),
-                              to: jsDateToIsoDate(dateRange?.to),
-                            })
-                          }
-                          className="min-w-0 flex-1"
-                          aria-label={`Holiday ${index + 1}`}
-                          aria-invalid={fieldState.invalid}
-                          {...field}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost-muted"
-                          size="icon"
-                          aria-label={`Remove holiday ${index + 1}`}
-                          onClick={() => remove(index)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                      <FieldError
-                        errors={
-                          fullErrors.holidays?.[index]?.root ??
-                          fullErrors.holidays?.[index]?.from ??
-                          fullErrors.holidays?.[index]?.to
-                        }
-                      />
-                    </Field>
+                  render={({ field, fieldState }) => (
+                    <HolidayRow
+                      index={index}
+                      field={field}
+                      invalid={fieldState.invalid}
+                      remove={remove}
+                      errors={fullErrors.holidays?.[index]}
+                    />
                   )}
                 />
               ))}
-
-              <div className="flex justify-start">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => append({ from: "", to: "" })}
-                >
-                  <Plus />
-                  Add holiday
-                </Button>
-              </div>
+              <AddHolidayButton onClick={() => append({ from: "", to: "" })} />
             </FieldGroup>
             <FieldError
               errors={

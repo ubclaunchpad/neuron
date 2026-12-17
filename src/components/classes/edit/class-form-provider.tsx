@@ -7,7 +7,10 @@ import {
   type ClassEditSchemaInput,
   type ClassEditSchemaOutput,
 } from "./schema";
-import { useClassFormSubmit } from "./hooks/use-class-form-submit";
+import {
+  useClassFormSubmit,
+  type ClassSubmit,
+} from "./hooks/use-class-form-submit";
 
 const ClassFormContext = createContext<{
   form: UseFormReturn<ClassEditSchemaInput, any, ClassEditSchemaOutput>;
@@ -30,7 +33,7 @@ export function ClassFormProvider({
   children,
 }: {
   initial: ClassEditSchemaInput;
-  onSubmit: (data: Record<string, unknown>) => void;
+  onSubmit: ClassSubmit;
   isClassPublished: boolean;
   isEditing: boolean;
   editingClassId?: string;
@@ -64,7 +67,7 @@ function ClassFormWrapper({
   onSubmit,
   children,
 }: {
-  onSubmit: (data: Record<string, unknown>) => void;
+  onSubmit: ClassSubmit;
   children: React.ReactNode;
 }) {
   const { form } = useClassForm();

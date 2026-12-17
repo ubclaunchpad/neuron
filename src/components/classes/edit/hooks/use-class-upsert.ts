@@ -1,7 +1,7 @@
 import type { CreateClassInput, UpdateClassInput } from "@/models/api/class";
 import type { SingleClass } from "@/models/class";
 import type { Term } from "@/models/term";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { ClassFormValues } from "../schema";
 import { useImageUpload } from "@/hooks/use-image-upload";
@@ -19,14 +19,15 @@ export function useClassUpsert({
   currentTerm?: Term;
   queryTermId: string | null;
 }) {
-  const [isPending, setIsSubmitting] = useState(false);
+  const [pending, setPending] = useState<"save" | "publish" | null>(null);
   const [isSaved, setIsSaved] = useState(false);
-  const saveAndPublishRef = useRef(false);
   const router = useRouter();
 
   // Navigate after the editor has removed its unsaved-changes listeners.
   useEffect(() => {
-    if (isSaved) router.back();
+    if (!isSaved) return;
+    if (window.history.length > 1) router.back();
+    else router.replace("/classes");
   }, [isSaved, router]);
 
   const { createClass, updateClass, publishClass } = useClassMutations();
@@ -68,34 +69,45 @@ export function useClassUpsert({
     return createdId;
   };
 
-  const onSubmit = async (data: ClassFormValues) => {
+  const onSubmit = async (
+    data: ClassFormValues,
+    publish: boolean,
+    dirty: boolean,
+  ) => {
+    if (isSaved || pending) return;
+    setPending(publish ? "publish" : "save");
     try {
-      setIsSubmitting(true);
-      const classId = await submitHandler(data);
-
-      if (saveAndPublishRef.current) {
-        await publishClass({ classId });
+      const classId =
+        editingClass && !dirty ? editingClass.id : await submitHandler(data);
+      if (publish) {
+        try {
+          await publishClass({ classId });
+        } catch {
+          toast.error(
+            dirty
+              ? "Draft saved, but publishing failed. Reopen the draft to retry."
+              : "Publishing failed. Try again.",
+          );
+          if (!dirty) return;
+          // Leave the saved draft just as Save draft does, avoiding duplicate creates on retry.
+          setIsSaved(true);
+          return;
+        }
       }
+      toast.success(
+        publish
+          ? "Class published."
+          : editingClass?.published
+            ? "Class saved."
+            : "Draft saved.",
+      );
       setIsSaved(true);
     } catch (e) {
-      const message = e instanceof Error ? e.message : undefined;
-      toast.error(
-        message || `Failed to ${isEditing ? "update" : "create"} class.`,
-      );
+      toast.error(e instanceof Error ? e.message : "Failed to save class.");
     } finally {
-      saveAndPublishRef.current = false;
-      setIsSubmitting(false);
+      setPending(null);
     }
   };
 
-  const handleSaveAndPublish = () => {
-    saveAndPublishRef.current = true;
-  };
-
-  return {
-    onSubmit,
-    isPending,
-    isSaved,
-    handleSaveAndPublish,
-  };
+  return { onSubmit, pending, isSaved };
 }

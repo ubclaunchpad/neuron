@@ -177,6 +177,7 @@ export function ClassDetailsAside() {
             <PublishClassButton
               classId={classData.id}
               published={classData.published}
+              hasSchedules={scheduleViews.length > 0}
               aria-label={
                 classData.published ? "Class already published" : undefined
               }

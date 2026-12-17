@@ -17,7 +17,6 @@
   "shadcn/no-restyle": [
     "src/app/(authorized)/members/page.tsx",
     "src/components/app-navbar.tsx",
-    "src/components/classes/edit/class-form-actions.tsx",
     "src/components/classes/edit/content/class-schedules-sections.tsx",
     "src/components/classes/list/class-list-skeleton.tsx",
     "src/components/classes/list/class-list-view.tsx",

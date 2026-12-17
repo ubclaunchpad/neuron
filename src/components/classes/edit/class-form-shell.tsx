@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { useFormState } from "react-hook-form";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { usePublicConfig } from "@/lib/public-config";
@@ -47,14 +48,12 @@ export function ClassEditShell({
     editingClass?.termId ??
     (!queryTermId || queryTermId === "current" ? currentTerm?.id : queryTermId);
 
-  const { onSubmit, isPending, isSaved, handleSaveAndPublish } = useClassUpsert(
-    {
-      isEditing,
-      editingClass,
-      currentTerm,
-      queryTermId,
-    },
-  );
+  const { onSubmit, pending, isSaved } = useClassUpsert({
+    isEditing,
+    editingClass,
+    currentTerm,
+    queryTermId,
+  });
 
   return (
     <ClassFormProvider
@@ -68,9 +67,8 @@ export function ClassEditShell({
       <ClassEditorLayout
         isEditing={isEditing}
         isLoading={isLoading}
-        isPending={isPending}
         isSaved={isSaved}
-        handleSaveAndPublish={handleSaveAndPublish}
+        pending={pending}
       />
     </ClassFormProvider>
   );
@@ -79,21 +77,22 @@ export function ClassEditShell({
 function ClassEditorLayout({
   isEditing,
   isLoading,
-  isPending,
   isSaved,
-  handleSaveAndPublish,
+  pending,
 }: {
   isEditing: boolean;
   isLoading: boolean;
-  isPending: boolean;
   isSaved: boolean;
-  handleSaveAndPublish: () => void;
+  pending: "save" | "publish" | null;
 }) {
   const {
     form: { control },
+    isClassPublished,
   } = useClassForm();
   const { isDirty } = useFormState({ control });
-  const guard = useUnsavedChangesGuard(!isSaved && (isDirty || isPending));
+  const guard = useUnsavedChangesGuard(
+    !isSaved && (isDirty || pending !== null),
+  );
 
   return (
     <PageLayout>
@@ -125,10 +124,15 @@ function ClassEditorLayout({
             {isEditing ? "Edit Class" : "Create Class"}
           </PageLayoutHeaderTitle>
           {!isLoading && (
-            <ClassFormActions
-              isPending={isPending}
-              onSaveAndPublish={handleSaveAndPublish}
-            />
+            <>
+              <Badge
+                variant="compact"
+                color={isClassPublished ? "success" : "warning"}
+              >
+                {isClassPublished ? "Published" : "Draft"}
+              </Badge>
+              <ClassFormActions isSaved={isSaved} pending={pending} />
+            </>
           )}
         </PageLayoutHeaderContent>
       </PageLayoutHeader>

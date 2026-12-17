@@ -168,8 +168,8 @@ export const TermFormDialog = NiceModal.create(
                 <DialogTitle>{editing ? "Edit term" : "New term"}</DialogTitle>
                 {(!editing || termData) && (
                   <Badge
-                    variant={published ? "colored-outline" : "colored"}
-                    color={published ? "success" : "muted"}
+                    variant="compact"
+                    color={published ? "success" : "warning"}
                   >
                     {published ? "Published" : "Draft"}
                   </Badge>

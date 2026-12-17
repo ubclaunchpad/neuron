@@ -40,11 +40,14 @@ export function DeleteClassButton({
         confirmVariant="destructive"
       >
         <Button
+          {...props}
           variant="destructive-outline"
           className={className}
           pending={isPending}
-          onClick={() => deleteClass({ classId })}
-          {...props}
+          onClick={(event) => {
+            props.onClick?.(event);
+            if (!event.defaultPrevented) deleteClass({ classId });
+          }}
         >
           <Trash2 />
           <span

@@ -1,85 +1,82 @@
-import { BookOpen } from "lucide-react";
-import { SimpleTooltip } from "@/components/ui/tooltip";
-import { DeleteClassButton } from "@/components/classes/primitives/delete-class-button";
-import { Button } from "@/components/ui/button";
-import {
-  ButtonGroup,
-  ButtonGroupSeparator,
-} from "@/components/ui/button-group";
-import { PublishClassButton } from "../primitives/publish-class-button";
-import { useClassForm } from "./class-form-provider";
-import { useFormState } from "react-hook-form";
+import { useIsMutating } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
+import { clientApi } from "@/trpc/client";
+import { DisabledPublishButton } from "../primitives/disabled-publish-button";
+import { useFormState, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { WithPermission } from "@/components/utils/with-permission";
+import { DeleteClassButton } from "../primitives/delete-class-button";
+import { useClassForm } from "./class-form-provider";
 
 export function ClassFormActions({
-  isPending,
-  onSaveAndPublish,
+  pending,
+  isSaved,
 }: {
-  isPending: boolean;
-  onSaveAndPublish: () => void;
+  isSaved: boolean;
+  pending: "save" | "publish" | null;
 }) {
   const {
     form: { control },
     isClassPublished,
-    isEditing,
     editingClassId,
   } = useClassForm();
   const router = useRouter();
-  const { isDirty, defaultValues } = useFormState({ control });
-  const classLabel = defaultValues?.name ?? "this class";
-
-  const canPublish = !isEditing || !isClassPublished;
-  const showSaveAndPublish = canPublish && isDirty;
-  const showPublishOnlyButton = !showSaveAndPublish;
-
+  const { isDirty, defaultValues, isSubmitting } = useFormState({ control });
+  const hasSchedules = useWatch({
+    control,
+    name: "schedules",
+    compute: (schedules) => schedules.length > 0,
+  });
+  const publishLabel =
+    editingClassId && !isDirty ? "Publish" : "Save & publish";
+  const deleting =
+    useIsMutating({ mutationKey: getMutationKey(clientApi.class.delete) }) > 0;
+  const busy = deleting || isSaved || isSubmitting || pending !== null;
   return (
-    <ButtonGroup className="self-justify-end">
-      <ButtonGroup>
-        {showSaveAndPublish && (
-          <SimpleTooltip content={"Save and publish"}>
+    <div className="self-justify-end ml-auto flex flex-wrap items-center justify-end gap-2">
+      {editingClassId && (
+        <SimpleTooltip content="Delete class">
+          <DeleteClassButton
+            size="icon-sm"
+            classId={editingClassId}
+            classLabel={defaultValues?.name ?? "this class"}
+            disabled={busy}
+            onSuccess={() => router.push("/classes")}
+            aria-label="Delete class"
+          />
+        </SimpleTooltip>
+      )}
+      <Button
+        type="submit"
+        size="sm"
+        variant={isClassPublished ? "default" : "outline"}
+        pending={pending === "save"}
+        disabled={busy || !isDirty}
+      >
+        {isClassPublished ? "Save" : "Save draft"}
+      </Button>
+      {!isClassPublished && (
+        <WithPermission permissions={{ permission: { classes: ["create"] } }}>
+          {hasSchedules ? (
             <Button
               type="submit"
-              variant="outline"
-              size="icon-sm"
-              pending={isPending}
-              onClick={onSaveAndPublish}
-              aria-label={"Save and publish"}
+              name="intent"
+              value="publish"
+              size="sm"
+              pending={pending === "publish"}
+              disabled={busy}
             >
-              <BookOpen />
-              <span className="sr-only">Save and publish</span>
+              {publishLabel}
             </Button>
-          </SimpleTooltip>
-        )}
-        {showPublishOnlyButton && (
-          <SimpleTooltip content={isClassPublished ? "Published" : "Publish"}>
-            <PublishClassButton
-              variant="outline"
-              size="icon-sm"
-              pending={isPending}
-              published={isClassPublished}
-              classId={editingClassId!}
-              aria-label={isClassPublished ? "Published" : "Publish"}
-            ></PublishClassButton>
-          </SimpleTooltip>
-        )}
-        {isEditing && (
-          <SimpleTooltip content={"Delete"}>
-            <DeleteClassButton
-              size="icon-sm"
-              classId={editingClassId!}
-              classLabel={classLabel}
-              onSuccess={() => router.push("/classes")}
-              aria-label={"Delete"}
-            ></DeleteClassButton>
-          </SimpleTooltip>
-        )}
-      </ButtonGroup>
-      <ButtonGroupSeparator />
-      <ButtonGroup>
-        <Button type="submit" size="sm" pending={isPending} disabled={!isDirty}>
-          Save
-        </Button>
-      </ButtonGroup>
-    </ButtonGroup>
+          ) : (
+            <DisabledPublishButton size="sm">
+              {publishLabel}
+            </DisabledPublishButton>
+          )}
+        </WithPermission>
+      )}
+    </div>
   );
 }

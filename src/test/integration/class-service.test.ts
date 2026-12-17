@@ -1,7 +1,14 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { user, volunteer, term, course } from "@/server/db/schema";
+import {
+  user,
+  volunteer,
+  term,
+  course,
+  schedule,
+  shift,
+} from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";
 import type { IClassService } from "@/server/services/entity/classService";
@@ -134,6 +141,54 @@ describe("ClassService", () => {
 
     return { termId, classId };
   }
+
+  async function createUnscheduledClass(termId: string) {
+    const classId = await classService.createClass({
+      termId,
+      name: "Unscheduled class",
+      category: "Literacy",
+      schedules: [],
+    });
+    createdClassIds.push(classId);
+
+    return classId;
+  }
+
+  it("publishes only scheduled drafts in a mixed batch", async () => {
+    const { termId, classId } = await createTermAndClass();
+    const draftId = await createUnscheduledClass(termId);
+    await classService.publishAllClasses();
+    const shifts = await scope.db
+      .select({ classId: schedule.courseId })
+      .from(shift)
+      .innerJoin(schedule, eq(schedule.id, shift.scheduleId))
+      .where(inArray(schedule.courseId, [classId, draftId]));
+    expect(shifts).toEqual([{ classId }]);
+    const rows = await scope.db
+      .select({ id: course.id, published: course.published })
+      .from(course)
+      .where(eq(course.termId, termId));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: classId, published: true },
+        { id: draftId, published: false },
+      ]),
+    );
+  });
+
+  it("rejects publishing a class without schedules and keeps it a draft", async () => {
+    const { termId } = await createTermAndClass();
+    const classId = await createUnscheduledClass(termId);
+    await expect(classService.publishClass(classId)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Add at least one schedule before publishing this class.",
+    });
+    const [saved] = await scope.db
+      .select({ published: course.published })
+      .from(course)
+      .where(eq(course.id, classId));
+    expect(saved?.published).toBe(false);
+  });
 
   describe("class creation", () => {
     it("should allow creating a non-exercise class without levels", async () => {

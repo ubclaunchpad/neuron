@@ -1,7 +1,7 @@
 import type { CreateClassInput, UpdateClassInput } from "@/models/api/class";
 import type { SingleClass } from "@/models/class";
 import type { Term } from "@/models/term";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { ClassFormValues } from "../schema";
 import { useImageUpload } from "@/hooks/use-image-upload";
@@ -20,8 +20,14 @@ export function useClassUpsert({
   queryTermId: string | null;
 }) {
   const [isPending, setIsSubmitting] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const saveAndPublishRef = useRef(false);
   const router = useRouter();
+
+  // Navigate after the editor has removed its unsaved-changes listeners.
+  useEffect(() => {
+    if (isSaved) router.back();
+  }, [isSaved, router]);
 
   const { createClass, updateClass, publishClass } = useClassMutations();
   const { uploadImage } = useImageUpload();
@@ -70,7 +76,7 @@ export function useClassUpsert({
       if (saveAndPublishRef.current) {
         await publishClass({ classId });
       }
-      router.back();
+      setIsSaved(true);
     } catch (e) {
       const message = e instanceof Error ? e.message : undefined;
       toast.error(
@@ -89,6 +95,7 @@ export function useClassUpsert({
   return {
     onSubmit,
     isPending,
+    isSaved,
     handleSaveAndPublish,
   };
 }

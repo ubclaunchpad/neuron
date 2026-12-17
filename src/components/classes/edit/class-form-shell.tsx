@@ -47,12 +47,14 @@ export function ClassEditShell({
     editingClass?.termId ??
     (!queryTermId || queryTermId === "current" ? currentTerm?.id : queryTermId);
 
-  const { onSubmit, isPending, handleSaveAndPublish } = useClassUpsert({
-    isEditing,
-    editingClass,
-    currentTerm,
-    queryTermId,
-  });
+  const { onSubmit, isPending, isSaved, handleSaveAndPublish } = useClassUpsert(
+    {
+      isEditing,
+      editingClass,
+      currentTerm,
+      queryTermId,
+    },
+  );
 
   return (
     <ClassFormProvider
@@ -67,6 +69,7 @@ export function ClassEditShell({
         isEditing={isEditing}
         isLoading={isLoading}
         isPending={isPending}
+        isSaved={isSaved}
         handleSaveAndPublish={handleSaveAndPublish}
       />
     </ClassFormProvider>
@@ -77,18 +80,20 @@ function ClassEditorLayout({
   isEditing,
   isLoading,
   isPending,
+  isSaved,
   handleSaveAndPublish,
 }: {
   isEditing: boolean;
   isLoading: boolean;
   isPending: boolean;
+  isSaved: boolean;
   handleSaveAndPublish: () => void;
 }) {
   const {
     form: { control },
   } = useClassForm();
   const { isDirty } = useFormState({ control });
-  const guard = useUnsavedChangesGuard(isDirty || isPending);
+  const guard = useUnsavedChangesGuard(!isSaved && (isDirty || isPending));
 
   return (
     <PageLayout>

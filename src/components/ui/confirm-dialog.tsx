@@ -20,7 +20,7 @@ type ConfirmableChildProps = {
   ref?: React.Ref<HTMLElement>;
 };
 
-type ConfirmDialogProps = {
+export type ConfirmProps = {
   children: React.ReactElement<ConfirmableChildProps>;
   title: React.ReactNode;
   description: React.ReactNode;
@@ -36,16 +36,14 @@ type BaseUIClickEvent = React.MouseEvent<HTMLElement> & {
 /**
  * Intercepts a child's click and re-dispatches a fresh click only after the
  * user confirms. Re-dispatching preserves the child's original click handler,
- * default browser behavior, and normal event bubbling.
+ * default browser behavior, and normal event bubbling. Shared by the dialog
+ * and popover confirmations so they differ only in surface.
  */
-export function ConfirmDialog({
-  children,
-  title,
-  description,
-  confirmLabel = "Yes",
-  cancelLabel = "No",
-  confirmVariant = "default",
-}: ConfirmDialogProps) {
+export function useConfirmableTrigger(
+  children: React.ReactElement<ConfirmableChildProps>,
+  /** Extra props for the trigger, e.g. ARIA state derived from `open`. */
+  getTriggerProps?: (open: boolean) => Record<string, unknown>,
+) {
   const [open, setOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLElement>(null);
   const replayingClickRef = React.useRef(false);
@@ -62,12 +60,13 @@ export function ConfirmDialog({
       event.stopPropagation();
       event.nativeEvent.stopImmediatePropagation();
       event.preventBaseUIHandler?.();
-      setOpen(true);
+      // Toggles, so pressing the trigger again dismisses a popover.
+      setOpen((current) => !current);
     },
     [originalOnClick],
   );
 
-  const handleConfirm = React.useCallback(() => {
+  const confirm = React.useCallback(() => {
     const trigger = triggerRef.current;
     if (!trigger) return;
 
@@ -80,9 +79,27 @@ export function ConfirmDialog({
 
   // Base UI merges the child's ref, including React 19 callback cleanup.
   const trigger = useRender({
-    render: React.cloneElement(children, { onClick: handleChildClick }),
+    render: React.cloneElement(children, {
+      ...getTriggerProps?.(open),
+      onClick: handleChildClick,
+    }),
     ref: triggerRef,
   });
+
+  return { trigger, triggerRef, open, setOpen, confirm };
+}
+
+/** Blocking confirmation for page-level actions. Inside a dialog, prefer
+ * ConfirmPopover so confirmations don't stack a second dialog. */
+export function ConfirmDialog({
+  children,
+  title,
+  description,
+  confirmLabel = "Yes",
+  cancelLabel = "No",
+  confirmVariant = "default",
+}: ConfirmProps) {
+  const { trigger, open, setOpen, confirm } = useConfirmableTrigger(children);
 
   return (
     <>
@@ -95,7 +112,7 @@ export function ConfirmDialog({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
-            <AlertDialogAction variant={confirmVariant} onClick={handleConfirm}>
+            <AlertDialogAction variant={confirmVariant} onClick={confirm}>
               {confirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>

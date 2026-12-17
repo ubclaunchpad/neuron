@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { X, Plus, CircleX } from "lucide-react";
+import { Plus, CircleX, Trash2 } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,6 @@ import {
   FieldSeparator,
 } from "@/components/ui/field";
 import { DatePicker, DateRangePicker } from "@/components/ui/date-input";
-import { ButtonGroup } from "@/components/ui/button-group";
 import {
   Select,
   SelectTrigger,
@@ -60,6 +59,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import {
   Popover,
   PopoverTrigger,
@@ -113,17 +113,20 @@ function TermForm() {
           <Field>
             <Label htmlFor={`${id}-holiday`}>Holidays</Label>
             {holiday ? (
-              <ButtonGroup>
-                <DateRangePicker id={`${id}-holiday`} />
+              <div className="flex items-center gap-2">
+                <DateRangePicker
+                  id={`${id}-holiday`}
+                  className="min-w-0 flex-1"
+                />
                 <Button
-                  variant="outline"
+                  variant="ghost-muted"
                   size="icon"
                   aria-label="Remove holiday"
                   onClick={() => setHoliday(false)}
                 >
-                  <X />
+                  <Trash2 />
                 </Button>
-              </ButtonGroup>
+              </div>
             ) : (
               <div className="flex justify-start">
                 <Button variant="outline" onClick={() => setHoliday(true)}>
@@ -595,6 +598,19 @@ export function CatalogueClient() {
                 </DialogHeader>
                 <TermForm />
                 <DialogFooter>
+                  <ConfirmPopover
+                    title="Unpublish this term?"
+                    description="Confirms in place, without stacking a second dialog."
+                    confirmLabel="Unpublish"
+                  >
+                    <Button
+                      variant="outline"
+                      className="sm:mr-auto"
+                      onClick={() => setConfirmed(confirmed + 1)}
+                    >
+                      Popover confirm ({confirmed})
+                    </Button>
+                  </ConfirmPopover>
                   <DialogClose render={<Button variant="outline" />}>
                     Close
                   </DialogClose>

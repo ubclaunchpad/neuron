@@ -107,7 +107,7 @@ export function SearchableSelect<
           disabled={disabled}
           aria-invalid={ariaInvalidBool}
           aria-labelledby={id}
-          className="justify-between"
+          className="justify-between text-base sm:text-sm"
         >
           {selectedItem ? selectedItem.label : placeholder}
           <ChevronDownIcon className="opacity-50" />

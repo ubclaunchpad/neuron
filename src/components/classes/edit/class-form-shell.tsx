@@ -134,7 +134,7 @@ function ClassEditorLayout({
       </PageLayoutHeader>
 
       <PageLayoutContent>
-        <div className="flex flex-col gap-8 px-(--page-gutter) pt-4 pb-9">
+        <div className="flex flex-col gap-8 px-(--page-gutter) pt-0 pb-9">
           {isLoading ? (
             <ClassFormShellSkeleton />
           ) : (

@@ -409,7 +409,14 @@ export class ClassService implements IClassService {
     });
   }
 
-  async publishClass(classId: string): Promise<void> {
+  publishClass(classId: string): Promise<void> {
+    return this.publishDraft(classId, "direct");
+  }
+
+  private async publishDraft(
+    classId: string,
+    mode: "direct" | "bulk",
+  ): Promise<void> {
     return await this.db.transaction(async (tx: Transaction) => {
       const [publication] = await tx
         .select({ published: course.published, termId: course.termId })
@@ -430,6 +437,8 @@ export class ClassService implements IClassService {
         .where(eq(schedule.courseId, classId))
         .orderBy(asc(schedule.id));
       if (schedulesToPublish.length === 0) {
+        // A draft can lose its last schedule between batch selection and the row lock.
+        if (mode === "bulk") return;
         throw new NeuronError(
           "Add at least one schedule before publishing this class.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -529,7 +538,7 @@ export class ClassService implements IClassService {
     if (courseIds.length === 0) return;
 
     const outcomes = await Promise.allSettled(
-      courseIds.map(({ id }) => this.publishClass(id)),
+      courseIds.map(({ id }) => this.publishDraft(id, "bulk")),
     );
     const failures = rejectionReasons(outcomes);
     if (failures.length > 0) {

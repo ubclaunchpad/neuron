@@ -1,7 +1,14 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { user, volunteer, term, course } from "@/server/db/schema";
+import {
+  user,
+  volunteer,
+  term,
+  course,
+  schedule,
+  shift,
+} from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";
 import type { IClassService } from "@/server/services/entity/classService";
@@ -151,6 +158,12 @@ describe("ClassService", () => {
     const { termId, classId } = await createTermAndClass();
     const draftId = await createUnscheduledClass(termId);
     await classService.publishAllClasses();
+    const shifts = await scope.db
+      .select({ classId: schedule.courseId })
+      .from(shift)
+      .innerJoin(schedule, eq(schedule.id, shift.scheduleId))
+      .where(inArray(schedule.courseId, [classId, draftId]));
+    expect(shifts).toEqual([{ classId }]);
     const rows = await scope.db
       .select({ id: course.id, published: course.published })
       .from(course)

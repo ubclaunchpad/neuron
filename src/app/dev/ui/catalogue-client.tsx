@@ -1,7 +1,20 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Plus, CircleX, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CircleX,
+  Clock4Icon,
+  LogOut,
+  Moon,
+  Plus,
+  RotateCcw,
+  Sun,
+  Trash2,
+  XIcon,
+} from "lucide-react";
+import InactiveGraphic from "@public/assets/graphics/inactive-graphic.svg";
+import UnverifiedGraphic from "@public/assets/graphics/unverified-graphic.svg";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +26,9 @@ import {
   FieldDescription,
   FieldError,
   FieldGroup,
+  FieldLegend,
   FieldSeparator,
+  FieldSet,
 } from "@/components/ui/field";
 import { DatePicker, DateRangePicker } from "@/components/ui/date-input";
 import {
@@ -81,6 +96,42 @@ import {
   AsideDescription,
   AsideBody,
 } from "@/components/aside";
+import {
+  DayGroupedList,
+  type DayGroup,
+} from "@/components/ui/day-grouped-list";
+import {
+  ListEmptyState,
+  ListLoadingState,
+  ListStateWrapper,
+} from "@/components/ui/list-state";
+import {
+  ScheduleItemRow,
+  ScheduleItemRowAccent,
+  ScheduleItemRowActions,
+  ScheduleItemRowBody,
+  ScheduleItemRowColumns,
+  ScheduleItemRowContent,
+  ScheduleItemRowDescription,
+  ScheduleItemRowTime,
+  ScheduleItemRowTitle,
+} from "@/components/ui/schedule-item-row";
+import { SquareImageInput } from "@/components/ui/square-image-input";
+import {
+  StatusPage,
+  StatusPageActions,
+  StatusPageDescription,
+  StatusPageHeader,
+  StatusPageMedia,
+  StatusPageTitle,
+} from "@/components/ui/status-page";
+import { Separator } from "@/components/ui/separator";
+import {
+  ENTITY_ACCENT_TOKENS,
+  getEntityAccentColor,
+} from "@/lib/entity-accent";
+import { Temporal } from "@/lib/temporal";
+import { cn } from "@/lib/utils";
 
 function TermForm() {
   const id = useId();
@@ -199,8 +250,99 @@ const swatches = [
   ["info", "bg-info-surface text-info-foreground"],
 ] as const;
 
+type DemoScheduleItem = {
+  id: string;
+  className: string;
+  description: string;
+  time: string;
+  duration: string;
+};
+
+const DEMO_TODAY = Temporal.PlainDate.from("2026-09-15");
+
+const DEMO_DAY_GROUPS: readonly DayGroup<DemoScheduleItem>[] = [
+  {
+    date: DEMO_TODAY,
+    items: [
+      {
+        id: "demo-1",
+        className: "Chair Yoga",
+        description: "Gentle seated mobility and breathing exercises.",
+        time: "9:30 a.m.",
+        duration: "1 hour",
+      },
+      {
+        id: "demo-2",
+        className: "Art from the Heart",
+        description: "Guided watercolor session in the community studio.",
+        time: "1:00 p.m.",
+        duration: "1 hr 30 min",
+      },
+    ],
+  },
+  {
+    date: Temporal.PlainDate.from("2026-10-02"),
+    items: [
+      {
+        id: "demo-3",
+        className: "Music Therapy",
+        description: "Group rhythm and sing-along in room 204.",
+        time: "11:00 a.m.",
+        duration: "45 mins",
+      },
+    ],
+  },
+];
+
+const DEMO_ACCENT_ENTITIES = [
+  { initials: "CY", name: "Chair Yoga", time: "9:30 a.m." },
+  { initials: "AH", name: "Art from the Heart", time: "1:00 p.m." },
+  { initials: "MT", name: "Music Therapy", time: "11:00 a.m." },
+  { initials: "SB", name: "Strength & Balance", time: "2:30 p.m." },
+] as const;
+
+const ACCOUNT_STATUS_DEMOS = {
+  inactive: {
+    label: "Inactive",
+    title: "Your account has been deactivated",
+    body: "This may be because you are not an active volunteer for this term or for other administrative reasons.",
+  },
+  rejected: {
+    label: "Rejected",
+    title: "Your account request was not approved",
+    body: "Your volunteer verification request has been declined.",
+  },
+  unverified: {
+    label: "Unverified",
+    title: "Your account is waiting for admin verification",
+    body: "We’ll email you once your account is approved.",
+  },
+} as const;
+
+function createSampleSquareImageUrl(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const gradient = ctx.createLinearGradient(0, 0, 256, 256);
+    gradient.addColorStop(0, "oklch(0.54 0.16 250)");
+    gradient.addColorStop(1, "oklch(0.52 0.14 150)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  return canvas.toDataURL("image/png");
+}
+
 export function CatalogueClient() {
   const [confirmed, setConfirmed] = useState(0);
+  const [selectedRow, setSelectedRow] = useState<string>("shift");
+  const [demoImage, setDemoImage] = useState<string | null>(null);
+  const [phase31Dark, setPhase31Dark] = useState(false);
+  const [statusVariant, setStatusVariant] =
+    useState<keyof typeof ACCOUNT_STATUS_DEMOS>("inactive");
+  const activeStatusDemo = ACCOUNT_STATUS_DEMOS[statusVariant];
+
   return (
     <main className="mx-auto h-dvh max-w-7xl space-y-8 overflow-y-auto p-4 sm:p-8">
       <header className="space-y-2">
@@ -208,7 +350,16 @@ export function CatalogueClient() {
         <TypographyReg>
           Montserrat display · Inter body · 14px UI · 36px default controls
         </TypographyReg>
-        <Badge variant="secondary">Development only</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">Development only</Badge>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<a href="#shared-patterns" />}
+          >
+            Jump to shared patterns
+          </Button>
+        </div>
       </header>
       <Card>
         <CardHeader>
@@ -644,6 +795,470 @@ export function CatalogueClient() {
           </AsideContainer>
         </CardContent>
       </Card>
+      <section
+        id="shared-patterns"
+        className={cn(
+          "scroll-mt-8 space-y-6 rounded-xl border bg-background p-6 text-foreground",
+          phase31Dark && "dark",
+        )}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <TypographyLargeTitle>Shared UI patterns</TypographyLargeTitle>
+            <TypographyReg>
+              Consolidated showcase of semantic entity accents, ScheduleItemRow,
+              DayGroupedList &amp; ListState, StatusPage, and SquareImageInput.
+            </TypographyReg>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPhase31Dark((prev) => !prev)}
+            >
+              {phase31Dark ? <Sun /> : <Moon />}
+              <span>{phase31Dark ? "Light surface" : "Dark surface"}</span>
+            </Button>
+          </div>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Shared feature patterns</CardTitle>
+            <CardDescription>
+              Inspect theme-aware accent tokens, clickable schedule rows,
+              grouped list states, standalone status screens, and square image
+              uploads.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-8">
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <TypographyTitle>
+                    1. Semantic entity accents (getEntityAccentColor)
+                  </TypographyTitle>
+                  <TypographySmall>
+                    OKLCH CSS variables (--entity-accent-1..16) replacing the
+                    hardcoded Material hex array across AvatarFallback,
+                    FullCalendar, and schedule/coverage rows.
+                  </TypographySmall>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                  {ENTITY_ACCENT_TOKENS.map((token, index) => (
+                    <div
+                      key={token}
+                      style={{ backgroundColor: token }}
+                      className="rounded-md border p-3 text-xs font-medium text-primary-foreground"
+                    >
+                      accent-{index + 1}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  {DEMO_ACCENT_ENTITIES.map((entity) => (
+                    <div
+                      key={entity.name}
+                      className="flex items-center gap-2 rounded-md border bg-card px-3 py-2"
+                    >
+                      <Avatar size="sm" shape="circle">
+                        <AvatarFallback>{entity.initials}</AvatarFallback>
+                      </Avatar>
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-1 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: getEntityAccentColor(entity.name),
+                        }}
+                      />
+                      <span className="text-xs font-medium">{entity.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {entity.time}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <TypographyTitle>
+                    2. Slot-based ScheduleItemRow (Shift, Coverage, Dashboard)
+                  </TypographyTitle>
+                  <TypographySmall>
+                    Click any row to toggle selection ({selectedRow}). Actions
+                    sit cleanly above the full-card overlay button without
+                    flex-1! hacks.
+                  </TypographySmall>
+                </div>
+                <div className="space-y-3">
+                  <ScheduleItemRow
+                    selected={selectedRow === "shift"}
+                    openLabel="Select shift row preview"
+                    onOpen={() => setSelectedRow("shift")}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed="Chair Yoga" />
+                      <ScheduleItemRowTime
+                        primary="9:30 a.m."
+                        secondary="1 hour"
+                      />
+                      <ScheduleItemRowContent>
+                        <ScheduleItemRowTitle>Chair Yoga</ScheduleItemRowTitle>
+                        <ScheduleItemRowDescription>
+                          ShiftItem layout with check-in status badge.
+                        </ScheduleItemRowDescription>
+                      </ScheduleItemRowContent>
+                    </ScheduleItemRowBody>
+                    <ScheduleItemRowActions>
+                      <Badge variant="colored-outline" color="success">
+                        Checked in
+                      </Badge>
+                    </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+
+                  <ScheduleItemRow
+                    selected={selectedRow === "shift-checkin"}
+                    openLabel="Select shift check-in row preview"
+                    onOpen={() => setSelectedRow("shift-checkin")}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed="Strength & Balance" />
+                      <ScheduleItemRowTime
+                        primary="2:30 p.m."
+                        secondary="45 mins"
+                      />
+                      <ScheduleItemRowContent>
+                        <ScheduleItemRowTitle>
+                          Strength &amp; Balance
+                        </ScheduleItemRowTitle>
+                        <ScheduleItemRowDescription>
+                          ShiftItem with interactive CheckInButton above
+                          overlay.
+                        </ScheduleItemRowDescription>
+                      </ScheduleItemRowContent>
+                    </ScheduleItemRowBody>
+                    <ScheduleItemRowActions>
+                      <Button
+                        variant="outline-primary"
+                        onClick={() => setSelectedRow("shift-checkin")}
+                      >
+                        <Clock4Icon />
+                        <span>Check In</span>
+                      </Button>
+                    </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+
+                  <ScheduleItemRow
+                    selected={selectedRow === "coverage"}
+                    openLabel="Select coverage row preview"
+                    onOpen={() => setSelectedRow("coverage")}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed="Art from the Heart" />
+                      <ScheduleItemRowTime
+                        primary="1:00 p.m."
+                        secondary="1 hr 30 min"
+                      />
+                      <ScheduleItemRowColumns>
+                        <ScheduleItemRowContent>
+                          <ScheduleItemRowTitle size="lg">
+                            Art from the Heart
+                          </ScheduleItemRowTitle>
+                          <ScheduleItemRowDescription>
+                            Instructor: Jordan Lee
+                          </ScheduleItemRowDescription>
+                          <ScheduleItemRowDescription>
+                            Volunteer(s): Sam Rivera
+                          </ScheduleItemRowDescription>
+                        </ScheduleItemRowContent>
+                        <ScheduleItemRowContent>
+                          <ScheduleItemRowTitle>
+                            Requested by:{" "}
+                            <span className="font-bold">Alex Kim</span>
+                          </ScheduleItemRowTitle>
+                          <ScheduleItemRowDescription>
+                            Requested on: Sep 12, 2026
+                          </ScheduleItemRowDescription>
+                        </ScheduleItemRowContent>
+                      </ScheduleItemRowColumns>
+                    </ScheduleItemRowBody>
+                    <ScheduleItemRowActions className="min-w-24">
+                      <Button onClick={() => setSelectedRow("coverage")}>
+                        Take Shift
+                      </Button>
+                    </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+
+                  <ScheduleItemRow
+                    selected={selectedRow === "dashboard"}
+                    openLabel="Select dashboard coverage row preview"
+                    onOpen={() => setSelectedRow("dashboard")}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed="Music Therapy" />
+                      <ScheduleItemRowTime
+                        primary="11:00 a.m."
+                        secondary="45 mins"
+                      />
+                      <ScheduleItemRowContent>
+                        <ScheduleItemRowTitle>
+                          Music Therapy
+                        </ScheduleItemRowTitle>
+                        <ScheduleItemRowDescription>
+                          DashboardCoverageItem reusing FillCoverageButton &amp;
+                          WithdrawCoverageButton.
+                        </ScheduleItemRowDescription>
+                      </ScheduleItemRowContent>
+                    </ScheduleItemRowBody>
+                    <ScheduleItemRowActions>
+                      <Button
+                        variant="outline"
+                        onClick={() => setSelectedRow("dashboard")}
+                      >
+                        <Plus />
+                        <span>Cover</span>
+                      </Button>
+                      <Button
+                        variant="destructive-outline"
+                        onClick={() => setSelectedRow("dashboard")}
+                      >
+                        <XIcon />
+                        <span>Withdraw</span>
+                      </Button>
+                    </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <TypographyTitle>
+                    3. DayGroupedList &amp; shared ListState primitives
+                  </TypographyTitle>
+                  <TypographySmall>
+                    Deduplicates day-grouped headers, month transitions, today
+                    highlights, compact dashboard density, loading spinner, and
+                    empty states.
+                  </TypographySmall>
+                </div>
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="rounded-lg border p-4">
+                    <TypographyRegBold>
+                      Default density (Schedule / Coverage)
+                    </TypographyRegBold>
+                    <DayGroupedList
+                      groups={DEMO_DAY_GROUPS}
+                      today={DEMO_TODAY}
+                      showMonthOnChange
+                      renderItem={(item) => (
+                        <ScheduleItemRow
+                          key={item.id}
+                          selected={selectedRow === item.id}
+                          openLabel={`Select ${item.className}`}
+                          onOpen={() => setSelectedRow(item.id)}
+                        >
+                          <ScheduleItemRowBody>
+                            <ScheduleItemRowAccent seed={item.className} />
+                            <ScheduleItemRowTime
+                              primary={item.time}
+                              secondary={item.duration}
+                            />
+                            <ScheduleItemRowContent>
+                              <ScheduleItemRowTitle>
+                                {item.className}
+                              </ScheduleItemRowTitle>
+                              <ScheduleItemRowDescription>
+                                {item.description}
+                              </ScheduleItemRowDescription>
+                            </ScheduleItemRowContent>
+                          </ScheduleItemRowBody>
+                        </ScheduleItemRow>
+                      )}
+                    />
+                  </div>
+                  <div className="space-y-4">
+                    <div className="rounded-lg border p-4">
+                      <TypographyRegBold>
+                        Compact density (Dashboard card)
+                      </TypographyRegBold>
+                      <DayGroupedList
+                        density="compact"
+                        groups={DEMO_DAY_GROUPS.slice(0, 1)}
+                        today={DEMO_TODAY}
+                        renderItem={(item) => (
+                          <ScheduleItemRow
+                            key={`compact-${item.id}`}
+                            selected={selectedRow === `compact-${item.id}`}
+                            openLabel={`Select compact ${item.className}`}
+                            onOpen={() => setSelectedRow(`compact-${item.id}`)}
+                          >
+                            <ScheduleItemRowBody>
+                              <ScheduleItemRowAccent seed={item.className} />
+                              <ScheduleItemRowTime
+                                primary={item.time}
+                                secondary={item.duration}
+                              />
+                              <ScheduleItemRowContent>
+                                <ScheduleItemRowTitle>
+                                  {item.className}
+                                </ScheduleItemRowTitle>
+                                <ScheduleItemRowDescription>
+                                  {item.description}
+                                </ScheduleItemRowDescription>
+                              </ScheduleItemRowContent>
+                            </ScheduleItemRowBody>
+                          </ScheduleItemRow>
+                        )}
+                      />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-lg border">
+                        <ListEmptyState query="chair yoga" />
+                      </div>
+                      <div className="rounded-lg border">
+                        <ListLoadingState />
+                      </div>
+                      <div className="rounded-lg border">
+                        <ListStateWrapper>No more results</ListStateWrapper>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <TypographyTitle>
+                      4. Shared StatusPage &amp; error.tsx
+                    </TypographyTitle>
+                    <TypographySmall>
+                      Unifies inactive, rejected, unverified, and error boundary
+                      screens with Lucide icons.
+                    </TypographySmall>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      Object.keys(ACCOUNT_STATUS_DEMOS) as Array<
+                        keyof typeof ACCOUNT_STATUS_DEMOS
+                      >
+                    ).map((key) => (
+                      <Button
+                        key={key}
+                        size="sm"
+                        variant={statusVariant === key ? "default" : "outline"}
+                        onClick={() => setStatusVariant(key)}
+                      >
+                        {ACCOUNT_STATUS_DEMOS[key].label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <StatusPage variant="embedded">
+                    <StatusPageMedia variant="icon" tone="destructive">
+                      <AlertTriangle aria-hidden="true" />
+                    </StatusPageMedia>
+                    <StatusPageHeader>
+                      <StatusPageTitle tone="default">
+                        Something went wrong
+                      </StatusPageTitle>
+                      <StatusPageDescription>
+                        An unexpected error occurred while loading this page.
+                        Try again, or refresh the page if the problem persists.
+                      </StatusPageDescription>
+                    </StatusPageHeader>
+                    <StatusPageActions>
+                      <Button>
+                        <RotateCcw />
+                        <span>Try again</span>
+                      </Button>
+                    </StatusPageActions>
+                  </StatusPage>
+
+                  <StatusPage variant="embedded">
+                    <StatusPageMedia>
+                      {statusVariant === "unverified" ? (
+                        <UnverifiedGraphic aria-hidden="true" />
+                      ) : (
+                        <InactiveGraphic aria-hidden="true" />
+                      )}
+                    </StatusPageMedia>
+                    <StatusPageHeader>
+                      <StatusPageTitle>
+                        {activeStatusDemo.title}
+                      </StatusPageTitle>
+                      <StatusPageDescription>
+                        {activeStatusDemo.body}{" "}
+                        <Button
+                          variant="link"
+                          render={<a href="mailto:bwp@gmail.com" />}
+                        >
+                          <strong>bwp@gmail.com</strong>
+                        </Button>
+                      </StatusPageDescription>
+                    </StatusPageHeader>
+                    <StatusPageActions>
+                      <Button>
+                        <LogOut />
+                        <span>Log Out</span>
+                      </Button>
+                    </StatusPageActions>
+                  </StatusPage>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <TypographyTitle>
+                      5. Shared SquareImageInput
+                    </TypographyTitle>
+                    <TypographySmall>
+                      Shared square-cropped Dropzone + Avatar preview used by
+                      ClassImageInput and ProfileImageInput.
+                    </TypographySmall>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setDemoImage(
+                        demoImage ? null : createSampleSquareImageUrl(),
+                      )
+                    }
+                  >
+                    {demoImage ? "Clear sample" : "Load sample image"}
+                  </Button>
+                </div>
+                <FieldSet>
+                  <FieldLegend variant="label">
+                    Cover / Profile image
+                  </FieldLegend>
+                  <FieldDescription>
+                    Images are center-cropped to a square preview.
+                  </FieldDescription>
+                  <SquareImageInput
+                    value={demoImage}
+                    onChange={setDemoImage}
+                    fallbackText="NR"
+                    alt="Demo cover image"
+                  />
+                </FieldSet>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
     </main>
   );
 }

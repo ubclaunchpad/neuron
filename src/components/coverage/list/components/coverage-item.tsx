@@ -1,29 +1,27 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
+import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "@/components/ui/item";
-import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
+  ScheduleItemRow,
+  ScheduleItemRowAccent,
+  ScheduleItemRowActions,
+  ScheduleItemRowBody,
+  ScheduleItemRowColumns,
+  ScheduleItemRowContent,
+  ScheduleItemRowDescription,
+  ScheduleItemRowTime,
+  ScheduleItemRowTitle,
+} from "@/components/ui/schedule-item-row";
 import { WithPermission } from "@/components/utils/with-permission";
-import { formatDuration, formatShortDate, formatTime } from "@/lib/date-format";
-import { cn } from "@/lib/utils";
+import { formatShortDate } from "@/lib/date-format";
 import { CoverageStatus } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
-import { createPrng } from "@/utils/prngUtils";
-import { backgroundColors } from "@/components/ui/avatar";
-import { useMemo } from "react";
 import {
   useCoveragePage,
   type CoverageListItem,
 } from "../coverage-page-context";
-import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
-import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 
 export function CoverageItem({
   coverageRequest,
@@ -31,83 +29,60 @@ export function CoverageItem({
   coverageRequest: CoverageListItem;
 }) {
   const { user } = useAuth();
-  const { openAsideFor } = useCoveragePage();
+  const { openAsideFor, selectedCoverageId } = useCoveragePage();
   const { startAt, endAt } = coverageRequest.shift;
-
-  const color = useMemo(() => {
-    const prng = createPrng(coverageRequest.shift.class.name);
-    return prng.shuffle(backgroundColors)[0] ?? "#111315";
-  }, [coverageRequest.shift.class.name]);
+  const isSelected = selectedCoverageId === coverageRequest.id;
 
   const isMyRequest = user?.id === coverageRequest.requestingVolunteer.id;
   const isOpen = coverageRequest.status === CoverageStatus.open;
 
   return (
-    <Item
-      size="sm"
-      className="gap-8 relative shadow-xs has-[button[data-overlay]:hover]:bg-accent"
+    <ScheduleItemRow
+      selected={isSelected}
+      openLabel={`Open coverage request for ${coverageRequest.shift.class.name}`}
+      onOpen={() => openAsideFor(coverageRequest)}
     >
-      {/* Button that covers the entire card */}
-      <button
-        type="button"
-        data-overlay
-        aria-label={`Open coverage request for ${coverageRequest.shift.class.name}`}
-        className="absolute inset-0 z-0 cursor-pointer"
-        onClick={() => openAsideFor(coverageRequest)}
-      ></button>
-
-      <ItemContent className="flex-row gap-4">
-        <div
-          style={{ "--avatar-bg": color } as React.CSSProperties}
-          className={cn(
-            "w-1.5 self-stretch translate-0 shrink-0 rounded bg-primary",
-            "bg-(--avatar-bg)",
-          )}
-        />
-        <ItemContent className="flex-0 min-w-max">
-          <TypographyRegBold>{formatTime(startAt)}</TypographyRegBold>
-          <TypographySmall className="text-muted-foreground">
-            {formatDuration(startAt, endAt)}
-          </TypographySmall>
-        </ItemContent>
-        <ItemContent className="flex-1! flex-col gap-3 md:flex-col lg:flex-row lg:gap-4">
-          <ItemContent className="flex-1!">
-            <ItemTitle className="truncate text-[1rem] block w-full max-w-full">
+      <ScheduleItemRowBody>
+        <ScheduleItemRowAccent seed={coverageRequest.shift.class.name} />
+        <ScheduleItemRowTime startAt={startAt} endAt={endAt} />
+        <ScheduleItemRowColumns>
+          <ScheduleItemRowContent>
+            <ScheduleItemRowTitle size="lg">
               {coverageRequest.shift.class.name}
-            </ItemTitle>
-            <ItemDescription className="text-xs line-clamp-1">
+            </ScheduleItemRowTitle>
+            <ScheduleItemRowDescription>
               Instructor:{" "}
               {coverageRequest.shift.instructors.length > 0
                 ? coverageRequest.shift.instructors
                     .map((i) => `${i.name} ${i.lastName}`)
                     .join(", ")
                 : "None assigned"}
-            </ItemDescription>
-            <ItemDescription className="text-xs line-clamp-1">
+            </ScheduleItemRowDescription>
+            <ScheduleItemRowDescription>
               Volunteer(s):{" "}
               {coverageRequest.shift.volunteers.length > 0
                 ? coverageRequest.shift.volunteers
                     .map((v) => `${v.name} ${v.lastName}`)
                     .join(", ")
                 : "None assigned"}
-            </ItemDescription>
-          </ItemContent>
-          <ItemContent className="flex-1!">
-            <ItemTitle className="truncate block w-full max-w-full">
+            </ScheduleItemRowDescription>
+          </ScheduleItemRowContent>
+          <ScheduleItemRowContent>
+            <ScheduleItemRowTitle>
               Requested by:{" "}
               <span className="font-bold">
                 {coverageRequest.requestingVolunteer.name}{" "}
                 {coverageRequest.requestingVolunteer.lastName}
               </span>
-            </ItemTitle>
-            <ItemDescription className="text-xs leading-snug line-clamp-1">
+            </ScheduleItemRowTitle>
+            <ScheduleItemRowDescription>
               Requested on: {formatShortDate(coverageRequest.requestedAt)}
-            </ItemDescription>
-          </ItemContent>
-        </ItemContent>
-      </ItemContent>
+            </ScheduleItemRowDescription>
+          </ScheduleItemRowContent>
+        </ScheduleItemRowColumns>
+      </ScheduleItemRowBody>
 
-      <ItemActions className="ml-auto gap-2 relative z-10 min-w-24 justify-end">
+      <ScheduleItemRowActions className="min-w-24">
         {isOpen && !isMyRequest && (
           <WithPermission permissions={{ permission: { coverage: ["fill"] } }}>
             <FillCoverageButton item={coverageRequest} />
@@ -136,7 +111,7 @@ export function CoverageItem({
               : "Withdrawn"}
           </Badge>
         )}
-      </ItemActions>
-    </Item>
+      </ScheduleItemRowActions>
+    </ScheduleItemRow>
   );
 }

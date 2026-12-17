@@ -1,31 +1,31 @@
 "use client";
 
 import { CalendarView } from "@/components/fullcalendar";
-import { ListStateWrapper } from "@/components/members/list";
 import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import { SkeletonListGroup } from "@/components/ui/skeleton";
-import { TypographyTitle } from "@/components/ui/typography";
-import { formatDayHeading } from "@/lib/date-format";
+import {
+  DayGroupedList,
+  type DayGroup,
+} from "@/components/ui/day-grouped-list";
 import { Temporal } from "@/lib/temporal";
-import { cn } from "@/lib/utils";
 import type { ListShift } from "@/models/shift";
 import type { PluginInput } from "@fullcalendar/react";
 import { useMemo } from "react";
 
-type DayGroup = { date: Temporal.PlainDate; shifts: ListShift[] };
-
-function groupByDay(shifts: ListShift[]): DayGroup[] {
+function groupByDay(shifts: ListShift[]): DayGroup<ListShift>[] {
   const tz = Temporal.Now.timeZoneId();
-  const groups = new Map<string, DayGroup>();
+  const groups = new Map<
+    string,
+    { date: Temporal.PlainDate; items: ListShift[] }
+  >();
 
   shifts.forEach((shift) => {
     const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
     const key = start.toString();
-    const group = groups.get(key) ?? { date: start, shifts: [] };
-    group.shifts.push(shift);
+    const group = groups.get(key) ?? { date: start, items: [] };
+    group.items.push(shift);
     groups.set(key, group);
   });
 
@@ -43,55 +43,20 @@ export function ScheduleListView() {
     [dayGroups],
   );
   const rootRef = useScheduleListScroll(dates);
-  const today = Temporal.Now.plainDateISO();
 
   return (
     <div ref={rootRef} className="w-full px-10">
-      <div className="mx-auto max-w-3xl py-4">
-        <div className="space-y-4 pb-18">
-          {isLoadingShifts && (
-            <SkeletonListGroup
-              containerClassName="space-y-3"
-              titleContainerClassName="pt-3 pb-2"
-              titleClassName="h-6 w-31"
-              itemContainerClassName="flex flex-col gap-3 px-5"
-              itemRenderer={() => <ShiftItemSkeleton />}
-            />
-          )}
-
-          {!isLoadingShifts && dayGroups.length === 0 && (
-            <ListStateWrapper>No shifts found.</ListStateWrapper>
-          )}
-
-          {dayGroups.map((group) => {
-            const groupIsToday = group.date.equals(today);
-            return (
-              <section
-                key={group.date.toString()}
-                data-schedule-date={group.date.toString()}
-                className="scroll-mt-4 space-y-3"
-              >
-                <div className="pt-3 pb-2">
-                  <TypographyTitle
-                    className={cn(groupIsToday && "text-primary")}
-                  >
-                    {formatDayHeading(group.date)}
-                    {groupIsToday && " | Today"}
-                  </TypographyTitle>
-                </div>
-                <div className="flex flex-col gap-3 px-5">
-                  {group.shifts.map((shift) => (
-                    <ShiftItem key={shift.id} shift={shift} />
-                  ))}
-                </div>
-              </section>
-            );
+      <div className="mx-auto max-w-3xl pt-4 pb-22">
+        <DayGroupedList
+          groups={dayGroups}
+          isLoading={isLoadingShifts}
+          renderSkeleton={() => <ShiftItemSkeleton />}
+          emptyMessage="No shifts found."
+          getSectionProps={(date) => ({
+            "data-schedule-date": date.toString(),
           })}
-
-          {!isLoadingShifts && dayGroups.length > 0 && (
-            <ListStateWrapper>No more results</ListStateWrapper>
-          )}
-        </div>
+          renderItem={(shift) => <ShiftItem key={shift.id} shift={shift} />}
+        />
       </div>
     </div>
   );

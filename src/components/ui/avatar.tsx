@@ -1,28 +1,9 @@
 "use client";
 
-import * as React from "react";
+import type * as React from "react";
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+import { getEntityAccentColor } from "@/lib/entity-accent";
 import { cn } from "@/lib/utils";
-import { createPrng } from "@/utils/prngUtils";
-
-export const backgroundColors = [
-  "#00acc1",
-  "#1e88e5",
-  "#5e35b1",
-  "#7cb342",
-  "#8e24aa",
-  "#039be5",
-  "#43a047",
-  "#00897b",
-  "#3949ab",
-  "#c0ca33",
-  "#d81b60",
-  "#e53935",
-  "#f4511e",
-  "#fb8c00",
-  "#fdd835",
-  "#ffb300",
-];
 
 function Avatar({
   className,
@@ -73,10 +54,7 @@ function AvatarFallback({
   children,
   ...props
 }: AvatarPrimitive.Fallback.Props & { children?: string }) {
-  const bgColor = React.useMemo(() => {
-    const prng = createPrng(children);
-    return prng.shuffle(backgroundColors)[0]!;
-  }, [children]);
+  const bgColor = getEntityAccentColor(children);
 
   return (
     <AvatarPrimitive.Fallback

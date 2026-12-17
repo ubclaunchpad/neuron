@@ -1,15 +1,7 @@
 {
   "imports/variants": [],
-  "imports/backgroundColors": [
-    "src/components/coverage/list/components/coverage-item.tsx",
-    "src/components/dashboard/dashboard-coverage-shifts.tsx",
-    "src/components/fullcalendar/fullcalendar-component.tsx",
-    "src/components/schedule/shift-item.tsx"
-  ],
-  "imports/members-list": [
-    "src/app/(authorized)/schedule/schedule-list-view.tsx",
-    "src/components/coverage/list/coverage-list-view.tsx"
-  ],
+  "imports/backgroundColors": [],
+  "imports/members-list": [],
   "shadcn/no-unknown-classes": [
     "src/app/(authorized)/members/page.tsx",
     "src/app/(authorized)/schedule/schedule-calendar-view.tsx",
@@ -24,7 +16,6 @@
   ],
   "shadcn/no-restyle": [
     "src/app/(authorized)/members/page.tsx",
-    "src/app/(authorized)/schedule/schedule-list-view.tsx",
     "src/components/app-navbar.tsx",
     "src/components/classes/edit/class-form-actions.tsx",
     "src/components/classes/edit/content/class-schedules-sections.tsx",
@@ -35,9 +26,6 @@
     "src/components/classes/list/components/term-select.tsx",
     "src/components/classes/list/content/class-categories-nav.tsx",
     "src/components/coverage/filters/coverage-filters.tsx",
-    "src/components/coverage/list/components/coverage-item.tsx",
-    "src/components/coverage/list/coverage-list-view.tsx",
-    "src/components/dashboard/dashboard-coverage-shifts.tsx",
     "src/components/dashboard/dashboard-upcoming-shifts.tsx",
     "src/components/fullcalendar/day-view-header.tsx",
     "src/components/fullcalendar/fullcalendar-now-button.tsx",
@@ -49,10 +37,8 @@
     "src/components/page-layout.tsx",
     "src/components/profile/availability-input.tsx",
     "src/components/schedule/schedule-date-select.tsx",
-    "src/components/schedule/shift-item.tsx",
     "src/components/settings/pages/availability/availability-section.tsx",
     "src/components/settings/pages/notifications-settings-content.tsx",
-    "src/components/settings/pages/profile/general/general-profile-section.tsx",
     "src/components/settings/pages/profile/volunteer/volunteer-profile-section.tsx",
     "src/components/settings/pages/security-settings-content.tsx"
   ],
@@ -63,17 +49,13 @@
   ],
   "neuron-ui/no-important-tailwind": [
     "src/components/app-navbar.tsx",
-    "src/components/coverage/list/components/coverage-item.tsx",
-    "src/components/dashboard/dashboard-coverage-shifts.tsx",
     "src/components/members/search-input.tsx",
-    "src/components/profile/availability-input.tsx",
-    "src/components/schedule/shift-item.tsx"
+    "src/components/profile/availability-input.tsx"
   ],
   "shadcn/no-arbitrary-values": [
     "src/components/app-navbar.tsx",
     "src/components/aside.tsx",
     "src/components/classes/list/content/class-categories-nav.tsx",
-    "src/components/coverage/list/components/coverage-item.tsx",
     "src/components/dashboard/dashboard-checkin-widget.tsx",
     "src/components/fullcalendar/fullcalendar-component.tsx"
   ],

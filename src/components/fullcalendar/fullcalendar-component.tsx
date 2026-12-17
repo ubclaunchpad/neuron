@@ -1,12 +1,11 @@
 "use client";
 
-import { backgroundColors } from "@/components/ui/avatar";
 import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
 import { isVerticalScroller, scrollToElement } from "@/lib/dom";
+import { getEntityAccentColor } from "@/lib/entity-accent";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
-import { createPrng } from "@/utils/prngUtils";
 import type {
   CalendarOptions,
   DayCellInfo,
@@ -117,9 +116,6 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
 };
 
 const toHour12 = (hour: number) => hour % 12 || 12;
-
-const getEventColor = (title: string) =>
-  createPrng(title).shuffle(backgroundColors)[0]!;
 
 function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
   return start && !allDay ? formatTimeRange(start, end ?? start) : "";
@@ -544,7 +540,7 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
-  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const color = getEntityAccentColor(event.title);
   const timeRangeLabel = getEventTimeLabel(event);
 
   return (
@@ -580,7 +576,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
-  const color = useMemo(() => getEventColor(event.title), [event.title]);
+  const color = getEntityAccentColor(event.title);
   const timeRangeLabel = getEventTimeLabel(event);
 
   const [innerEventRef, innerEventBounds] = useMeasure();
@@ -619,9 +615,8 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
       <div
         style={{ "--avatar-bg": color } as React.CSSProperties}
         className={cn(
-          "border-box w-1.5 shrink-0 translate-0 rounded bg-primary",
+          "border-box w-1.5 shrink-0 translate-0 rounded bg-(--avatar-bg)",
           mostTitleLines === 1 ? "h-full" : "h-[min(70%,4rem)]",
-          "bg-(--avatar-bg)",
         )}
       />
       <div

@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,7 @@ export function ClassCard({
               />
             }
           >
-            <Pencil />
+            <PencilLine />
           </Button>
         </SimpleTooltip>
       </WithPermission>

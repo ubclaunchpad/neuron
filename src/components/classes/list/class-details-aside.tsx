@@ -26,7 +26,7 @@ import {
   weekdayLabel,
 } from "@/lib/schedule-fmt";
 import { clientApi } from "@/trpc/client";
-import { EditIcon } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { TypographyTitle } from "../../ui/typography";
@@ -165,7 +165,7 @@ export function ClassDetailsAside() {
                 />
               }
             >
-              <EditIcon />
+              <PencilLine />
               <span>Edit</span>
             </Button>
           </WithPermission>

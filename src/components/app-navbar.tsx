@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, X, PanelLeft } from "lucide-react";
+import { ChevronRight, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -154,7 +154,7 @@ export function AppNavbar() {
                   {isMobile ? (
                     <X className="text-muted-foreground" />
                   ) : (
-                    <PanelLeft className="text-muted-foreground" />
+                    <PanelLeftClose className="text-muted-foreground" />
                   )}
                 </SidebarMenuButton>
               </div>
@@ -174,7 +174,7 @@ export function AppNavbar() {
                 aria-label="Toggle sidebar"
                 className="h-10"
               >
-                <PanelLeft className="text-muted-foreground" />
+                <PanelLeftOpen className="text-muted-foreground" />
               </SidebarMenuButton>
             </div>
           </SidebarMenuItem>

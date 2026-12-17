@@ -20,7 +20,7 @@ import { formatDateRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import NiceModal from "@ebay/nice-modal-react";
-import { Check, ChevronDown, Edit, Plus } from "lucide-react";
+import { Check, ChevronDown, PencilLine, Plus } from "lucide-react";
 import { useClassesPage } from "../class-list-view";
 import { useEffect } from "react";
 
@@ -136,7 +136,7 @@ export function TermSelect({
                       });
                     }}
                   >
-                    <Edit />
+                    <PencilLine />
                   </Button>
                 </SimpleTooltip>
               </WithPermission>

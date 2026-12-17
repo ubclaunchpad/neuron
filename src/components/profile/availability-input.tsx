@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import React, { useRef, useState } from "react";
 import { useMove } from "react-aria";
@@ -238,7 +238,7 @@ export function AvailabilityInput({
                   onClick={() => setEditMode(true)}
                   aria-label="Edit availability"
                 >
-                  <Pencil className="text-muted-foreground" />
+                  <PencilLine className="text-muted-foreground" />
                 </Button>
               ) : (
                 <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -15,7 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  useSidebar,
+  SidebarHeaderToggle,
 } from "@/components/ui/sidebar";
 
 import { ActiveContext } from "@/components/utils/active-context";
@@ -123,64 +123,19 @@ function ProfileCard() {
 }
 
 export function AppNavbar() {
-  const { isMobile, open, toggleSidebar } = useSidebar();
-
   return (
     <>
       <Sidebar collapsible="icon">
         <SidebarHeader className="p-5">
-          <SidebarMenu>
-            <SidebarMenuItem className="relative h-10">
-              <div
-                className={cn(
-                  "absolute inset-0 flex items-center justify-between w-full overflow-hidden",
-                  "transition-opacity duration-200 ease-in-out",
-                  "opacity-100 group-data-[state=collapsed]:opacity-0",
-                  "pointer-events-auto group-data-[state=collapsed]:pointer-events-none",
-                )}
-                inert={!isMobile && !open}
-              >
-                <div className="inline-flex items-center gap-3">
-                  <Logo className="h-10 w-10 shrink-0" />
-                  <span className="font-light text-primary text-[1.5rem] shrink-0">
-                    BC BWP
-                  </span>
-                </div>
-
-                <div className="ml-auto flex items-center gap-1">
-                  <SidebarMenuButton
-                    onClick={toggleSidebar}
-                    aria-label="Toggle sidebar"
-                    className="h-10 [&_svg]:size-6.25 group-data-[collapsible=icon]:p-[7.5px]!"
-                  >
-                    {isMobile ? (
-                      <X className="text-muted-foreground" />
-                    ) : (
-                      <PanelLeftClose className="text-muted-foreground" />
-                    )}
-                  </SidebarMenuButton>
-                </div>
-              </div>
-
-              <div
-                className={cn(
-                  "absolute inset-0 flex items-center justify-end gap-1 w-full overflow-hidden",
-                  "transition-opacity duration-200 ease-in-out",
-                  "opacity-0 group-data-[state=collapsed]:opacity-100",
-                  "group-data-[state=collapsed]:pointer-events-auto pointer-events-none",
-                )}
-                inert={isMobile || open}
-              >
-                <SidebarMenuButton
-                  onClick={toggleSidebar}
-                  aria-label="Toggle sidebar"
-                  className="h-10 [&_svg]:size-6.25 group-data-[collapsible=icon]:p-[7.5px]!"
-                >
-                  <PanelLeftOpen className="text-muted-foreground" />
-                </SidebarMenuButton>
-              </div>
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <div className="flex items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:opacity-0">
+              <Logo className="size-10 shrink-0" />
+              <span className="shrink-0 text-2xl font-light text-primary">
+                BC BWP
+              </span>
+            </div>
+            <SidebarHeaderToggle />
+          </div>
         </SidebarHeader>
 
         <SidebarContent>

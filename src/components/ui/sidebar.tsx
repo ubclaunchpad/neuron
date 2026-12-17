@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
@@ -260,6 +260,29 @@ function Sidebar({
         </div>
       </div>
     </div>
+  );
+}
+
+function SidebarHeaderToggle() {
+  const { isMobile, open, toggleSidebar } = useSidebar();
+  const Icon = isMobile ? X : open ? PanelLeftClose : PanelLeftOpen;
+
+  return (
+    <Button
+      variant="sidebar"
+      size="icon-lg"
+      onClick={toggleSidebar}
+      aria-label={
+        isMobile
+          ? "Close navigation"
+          : open
+            ? "Collapse sidebar"
+            : "Expand sidebar"
+      }
+      aria-expanded={isMobile ? undefined : open}
+    >
+      <Icon className="size-6.25 text-muted-foreground" />
+    </Button>
   );
 }
 
@@ -761,6 +784,7 @@ export {
   SidebarProvider,
   SidebarRail,
   SidebarSeparator,
+  SidebarHeaderToggle,
   SidebarTrigger,
   useSidebar,
 };

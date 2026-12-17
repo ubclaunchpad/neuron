@@ -34,7 +34,7 @@ function ListEmptyState({
   children,
   className,
   ...props
-}: React.ComponentProps<typeof Empty> & {
+}: Omit<React.ComponentProps<typeof Empty>, "title"> & {
   query?: string;
   title?: React.ReactNode;
   description?: React.ReactNode;

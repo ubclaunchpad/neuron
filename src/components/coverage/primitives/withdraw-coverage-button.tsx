@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -15,11 +16,13 @@ export function WithdrawCoverageButton({
   className?: string;
 }) {
   const apiUtils = clientApi.useUtils();
+  const queryClient = useQueryClient();
   const { mutate: cancelCoverageRequest, isPending } =
     clientApi.coverage.cancelCoverageRequest.useMutation({
       onSuccess: () => {
         void apiUtils.coverage.invalidate();
-        void apiUtils.shift.list.invalidate();
+        void apiUtils.shift.invalidate();
+        void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
       },
     });
 

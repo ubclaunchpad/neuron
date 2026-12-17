@@ -42,7 +42,6 @@ export type SquareImageInputProps = {
   cropSize?: number;
   cropMimeType?: string;
   cropQuality?: number;
-  disabled?: boolean;
   className?: string;
 };
 
@@ -57,11 +56,10 @@ export function SquareImageInput({
   cropSize = 512,
   cropMimeType = "image/webp",
   cropQuality = 0.8,
-  disabled = false,
   className,
 }: SquareImageInputProps) {
   const previousImageRef = useRef<string | null>(null);
-  const isMountedRef = useRef(true);
+  const cropRequestIdRef = useRef(0);
 
   useEffect(() => {
     const prev = previousImageRef.current;
@@ -75,13 +73,9 @@ export function SquareImageInput({
   }, [value]);
 
   useEffect(() => {
-    isMountedRef.current = true;
     return () => {
-      isMountedRef.current = false;
-      const last = previousImageRef.current;
-      if (last?.startsWith("blob:")) {
-        URL.revokeObjectURL(last);
-      }
+      // The form may retain the current URL across input remounts.
+      cropRequestIdRef.current += 1;
     };
   }, []);
 
@@ -95,7 +89,7 @@ export function SquareImageInput({
       multiple={false}
       maxSize={maxSize}
       onFilesChange={async (files) => {
-        if (disabled) return;
+        const requestId = ++cropRequestIdRef.current;
         const file = files[0]?.file;
         if (file instanceof File) {
           const previewUrl = await cropSquareImageFile(file, {
@@ -104,7 +98,7 @@ export function SquareImageInput({
             quality: cropQuality,
           });
           if (!previewUrl) return;
-          if (!isMountedRef.current) {
+          if (cropRequestIdRef.current !== requestId) {
             URL.revokeObjectURL(previewUrl);
             return;
           }
@@ -140,8 +134,11 @@ export function SquareImageInput({
             type="button"
             size="sm"
             variant="destructive-outline"
-            disabled={disabled || !value}
-            onClick={() => onChange(null)}
+            disabled={!value}
+            onClick={() => {
+              cropRequestIdRef.current += 1;
+              onChange(null);
+            }}
             className="w-full"
           >
             <Trash2 />
@@ -149,13 +146,7 @@ export function SquareImageInput({
           </Button>
         </div>
 
-        <DropzoneArea
-          aria-disabled={disabled || undefined}
-          className={cn(
-            "min-w-0",
-            disabled && "pointer-events-none opacity-50",
-          )}
-        >
+        <DropzoneArea className="min-w-0">
           <DropzoneHeader>
             <DropzoneMedia variant="icon">
               <Upload />

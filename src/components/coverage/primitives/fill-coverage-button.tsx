@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -20,11 +21,13 @@ export function FillCoverageButton({
   children?: React.ReactNode;
 }) {
   const apiUtils = clientApi.useUtils();
+  const queryClient = useQueryClient();
   const { mutate: fillCoverageRequest, isPending } =
     clientApi.coverage.fillCoverageRequest.useMutation({
       onSuccess: () => {
         void apiUtils.coverage.invalidate();
-        void apiUtils.shift.list.invalidate();
+        void apiUtils.shift.invalidate();
+        void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
       },
     });
 

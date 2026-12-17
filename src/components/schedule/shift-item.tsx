@@ -28,7 +28,9 @@ export function ShiftItem({
 }) {
   const schedulePage = useContext(SchedulePageContext);
   const handleOpen = onOpen ?? schedulePage?.openAsideFor ?? (() => {});
-  const isSelected = schedulePage?.selectedShiftId === shift.id;
+  const isSelected = schedulePage
+    ? schedulePage.selectedShiftId === shift.id
+    : undefined;
 
   return (
     <ScheduleItemRow

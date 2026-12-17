@@ -44,7 +44,7 @@ function StatusPage({
       data-slot="status-page"
       data-variant="fullscreen"
       className={cn(
-        "grid min-h-dvh w-full place-items-center overflow-hidden bg-background p-6",
+        "grid h-dvh w-full place-items-center overflow-y-auto bg-background p-6",
         className,
       )}
       {...props}

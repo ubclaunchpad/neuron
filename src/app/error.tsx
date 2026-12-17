@@ -10,12 +10,15 @@ import {
   StatusPageTitle,
 } from "@/components/ui/status-page";
 import { AlertTriangle, RotateCcw } from "lucide-react";
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect } from "react";
 
 export default function Error(props: {
   error: Error & { digest?: string };
   reset: () => void; // re-render this segment
 }) {
+  const router = useRouter();
+
   useEffect(() => {
     // log or send to Sentry here
     console.error(props.error);
@@ -36,7 +39,14 @@ export default function Error(props: {
       </StatusPageHeader>
 
       <StatusPageActions>
-        <Button onClick={props.reset}>
+        <Button
+          onClick={() => {
+            startTransition(() => {
+              router.refresh();
+              props.reset();
+            });
+          }}
+        >
           <RotateCcw />
           <span>Try again</span>
         </Button>

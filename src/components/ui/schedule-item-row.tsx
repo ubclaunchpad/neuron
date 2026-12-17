@@ -15,7 +15,7 @@ type ScheduleItemRowProps = React.ComponentProps<"div"> & {
 
 function ScheduleItemRow({
   className,
-  selected = false,
+  selected,
   onOpen,
   openLabel,
   children,
@@ -24,7 +24,7 @@ function ScheduleItemRow({
   return (
     <div
       data-slot="schedule-item-row"
-      data-selected={selected || undefined}
+      data-selected={selected ? true : undefined}
       className={cn(
         "group/schedule-row relative flex w-full min-w-0 flex-wrap items-center gap-4 rounded-md border bg-transparent px-4 py-3 text-sm shadow-xs transition-colors duration-100 outline-none sm:gap-8",
         onOpen &&
@@ -57,7 +57,7 @@ function ScheduleItemRowBody({
     <div
       data-slot="schedule-item-row-body"
       className={cn(
-        "flex min-w-0 flex-1 flex-row items-stretch gap-4",
+        "flex min-w-0 flex-1 basis-60 flex-row items-stretch gap-4",
         className,
       )}
       {...props}

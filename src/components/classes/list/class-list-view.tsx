@@ -195,7 +195,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       </PageLayoutAside>
 
       <PageLayoutContent ref={contentScrollRef}>
-        <div className="flex flex-col gap-6 p-9">
+        <div className="flex flex-col gap-6 px-(--page-gutter) py-9">
           {(isLoadingContent || !!classListData?.classes?.length) && (
             <WithPermission
               permissions={{ permission: { classes: ["create"] } }}

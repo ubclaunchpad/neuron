@@ -45,7 +45,7 @@ export default function DashboardPage() {
       </PageLayoutHeader>
 
       <PageLayoutContent>
-        <div className="p-9">
+        <div className="px-(--page-gutter) py-9">
           {user?.role === Role.volunteer ? (
             <VolunteerDashboard />
           ) : (

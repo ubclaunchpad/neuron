@@ -34,6 +34,11 @@ using semantic tokens so themes stay coherent.
 - Inspect canonical typography, tokens, and control states on `/dev/ui` in
   development rather than duplicating measurements in docs or feature wrappers.
 
+[PageLayout](../../src/components/page-layout.tsx) sets the responsive
+`--page-gutter`. Apply `px-(--page-gutter)` once at each inset edge, including
+header controls and scrollable content. Keep full-width surfaces such as the
+calendar grid flush.
+
 ## Composition
 
 The schedule item row is the reference.

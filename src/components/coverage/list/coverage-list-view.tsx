@@ -45,7 +45,7 @@ export function CoverageListView() {
 
   return (
     <ScrollArea onScroll={handleScroll} className="h-full w-full">
-      <div className="px-10 py-4">
+      <div className="px-(--page-gutter) py-4">
         <DayGroupedList
           groups={dayGroups}
           isLoading={infiniteQuery.isLoading}

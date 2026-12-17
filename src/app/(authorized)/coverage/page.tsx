@@ -41,10 +41,12 @@ export default function CoveragePage() {
           <PageLayoutHeaderContent>
             <PageLayoutHeaderTitle>Coverage Requests</PageLayoutHeaderTitle>
           </PageLayoutHeaderContent>
-          <CoverageFilters />
+          <div className="px-(--page-gutter) pb-4">
+            <CoverageFilters />
+          </div>
         </PageLayoutHeader>
 
-        <PageLayoutContent className="px-6">
+        <PageLayoutContent>
           <CoverageListView />
         </PageLayoutContent>
       </CoveragePageProvider>

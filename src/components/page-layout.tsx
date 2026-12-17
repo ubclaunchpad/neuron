@@ -109,6 +109,7 @@ function PageLayout({
         }
         className={cn(
           "bg-background relative flex min-h-svh max-h-svh max-w-svw overflow-auto flex-col",
+          "[--page-gutter:--spacing(4)] md:[--page-gutter:--spacing(9)]",
           "transition-[margin-right] duration-200",
           "mr-(--main-offset) min-w-(--main-min)",
           className,
@@ -188,7 +189,7 @@ function PageLayoutHeaderContent({
     <div
       className={cn(
         "mx-auto w-full min-w-0",
-        "flex flex-wrap justify-auto items-center gap-2 pt-5 pb-7 px-9",
+        "flex flex-wrap justify-auto items-center gap-2 pt-5 pb-7 px-(--page-gutter)",
         className,
       )}
       {...props}
@@ -288,6 +289,7 @@ function PageLayoutAside({
     <aside
       role="complementary"
       aria-hidden={!isOpen}
+      inert={!isOpen}
       aria-label={ariaLabel}
       data-slot="page-aside"
       data-state={isOpen ? "open" : "closed"}

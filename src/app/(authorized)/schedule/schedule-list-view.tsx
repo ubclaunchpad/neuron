@@ -45,7 +45,7 @@ export function ScheduleListView() {
   const rootRef = useScheduleListScroll(dates);
 
   return (
-    <div ref={rootRef} className="w-full px-10">
+    <div ref={rootRef} className="w-full px-(--page-gutter)">
       <div className="mx-auto max-w-3xl pt-4 pb-22">
         <DayGroupedList
           groups={dayGroups}

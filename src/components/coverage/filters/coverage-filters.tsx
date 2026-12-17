@@ -33,7 +33,7 @@ export function CoverageFilters() {
   );
 
   return (
-    <FilterBar queryKey={COVERAGE_FILTERS_QUERY_KEY} className="px-9 pb-4">
+    <FilterBar queryKey={COVERAGE_FILTERS_QUERY_KEY}>
       <FilterBarRow>
         <ToggleGroup
           type="single"
@@ -46,7 +46,7 @@ export function CoverageFilters() {
           }}
         >
           {COVERAGE_TABS.map((t) => (
-            <ToggleGroupItem key={t} value={t} className="text-sm">
+            <ToggleGroupItem key={t} value={t}>
               {COVERAGE_TAB_LABELS[t]}
             </ToggleGroupItem>
           ))}

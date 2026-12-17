@@ -162,7 +162,10 @@ export function UsersList({
   } = useUsersViewShellContext();
 
   return (
-    <ScrollArea onScroll={handleScroll} className="-mx-9 px-9">
+    <ScrollArea
+      onScroll={handleScroll}
+      className="-mx-(--page-gutter) px-(--page-gutter)"
+    >
       <div className="pb-10">
         {!isReloading && <ListBody items={users}>{children}</ListBody>}
 

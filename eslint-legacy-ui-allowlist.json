@@ -24,7 +24,6 @@
     "src/components/classes/list/components/class-card.tsx",
     "src/components/classes/list/components/class-category-section.tsx",
     "src/components/classes/list/content/class-categories-nav.tsx",
-    "src/components/coverage/filters/coverage-filters.tsx",
     "src/components/dashboard/dashboard-upcoming-shifts.tsx",
     "src/components/fullcalendar/day-view-header.tsx",
     "src/components/fullcalendar/fullcalendar-now-button.tsx",

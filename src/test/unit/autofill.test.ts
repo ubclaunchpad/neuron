@@ -15,6 +15,16 @@ describe("autofillProps", () => {
     },
   );
 
+  it("lets password inputs without a token remain fillable by password managers", () => {
+    expect(autofillProps(undefined, "password")).toEqual({});
+  });
+
+  it("lets an explicit off opt a password input out", () => {
+    expect(autofillProps("off", "password")).toMatchObject({
+      "data-1p-ignore": "true",
+    });
+  });
+
   it("lets an explicit off opt an email input out", () => {
     expect(autofillProps("off", "email")).toMatchObject({
       "data-1p-ignore": "true",

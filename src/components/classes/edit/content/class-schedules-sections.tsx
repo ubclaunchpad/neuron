@@ -1,6 +1,15 @@
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { ConfirmPopover } from "@/components/ui/confirm-popover";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +48,7 @@ import {
 } from "@/lib/schedule-fmt";
 import NiceModal from "@ebay/nice-modal-react";
 import { Calendar, Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
-import { useCallback, type ComponentProps } from "react";
+import { useCallback, useState } from "react";
 import { useFieldArray } from "react-hook-form";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
 import type {
@@ -51,27 +60,12 @@ import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
 import { tryCatch } from "@/lib/try-catch";
 import { clientApi } from "@/trpc/client";
 
-/** The wide button and the narrow menu item ask the same question. */
-function RemoveScheduleConfirm({
-  children,
-}: Pick<ComponentProps<typeof ConfirmPopover>, "children">) {
-  return (
-    <ConfirmPopover
-      title="Remove this schedule?"
-      description="It's removed when you save the class, along with its shifts and assignments."
-      confirmLabel="Remove schedule"
-      confirmVariant="destructive"
-    >
-      {children}
-    </ConfirmPopover>
-  );
-}
-
 export function ClassSchedulesSection() {
   const {
     form: { control, getValues },
     termId,
   } = useClassForm();
+  const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   // Usually cached by the class list; without it the dialog just shows
   // generic "Term start/end" placeholders.
   const { data: term } = clientApi.term.byId.useQuery(
@@ -132,171 +126,197 @@ export function ClassSchedulesSection() {
   );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Schedules</CardTitle>
-        <CardDescription>
-          When this class runs. Shifts are created from each schedule.
-        </CardDescription>
-      </CardHeader>
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Schedules</CardTitle>
+          <CardDescription>
+            When this class runs. Shifts are created from each schedule.
+          </CardDescription>
+        </CardHeader>
 
-      <CardContent>
-        {schedules.length === 0 ? (
-          <Empty className="border border-dashed">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Calendar />
-              </EmptyMedia>
-              <EmptyTitle>No schedules yet</EmptyTitle>
-              <EmptyDescription>
-                Add a schedule to set when this class runs.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                type="button"
-                onClick={() => handleAddSchedule()}
-                size="sm"
-              >
-                <Plus />
-                Add a schedule
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <>
-            <div className="@container/schedules">
-              <ItemGroup className="gap-0 overflow-hidden rounded-md border divide-y has-data-[size=sm]:gap-0">
-                {schedules.map((field, index) => {
-                  const schedule = getValues(
-                    `schedules.${index}`,
-                  ) as ScheduleEditSchemaOutput;
+        <CardContent>
+          {schedules.length === 0 ? (
+            <Empty className="border border-dashed">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Calendar />
+                </EmptyMedia>
+                <EmptyTitle>No schedules yet</EmptyTitle>
+                <EmptyDescription>
+                  Add a schedule to set when this class runs.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  type="button"
+                  onClick={() => handleAddSchedule()}
+                  size="sm"
+                >
+                  <Plus />
+                  Add a schedule
+                </Button>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            <>
+              <div className="@container/schedules">
+                <ItemGroup className="gap-0 overflow-hidden rounded-md border divide-y has-data-[size=sm]:gap-0">
+                  {schedules.map((field, index) => {
+                    const schedule = getValues(
+                      `schedules.${index}`,
+                    ) as ScheduleEditSchemaOutput;
 
-                  return (
-                    <Item
-                      key={field.key}
-                      variant="noBorder"
-                      size="sm"
-                      className="rounded-none"
-                    >
-                      <ItemContent className="gap-1">
-                        <ItemTitle>
-                          {formatScheduleRecurrence(schedule.rule)} from{" "}
-                          {formatTimeRange(
-                            schedule.localStartTime,
-                            schedule.localEndTime,
-                            {
-                              rangeSeparator: " to ",
-                              meridiemSeparator: " ",
-                            },
-                          )}
-                        </ItemTitle>
-                        <ItemDescription>
-                          {schedule.instructors.length > 0
-                            ? "Taught by " +
-                              joinWithSeparators(
-                                schedule.instructors.map((i) => i.label),
-                                { sep: ", " },
-                              )
-                            : "No instructors assigned"}
-                        </ItemDescription>
-                      </ItemContent>
-                      <ItemActions>
-                        {/* Wide rows show the buttons; once the list is narrow
+                    return (
+                      <Item
+                        key={field.key}
+                        variant="noBorder"
+                        size="sm"
+                        className="rounded-none"
+                      >
+                        <ItemContent className="gap-1">
+                          <ItemTitle>
+                            {formatScheduleRecurrence(schedule.rule)} from{" "}
+                            {formatTimeRange(
+                              schedule.localStartTime,
+                              schedule.localEndTime,
+                              {
+                                rangeSeparator: " to ",
+                                meridiemSeparator: " ",
+                              },
+                            )}
+                          </ItemTitle>
+                          <ItemDescription>
+                            {schedule.instructors.length > 0
+                              ? "Taught by " +
+                                joinWithSeparators(
+                                  schedule.instructors.map((i) => i.label),
+                                  { sep: ", " },
+                                )
+                              : "No instructors assigned"}
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                          {/* Wide rows show the buttons; once the list is narrow
                           they collapse into one menu so the text keeps room. */}
-                        <ButtonGroup className="hidden @md/schedules:flex">
-                          <RemoveScheduleConfirm>
-                            <Button
-                              variant="destructive-outline"
-                              onClick={() => removeSchedule(index)}
-                              aria-label="Remove schedule"
-                            >
-                              <Trash2 />
-                            </Button>
-                          </RemoveScheduleConfirm>
-                          <SimpleTooltip content={"Edit schedule"}>
-                            <Button
-                              variant="outline"
-                              onClick={() =>
-                                handleEditSchedule(index, schedule)
-                              }
-                              aria-label="Edit schedule"
-                            >
-                              <Pencil />
-                            </Button>
-                          </SimpleTooltip>
-                          <SimpleTooltip content={"Duplicate schedule"}>
-                            <Button
-                              variant="outline"
-                              onClick={() => handleDuplicateSchedule(index)}
-                              aria-label="Duplicate schedule"
-                            >
-                              <Copy />
-                            </Button>
-                          </SimpleTooltip>
-                        </ButtonGroup>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
+                          <ButtonGroup className="hidden @md/schedules:flex">
+                            <SimpleTooltip content={"Remove schedule"}>
+                              <Button
+                                variant="destructive-outline"
+                                onClick={() => setRemovingIndex(index)}
+                                aria-label="Remove schedule"
+                              >
+                                <Trash2 />
+                              </Button>
+                            </SimpleTooltip>
+                            <SimpleTooltip content={"Edit schedule"}>
                               <Button
                                 variant="outline"
-                                size="icon"
-                                className="@md/schedules:hidden"
-                                aria-label="Schedule actions"
-                              />
-                            }
-                          >
-                            <Ellipsis />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                handleEditSchedule(index, schedule)
+                                onClick={() =>
+                                  handleEditSchedule(index, schedule)
+                                }
+                                aria-label="Edit schedule"
+                              >
+                                <Pencil />
+                              </Button>
+                            </SimpleTooltip>
+                            <SimpleTooltip content={"Duplicate schedule"}>
+                              <Button
+                                variant="outline"
+                                onClick={() => handleDuplicateSchedule(index)}
+                                aria-label="Duplicate schedule"
+                              >
+                                <Copy />
+                              </Button>
+                            </SimpleTooltip>
+                          </ButtonGroup>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="@md/schedules:hidden"
+                                  aria-label="Schedule actions"
+                                />
                               }
                             >
-                              <Pencil />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => handleDuplicateSchedule(index)}
-                            >
-                              <Copy />
-                              Duplicate
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {/* The confirm swallows the first click, so the menu
-                              stays open until the user answers. */}
-                            <RemoveScheduleConfirm>
+                              <Ellipsis />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  handleEditSchedule(index, schedule)
+                                }
+                              >
+                                <Pencil />
+                                Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleDuplicateSchedule(index)}
+                              >
+                                <Copy />
+                                Duplicate
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 variant="destructive"
-                                onClick={() => removeSchedule(index)}
+                                onClick={() => setRemovingIndex(index)}
                               >
                                 <Trash2 />
                                 Remove
                               </DropdownMenuItem>
-                            </RemoveScheduleConfirm>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </ItemActions>
-                    </Item>
-                  );
-                })}
-              </ItemGroup>
-            </div>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </ItemActions>
+                      </Item>
+                    );
+                  })}
+                </ItemGroup>
+              </div>
 
-            <Button
-              type="button"
-              onClick={() => handleAddSchedule()}
-              variant="outline"
-              size="sm"
-              className="mt-3"
+              <Button
+                type="button"
+                onClick={() => handleAddSchedule()}
+                variant="outline"
+                size="sm"
+                className="mt-3"
+              >
+                <Plus />
+                Add a schedule
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+      <AlertDialog
+        open={removingIndex !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemovingIndex(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this schedule?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It will be removed when you save the class, along with its shifts
+              and assignments.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (removingIndex !== null) removeSchedule(removingIndex);
+                setRemovingIndex(null);
+              }}
             >
-              <Plus />
-              Add a schedule
-            </Button>
-          </>
-        )}
-      </CardContent>
-    </Card>
+              Remove schedule
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

@@ -108,6 +108,7 @@ export const InviteUserDialog = NiceModal.create(() => {
               label="Email Address"
               placeholder="name@example.com"
               type="email"
+              autoComplete="off"
               required
             />
 

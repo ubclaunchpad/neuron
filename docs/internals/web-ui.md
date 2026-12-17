@@ -105,9 +105,8 @@ Keep consolidation separate from unrelated feature changes.
 
 Use [Dialog](../../src/components/ui/dialog.tsx) for forms and details.
 Use [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx) for
-destructive actions and confirmation flows. Inside a dialog or on an inline
-row action, use [ConfirmPopover](../../src/components/ui/confirm-popover.tsx)
-instead so confirmations never stack a second modal. Both share one API.
+destructive actions and confirmation flows; inside a dialog, confirm inline
+rather than stacking a second modal.
 Do not mix `AlertDialog` and `ConfirmDialog` in one component.
 Avoid new NiceModal wrappers unless imperative global triggering is required.
 Keep locally controlled dialogs close to the feature that owns their state.

@@ -32,18 +32,24 @@ function FormDateInput({
   calendarProps,
   ...props
 }: FormDateInputProps) {
+  const selected = isoDateToJSDate(value);
+
   return (
     <DateInput
-      value={isoDateToJSDate(value)}
+      value={selected}
       // Open on the chosen date, or the date an empty field stands for,
       // rather than today's month.
       calendarProps={{
-        defaultMonth: isoDateToJSDate(value ?? fallbackDate),
+        defaultMonth: selected ?? isoDateToJSDate(fallbackDate),
         ...calendarProps,
       }}
       onChange={(date) => {
         const next = jsDateToIsoDate(date);
-        onChange(fallbackDate && next === fallbackDate ? null : next);
+        onChange(
+          (!next && clearable) || (fallbackDate && next === fallbackDate)
+            ? null
+            : next,
+        );
       }}
       onClear={clearable ? () => onChange(null) : undefined}
       {...props}

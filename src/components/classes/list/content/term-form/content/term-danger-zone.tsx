@@ -1,7 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmPopover } from "@/components/ui/confirm-popover";
 
 import {
   Field,
@@ -57,12 +57,33 @@ export function TermDangerZone({
     useIsMutating({ mutationKey: getMutationKey(clientApi.term.unpublish) }) >
     0;
 
+  const [confirming, setConfirming] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<"cancel" | "delete" | null>(null);
+
+  // Move focus to Cancel when entering confirmation so double-Enter never
+  // deletes by accident, and return to Delete on cancel.
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+    if (target === "cancel") cancelRef.current?.focus();
+    else deleteRef.current?.focus();
+  }, [confirming]);
+
   return (
     <WithPermission permissions={{ permission: { terms: ["delete"] } }}>
       {/* Owns its divider so it disappears with the row when hidden. */}
       <FieldSeparator />
       {/* Collapsed by default so delete is never one stray click away. */}
-      <Accordion type="single" collapsible>
+      <Accordion
+        type="single"
+        collapsible
+        onValueChange={(value) => {
+          if (!value) setConfirming(false);
+        }}
+      >
         <AccordionItem value="danger-zone">
           <AccordionTrigger variant="muted">Danger zone</AccordionTrigger>
           <AccordionContent>
@@ -71,27 +92,49 @@ export function TermDangerZone({
                 <FieldContent className="flex-1">
                   <FieldTitle>Delete term</FieldTitle>
                   <FieldDescription>
-                    Deletes this term and all of its classes, schedules, and
-                    shifts. This can&apos;t be undone.
+                    Deletes &ldquo;{termData.name}&rdquo; and all of its
+                    classes, schedules, and shifts. This can&apos;t be undone.
                   </FieldDescription>
                 </FieldContent>
-                <ConfirmPopover
-                  title={`Delete "${termData.name}"?`}
-                  description="All of its classes, schedules, and shifts will be deleted too. This can't be undone."
-                  confirmLabel="Delete term"
-                  confirmVariant="destructive"
-                >
+                {confirming ? (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      pending={isDeleting}
+                      disabled={submitting || isUnpublishing}
+                      onClick={() => deleteTerm({ termId })}
+                    >
+                      Confirm delete
+                    </Button>
+                    <Button
+                      ref={cancelRef}
+                      variant="ghost"
+                      size="sm"
+                      disabled={isDeleting}
+                      onClick={() => {
+                        pendingFocusRef.current = "delete";
+                        setConfirming(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
                   <Button
-                    onClick={() => deleteTerm({ termId })}
+                    ref={deleteRef}
                     variant="destructive-outline"
                     size="sm"
-                    pending={isDeleting}
                     disabled={submitting || isUnpublishing}
+                    onClick={() => {
+                      pendingFocusRef.current = "cancel";
+                      setConfirming(true);
+                    }}
                   >
                     <Trash2 />
                     Delete
                   </Button>
-                </ConfirmPopover>
+                )}
               </Field>
             </div>
           </AccordionContent>

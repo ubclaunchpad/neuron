@@ -59,7 +59,6 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import {
   Popover,
   PopoverTrigger,
@@ -598,19 +597,6 @@ export function CatalogueClient() {
                 </DialogHeader>
                 <TermForm />
                 <DialogFooter>
-                  <ConfirmPopover
-                    title="Unpublish this term?"
-                    description="Confirms in place, without stacking a second dialog."
-                    confirmLabel="Unpublish"
-                  >
-                    <Button
-                      variant="outline"
-                      className="sm:mr-auto"
-                      onClick={() => setConfirmed(confirmed + 1)}
-                    >
-                      Popover confirm ({confirmed})
-                    </Button>
-                  </ConfirmPopover>
                   <DialogClose render={<Button variant="outline" />}>
                     Close
                   </DialogClose>

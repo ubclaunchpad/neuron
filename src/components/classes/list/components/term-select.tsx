@@ -130,7 +130,9 @@ export function TermSelect({
                       void NiceModal.show(TermFormDialog, {
                         editingId: t.id,
                         onCreated: setSelectedTermId,
-                        onDeleted: () => setSelectedClassId(null),
+                        onDeleted: isSelected
+                          ? () => setSelectedClassId(null)
+                          : undefined,
                       });
                     }}
                   >

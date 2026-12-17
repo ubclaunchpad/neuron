@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
@@ -78,23 +77,17 @@ export function TermFormFooter() {
       <DialogFooter>
         {termId !== undefined && (
           <WithPermission permissions={publishPermission}>
-            <ConfirmPopover
-              title="Unpublish this term?"
-              description="Volunteers and instructors won't see this term or its classes until you publish it again."
-              confirmLabel="Unpublish"
+            <Button
+              variant="outline"
+              size="sm"
+              className="sm:mr-auto"
+              pending={isUnpublishing}
+              disabled={submitting || isDeleting}
+              onClick={() => unpublishTerm({ termId })}
             >
-              <Button
-                variant="outline"
-                size="sm"
-                className="sm:mr-auto"
-                pending={isUnpublishing}
-                disabled={submitting || isDeleting}
-                onClick={() => unpublishTerm({ termId })}
-              >
-                <EyeOff />
-                Unpublish
-              </Button>
-            </ConfirmPopover>
+              <EyeOff />
+              Unpublish
+            </Button>
           </WithPermission>
         )}
         {cancel}

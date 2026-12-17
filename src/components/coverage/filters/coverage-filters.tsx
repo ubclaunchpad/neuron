@@ -36,6 +36,7 @@ export function CoverageFilters() {
     <FilterBar queryKey={COVERAGE_FILTERS_QUERY_KEY}>
       <FilterBarRow>
         <ToggleGroup
+          className="flex-wrap"
           type="single"
           variant="tab"
           size="sm"

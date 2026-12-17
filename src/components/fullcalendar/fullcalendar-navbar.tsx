@@ -14,7 +14,7 @@ export function FullCalendarToolbar({
   return (
     <div
       className={cn(
-        "flex w-full items-center border-t px-(--page-gutter) **:rounded-none!",
+        "flex w-full flex-wrap items-center border-t px-(--page-gutter) **:rounded-none!",
         className,
       )}
       {...props}

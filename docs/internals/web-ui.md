@@ -62,15 +62,17 @@ labels, and controls use variable Inter. Ordinary field labels use 500 weight;
 section legends retain semibold for grouping. The development-only `/dev/ui` catalogue
 shows the canonical typography, tokens, and interactive controls together.
 
-Form spacing follows the relationship between elements: 4px between a label and
-its supporting description, 8px from that label block to its control or error,
-and 16px between fields. [FieldGroup](../../src/components/ui/field.tsx) and
-`FieldSet` own the 16px default; use `spacing="compact"` for 12px between repeated date/holiday rows.
-Nested groups keep the same default rather than silently changing density.
-`FieldSeparator` adds 8px on each side inside a default group, giving section
-dividers 24px of space above and below. Keep the form body in one `FieldGroup`
-so dividers and neighbouring fields share this rhythm. An accordion following
-a divider uses `AccordionTrigger padding="none"` because the group supplies its spacing.
+Form spacing follows the relationship between elements: a label sits closest
+to its description, the label block sits a little further from its control or
+error, and fields are spaced furthest apart.
+[FieldGroup](../../src/components/ui/field.tsx) owns the gap between fields; use
+`spacing="compact"` for repeated date/holiday rows. Nested groups keep the same
+default rather than silently changing density. A `FieldSet` whose legend is
+label-styled stands in for a single field and uses the field's label rhythm.
+`FieldSeparator` has no margin of its own, so the group gap spaces each divider.
+Keep the form body in one `FieldGroup` so dividers and neighbouring fields share
+this rhythm. An accordion placed directly in a `FieldGroup` drops its trigger
+padding, because the group supplies its spacing.
 
 `Field` represents one labelled control and its feedback. Use `FieldSet` with
 a legend or accessible name for related controls such as dates, recurrence,
@@ -78,8 +80,7 @@ participants, or image actions; use `FieldGroup` for layout. The form body owns
 those groups and dividers, while the dialog owns its header and footer. Form
 adapters attach labels and refs to the interactive control, including participant
 picker buttons, rather than to a surrounding layout element.
-Compact inline inputs use `Input controlSize="sm"`; keep the Preferred count
-beside its label and participant add buttons at their compact width.
+Inputs that sit inline beside a label or button use `Input controlSize="sm"`.
 [DialogContent](../../src/components/ui/dialog.tsx) owns 24px between the header,
 body, and footer, with 16px panel/footer padding. Use `asChild` when a form owns
 those children so that an extra wrapper does not bypass the layout. Page-level
@@ -104,8 +105,10 @@ Keep consolidation separate from unrelated feature changes.
 
 Use [Dialog](../../src/components/ui/dialog.tsx) for forms and details.
 Use [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx) for
-destructive actions and confirmation flows. Do not mix `AlertDialog` and
-`ConfirmDialog` in one component.
+destructive actions and confirmation flows. Inside a dialog or on an inline
+row action, use [ConfirmPopover](../../src/components/ui/confirm-popover.tsx)
+instead so confirmations never stack a second modal. Both share one API.
+Do not mix `AlertDialog` and `ConfirmDialog` in one component.
 Avoid new NiceModal wrappers unless imperative global triggering is required.
 Keep locally controlled dialogs close to the feature that owns their state.
 Distinguish a dialog's actual `title` prop from a native hover tooltip.

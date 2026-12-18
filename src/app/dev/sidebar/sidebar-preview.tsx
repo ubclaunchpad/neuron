@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronRight, ChevronsUpDown, Ellipsis, Settings } from "lucide-react";
+import { Fragment, useState } from "react";
+import { Inbox, ChevronsUpDown, Ellipsis, Settings } from "lucide-react";
 import Logo from "@public/assets/logo.svg";
+import { NotificationInbox } from "@/components/notifications/notification-inbox";
 import { navbarItems } from "@/components/app-navbar";
 import { SettingsDropdown } from "@/components/settings/settings-dropdown";
 import {
@@ -31,11 +32,7 @@ import { cn } from "@/lib/utils";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 
 const layouts = [
-  ["A", "Compact", "Name and account menu in one row."],
-  ["B", "Profile card", "Email and avatar on a raised card."],
   ["C", "Split controls", "Aligned account and Settings rows."],
-  ["D", "Header avatar", "Avatar beside the Neuron wordmark."],
-  ["E", "Inline settings", "A gear beside the account menu."],
   ["F", "Below the brand", "A full account row above navigation."],
   ["G", "Role and name", "Role under the name with Settings above."],
   ["H", "Email and name", "Email under the name with Settings above."],
@@ -44,7 +41,51 @@ const layouts = [
 type Layout = (typeof layouts)[number][0];
 const layoutParser = parseAsStringLiteral(
   layouts.map(([key]) => key),
-).withDefault("A");
+).withDefault("F");
+
+const placements = [
+  ["brand", "Beside the logo", "In the header, next to the collapse button."],
+  ["profile", "Beside the profile", "Moves with the account menu."],
+  ["navigation", "In navigation", "A full row below Home."],
+  ["footer", "Above Settings", "A full row pinned near Settings."],
+] as const;
+const placementParser = parseAsStringLiteral(
+  placements.map(([key]) => key),
+).withDefault("profile");
+
+function SidebarInbox({ row = false }: { row?: boolean }) {
+  const { isMobile } = useSidebar();
+  return (
+    <NotificationInbox
+      side={isMobile ? "bottom" : "right"}
+      renderTrigger={(count) => {
+        const label = count
+          ? `Notifications, ${count} unread`
+          : "Notifications";
+        const icon = (
+          <span className="relative flex shrink-0">
+            <Inbox className="size-4.5" />
+            {count > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive" />
+            )}
+          </span>
+        );
+        return row ? (
+          <SidebarMenuButton aria-label={label} tooltip="Notifications">
+            {icon}
+            <span className="group-data-[state=collapsed]:hidden">
+              Notifications
+            </span>
+          </SidebarMenuButton>
+        ) : (
+          <Button aria-label={label} variant="sidebar" size="icon-sm">
+            {icon}
+          </Button>
+        );
+      }}
+    />
+  );
+}
 
 function Profile({ option }: { option: Layout }) {
   const { user } = useAuth();
@@ -52,35 +93,22 @@ function Profile({ option }: { option: Layout }) {
   const compact = !isMobile && !open;
   const image = useImageUrl(user?.image);
   const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
-  const card = option === "B";
-  const header = option === "D";
-  const Arrow = card
-    ? ChevronRight
-    : option === "C"
-      ? Ellipsis
-      : ChevronsUpDown;
+  const Arrow = option === "C" ? Ellipsis : ChevronsUpDown;
   return (
     <SettingsDropdown>
       <span
         className={cn(
           "flex items-center gap-2 rounded-lg text-left hover:bg-sidebar-accent group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary group-data-[popup-open]/account:bg-sidebar-accent",
-          header ? "p-0" : compact ? "p-1" : "p-2",
+          compact ? "p-1" : "p-2",
           option === "C" && !compact && "gap-1.25 px-1.25 py-1",
-          card && !compact && "bg-card shadow-sm",
         )}
       >
         <UserAvatar
           src={image}
           fallbackText={name}
-          size={
-            (option === "C" || header) && !compact
-              ? "sm"
-              : card && !compact
-                ? "md"
-                : "default"
-          }
+          size={option === "C" && !compact ? "sm" : "default"}
         />
-        {!header && !compact && (
+        {!compact && (
           <>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{name}</span>
@@ -89,19 +117,49 @@ function Profile({ option }: { option: Layout }) {
                   {user?.role}
                 </span>
               )}
-              {(card || option === "H") && (
+              {option === "H" && (
                 <span className="block truncate text-xs text-muted-foreground">
                   {user?.email}
                 </span>
               )}
             </span>
-            {option !== "E" && (
-              <Arrow className="size-4 shrink-0 text-muted-foreground" />
-            )}
+            <Arrow className="size-4 shrink-0 text-muted-foreground" />
           </>
         )}
       </span>
     </SettingsDropdown>
+  );
+}
+
+function Choices<T extends string>({
+  title,
+  items,
+  value,
+  onChange,
+}: {
+  title: string;
+  items: readonly (readonly [T, string, string])[];
+  value: T;
+  onChange: (key: T) => void;
+}) {
+  return (
+    <fieldset className="mt-6">
+      <legend className="mb-2 text-sm font-semibold">{title}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {items.map(([key, label, description]) => (
+          <div key={key} className="grid content-start gap-1.5">
+            <Button
+              variant={value === key ? "default" : "outline"}
+              aria-pressed={value === key}
+              onClick={() => onChange(key)}
+            >
+              {key.length === 1 ? `${key} · ${label}` : label}
+            </Button>
+            <span className="text-xs text-muted-foreground">{description}</span>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -110,7 +168,7 @@ function Preview() {
   const [selected, setSelected] = useState(0);
   const [, setSettings] = useQueryState("settings", settingsTabParser);
   const { open, isMobile, setOpenMobile } = useSidebar();
-  const header = profile === "D";
+  const [placement, setPlacement] = useQueryState("inbox", placementParser);
   const compact = !isMobile && !open;
   function openSettings() {
     setOpenMobile(false);
@@ -125,6 +183,20 @@ function Preview() {
       <Settings />
       <span className="group-data-[state=collapsed]:hidden">Settings</span>
     </SidebarMenuButton>
+  );
+  const account = (
+    <div className={cn("flex items-center gap-1", compact && "flex-col")}>
+      <div className="flex min-w-0 w-full flex-col">
+        <Profile option={profile} />
+      </div>
+      {placement === "profile" && <SidebarInbox />}
+    </div>
+  );
+  const actions = (
+    <>
+      {placement === "footer" && <SidebarInbox row />}
+      {settingsRow}
+    </>
   );
   return (
     <>
@@ -142,69 +214,52 @@ function Preview() {
                 </span>
               </div>
             </div>
-            {header && !compact && (
-              <div className="mr-1 flex">
-                <Profile option={profile} />
-              </div>
-            )}
+            {placement === "brand" && !compact && <SidebarInbox />}
             <SidebarHeaderToggle />
           </div>
-          {header && compact && <Profile option={profile} />}
+          {placement === "brand" && compact && <SidebarInbox />}
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
             {profile === "F" && (
-              <div className="mb-2 flex flex-col border-b pb-2">
-                <Profile option={profile} />
-              </div>
+              <div className="mb-2 flex flex-col border-b pb-2">{account}</div>
             )}
             <nav aria-label="Preview navigation">
               <SidebarMenu>
                 {navbarItems.map(({ label, icon: Icon }, index) => (
-                  <SidebarMenuItem key={label}>
-                    <SidebarMenuButton
-                      tooltip={label}
-                      aria-label={label}
-                      isActive={selected === index}
-                      aria-pressed={selected === index}
-                      onClick={() => {
-                        setSelected(index);
-                        setOpenMobile(false);
-                      }}
-                    >
-                      <Icon />
-                      <span className="group-data-[state=collapsed]:hidden">
-                        {label}
-                      </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  <Fragment key={label}>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        tooltip={label}
+                        aria-label={label}
+                        isActive={selected === index}
+                        aria-pressed={selected === index}
+                        onClick={() => {
+                          setSelected(index);
+                          setOpenMobile(false);
+                        }}
+                      >
+                        <Icon />
+                        <span className="group-data-[state=collapsed]:hidden">
+                          {label}
+                        </span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    {index === 0 && placement === "navigation" && (
+                      <SidebarMenuItem>
+                        <SidebarInbox row />
+                      </SidebarMenuItem>
+                    )}
+                  </Fragment>
                 ))}
               </SidebarMenu>
             </nav>
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          {(profile === "G" || profile === "H") && settingsRow}
-          {profile === "E" ? (
-            <div
-              className={cn("flex items-center gap-1", compact && "flex-col")}
-            >
-              <div className="flex min-w-0 flex-1 flex-col">
-                <Profile option={profile} />
-              </div>
-              <Button
-                size="icon-sm"
-                variant="sidebar"
-                aria-label="Settings"
-                onClick={openSettings}
-              >
-                <Settings />
-              </Button>
-            </div>
-          ) : (
-            !header && profile !== "F" && <Profile option={profile} />
-          )}
-          {(header || profile === "C" || profile === "F") && settingsRow}
+          {profile === "C" && account}
+          {actions}
+          {(profile === "G" || profile === "H") && account}
         </SidebarFooter>
       </Sidebar>
       <main className="min-w-0 flex-1 bg-background">
@@ -222,42 +277,30 @@ function Preview() {
             Sidebar preview
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Choose a profile layout, then try the sidebar open and closed. The
-            URL remembers your selection.
+            Mix a profile layout with an inbox position. Both choices stay in
+            the URL.
           </p>
-          <fieldset className="mt-6 space-y-2">
-            <legend className="mb-2 text-sm font-semibold">
-              Profile layout
-            </legend>
-            {layouts.map(([key, title, description]) => (
-              <div
-                key={key}
-                className={cn(
-                  "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2",
-                  profile === key && "border-primary/40 bg-primary/5",
-                )}
-              >
-                <div className="grid w-44">
-                  <Button
-                    variant={profile === key ? "default" : "outline"}
-                    aria-pressed={profile === key}
-                    onClick={() => {
-                      void setProfile(key);
-                      if (isMobile) setOpenMobile(true);
-                    }}
-                  >
-                    {key} · {title}
-                  </Button>
-                </div>
-                <span className="text-sm text-muted-foreground">
-                  {description}
-                </span>
-              </div>
-            ))}
-          </fieldset>
+          <Choices
+            title="Profile layout"
+            items={layouts}
+            value={profile}
+            onChange={(key) => {
+              void setProfile(key);
+              if (isMobile) setOpenMobile(true);
+            }}
+          />
+          <Choices
+            title="Notifications"
+            items={placements}
+            value={placement}
+            onChange={(key) => {
+              void setPlacement(key);
+              if (isMobile) setOpenMobile(true);
+            }}
+          />
           <p className="mt-4 text-sm leading-6 text-muted-foreground">
-            Navigation stays in this preview. Account actions use your signed-in
-            account.
+            Navigation stays in this preview. The inbox and account menus use
+            your signed-in account.
           </p>
         </div>
       </main>

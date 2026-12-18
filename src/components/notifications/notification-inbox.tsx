@@ -44,7 +44,13 @@ function NotificationInboxSkeleton() {
   );
 }
 
-export function NotificationInbox() {
+export function NotificationInbox({
+  renderTrigger,
+  side = "bottom",
+}: {
+  side?: "bottom" | "right";
+  renderTrigger?: (unreadCount: number) => React.ReactElement;
+}) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -100,24 +106,26 @@ export function NotificationInbox() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Notifications"
-          className="relative"
-        >
-          <Inbox className="size-5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-2 right-2 size-2 rounded-full bg-destructive" />
-          )}
-          <span className="sr-only">Notifications</span>
-        </Button>
+        {renderTrigger?.(unreadCount) ?? (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Notifications"
+            className="relative"
+          >
+            <Inbox className="size-5" />
+            {unreadCount > 0 && (
+              <span className="absolute top-2 right-2 size-2 rounded-full bg-destructive" />
+            )}
+            <span className="sr-only">Notifications</span>
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent
-        align="end"
-        side="bottom"
+        align={renderTrigger ? "start" : "end"}
+        side={side}
         padding="none"
-        className="w-96 overflow-hidden"
+        className="w-96 max-w-(--available-width) overflow-hidden"
         sideOffset={8}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

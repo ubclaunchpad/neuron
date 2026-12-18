@@ -19,11 +19,12 @@ export function ScheduleViewControls() {
   const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
 
   return (
-    <div className="self-justify-end mr-4 flex items-center gap-3">
+    <div className="flex items-center gap-2">
       {layout === "calendar" && (
         <ToggleGroup
           type="single"
-          variant="outline"
+          variant="tab"
+          size="sm"
           aria-label="Schedule date range"
           value={period}
           onValueChange={(value) =>
@@ -43,7 +44,8 @@ export function ScheduleViewControls() {
       )}
       <ToggleGroup
         type="single"
-        variant="outline"
+        variant="tab"
+        size="sm"
         aria-label="Schedule layout"
         value={layout}
         onValueChange={(value) =>
@@ -51,16 +53,12 @@ export function ScheduleViewControls() {
         }
       >
         <SimpleTooltip content="List layout">
-          <ToggleGroupItem value="list" aria-label="List layout" size="icon">
+          <ToggleGroupItem value="list" aria-label="List layout">
             <Menu />
           </ToggleGroupItem>
         </SimpleTooltip>
         <SimpleTooltip content="Calendar layout">
-          <ToggleGroupItem
-            value="calendar"
-            aria-label="Calendar layout"
-            size="icon"
-          >
+          <ToggleGroupItem value="calendar" aria-label="Calendar layout">
             <CalendarDays />
           </ToggleGroupItem>
         </SimpleTooltip>

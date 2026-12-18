@@ -14,8 +14,7 @@ import {
   formatShortDate,
 } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { cn } from "@/lib/utils";
-import { ChevronDown } from "lucide-react";
+import { ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 
 // react-day-picker consumes local JS dates; the schedule keeps plain dates.
@@ -51,12 +50,7 @@ export function ScheduleDateSelect({
           <span className="truncate font-normal sm:hidden">
             {showDay ? formatShortDate(value) : formatMonthYear(value)}
           </span>
-          <ChevronDown
-            className={cn(
-              "size-4 text-muted-foreground transition-transform",
-              open && "rotate-180",
-            )}
-          />
+          <ChevronsUpDown className="size-4 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent padding="none" className="w-auto" align="start">

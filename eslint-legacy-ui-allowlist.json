@@ -1,20 +1,8 @@
 {
-  "shadcn/no-unknown-classes": [
-    "src/components/app-navbar.tsx",
-    "src/components/ui/sidebar.tsx"
-  ],
   "shadcn/no-restyle": [
-    "src/components/app-navbar.tsx",
     "src/components/profile/availability-input.tsx"
   ],
   "neuron-ui/no-important-tailwind": [
-    "src/components/app-navbar.tsx",
     "src/components/profile/availability-input.tsx"
-  ],
-  "shadcn/no-arbitrary-values": [
-    "src/components/app-navbar.tsx"
-  ],
-  "neuron-ui/no-native-title-tooltip": [
-    "src/components/ui/sidebar.tsx"
   ]
 }

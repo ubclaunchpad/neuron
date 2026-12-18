@@ -596,20 +596,20 @@ function SidebarMenuButton({
     return comp;
   }
 
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    };
-  }
+  const tooltipObj: React.ComponentProps<typeof TooltipContent> =
+    typeof tooltip === "string" ? { children: tooltip } : tooltip;
+  const { hidden: tooltipHidden, ...tooltipProps } = tooltipObj;
+  const isTooltipHidden =
+    state !== "collapsed" || isMobile || Boolean(tooltipHidden);
 
   return (
-    <Tooltip>
+    <Tooltip disabled={isTooltipHidden}>
       {comp}
       <TooltipContent
         side="right"
         align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
+        {...tooltipProps}
+        hidden={isTooltipHidden}
       />
     </Tooltip>
   );

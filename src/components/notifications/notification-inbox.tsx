@@ -109,7 +109,7 @@ export function NotificationInbox() {
               ? `Notifications, ${unreadCount} unread`
               : "Notifications"
           }
-          tooltip="Notifications"
+          tooltip={{ children: "Notifications", hidden: open }}
         >
           <span className="relative flex shrink-0">
             <Inbox />
@@ -134,7 +134,8 @@ export function NotificationInbox() {
         side={isMobile ? "bottom" : "right"}
         padding="none"
         className="w-96 max-w-(--available-width) overflow-hidden"
-        sideOffset={8}
+        // Split the horizontal gutter between the button and the sidebar border (8px expanded, 12px collapsed).
+        sideOffset={isMobile ? 8 : compact ? 6 : 4}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {/* Header */}

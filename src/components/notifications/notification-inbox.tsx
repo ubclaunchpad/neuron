@@ -46,8 +46,7 @@ function NotificationInboxSkeleton() {
 }
 
 export function NotificationInbox() {
-  const { open: sidebarOpen, isMobile } = useSidebar();
-  const compact = !isMobile && !sidebarOpen;
+  const { isMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -113,17 +112,19 @@ export function NotificationInbox() {
         >
           <span className="relative flex shrink-0">
             <Inbox />
-            {compact && unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive" />
+            {unreadCount > 0 && (
+              <span className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive opacity-0 transition-opacity duration-200 group-data-[state=collapsed]:opacity-100" />
             )}
           </span>
-          <span className="group-data-[state=collapsed]:hidden">
+          <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
             Notifications
           </span>
-          {!compact && unreadCount > 0 && (
-            <Badge variant="notification-sm" className="ml-auto shrink-0">
-              {unreadCount > 99 ? "99+" : unreadCount}
-            </Badge>
+          {unreadCount > 0 && (
+            <span className="ml-auto shrink-0 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
+              <Badge variant="notification-sm">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </Badge>
+            </span>
           )}
         </SidebarMenuButton>
       </PopoverTrigger>
@@ -134,8 +135,8 @@ export function NotificationInbox() {
         side={isMobile ? "bottom" : "right"}
         padding="none"
         className="w-96 max-w-(--available-width) overflow-hidden"
-        // Split the horizontal gutter between the button and the sidebar border (8px expanded, 12px collapsed).
-        sideOffset={isMobile ? 8 : compact ? 6 : 4}
+        // Split the 12px horizontal gutter between the button and the sidebar border on desktop.
+        sideOffset={isMobile ? 8 : 6}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {/* Header */}

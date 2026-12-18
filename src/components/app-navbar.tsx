@@ -73,7 +73,6 @@ export const navbarItems = [
 
 function AccountMenu() {
   const { user } = useAuth();
-  const { open, isMobile } = useSidebar();
   const userFullname = [user?.name, user?.lastName].filter(Boolean).join(" ");
   const imageUrl = useImageUrl(user?.image);
 
@@ -81,17 +80,13 @@ function AccountMenu() {
     <SettingsDropdown>
       <span
         className={cn(
-          "flex w-full min-w-0 items-center gap-1.25 rounded-lg px-1.25 py-1 text-left transition-colors hover:bg-sidebar-accent group-data-[popup-open]/account:bg-sidebar-accent",
+          "flex h-11 w-full min-w-0 items-center gap-1.25 overflow-hidden rounded-lg px-1 text-left transition-[height,background-color] duration-200 ease-linear hover:bg-sidebar-accent group-data-[popup-open]/account:bg-sidebar-accent",
           "group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary",
-          "group-data-[state=collapsed]:p-1",
+          "group-data-[state=collapsed]:h-8",
         )}
       >
-        <UserAvatar
-          size={open || isMobile ? "sm" : "default"}
-          src={imageUrl}
-          fallbackText={userFullname}
-        />
-        <span className="min-w-0 flex-1 group-data-[state=collapsed]:hidden">
+        <UserAvatar size="sm" src={imageUrl} fallbackText={userFullname} />
+        <span className="min-w-0 flex-1 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
           <span className="block truncate text-sm font-medium">
             {userFullname}
           </span>
@@ -101,7 +96,7 @@ function AccountMenu() {
         </span>
         <Ellipsis
           aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]:hidden"
+          className="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0"
         />
       </span>
     </SettingsDropdown>
@@ -116,7 +111,7 @@ export function AppNavbar() {
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <div className="flex items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:opacity-0">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
               <Logo className="size-8 shrink-0" />
               <div className="flex shrink-0 flex-col">
                 <span className="font-display text-lg leading-6 font-semibold text-primary">
@@ -159,7 +154,7 @@ export function AppNavbar() {
                                 aria-label={item.label}
                               >
                                 <item.icon aria-hidden="true" />
-                                <span className="truncate group-data-[state=collapsed]:hidden">
+                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
                                   {item.label}
                                 </span>
                               </Link>
@@ -185,7 +180,7 @@ export function AppNavbar() {
             }}
           >
             <Settings />
-            <span className="group-data-[state=collapsed]:hidden">
+            <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
               Settings
             </span>
           </SidebarMenuButton>

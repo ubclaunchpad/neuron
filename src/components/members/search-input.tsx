@@ -1,7 +1,7 @@
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
@@ -19,6 +19,7 @@ export function SearchInput({
   query: string;
   onQueryChange: (value: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [internalQuery, setInternalQuery] = useState(query);
   const [debouncedQuery, isDebouncing, setDebouncedInstantly] =
     useDebouncedValue(internalQuery, 250);
@@ -37,36 +38,46 @@ export function SearchInput({
   }
 
   return (
-    <InputGroup className={cn("ring-0!", className)} {...rest}>
+    <InputGroup className={className} {...rest}>
       <InputGroupAddon align="inline-start">
         {isDebouncing ? (
-          <Spinner className="shrink-0 opacity-50" />
+          <span className="shrink-0 opacity-50">
+            <Spinner />
+          </span>
         ) : (
           <Search className="shrink-0 opacity-50" />
         )}
       </InputGroupAddon>
 
       <InputGroupInput
+        ref={inputRef}
         value={internalQuery}
         onChange={(e) => setInternalQuery(e.currentTarget.value)}
         placeholder="Search by name or email..."
       />
 
       <InputGroupAddon align="inline-end">
-        <InputGroupButton
-          variant="ghost"
-          size="icon-sm"
+        <div
+          aria-hidden={!query}
+          inert={!query}
           className={cn(
             "transition-opacity",
             query ? "opacity-60" : "opacity-0 pointer-events-none",
           )}
-          onClick={() => {
-            // Reset both
-            setDebouncedInstantly("");
-          }}
         >
-          <X />
-        </InputGroupButton>
+          <InputGroupButton
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Clear search"
+            onClick={() => {
+              // Reset both and keep focus in the search box once the button becomes inert.
+              setDebouncedInstantly("");
+              inputRef.current?.focus();
+            }}
+          >
+            <X />
+          </InputGroupButton>
+        </div>
       </InputGroupAddon>
     </InputGroup>
   );

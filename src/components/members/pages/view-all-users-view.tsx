@@ -115,10 +115,7 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
       }
       endContent={
         <>
-          <StatusBadge
-            status={user.status}
-            className="not-xs:hidden self-center"
-          />
+          <StatusBadge status={user.status} className="self-center" />
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>

@@ -1,16 +1,6 @@
-import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { FormFieldSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { FieldGroup } from "@/components/ui/field";
-
-function FormFieldRow({ labelWidth = "w-20" }: { labelWidth?: string }) {
-  return (
-    <div>
-      <Skeleton className={cn(labelWidth, "h-4 mb-2")} />
-      <Skeleton className="w-full h-9" />
-    </div>
-  );
-}
 
 export function ClassFormShellSkeleton() {
   return (
@@ -24,25 +14,25 @@ export function ClassFormShellSkeleton() {
 
         <CardContent>
           <FieldGroup>
-            <FormFieldRow labelWidth="w-16" />
+            <FormFieldSkeleton labelWidth="sm" />
 
             <div className="flex flex-col gap-4 sm:flex-row">
               <div className="flex-1">
-                <FormFieldRow labelWidth="w-20" />
+                <FormFieldSkeleton labelWidth="md" />
               </div>
               <div className="flex-1">
-                <FormFieldRow labelWidth="w-24" />
+                <FormFieldSkeleton labelWidth="lg" />
               </div>
             </div>
 
-            <FormFieldRow labelWidth="w-14" />
+            <FormFieldSkeleton labelWidth="xs" />
 
             <div>
               <Skeleton className="w-24 h-4 mb-2" />
               <Skeleton className="w-full h-24" />
             </div>
 
-            <FormFieldRow labelWidth="w-28" />
+            <FormFieldSkeleton labelWidth="xl" />
 
             <div>
               <Skeleton className="w-28 h-4 mb-2" />
@@ -61,8 +51,8 @@ export function ClassFormShellSkeleton() {
 
         <CardContent>
           <FieldGroup>
-            <FormFieldRow labelWidth="w-20" />
-            <FormFieldRow labelWidth="w-24" />
+            <FormFieldSkeleton labelWidth="md" />
+            <FormFieldSkeleton labelWidth="lg" />
 
             <div className="flex justify-end gap-2 pt-2">
               <Skeleton className="w-24 h-9" />

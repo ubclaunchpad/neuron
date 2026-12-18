@@ -7,7 +7,12 @@ import { cn } from "@/lib/utils";
 const cardVariants = cva(
   "flex flex-col gap-6 rounded-xl border bg-card text-card-foreground shadow-sm",
   {
-    variants: { size: { default: "py-6", sm: "py-4" } },
+    variants: {
+      size: { default: "py-6", sm: "py-4" },
+      interactive: {
+        true: "has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50",
+      },
+    },
     defaultVariants: { size: "default" },
   },
 );
@@ -15,6 +20,7 @@ const cardVariants = cva(
 function Card({
   className,
   size = "default",
+  interactive,
   asChild = false,
   children,
   render,
@@ -25,7 +31,7 @@ function Card({
   const defaultProps = {
     "data-slot": "card",
     "data-size": size,
-    className: cn("group/card", cardVariants({ size }), className),
+    className: cn("group/card", cardVariants({ size, interactive }), className),
     children: asChild ? undefined : children,
   };
 

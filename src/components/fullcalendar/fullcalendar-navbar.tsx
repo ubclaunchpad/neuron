@@ -14,7 +14,7 @@ export function FullCalendarToolbar({
   return (
     <div
       className={cn(
-        "flex w-full flex-wrap items-center border-t px-(--page-gutter) **:rounded-none!",
+        "flex w-full flex-wrap items-center justify-between gap-2 px-(--page-gutter) pb-2.5",
         className,
       )}
       {...props}
@@ -28,26 +28,30 @@ export function FullCalendarControls({ onToday }: { onToday: () => void }) {
   const buttons = controller.getButtonState();
 
   return (
-    <ButtonGroup>
-      <Button
-        variant="ghost"
-        onClick={() => controller.prev()}
-        disabled={buttons.prev.isDisabled}
-        aria-label={buttons.prev.hint || "Previous"}
-      >
-        <ChevronLeft />
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => controller.next()}
-        disabled={buttons.next.isDisabled}
-        aria-label={buttons.next.hint || "Next"}
-      >
-        <ChevronRight />
-      </Button>
-      <Button variant="ghost" onClick={onToday}>
+    <div className="flex items-center gap-2">
+      <ButtonGroup>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={() => controller.prev()}
+          disabled={buttons.prev.isDisabled}
+          aria-label={buttons.prev.hint || "Previous"}
+        >
+          <ChevronLeft />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={() => controller.next()}
+          disabled={buttons.next.isDisabled}
+          aria-label={buttons.next.hint || "Next"}
+        >
+          <ChevronRight />
+        </Button>
+      </ButtonGroup>
+      <Button variant="outline" size="sm" onClick={onToday}>
         Today
       </Button>
-    </ButtonGroup>
+    </div>
   );
 }

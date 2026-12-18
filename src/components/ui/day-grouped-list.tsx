@@ -135,10 +135,6 @@ function DayGroupedList<TItem>({
     >
       {isLoading && (
         <SkeletonListGroup
-          containerClassName="space-y-3"
-          titleContainerClassName="pt-3 pb-2"
-          titleClassName="h-6 w-31"
-          itemContainerClassName="flex flex-col gap-3 px-5"
           itemRenderer={renderSkeleton ? () => renderSkeleton() : undefined}
         />
       )}

@@ -60,20 +60,22 @@ export function AvailabilitySection({
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="grid gap-4">
-          <FormInputField
-            name="preferredTimeCommitment"
-            control={control}
-            label="Hours per week"
-            type="number"
-            min={0}
-            max={168}
-          />
+        <CardContent>
+          <div className="grid gap-4">
+            <FormInputField
+              name="preferredTimeCommitment"
+              control={control}
+              label="Hours per week"
+              type="number"
+              min={0}
+              max={168}
+            />
 
-          <div className="flex justify-end">
-            <Button type="submit" pending={isPending}>
-              Save Changes
-            </Button>
+            <div className="flex justify-end">
+              <Button type="submit" pending={isPending}>
+                Save Changes
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

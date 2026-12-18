@@ -162,17 +162,13 @@ export function UsersList({
   } = useUsersViewShellContext();
 
   return (
-    <ScrollArea
-      onScroll={handleScroll}
-      className="-mx-(--page-gutter) px-(--page-gutter)"
-    >
-      <div className="pb-10">
+    <ScrollArea onScroll={handleScroll} className="-mx-(--page-gutter)">
+      <div className="px-(--page-gutter) pb-10">
         {!isReloading && <ListBody items={users}>{children}</ListBody>}
 
         {isLoading && (
           <SkeletonList
             numItems={3}
-            containerClassName="space-y-2"
             itemRenderer={() => <UserCardSkeleton />}
           />
         )}

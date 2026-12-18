@@ -15,9 +15,9 @@ export function ClassCategorySection({
 }) {
   return (
     <section id={id} className="flex flex-col gap-7 scroll-mt-9 items-stretch">
-      <TypographyTitle className="pt-4 pb-2 border-b border-border">
-        {title}
-      </TypographyTitle>
+      <div className="pt-4 pb-2 border-b border-border">
+        <TypographyTitle>{title}</TypographyTitle>
+      </div>
       {children}
     </section>
   );

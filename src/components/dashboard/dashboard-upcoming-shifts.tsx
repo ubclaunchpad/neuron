@@ -68,7 +68,7 @@ export function DashboardUpcomingShifts() {
 
   return (
     <Card className="flex flex-col h-full">
-      <CardHeader className="pb-2">
+      <CardHeader>
         <Link href="/schedule" className="flex items-center gap-1">
           <CardTitle>My Upcoming Shifts</CardTitle>
           <ChevronRight className="size-4 text-muted-foreground" />
@@ -76,13 +76,7 @@ export function DashboardUpcomingShifts() {
       </CardHeader>
       <CardContent className="flex-1 min-h-0 overflow-y-auto">
         {query.isLoading ? (
-          <SkeletonListGroup
-            containerClassName="space-y-3"
-            titleContainerClassName="pt-3 pb-2"
-            titleClassName="h-6 w-31"
-            itemContainerClassName="flex flex-col gap-3 px-5"
-            itemRenderer={() => <ShiftItemSkeleton />}
-          />
+          <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
         ) : dayGroups.length === 0 ? (
           <div className="flex items-center justify-center h-20 text-sm text-muted-foreground">
             No upcoming shifts

@@ -94,36 +94,38 @@ export function SecuritySettingsContent() {
               Update your password to keep your account secure.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
-            <FormInputField
-              control={control}
-              type="password"
-              name="currentPassword"
-              autoComplete="current-password"
-              placeholder="•••••••••••••"
-              label="Current Password"
-            />
-            <FormInputField
-              control={control}
-              type="password"
-              name="newPassword"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              label="New Password (at least 8 characters)"
-            />
-            <FormInputField
-              control={control}
-              type="password"
-              name="confirmPassword"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              label="Confirm New Password"
-            />
+          <CardContent>
+            <div className="grid gap-4">
+              <FormInputField
+                control={control}
+                type="password"
+                name="currentPassword"
+                autoComplete="current-password"
+                placeholder="•••••••••••••"
+                label="Current Password"
+              />
+              <FormInputField
+                control={control}
+                type="password"
+                name="newPassword"
+                autoComplete="new-password"
+                placeholder="•••••••••••••"
+                label="New Password (at least 8 characters)"
+              />
+              <FormInputField
+                control={control}
+                type="password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                placeholder="•••••••••••••"
+                label="Confirm New Password"
+              />
 
-            <div className="flex justify-end">
-              <Button type="submit" pending={isSubmitting}>
-                Update Password
-              </Button>
+              <div className="flex justify-end">
+                <Button type="submit" pending={isSubmitting}>
+                  Update Password
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>

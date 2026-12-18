@@ -2,6 +2,7 @@
 
 import { CalendarView } from "@/components/fullcalendar";
 import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
+import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -35,7 +36,8 @@ function groupByDay(shifts: ListShift[]): DayGroup<ListShift>[] {
 }
 
 export function ScheduleListView() {
-  const { shifts, isLoadingShifts } = useSchedulePage();
+  const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
+  const { syncCalendarDate } = useScheduleNavigation();
 
   const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
   const dates = useMemo(
@@ -55,7 +57,21 @@ export function ScheduleListView() {
           getSectionProps={(date) => ({
             "data-schedule-date": date.toString(),
           })}
-          renderItem={(shift) => <ShiftItem key={shift.id} shift={shift} />}
+          renderItem={(shift) => (
+            <ShiftItem
+              key={shift.id}
+              shift={shift}
+              onOpen={(shiftId) => {
+                openAsideFor(shiftId);
+                syncCalendarDate(
+                  shift.startAt
+                    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+                    .toPlainDate(),
+                  { history: "replace", scroll: false },
+                );
+              }}
+            />
+          )}
         />
       </div>
     </div>

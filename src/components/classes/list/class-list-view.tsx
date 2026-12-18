@@ -178,10 +178,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
 
           {/* Only show term select if terms exist */}
           {hasTerms && (
-            <TermSelect
-              disableIfSingle={!canCreateTerm}
-              className="self-justify-end"
-            />
+            <TermSelect disableIfSingle={!canCreateTerm} className="order-1" />
           )}
         </PageLayoutHeaderContent>
 

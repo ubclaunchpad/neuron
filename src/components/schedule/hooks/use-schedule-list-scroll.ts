@@ -23,7 +23,8 @@ function cancelFrame(frameRef: RefObject<number | null>) {
 
 /** Scrolls the list to the selected day each time a date is selected. */
 export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
-  const { selectedDate, dateSelectionId } = useScheduleNavigation();
+  const { selectedDate, dateSelectionId, passiveScrollDate } =
+    useScheduleNavigation();
   const { dateRange, isShiftsReady } = useSchedulePage();
   const rootRef = useRef<HTMLDivElement>(null);
   const lastHandled = useRef<string | null>(null);
@@ -58,6 +59,10 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
 
   useLayoutEffect(() => {
     if (!isShiftsReady || lastHandled.current === requestKey) return;
+    if (passiveScrollDate === selectedDate.toString()) {
+      lastHandled.current = requestKey;
+      return;
+    }
     // A view change can briefly leave the previous range/data in context.
     const expected = getScheduleDateRange(selectedDate, "month");
     if (
@@ -95,7 +100,14 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
     if (isNewContent) scrollToDate();
     else frameRef.current = requestAnimationFrame(scrollToDate);
     return () => cancelFrame(frameRef);
-  }, [requestKey, selectedDate, dates, dateRange, isShiftsReady]);
+  }, [
+    requestKey,
+    selectedDate,
+    passiveScrollDate,
+    dates,
+    dateRange,
+    isShiftsReady,
+  ]);
 
   return rootRef;
 }

@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Card } from "../ui/card";
+import { Card, CardContent } from "../ui/card";
 
 export function ListItem({
   leadingContent,
@@ -11,15 +11,16 @@ export function ListItem({
   endContent?: React.ReactNode;
 }) {
   return (
-    <Card
-      size="sm"
-      className="flex flex-row justify-between px-4 gap-2 md:gap-4 items-center"
-    >
-      {leadingContent}
+    <Card size="sm">
+      <CardContent>
+        <div className="flex flex-row items-center justify-between gap-2 md:gap-4">
+          {leadingContent}
 
-      {mainContent && <div className="flex-1 min-w-0">{mainContent}</div>}
+          {mainContent && <div className="flex-1 min-w-0">{mainContent}</div>}
 
-      {endContent}
+          {endContent}
+        </div>
+      </CardContent>
     </Card>
   );
 }

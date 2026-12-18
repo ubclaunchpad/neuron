@@ -108,7 +108,7 @@ export function NotificationInbox() {
         >
           <Inbox className="size-5" />
           {unreadCount > 0 && (
-            <span className="absolute top-2 right-2 size-2 rounded-full bg-red-500" />
+            <span className="absolute top-2 right-2 size-2 rounded-full bg-destructive" />
           )}
           <span className="sr-only">Notifications</span>
         </Button>
@@ -117,7 +117,7 @@ export function NotificationInbox() {
         align="end"
         side="bottom"
         padding="none"
-        className="w-96 overflow-hidden rounded-lg"
+        className="w-96 overflow-hidden"
         sideOffset={8}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

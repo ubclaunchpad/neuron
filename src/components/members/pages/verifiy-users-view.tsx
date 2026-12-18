@@ -73,10 +73,7 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
             <span className="truncate">
               {user.name} {user.lastName}
             </span>
-            <StatusBadge
-              status={user.status}
-              className="not-xs:hidden self-center"
-            />
+            <StatusBadge status={user.status} className="self-center" />
           </div>
           <span className="block text-sm text-muted-foreground truncate">
             {user.email}

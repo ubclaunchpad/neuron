@@ -48,16 +48,16 @@ export default function MembersPage() {
           </PageLayoutHeader>
           <PageLayoutContent
             className={cn(
-              "w-fill px-(--page-gutter) grid grid-rows-[auto_1fr] overflow-hidden",
+              "w-full px-(--page-gutter) grid grid-rows-[auto_1fr] overflow-hidden",
               "max-h-[calc(100dvh-var(--page-header-h))] h-[calc(100dvh-var(--page-header-h))]",
             )}
           >
-            <TabsList className="grid grid-cols-3 sm: w-[50%] mb-7 min-w-fit">
+            <TabsList className="grid grid-cols-3 sm:w-1/2 mb-7 min-w-fit">
               <TabsTrigger value={MembersTabs.volunteers}>
                 Volunteers
               </TabsTrigger>
               <TabsTrigger value={MembersTabs.users}>All Users</TabsTrigger>
-              <TabsTrigger value={MembersTabs.verification} className="gap-1.5">
+              <TabsTrigger value={MembersTabs.verification}>
                 <span className="not-sm:hidden">Pending Verification</span>
                 <span className="sm:hidden">Pending</span>
                 <Badge

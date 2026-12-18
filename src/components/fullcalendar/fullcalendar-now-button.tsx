@@ -43,15 +43,16 @@ export function FullCalendarNowButton({ marker }: { marker: HTMLElement }) {
   const Arrow = position === "below" ? ArrowDown : ArrowUp;
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2 shadow-md"
-      aria-label="Scroll to current time"
-      onClick={() => scrollToElement(marker, { block: "center" })}
-    >
-      <Arrow aria-hidden />
-      Now
-    </Button>
+    <div className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-md shadow-md">
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label="Scroll to current time"
+        onClick={() => scrollToElement(marker, { block: "center" })}
+      >
+        <Arrow aria-hidden />
+        Now
+      </Button>
+    </div>
   );
 }

@@ -101,14 +101,18 @@ export function SimpleTooltip({
   children,
   content,
   side = "top",
+  open,
+  onOpenChange,
   ...props
 }: Omit<React.ComponentProps<typeof TooltipContent>, "content"> & {
   children: React.ReactElement;
   content: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   if (content == null || content === false) return children;
   return (
-    <Tooltip delayDuration={50}>
+    <Tooltip delayDuration={50} open={open} onOpenChange={onOpenChange}>
       <TooltipTrigger render={children} />
       <TooltipContent side={side} {...props}>
         {content}

@@ -12,7 +12,6 @@ import {
 import { SchedulePageProvider } from "@/components/schedule/schedule-page-context";
 import { SchedulePageControls } from "@/components/schedule/schedule-page-controls";
 import { ShiftDetailsAside } from "@/components/schedule/shift-details-aside";
-import { ScheduleViewControls } from "@/components/schedule/schedule-view-controls";
 import { ScheduleNavigationProvider } from "@/components/schedule/schedule-navigation-context";
 import { parseAsString, useQueryState } from "nuqs";
 import { ScheduleCalendarView } from "./schedule-calendar-view";
@@ -33,7 +32,6 @@ export default function SchedulePage() {
             <PageLayoutHeader hideShadow border="always">
               <PageLayoutHeaderContent className="items-center">
                 <PageLayoutHeaderTitle>Schedule</PageLayoutHeaderTitle>
-                <ScheduleViewControls />
               </PageLayoutHeaderContent>
               <SchedulePageControls />
             </PageLayoutHeader>

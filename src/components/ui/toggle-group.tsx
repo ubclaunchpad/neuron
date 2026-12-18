@@ -39,6 +39,13 @@ const toggleGroupItemVariants = cva(
         icon: "size-9 p-0",
       },
     },
+    compoundVariants: [
+      {
+        variant: "tab",
+        size: "sm",
+        className: "h-7 min-w-7 px-2.5 has-[>svg:only-child]:px-1.5",
+      },
+    ],
     defaultVariants: { variant: "default", size: "default" },
   },
 );

@@ -1,49 +1,11 @@
 /* Read-only events don't need FullCalendar's extra space for resize handles. */
-.calendar-body [role="listitem"]:has(> .calendar-event) {
+[data-calendar-view^="timeGrid"] [role="listitem"]:has([data-event-selected]) {
   margin-inline-end: 0 !important;
 }
 
-/* Match only the card's own content without changing event geometry. */
-.calendar-event-card:has(> div > [data-event-selected="true"]) {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
-}
-
-.calendar-body {
-  position: relative;
-}
-
-.calendar-body::before {
-  content: "";
-  position: absolute;
-  top: -10px;
-  inset-inline: 0;
-  height: 10px;
-  pointer-events: none;
-  z-index: 10;
-  opacity: 0;
-  box-shadow: var(--shadow-bottom);
-  transition: opacity 160ms ease;
-}
-
-[data-calendar-scrolled="true"] .calendar-body::before {
-  opacity: 1;
-}
-/* Reserve the same axis space before and after FullCalendar measures it. */
-.calendar-header-row > [role="cell"],
-.calendar-body [role="rowheader"],
-.calendar-slot-header {
-  min-width: var(--calendar-time-axis-width);
-  flex-shrink: 0;
-}
-
-/* An unmeasured now indicator has no inline position yet. Midnight is top: 0px. */
-.calendar-now-indicator:not([style]) {
-  visibility: hidden;
-}
 /* Put day shading on the slot layer; native day/event stacking stays untouched.
    --calendar-today-column (0-6) is set per lane; the -1 default puts today off-screen. */
-.calendar-week-slot-lane {
+[data-calendar-view="timeGridWeek"] [data-calendar-slot-lane] {
   --calendar-today-start: calc(var(--calendar-today-column, -1) * 100% / 7);
   --calendar-today-end: calc(var(--calendar-today-start) + 100% / 7);
   background-image:
@@ -61,8 +23,4 @@
       transparent calc(100% / 7),
       transparent calc(200% / 7)
     );
-}
-
-.calendar-week-as-day .calendar-day-slot-today {
-  background-color: var(--calendar-today-background);
 }

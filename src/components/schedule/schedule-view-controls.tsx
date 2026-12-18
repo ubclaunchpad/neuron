@@ -1,6 +1,5 @@
 "use client";
 
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CalendarDays, Menu } from "lucide-react";
 import {
@@ -19,11 +18,12 @@ export function ScheduleViewControls() {
   const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
 
   return (
-    <div className="self-justify-end mr-4 flex items-center gap-3">
+    <div className="flex items-center gap-2">
       {layout === "calendar" && (
         <ToggleGroup
           type="single"
-          variant="outline"
+          variant="tab"
+          size="sm"
           aria-label="Schedule date range"
           value={period}
           onValueChange={(value) =>
@@ -43,27 +43,20 @@ export function ScheduleViewControls() {
       )}
       <ToggleGroup
         type="single"
-        variant="outline"
+        variant="tab"
+        size="sm"
         aria-label="Schedule layout"
         value={layout}
         onValueChange={(value) =>
           value && void setLayout(value as ScheduleLayout)
         }
       >
-        <SimpleTooltip content="List layout">
-          <ToggleGroupItem value="list" aria-label="List layout" size="icon">
-            <Menu />
-          </ToggleGroupItem>
-        </SimpleTooltip>
-        <SimpleTooltip content="Calendar layout">
-          <ToggleGroupItem
-            value="calendar"
-            aria-label="Calendar layout"
-            size="icon"
-          >
-            <CalendarDays />
-          </ToggleGroupItem>
-        </SimpleTooltip>
+        <ToggleGroupItem value="list" aria-label="List layout">
+          <Menu />
+        </ToggleGroupItem>
+        <ToggleGroupItem value="calendar" aria-label="Calendar layout">
+          <CalendarDays />
+        </ToggleGroupItem>
       </ToggleGroup>
     </div>
   );

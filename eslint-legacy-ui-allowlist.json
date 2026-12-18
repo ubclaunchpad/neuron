@@ -1,68 +1,20 @@
 {
-  "imports/variants": [],
-  "imports/backgroundColors": [],
-  "imports/members-list": [],
   "shadcn/no-unknown-classes": [
-    "src/app/(authorized)/members/page.tsx",
-    "src/app/(authorized)/schedule/schedule-calendar-view.tsx",
     "src/components/app-navbar.tsx",
-    "src/components/fullcalendar/fullcalendar-component.tsx",
-    "src/components/members/pages/verifiy-users-view.tsx",
-    "src/components/members/pages/view-all-users-view.tsx",
-    "src/components/members/pages/view-volunteers-view.tsx",
-    "src/components/ui/dropdown-menu.tsx",
-    "src/components/ui/sidebar.tsx",
-    "src/components/utils/toaster.tsx"
+    "src/components/ui/sidebar.tsx"
   ],
   "shadcn/no-restyle": [
-    "src/app/(authorized)/members/page.tsx",
     "src/components/app-navbar.tsx",
-    "src/components/classes/edit/content/class-schedules-sections.tsx",
-    "src/components/classes/list/class-list-skeleton.tsx",
-    "src/components/classes/list/class-list-view.tsx",
-    "src/components/classes/list/components/class-card.tsx",
-    "src/components/classes/list/components/class-category-section.tsx",
-    "src/components/classes/list/content/class-categories-nav.tsx",
-    "src/components/dashboard/dashboard-upcoming-shifts.tsx",
-    "src/components/fullcalendar/day-view-header.tsx",
-    "src/components/fullcalendar/fullcalendar-now-button.tsx",
-    "src/components/members/list.tsx",
-    "src/components/members/pages/users-view-shell.tsx",
-    "src/components/members/search-input.tsx",
-    "src/components/notifications/notification-detail-dialog.tsx",
-    "src/components/notifications/notification-inbox.tsx",
-    "src/components/page-layout.tsx",
-    "src/components/profile/availability-input.tsx",
-    "src/components/schedule/schedule-date-select.tsx",
-    "src/components/settings/pages/availability/availability-section.tsx",
-    "src/components/settings/pages/notifications-settings-content.tsx",
-    "src/components/settings/pages/profile/volunteer/volunteer-profile-section.tsx",
-    "src/components/settings/pages/security-settings-content.tsx"
-  ],
-  "shadcn/no-raw-colors": [
-    "src/app/(public)/auth/layout.tsx",
-    "src/components/notifications/notification-inbox.tsx",
-    "src/components/notifications/notification-item.tsx"
+    "src/components/profile/availability-input.tsx"
   ],
   "neuron-ui/no-important-tailwind": [
     "src/components/app-navbar.tsx",
-    "src/components/members/search-input.tsx",
     "src/components/profile/availability-input.tsx"
   ],
   "shadcn/no-arbitrary-values": [
-    "src/components/app-navbar.tsx",
-    "src/components/aside.tsx",
-    "src/components/classes/list/content/class-categories-nav.tsx",
-    "src/components/dashboard/dashboard-checkin-widget.tsx",
-    "src/components/fullcalendar/fullcalendar-component.tsx"
-  ],
-  "shadcn/require-static-classes": [
-    "src/components/classes/edit/class-form-shell-skeleton.tsx",
-    "src/components/classes/list/content/term-form-skeleton.tsx"
+    "src/components/app-navbar.tsx"
   ],
   "neuron-ui/no-native-title-tooltip": [
-    "src/components/fullcalendar/fullcalendar-component.tsx",
-    "src/components/ui/input.tsx",
     "src/components/ui/sidebar.tsx"
   ]
 }

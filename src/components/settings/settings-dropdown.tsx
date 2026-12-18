@@ -1,13 +1,12 @@
 "use client";
 
-import { Flag, LogOut, Settings } from "lucide-react";
+import { Flag, LogOut, Settings, UserCircle2 } from "lucide-react";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -37,14 +36,15 @@ export function SettingsDropdown({ children }: { children: React.ReactNode }) {
           {children}
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          className="w-56 max-w-(--available-width)"
+          className="w-80 max-w-(--available-width)"
           align="start"
           side="top"
         >
           <DropdownMenuGroup>
-            <DropdownMenuLabel>
-              <span className="block truncate">{user?.email}</span>
-            </DropdownMenuLabel>
+            <DropdownMenuItem disabled>
+              <UserCircle2 />
+              <span className="truncate">{user?.email}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 // The dialog lives outside the drawer so it survives this close.
@@ -55,15 +55,15 @@ export function SettingsDropdown({ children }: { children: React.ReactNode }) {
               <Settings />
               Settings
             </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() => NiceModal.show(ReportIssueDialog)}
             >
               <Flag />
               <span>Report Issue</span>
             </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
             <DropdownMenuItem onSelect={handleLogout}>
               <LogOut />
               <span>Logout</span>

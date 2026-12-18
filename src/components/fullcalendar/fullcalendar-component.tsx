@@ -194,9 +194,7 @@ function renderDayCellTopContent(info: DayCellInfo) {
 }
 
 function handleSlotLaneDidMount(info: SlotLaneInfo & { el: HTMLElement }) {
-  if (info.view.type === CalendarView.Week) {
-    info.el.dataset.calendarWeekSlotLane = "";
-  }
+  info.el.dataset.calendarSlotLane = "";
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {

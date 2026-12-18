@@ -5,7 +5,7 @@
 
 /* Put day shading on the slot layer; native day/event stacking stays untouched.
    --calendar-today-column (0-6) is set per lane; the -1 default puts today off-screen. */
-[data-calendar-week-slot-lane] {
+[data-calendar-view="timeGridWeek"] [data-calendar-slot-lane] {
   --calendar-today-start: calc(var(--calendar-today-column, -1) * 100% / 7);
   --calendar-today-end: calc(var(--calendar-today-start) + 100% / 7);
   background-image:

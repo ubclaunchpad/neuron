@@ -35,6 +35,8 @@ const buttonVariants = cva(
           "font-medium text-foreground underline-offset-4 hover:underline",
         "link-muted":
           "font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
+        "link-primary":
+          "font-medium text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-3.5 py-2",
@@ -53,7 +55,7 @@ const buttonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["link", "link-emphasis", "link-muted"],
+        variant: ["link", "link-emphasis", "link-muted", "link-primary"],
         class: "h-fit px-0 py-0",
       },
     ],

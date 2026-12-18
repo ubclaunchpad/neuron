@@ -1,7 +1,4 @@
 {
-  "imports/variants": [],
-  "imports/backgroundColors": [],
-  "imports/members-list": [],
   "shadcn/no-unknown-classes": [
     "src/components/app-navbar.tsx",
     "src/components/ui/sidebar.tsx"
@@ -10,7 +7,6 @@
     "src/components/app-navbar.tsx",
     "src/components/profile/availability-input.tsx"
   ],
-  "shadcn/no-raw-colors": [],
   "neuron-ui/no-important-tailwind": [
     "src/components/app-navbar.tsx",
     "src/components/profile/availability-input.tsx"
@@ -18,7 +14,6 @@
   "shadcn/no-arbitrary-values": [
     "src/components/app-navbar.tsx"
   ],
-  "shadcn/require-static-classes": [],
   "neuron-ui/no-native-title-tooltip": [
     "src/components/ui/sidebar.tsx"
   ]

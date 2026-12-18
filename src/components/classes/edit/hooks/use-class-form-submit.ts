@@ -13,13 +13,15 @@ import type {
 import { useClassForm } from "../class-form-provider";
 import type { ClassEditSchemaOutput, ClassFormValues } from "../schema";
 
-export function useClassFormSubmit({
-  onSubmit,
-}: {
-  onSubmit: (data: Record<string, unknown>) => void;
-}) {
+export type ClassSubmit = (
+  data: ClassFormValues,
+  publish: boolean,
+  dirty: boolean,
+) => Promise<void>;
+
+export function useClassFormSubmit({ onSubmit }: { onSubmit: ClassSubmit }) {
   const { form, initial, isEditing } = useClassForm();
-  const { dirtyFields } = useFormState({ control: form.control });
+  const { dirtyFields, isDirty } = useFormState({ control: form.control });
 
   const getUpdatedScheduleValues = useCallback(
     (
@@ -155,10 +157,16 @@ export function useClassFormSubmit({
   );
 
   const handleFormSubmit = useCallback(
-    (values: ClassEditSchemaOutput) => {
-      onSubmit(getUpdatedFormValues(values));
+    (values: ClassEditSchemaOutput, event?: React.BaseSyntheticEvent) => {
+      // Read intent from this submission only. A failed validation must never
+      // turn a later Save draft or Enter press into a publish.
+      const submitter = (event?.nativeEvent as SubmitEvent | undefined)
+        ?.submitter;
+      const publish =
+        submitter instanceof HTMLButtonElement && submitter.value === "publish";
+      return onSubmit(getUpdatedFormValues(values), publish, isDirty);
     },
-    [onSubmit, getUpdatedFormValues],
+    [onSubmit, getUpdatedFormValues, isDirty],
   );
 
   return {

@@ -26,7 +26,7 @@ import {
   weekdayLabel,
 } from "@/lib/schedule-fmt";
 import { clientApi } from "@/trpc/client";
-import { EditIcon } from "lucide-react";
+import { SquarePen } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { TypographyTitle } from "../../ui/typography";
@@ -149,7 +149,7 @@ export function ClassDetailsAside() {
 
         <Separator />
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <WithPermission permissions={{ permission: { classes: ["prefer"] } }}>
             <StarClassButton classId={classData.id} />
           </WithPermission>
@@ -165,7 +165,7 @@ export function ClassDetailsAside() {
                 />
               }
             >
-              <EditIcon />
+              <SquarePen />
               <span>Edit</span>
             </Button>
           </WithPermission>
@@ -177,6 +177,7 @@ export function ClassDetailsAside() {
             <PublishClassButton
               classId={classData.id}
               published={classData.published}
+              hasSchedules={scheduleViews.length > 0}
               aria-label={
                 classData.published ? "Class already published" : undefined
               }

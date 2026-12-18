@@ -7,6 +7,7 @@ import {
   between,
   or,
   eq,
+  exists,
   inArray,
   type SQL,
 } from "drizzle-orm";
@@ -421,7 +422,14 @@ export class ClassService implements IClassService {
     });
   }
 
-  async publishClass(classId: string): Promise<void> {
+  publishClass(classId: string): Promise<void> {
+    return this.publishDraft(classId, "direct");
+  }
+
+  private async publishDraft(
+    classId: string,
+    mode: "direct" | "bulk",
+  ): Promise<void> {
     return await this.db.transaction(async (tx: Transaction) => {
       const [publication] = await tx
         .select({ published: course.published, termId: course.termId })
@@ -434,7 +442,6 @@ export class ClassService implements IClassService {
           NeuronErrorCodes.NOT_FOUND,
         );
       }
-      const term = await this.termService.getTerm(publication.termId, tx);
       if (publication.published) return;
 
       const schedulesToPublish = await tx.query.schedule.findMany({
@@ -442,7 +449,15 @@ export class ClassService implements IClassService {
         orderBy: asc(schedule.id),
         with: { blackouts: true },
       });
-      if (schedulesToPublish.length === 0) return;
+      if (schedulesToPublish.length === 0) {
+        // A draft can lose its last schedule between batch selection and the row lock.
+        if (mode === "bulk") return;
+        throw new NeuronError(
+          "Add at least one schedule before publishing this class.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+      const term = await this.termService.getTerm(publication.termId, tx);
       for (const schedule of schedulesToPublish) {
         // schedule start/end dates override term start/end dates
         const startDate = schedule.effectiveStart ?? term.startDate;
@@ -528,12 +543,22 @@ export class ClassService implements IClassService {
     const courseIds = await this.db
       .select({ id: course.id })
       .from(course)
-      .where(eq(course.published, false));
+      .where(
+        and(
+          eq(course.published, false),
+          exists(
+            this.db
+              .select({ id: schedule.id })
+              .from(schedule)
+              .where(eq(schedule.courseId, course.id)),
+          ),
+        ),
+      );
 
     if (courseIds.length === 0) return;
 
     const outcomes = await Promise.allSettled(
-      courseIds.map(({ id }) => this.publishClass(id)),
+      courseIds.map(({ id }) => this.publishDraft(id, "bulk")),
     );
     const failures = rejectionReasons(outcomes);
     if (failures.length > 0) {

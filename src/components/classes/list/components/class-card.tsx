@@ -1,5 +1,6 @@
 "use client";
 
+import { SquarePen } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 import type { ListClass } from "@/models/class";
-import EditIcon from "@public/assets/icons/edit.svg";
 import Link from "next/link";
 import type { MouseEventHandler } from "react";
 import { UserAvatar } from "@/components/ui/avatar";
@@ -55,7 +55,7 @@ export function ClassCard({
               />
             }
           >
-            <EditIcon />
+            <SquarePen />
           </Button>
         </SimpleTooltip>
       </WithPermission>

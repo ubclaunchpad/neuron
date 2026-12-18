@@ -56,14 +56,14 @@ export function NotificationActionsMenu({
           disabled={markAllAsRead.isPending || isArchivedView || !hasUnread}
           onSelect={() => markAllAsRead.mutate()}
         >
-          <Check className="mr-2 size-4" />
+          <Check />
           Mark all as read
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={archiveAll.isPending || isArchivedView || !hasItems}
           onSelect={() => archiveAll.mutate()}
         >
-          <Archive className="mr-2 size-4" />
+          <Archive />
           Archive all
         </DropdownMenuItem>
       </DropdownMenuContent>

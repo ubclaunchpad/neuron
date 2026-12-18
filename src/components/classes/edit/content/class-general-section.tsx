@@ -176,7 +176,7 @@ export function ClassGeneralSection() {
                               Online
                             </>
                           )}
-                          <ChevronDown className="size-3" />
+                          <ChevronDown />
                         </InputGroupButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-auto">

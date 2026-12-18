@@ -48,7 +48,7 @@ export default function MembersPage() {
           </PageLayoutHeader>
           <PageLayoutContent
             className={cn(
-              "w-fill px-9 grid grid-rows-[auto_1fr] overflow-hidden",
+              "w-fill px-(--page-gutter) grid grid-rows-[auto_1fr] overflow-hidden",
               "max-h-[calc(100dvh-var(--page-header-h))] h-[calc(100dvh-var(--page-header-h))]",
             )}
           >

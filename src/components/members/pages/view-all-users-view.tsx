@@ -18,8 +18,7 @@ import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
-import AddIcon from "@public/assets/icons/add.svg";
-import { Ban, MoreHorizontalIcon, Power } from "lucide-react";
+import { Plus, Ban, MoreHorizontalIcon, Power } from "lucide-react";
 import { CreateUserDialog } from "../create-user-dialog";
 import { InviteUserDialog } from "../invite-user-dialog";
 import { ListItem } from "../list";
@@ -53,12 +52,12 @@ export function ViewUsersView({ className }: { className?: string }) {
               variant="outline"
               onClick={() => NiceModal.show(InviteUserDialog)}
             >
-              <AddIcon />
+              <Plus />
               <span>Invite User</span>
             </Button>
           )}
           <Button onClick={() => NiceModal.show(CreateUserDialog)}>
-            <AddIcon />
+            <Plus />
             <span>Add User</span>
           </Button>
         </div>

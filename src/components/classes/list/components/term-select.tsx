@@ -20,7 +20,7 @@ import { formatDateRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import NiceModal from "@ebay/nice-modal-react";
-import { Check, ChevronDown, Edit, Plus } from "lucide-react";
+import { Check, ChevronDown, SquarePen, Plus } from "lucide-react";
 import { useClassesPage } from "../class-list-view";
 import { useEffect } from "react";
 
@@ -78,12 +78,12 @@ export function TermSelect({
           <DropdownMenuTrigger asChild disabled={isDisabled}>
             <Button
               variant="outline"
-              className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
+              className="min-w-45 max-w-80 shrink justify-between"
             >
               <span className="truncate text-left">
                 {selectedTerm?.name ?? "Select term"}
               </span>
-              <ChevronDown className="ml-2" />
+              <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
         </span>
@@ -136,7 +136,7 @@ export function TermSelect({
                       });
                     }}
                   >
-                    <Edit />
+                    <SquarePen />
                   </Button>
                 </SimpleTooltip>
               </WithPermission>

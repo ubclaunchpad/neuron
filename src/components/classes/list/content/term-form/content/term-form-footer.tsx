@@ -109,7 +109,8 @@ export function TermFormFooter() {
         >
           Save draft
         </Button>
-        {/* Publishing an unchanged draft is valid, so this stays enabled. */}
+        {/* Publishing an unchanged draft is valid, so this stays enabled; it reads
+            "Publish" when there is nothing to save. */}
         <Button
           type="button"
           size="sm"
@@ -118,7 +119,7 @@ export function TermFormFooter() {
           disabled={busy}
           onClick={submitAndPublish}
         >
-          Save &amp; publish
+          {editing && !form.formState.isDirty ? "Publish" : "Save & publish"}
         </Button>
       </WithPermission>
     </DialogFooter>

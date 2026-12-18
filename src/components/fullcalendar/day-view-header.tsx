@@ -26,10 +26,10 @@ export function DayViewHeader({
           <button
             key={curDate.toString()}
             type="button"
-            aria-pressed={isSelected}
+            aria-current={isSelected ? "date" : undefined}
             onClick={() => controller.gotoDate(curDate.toString())}
             className={cn(
-              "relative block flex-1 cursor-pointer p-2 pt-3 text-center text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+              "relative block flex-1 cursor-pointer p-2 pt-3 text-center text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
               isSelected &&
                 "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary after:content-['']",
             )}

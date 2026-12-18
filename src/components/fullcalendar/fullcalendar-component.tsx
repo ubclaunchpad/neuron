@@ -117,7 +117,7 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",
-    fillerClass: "hidden!",
+    fillerClass: ({ inTableHeader }) => (inTableHeader ? "hidden!" : ""),
     tableHeaderClass: "[&_[role=cell]]:hidden!",
     tableBodyClass: cn(TABLE_BODY_BASE_CLASS, TIME_GRID_GUTTER_CLASS),
   },
@@ -192,10 +192,6 @@ function renderDayCellTopContent(info: DayCellInfo) {
       {info.dayNumberText}
     </span>
   );
-}
-
-function handleSlotLaneDidMount(info: SlotLaneInfo & { el: HTMLElement }) {
-  info.el.dataset.calendarSlotLane = "";
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {
@@ -352,6 +348,7 @@ function FullCalendarBody({
   slotMinHeight = 40,
   viewDidMount: onViewDidMount,
   viewWillUnmount: onViewWillUnmount,
+  slotLaneDidMount: onSlotLaneDidMount,
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
@@ -409,6 +406,14 @@ function FullCalendarBody({
       onNowIndicatorLineWillUnmount?.(info);
     },
     [onNowIndicatorLineWillUnmount],
+  );
+
+  const handleSlotLaneDidMount = useCallback(
+    (info: SlotLaneInfo & { el: HTMLElement }) => {
+      info.el.dataset.calendarSlotLane = "";
+      onSlotLaneDidMount?.(info);
+    },
+    [onSlotLaneDidMount],
   );
 
   const mergedPlugins = useMemo(
@@ -570,9 +575,28 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const isSelected = selectedEventId === event.id;
   const color = getEntityAccentColor(event.title);
   const timeRangeLabel = getEventTimeLabel(event);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
+
+  // FullCalendar puts keyboard focus on the outer event element; mirror it so
+  // keyboard users can also trigger the tooltip without a second tab stop.
+  useEffect(() => {
+    const eventEl = revealRef.current?.closest<HTMLElement>("[tabindex], a");
+    if (!eventEl) return;
+    const onFocus = () => setFocusOpen(true);
+    const onBlur = () => setFocusOpen(false);
+    eventEl.addEventListener("focus", onFocus);
+    eventEl.addEventListener("blur", onBlur);
+    return () => {
+      eventEl.removeEventListener("focus", onFocus);
+      eventEl.removeEventListener("blur", onBlur);
+    };
+  }, [revealRef]);
 
   return (
     <SimpleTooltip
+      open={hoverOpen || focusOpen}
+      onOpenChange={setHoverOpen}
       content={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
     >
       <div

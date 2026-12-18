@@ -56,6 +56,8 @@ export function SearchInput({
 
       <InputGroupAddon align="inline-end">
         <div
+          aria-hidden={!query}
+          inert={!query}
           className={cn(
             "transition-opacity",
             query ? "opacity-60" : "opacity-0 pointer-events-none",
@@ -65,7 +67,6 @@ export function SearchInput({
             variant="ghost"
             size="icon-sm"
             aria-label="Clear search"
-            tabIndex={query ? 0 : -1}
             onClick={() => {
               // Reset both
               setDebouncedInstantly("");

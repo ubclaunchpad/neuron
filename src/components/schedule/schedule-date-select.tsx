@@ -51,7 +51,7 @@ export function ScheduleDateSelect({
           <span className="truncate font-normal sm:hidden">
             {showDay ? formatShortDate(value) : formatMonthYear(value)}
           </span>
-          <ChevronsUpDown className="size-4 text-muted-foreground" />
+          <ChevronsUpDown className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent padding="none" className="w-auto" align="start">

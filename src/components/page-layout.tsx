@@ -194,13 +194,12 @@ function PageLayoutHeaderContent({
       )}
       {...props}
     >
-      <SidebarTrigger className="md:hidden order-none"></SidebarTrigger>
+      <SidebarTrigger className="md:hidden"></SidebarTrigger>
 
       {showBackButton && (
         <Button
           variant="ghost"
           size="icon-xs"
-          className="order-none"
           aria-label="Go back"
           type="button"
           onClick={onBack ?? (() => router.back())}
@@ -228,7 +227,7 @@ function PageLayoutHeaderTitle({
     <TypographyPageTitle
       data-slot="page-header-title"
       truncate
-      className={cn("order-none", className)}
+      className={className}
       {...props}
     />
   );

@@ -46,7 +46,7 @@ export function FullCalendarNowButton({ marker }: { marker: HTMLElement }) {
     <Button
       variant="outline"
       size="sm"
-      className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2 shadow-md"
+      className="absolute bottom-6 left-[var(--now-button-left,50%)] z-20 -translate-x-1/2 shadow-md"
       aria-label="Scroll to current time"
       onClick={() => scrollToElement(marker, { block: "center" })}
     >

@@ -4,6 +4,18 @@ import { CircleCheck } from "lucide-react";
 import { Button } from "../../primitives/button";
 import { WithPermission } from "../../utils/with-permission";
 
+export function usePublishClass(onSuccess?: () => void | Promise<void>) {
+  const apiUtils = clientApi.useUtils();
+  const { mutate, isPending } = clientApi.class.publish.useMutation({
+    onSuccess: (_, { classId }) => {
+      void apiUtils.class.byId.invalidate({ classId });
+      void apiUtils.class.list.invalidate();
+      void onSuccess?.();
+    },
+  });
+  return { publish: (classId: string) => mutate({ classId }), isPending };
+}
+
 export function PublishClassButton({
   className,
   classId,
@@ -15,19 +27,12 @@ export function PublishClassButton({
   published?: boolean;
   onSuccess?: () => void | Promise<void>;
 }) {
-  const apiUtils = clientApi.useUtils();
-  const { mutate: publishClass, isPending } =
-    clientApi.class.publish.useMutation({
-      onSuccess: (_, { classId }) => {
-        void apiUtils.class.byId.invalidate({ classId });
-        void onSuccess?.();
-      },
-    });
+  const { publish, isPending } = usePublishClass(onSuccess);
 
   return (
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
       <Button
-        onClick={() => publishClass({ classId })}
+        onClick={() => publish(classId)}
         startIcon={
           published ? <CircleCheck /> : <ClassIcon className="scale-90" />
         }

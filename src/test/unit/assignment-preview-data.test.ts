@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildAssignmentSchedules,
   createAssignmentPreview,
-} from "@/components/schedule/assignments/assignment-preview-data";
+} from "@/components/classes/staffing/assignment-preview-data";
 import {
   conflictingShift,
   initialAssignments,
   scheduleShifts,
   volunteerAvailability,
-} from "@/components/schedule/assignments/prototype-data";
+} from "@/components/classes/staffing/prototype-data";
 
 type SourceClass = Parameters<typeof buildAssignmentSchedules>[0][number];
 const schedule = (

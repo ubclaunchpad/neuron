@@ -2,7 +2,6 @@
 import { parseAsString, useQueryState } from "nuqs";
 import {
   createContext,
-  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -12,25 +11,13 @@ import {
   type RefObject,
 } from "react";
 
-import { Loader } from "@/components/utils/loader";
 import { clientApi } from "@/trpc/client";
 
-import { ClassDetailsAside } from "@/components/classes/list/class-details-aside";
-import { ClassesEmptyView } from "@/components/classes/list/classes-empty-view";
-import { ClassCategoriesNav } from "@/components/classes/list/content/class-categories-nav";
-import { ClassesWorkspaceHeader } from "@/components/classes/list/components/classes-workspace-header";
-import {
-  PageLayoutAside,
-  PageLayoutContent,
-  PageLayoutHeader,
-} from "@/components/page-layout";
-import { ClassList } from "./content/class-list";
-import { ClassListSkeleton } from "./class-list-skeleton";
-import AddIcon from "@public/assets/icons/add.svg";
-import Link from "next/link";
-import { WithPermission } from "@/components/utils/with-permission";
-import { Button } from "@/components/primitives/button";
-import { SkeletonAside } from "@/components/ui/skeleton";
+import { FullCalendarProvider } from "@/components/fullcalendar";
+import { StaffingProvider } from "@/components/classes/staffing/staffing-provider";
+import { useClassShifts } from "@/components/classes/staffing/use-class-shifts";
+import { usePermission } from "@/hooks/use-permission";
+import { ClassesWorkspace } from "./classes-workspace";
 
 export type ClassesPageContextValue = {
   selectedTermId: string | null;
@@ -39,8 +26,10 @@ export type ClassesPageContextValue = {
   hasTerms: boolean;
   setSelectedClassId: (id: string | null) => void;
   setSelectedTermId: (id: string) => void;
-  openAsideFor: (id: string) => void;
+  /** Open a class; `shiftId` also expands that shift's volunteer editor. */
+  openAsideFor: (id: string, shiftId?: string) => void;
   closeAside: () => void;
+  expandedShiftId: string | null;
   contentScrollRef: RefObject<HTMLElement | null>;
 };
 
@@ -53,30 +42,47 @@ export function useClassesPage() {
   return ctx;
 }
 
+export type ClassesView = "list" | "schedule";
+
 type ClassListViewProps = {
   classId: string | null;
   setClassId: (id: string | null) => Promise<URLSearchParams>;
+  view: ClassesView;
+  setView: (view: ClassesView) => void;
 };
 
-export function ClassListView({ classId, setClassId }: ClassListViewProps) {
+export function ClassListView({
+  classId,
+  setClassId,
+  view,
+  setView,
+}: ClassListViewProps) {
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [expandedShiftId, setExpandedShiftId] = useQueryState(
+    "staff",
+    parseAsString,
+  );
+  const canManageVolunteers = usePermission({
+    permission: { classes: ["update"] },
+  });
   const [queryTerm, setQueryTerm] = useQueryState(
     "term",
     parseAsString.withDefault("current"),
   );
 
   const openAsideFor = useCallback(
-    (id: string) => {
+    (id: string, shiftId?: string) => {
       void setClassId(id);
+      void setExpandedShiftId(shiftId ?? null);
     },
-    [setClassId],
+    [setClassId, setExpandedShiftId],
   );
 
   const closeAside = useCallback(() => {
     void setClassId(null);
-  }, [setClassId]);
+    void setExpandedShiftId(null);
+  }, [setClassId, setExpandedShiftId]);
 
   // When a classId is present (e.g. from URL), fetch the class and navigate
   // to its term so the list shows the correct term's classes.
@@ -167,6 +173,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       setSelectedTermId: handleSelectTerm,
       openAsideFor,
       closeAside,
+      expandedShiftId,
       contentScrollRef,
     }),
     [
@@ -178,59 +185,33 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       handleSelectTerm,
       openAsideFor,
       closeAside,
+      expandedShiftId,
       contentScrollRef,
     ],
   );
 
+  const shifts = useClassShifts(classListData?.classes);
+
   return (
     <Ctx.Provider value={contextValue}>
-      <PageLayoutHeader>
-        <ClassesWorkspaceHeader
-          view="classes"
-          termId={selectedTermId}
-          category={selectedCategory}
-          hasTerms={hasTerms}
-          onSelectTerm={handleSelectTerm}
-        />
-
-        <ClassCategoriesNav onCategoryChange={setSelectedCategory} />
-      </PageLayoutHeader>
-
-      <PageLayoutAside>
-        <Suspense fallback={<SkeletonAside />}>
-          <ClassDetailsAside />
-        </Suspense>
-      </PageLayoutAside>
-
-      <PageLayoutContent ref={contentScrollRef}>
-        <div className="flex flex-col gap-6 p-9">
-          {(isLoadingContent || !!classListData?.classes?.length) && (
-            <WithPermission
-              permissions={{ permission: { classes: ["create"] } }}
-            >
-              <Button asChild>
-                <Link
-                  href={{
-                    pathname: "classes/edit",
-                    query: { term: selectedTermId },
-                  }}
-                >
-                  <AddIcon />
-                  Create Class
-                </Link>
-              </Button>
-            </WithPermission>
-          )}
-
-          <Loader isLoading={isLoadingContent} fallback={<ClassListSkeleton />}>
-            {!classListData?.classes?.length ? (
-              <ClassesEmptyView />
-            ) : (
-              <ClassList classes={classListData.classes} />
-            )}
-          </Loader>
-        </div>
-      </PageLayoutContent>
+      <StaffingProvider
+        enabled={canManageVolunteers && !!classListData}
+        termId={classListData?.term.id ?? ""}
+        shifts={shifts}
+      >
+        <FullCalendarProvider>
+          <ClassesWorkspace
+            view={view}
+            setView={setView}
+            classes={classListData?.classes}
+            shifts={shifts}
+            isLoading={isLoadingContent}
+            hasTerms={hasTerms}
+            termId={selectedTermId}
+            onSelectTerm={handleSelectTerm}
+          />
+        </FullCalendarProvider>
+      </StaffingProvider>
     </Ctx.Provider>
   );
 }

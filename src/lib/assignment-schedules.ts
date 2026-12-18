@@ -1,17 +1,33 @@
 import { parseISO } from "date-fns";
 import { formatScheduleRecurrence } from "@/lib/schedule-fmt";
 import type { SingleClass } from "@/models/class";
+import type { SingleSchedule } from "@/models/schedule";
 import type { Weekday } from "@/models/api/schedule";
 import type { AssignmentSchedule } from "@/models/assignment";
 
 const WEEKDAYS: Weekday[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** Project schedule definitions onto weekdays without expanding dated occurrences. */
+type ScheduleSource = Pick<
+  SingleSchedule,
+  | "id"
+  | "localStartTime"
+  | "localEndTime"
+  | "rule"
+  | "preferredVolunteerCount"
+  | "instructors"
+> &
+  Partial<Pick<SingleSchedule, "tzid" | "effectiveStart" | "effectiveEnd">> & {
+    volunteers?: SingleSchedule["volunteers"];
+  };
+
+type ClassSource = Pick<
+  SingleClass,
+  "id" | "name" | "category" | "location" | "locationType"
+> & { schedules: ScheduleSource[] };
+
 export function buildAssignmentSchedules(
-  classes: Pick<
-    SingleClass,
-    "id" | "name" | "category" | "location" | "locationType" | "schedules"
-  >[],
+  classes: ClassSource[],
 ): AssignmentSchedule[] {
   return classes
     .flatMap((cls) =>
@@ -54,7 +70,7 @@ export function buildAssignmentSchedules(
               ? "Online"
               : (cls.location ?? "Location not specified"),
           recurrenceLabel: formatScheduleRecurrence(rule),
-          volunteerIds: schedule.volunteers.map((person) => person.id),
+          volunteerIds: schedule.volunteers?.map((person) => person.id) ?? [],
         }));
       }),
     )

@@ -6,6 +6,7 @@ import {
   type Schedule,
 } from "./schedule";
 import type { Term } from "./term";
+import { getEmbeddedUser } from "./user";
 
 export type Class = {
   id: string;
@@ -87,11 +88,18 @@ export function getListClass(c: Class) {
     id: c.id,
     name: c.name,
     image: c.image,
+    published: c.published,
     category: c.category,
     subcategory: c.subcategory,
+    location: c.location,
+    locationType: c.locationType,
     lowerLevel: c.lowerLevel,
     upperLevel: c.upperLevel,
-    schedules: c.schedules.map(getEmbeddedSchedule),
+    schedules: c.schedules.map((s) => ({
+      ...getEmbeddedSchedule(s),
+      instructors: s.instructors.map(getEmbeddedUser),
+      preferredVolunteerCount: s.preferredVolunteerCount,
+    })),
   } as const;
 }
 

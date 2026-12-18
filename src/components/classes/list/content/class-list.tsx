@@ -1,7 +1,10 @@
 "use client";
 
 import { useClassesPage } from "@/components/classes/list/class-list-view";
-import { ClassCard } from "@/components/classes/list/components/class-card";
+import {
+  ClassCard,
+  type ClassCardStaffing,
+} from "@/components/classes/list/components/class-card";
 import type { ListClass } from "@/models/class";
 import { useLayoutEffect, useMemo } from "react";
 import { scrollToElement } from "@/lib/dom";
@@ -16,7 +19,14 @@ const CATEGORY_ORDER = new Map<ClassCategory, number>(
   CLASS_CATEGORIES.map((category, index) => [category, index]),
 );
 
-export function ClassList({ classes }: { classes: ListClass[] }) {
+export function ClassList({
+  classes,
+  staffingFor,
+}: {
+  classes: ListClass[];
+  /** Staffing chip config per class; omitted when staffing is unavailable. */
+  staffingFor?: (classId: string) => ClassCardStaffing | undefined;
+}) {
   const { openAsideFor, contentScrollRef } = useClassesPage();
 
   useLayoutEffect(() => {
@@ -83,6 +93,7 @@ export function ClassList({ classes }: { classes: ListClass[] }) {
                     key={c.id}
                     classData={c}
                     onClickAction={() => openAsideFor(c.id)}
+                    staffing={staffingFor?.(c.id)}
                   />
                 ))}
               </ClassCardGrid>
@@ -100,6 +111,7 @@ export function ClassList({ classes }: { classes: ListClass[] }) {
                         key={c.id}
                         classData={c}
                         onClickAction={() => openAsideFor(c.id)}
+                        staffing={staffingFor?.(c.id)}
                       />
                     ))}
                   </ClassCardGrid>

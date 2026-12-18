@@ -1,31 +1,46 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
 import { Button as UIButton } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 import type { ListClass } from "@/models/class";
-import EditIcon from "@public/assets/icons/edit.svg";
-import Link from "next/link";
+import { Check } from "lucide-react";
 import type { MouseEventHandler } from "react";
+import { cn } from "@/lib/utils";
+import { ClassActionsMenu } from "../../primitives/class-actions-menu";
 import { Avatar } from "../../../primitives/avatar";
 import { TypographyRegBold, TypographySmall } from "../../../ui/typography";
+
+export type ClassCardStaffing = {
+  needed: number;
+  /** Tint cards that need volunteers and fade fully staffed ones. */
+  highlight: boolean;
+  onOpenAction: () => void;
+};
 
 export function ClassCard({
   classData,
   onClickAction,
+  staffing,
 }: {
   classData: ListClass;
   onClickAction?: MouseEventHandler<HTMLButtonElement>;
+  staffing?: ClassCardStaffing;
 }) {
   const imageSrc = useImageUrl(classData.image);
 
   return (
     <Card
       size="sm"
-      className="relative w-full max-w-64.5 has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50"
+      className={cn(
+        "relative w-full max-w-64.5 has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50",
+        staffing?.highlight &&
+          (staffing.needed > 0
+            ? "bg-amber-50/60 ring-2 ring-amber-400/70"
+            : "opacity-60"),
+      )}
     >
       {/* Button that covers the entire card*/}
       <UIButton
@@ -36,21 +51,13 @@ export function ClassCard({
         onClick={onClickAction}
       ></UIButton>
 
-      {/* Edit button (prevents bubbling to main press area) */}
-      <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-        <Button
-          variant="outline"
-          size="icon"
-          className="absolute right-6 top-6 z-10"
-          tooltip="Edit Class"
-          aria-label={`Edit ${classData.name}`}
-          href={{
-            pathname: "/classes/edit",
-            query: { class: classData.id },
-          }}
-          startIcon={<EditIcon />}
-        ></Button>
-      </WithPermission>
+      {/* Actions menu (sits above the card-wide press area) */}
+      <ClassActionsMenu
+        classId={classData.id}
+        classLabel={classData.name}
+        published={classData.published}
+        className="absolute right-6 top-6"
+      />
 
       <CardContent className="flex flex-col gap-2">
         <Avatar
@@ -99,6 +106,33 @@ export function ClassCard({
               <>No schedules</>
             )}
           </TypographySmall>
+
+          {staffing && (
+            <button
+              type="button"
+              className="relative z-10 rounded-full focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              aria-label={
+                staffing.needed > 0
+                  ? `Assign volunteers for ${classData.name}: ${staffing.needed} needed`
+                  : `Review volunteers for ${classData.name}: fully staffed`
+              }
+              onClick={staffing.onOpenAction}
+            >
+              <Badge
+                variant="colored"
+                color={staffing.needed > 0 ? "warning" : "success"}
+                className="cursor-pointer"
+              >
+                {staffing.needed > 0 ? (
+                  `${staffing.needed} ${staffing.needed === 1 ? "volunteer" : "volunteers"} needed`
+                ) : (
+                  <>
+                    <Check /> Staffed
+                  </>
+                )}
+              </Badge>
+            </button>
+          )}
         </div>
       </CardContent>
     </Card>

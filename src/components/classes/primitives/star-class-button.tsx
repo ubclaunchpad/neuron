@@ -6,16 +6,7 @@ import { Button } from "../../primitives/button";
 import { Toggle } from "../../ui/toggle";
 import { WithPermission } from "../../utils/with-permission";
 
-export function StarClassButton({
-  className,
-  classId,
-  ...props
-}: Omit<
-  React.ComponentProps<typeof Button>,
-  "children" | "variant" | "value" | "onChange"
-> & {
-  classId: string;
-}) {
+export function useClassPreference(classId: string) {
   const { user: currentUser } = useAuth();
   const apiUtils = clientApi.useUtils();
   const { data: preferenceData, isPending: preferenceLoading } =
@@ -59,6 +50,26 @@ export function StarClassButton({
       },
     });
 
+  return {
+    preferred: preferenceData?.preferred ?? false,
+    isLoading: preferenceLoading || !preferenceData || !currentUser,
+    toggle: (preferred: boolean) => setPreference({ classId, preferred }),
+    isPending,
+  };
+}
+
+export function StarClassButton({
+  className,
+  classId,
+  ...props
+}: Omit<
+  React.ComponentProps<typeof Button>,
+  "children" | "value" | "onChange"
+> & {
+  classId: string;
+}) {
+  const { preferred, isLoading, toggle } = useClassPreference(classId);
+
   return (
     <Button
       variant="outline"
@@ -67,21 +78,16 @@ export function StarClassButton({
         className,
       )}
       startIcon={<Star />}
-      loading={preferenceLoading || !preferenceData || !currentUser}
+      loading={isLoading}
       tooltip="Mark this class as preferred"
       asChild
       {...props}
     >
       <Toggle
         unstyled
-        data-toggle-state={preferenceData?.preferred ? "on" : "off"}
-        pressed={preferenceData?.preferred}
-        onPressedChange={(next) =>
-          setPreference({
-            classId,
-            preferred: next,
-          })
-        }
+        data-toggle-state={preferred ? "on" : "off"}
+        pressed={preferred}
+        onPressedChange={toggle}
       >
         Star
       </Toggle>

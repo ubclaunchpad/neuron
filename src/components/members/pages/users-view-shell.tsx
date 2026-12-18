@@ -107,7 +107,7 @@ export function UsersViewShell({
     <UsersViewShellContext.Provider value={value}>
       <div
         className={cn(
-          "w-full h-full min-h-auto grid grid-rows-[auto_1fr] overflow-hidden",
+          "w-full h-full min-h-0 grid grid-rows-[auto_1fr]",
           className,
         )}
         {...props}
@@ -162,7 +162,7 @@ export function UsersList({
   } = useUsersViewShellContext();
 
   return (
-    <ScrollArea onScroll={handleScroll} className="-mx-(--page-gutter)">
+    <ScrollArea onScroll={handleScroll} className="-mx-(--page-gutter) min-h-0">
       <div className="px-(--page-gutter) pb-10">
         {!isReloading && <ListBody items={users}>{children}</ListBody>}
 

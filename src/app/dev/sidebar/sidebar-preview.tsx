@@ -38,6 +38,7 @@ const layouts = [
   ["E", "Inline settings", "A gear beside the account menu."],
   ["F", "Below the brand", "A full account row above navigation."],
   ["G", "Role and name", "Role under the name with Settings above."],
+  ["H", "Email and name", "Email under the name with Settings above."],
 ] as const;
 
 type Layout = (typeof layouts)[number][0];
@@ -88,7 +89,7 @@ function Profile({ option }: { option: Layout }) {
                   {user?.role}
                 </span>
               )}
-              {card && (
+              {(card || option === "H") && (
                 <span className="block truncate text-xs text-muted-foreground">
                   {user?.email}
                 </span>
@@ -183,7 +184,7 @@ function Preview() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          {profile === "G" && settingsRow}
+          {(profile === "G" || profile === "H") && settingsRow}
           {profile === "E" ? (
             <div
               className={cn("flex items-center gap-1", compact && "flex-col")}

@@ -11,31 +11,72 @@ import { TypographyTitle } from "./ui/typography";
 function AsideContainer({
   className,
   children,
-  hideClose,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & { hideClose?: boolean }) {
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       data-slot="aside-container"
-      className={cn("pt-17 pr-9 pb-9 pl-5 space-y-5 relative", className)}
+      className={cn(
+        "flex h-full min-h-0 flex-col bg-background [overflow-wrap:anywhere]",
+        className,
+      )}
       {...props}
     >
-      {!hideClose && <AsideClose className="absolute top-8 right-6" />}
       {children}
     </div>
   );
 }
 
+function AsideLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <AsideContainer>
+      <AsideHeader>
+        <AsideTitle>Unable to load details</AsideTitle>
+      </AsideHeader>
+      <AsideBody>
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </AsideBody>
+    </AsideContainer>
+  );
+}
+
 function AsideHeader({
+  status,
+  actions,
+  children,
+  hideClose,
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: React.HTMLAttributes<HTMLDivElement> & {
+  status?: React.ReactNode;
+  actions?: React.ReactNode;
+  hideClose?: boolean;
+}) {
   return (
     <div
       data-slot="aside-header"
-      className={cn("space-y-2", className)}
+      className={cn(
+        "mx-5 max-h-[50dvh] shrink-0 overflow-y-auto border-b py-5",
+        className,
+      )}
       {...props}
-    />
+    >
+      <div
+        data-slot="aside-toolbar"
+        className="mb-3 flex flex-wrap items-center justify-between gap-2"
+      >
+        {status}
+        <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-0.5 border-r pr-2 empty:hidden">
+            {actions}
+          </div>
+          {!hideClose && <AsideClose />}
+        </div>
+      </div>
+      <div className="space-y-1.5">{children}</div>
+    </div>
   );
 }
 
@@ -74,7 +115,7 @@ function AsideClose({
     <Button
       data-slot="aside-close"
       variant="ghost-muted"
-      size="icon"
+      size="icon-sm"
       className={cn("shrink-0", className)}
       aria-label="Close aside"
       onClick={() => setOpen(false)}
@@ -92,7 +133,10 @@ function AsideBody({
   return (
     <div
       data-slot="aside-body"
-      className={cn("space-y-6", className)}
+      className={cn(
+        "min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5",
+        className,
+      )}
       {...props}
     />
   );
@@ -154,8 +198,10 @@ function AsideField({
       data-slot="aside-field"
       data-inline={inline}
       className={cn(
-        "grid gap-2",
-        inline ? "[grid-template-columns:40%_minmax(0,1fr)]" : "grid-cols-1",
+        "grid gap-x-3 gap-y-1.5",
+        inline
+          ? "[grid-template-columns:min(36%,7.5rem)_minmax(0,1fr)]"
+          : "grid-cols-1",
         className,
       )}
       {...props}
@@ -172,7 +218,7 @@ function AsideFieldLabel({
   return (
     <h3
       data-slot="aside-field-label"
-      className={cn("self-start text-muted-foreground", className)}
+      className={cn("self-start text-sm text-muted-foreground", className)}
       {...props}
     />
   );
@@ -188,7 +234,7 @@ function AsideFieldContent({
       data-slot="aside-field-content"
       data-full={full}
       className={cn(
-        "flex flex-col overflow-auto justify-center gap-1",
+        "flex min-w-0 flex-col justify-center gap-1",
         full && "col-span-2",
         className,
       )}
@@ -205,7 +251,7 @@ function AsideFooter({
     <div
       data-slot="aside-footer"
       className={cn(
-        "sticky bottom-0 flex justify-end gap-2 pt-4 mt-6 bg-background",
+        "mx-5 flex flex-wrap items-center justify-end gap-2 border-t py-3 empty:hidden",
         className,
       )}
       {...props}
@@ -215,6 +261,7 @@ function AsideFooter({
 
 export {
   AsideBody,
+  AsideLoadError,
   AsideClose,
   AsideContainer,
   AsideDescription,

@@ -238,7 +238,7 @@ function Preview() {
                           setOpenMobile(false);
                         }}
                       >
-                        <Icon strokeWidth={selected === index ? 2.25 : 2} />
+                        <Icon />
                         <span className="group-data-[state=collapsed]:hidden">
                           {label}
                         </span>

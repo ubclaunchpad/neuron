@@ -138,10 +138,7 @@ export function AppNavbar() {
                                 aria-current={isActive ? "page" : undefined}
                                 aria-label={item.label}
                               >
-                                <item.icon
-                                  aria-hidden="true"
-                                  strokeWidth={isActive ? 2.25 : 2}
-                                />
+                                <item.icon aria-hidden="true" />
                                 <span className="truncate group-data-[state=collapsed]:hidden">
                                   {item.label}
                                 </span>

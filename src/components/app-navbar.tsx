@@ -3,7 +3,7 @@
 import {
   CalendarDays,
   CalendarSync,
-  ChevronRight,
+  ChevronsUpDown,
   GraduationCap,
   House,
   UsersRound,
@@ -67,7 +67,7 @@ export const navbarItems = [
   },
 ];
 
-function ProfileCard() {
+function AccountMenu() {
   const { user } = useAuth();
   const userFullname = [user?.name, user?.lastName].filter(Boolean).join(" ");
   const imageUrl = useImageUrl(user?.image);
@@ -76,19 +76,16 @@ function ProfileCard() {
     <SettingsDropdown>
       <span
         className={cn(
-          "flex w-full min-w-0 items-center gap-2 rounded-lg bg-card p-3 text-left shadow",
+          "flex w-full min-w-0 items-center gap-2 rounded-lg p-2 text-left transition-colors hover:bg-sidebar-accent group-data-[popup-open]/account:bg-sidebar-accent",
           "group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary",
-          "group-data-[state=collapsed]:p-0.5",
+          "group-data-[state=collapsed]:p-1",
         )}
       >
-        <UserAvatar size="md" src={imageUrl} fallbackText={userFullname} />
-        <span className="flex min-w-0 flex-1 flex-col group-data-[state=collapsed]:hidden">
-          <span className="truncate text-sm font-medium">{user?.name}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {user?.email}
-          </span>
+        <UserAvatar size="default" src={imageUrl} fallbackText={userFullname} />
+        <span className="flex-1 truncate text-sm font-medium group-data-[state=collapsed]:hidden">
+          {userFullname}
         </span>
-        <ChevronRight
+        <ChevronsUpDown
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]:hidden"
         />
@@ -159,7 +156,7 @@ export function AppNavbar() {
         </SidebarContent>
 
         <SidebarFooter>
-          <ProfileCard />
+          <AccountMenu />
         </SidebarFooter>
       </Sidebar>
       {/* Outside the Sidebar so it stays mounted when the mobile drawer closes. */}

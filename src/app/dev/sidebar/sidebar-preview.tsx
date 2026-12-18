@@ -46,6 +46,11 @@ const layoutParser = parseAsStringLiteral(
 const placements = [
   ["brand", "Beside the logo", "In the header, next to the collapse button."],
   ["profile", "Beside the profile", "Moves with the account menu."],
+  [
+    "below",
+    "Below the profile",
+    "A notification row beneath the account menu.",
+  ],
   ["navigation", "In navigation", "A full row below Home."],
   ["footer", "Above Settings", "A full row pinned near Settings."],
 ] as const;
@@ -185,11 +190,18 @@ function Preview() {
     </SidebarMenuButton>
   );
   const account = (
-    <div className={cn("flex items-center gap-1", compact && "flex-col")}>
+    <div
+      className={cn(
+        "flex items-center gap-1",
+        (compact || placement === "below") && "flex-col",
+      )}
+    >
       <div className="flex min-w-0 w-full flex-col">
         <Profile option={profile} />
       </div>
-      {placement === "profile" && <SidebarInbox />}
+      {(placement === "profile" || placement === "below") && (
+        <SidebarInbox row={placement === "below" && !compact} />
+      )}
     </div>
   );
   const actions = (

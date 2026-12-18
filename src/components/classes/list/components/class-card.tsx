@@ -25,10 +25,7 @@ export function ClassCard({
   const imageSrc = useImageUrl(classData.image);
 
   return (
-    <Card
-      size="sm"
-      className="relative w-full max-w-64.5 has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50"
-    >
+    <Card size="sm" interactive className="relative w-full max-w-64.5">
       {/* Button that covers the entire card*/}
       <button
         type="button"
@@ -60,49 +57,55 @@ export function ClassCard({
         </SimpleTooltip>
       </WithPermission>
 
-      <CardContent className="flex flex-col gap-2">
-        <UserAvatar size="full" src={imageSrc} fallbackText={classData.name} />
+      <CardContent>
+        <div className="flex flex-col gap-2">
+          <UserAvatar
+            size="full"
+            src={imageSrc}
+            fallbackText={classData.name}
+          />
 
-        <div className="flex flex-col items-start">
-          {classData.lowerLevel && classData.upperLevel ? (
-            <TypographySmall className="text-primary-muted mb-1">
-              {classData.lowerLevel === classData.upperLevel ? (
-                <>Level {classData.lowerLevel}</>
-              ) : (
+          <div className="flex flex-col items-start">
+            {classData.lowerLevel && classData.upperLevel ? (
+              <TypographySmall tone="primary-muted" className="mb-1">
+                {classData.lowerLevel === classData.upperLevel ? (
+                  <>Level {classData.lowerLevel}</>
+                ) : (
+                  <>
+                    Level {classData.lowerLevel}-{classData.upperLevel}
+                  </>
+                )}
+              </TypographySmall>
+            ) : null}
+
+            <TypographyRegBold className="mb-0.5">
+              {classData.name}
+            </TypographyRegBold>
+
+            <TypographySmall className="mb-4">
+              {classData.schedules.length > 0 ? (
                 <>
-                  Level {classData.lowerLevel}-{classData.upperLevel}
+                  {classData.schedules.slice(0, 2).map((schedule, idx) => (
+                    <span key={idx} className="block">
+                      {formatScheduleRecurrence(schedule.rule, {
+                        style: "short",
+                      })}{" "}
+                      |{" "}
+                      {formatTimeRange(
+                        schedule.localStartTime,
+                        schedule.localEndTime,
+                      )}
+                    </span>
+                  ))}
+                  {classData.schedules.length > 2 && (
+                    <span>+{classData.schedules.length - 2} more</span>
+                  )}
                 </>
+              ) : (
+                <>No schedules</>
               )}
             </TypographySmall>
-          ) : null}
-
-          <TypographyRegBold className="mb-0.5">
-            {classData.name}
-          </TypographyRegBold>
-
-          <TypographySmall className="mb-4">
-            {classData.schedules.length > 0 ? (
-              <>
-                {classData.schedules.slice(0, 2).map((schedule, idx) => (
-                  <span key={idx} className="block">
-                    {formatScheduleRecurrence(schedule.rule, {
-                      style: "short",
-                    })}{" "}
-                    |{" "}
-                    {formatTimeRange(
-                      schedule.localStartTime,
-                      schedule.localEndTime,
-                    )}
-                  </span>
-                ))}
-                {classData.schedules.length > 2 && (
-                  <span>+{classData.schedules.length - 2} more</span>
-                )}
-              </>
-            ) : (
-              <>No schedules</>
-            )}
-          </TypographySmall>
+          </div>
         </div>
       </CardContent>
     </Card>

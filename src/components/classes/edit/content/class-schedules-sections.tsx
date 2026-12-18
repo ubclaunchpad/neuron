@@ -144,7 +144,7 @@ export function ClassSchedulesSection() {
 
         <CardContent>
           {schedules.length === 0 ? (
-            <Empty className="border border-dashed">
+            <Empty variant="dashed">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <Calendar />
@@ -168,20 +168,15 @@ export function ClassSchedulesSection() {
           ) : (
             <>
               <div className="@container/schedules">
-                <ItemGroup className="gap-0 overflow-hidden rounded-md border divide-y has-data-[size=sm]:gap-0">
+                <ItemGroup variant="divided">
                   {schedules.map((field, index) => {
                     const schedule = getValues(
                       `schedules.${index}`,
                     ) as ScheduleEditSchemaOutput;
 
                     return (
-                      <Item
-                        key={field.key}
-                        variant="noBorder"
-                        size="sm"
-                        className="rounded-none"
-                      >
-                        <ItemContent className="gap-1">
+                      <Item key={field.key} variant="noBorder" size="sm">
+                        <ItemContent>
                           <ItemTitle>
                             {formatScheduleRecurrence(schedule.rule)} from{" "}
                             {formatTimeRange(

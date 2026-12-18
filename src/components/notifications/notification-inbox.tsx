@@ -123,6 +123,8 @@ export function NotificationInbox({
       </PopoverTrigger>
       <PopoverContent
         align={renderTrigger ? "start" : "end"}
+        // Center the first 32px control row against the trigger, accounting for border and top padding.
+        alignOffset={side === "right" ? -5 : 0}
         side={side}
         padding="none"
         className="w-96 max-w-(--available-width) overflow-hidden"

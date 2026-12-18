@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  CalendarDays,
+  Calendar,
   CalendarSync,
   ChevronsUpDown,
   GraduationCap,
   House,
-  UsersRound,
+  Users,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -38,13 +38,13 @@ import { SettingsDropdown } from "./settings/settings-dropdown";
 export const navbarItems = [
   {
     href: "/",
-    label: "Overview",
+    label: "Home",
     icon: House,
   },
   {
     href: "/schedule",
     label: "Schedule",
-    icon: CalendarDays,
+    icon: Calendar,
     permissions: { permission: { shifts: ["view"] } },
   },
   {
@@ -62,7 +62,7 @@ export const navbarItems = [
   {
     href: "/members",
     label: "Member Management",
-    icon: UsersRound,
+    icon: Users,
     permissions: { permission: { users: ["view"] } },
   },
 ];

@@ -578,12 +578,13 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const [hoverOpen, setHoverOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
 
-  // FullCalendar puts keyboard focus on the outer event element; mirror it so
-  // keyboard users can also trigger the tooltip without a second tab stop.
+  // FullCalendar puts keyboard focus on the outer event element; mirror :focus-visible
+  // so keyboard users can open the tooltip without a second tab stop, while clicks
+  // and Escape still dismiss it cleanly.
   useEffect(() => {
     const eventEl = revealRef.current?.closest<HTMLElement>("[tabindex], a");
     if (!eventEl) return;
-    const onFocus = () => setFocusOpen(true);
+    const onFocus = () => setFocusOpen(eventEl.matches(":focus-visible"));
     const onBlur = () => setFocusOpen(false);
     eventEl.addEventListener("focus", onFocus);
     eventEl.addEventListener("blur", onBlur);
@@ -596,7 +597,10 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   return (
     <SimpleTooltip
       open={hoverOpen || focusOpen}
-      onOpenChange={setHoverOpen}
+      onOpenChange={(nextOpen) => {
+        setHoverOpen(nextOpen);
+        if (!nextOpen) setFocusOpen(false);
+      }}
       content={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
     >
       <div

@@ -1,7 +1,7 @@
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
@@ -19,6 +19,7 @@ export function SearchInput({
   query: string;
   onQueryChange: (value: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [internalQuery, setInternalQuery] = useState(query);
   const [debouncedQuery, isDebouncing, setDebouncedInstantly] =
     useDebouncedValue(internalQuery, 250);
@@ -49,6 +50,7 @@ export function SearchInput({
       </InputGroupAddon>
 
       <InputGroupInput
+        ref={inputRef}
         value={internalQuery}
         onChange={(e) => setInternalQuery(e.currentTarget.value)}
         placeholder="Search by name or email..."
@@ -68,8 +70,9 @@ export function SearchInput({
             size="icon-sm"
             aria-label="Clear search"
             onClick={() => {
-              // Reset both
+              // Reset both and keep focus in the search box once the button becomes inert.
               setDebouncedInstantly("");
+              inputRef.current?.focus();
             }}
           >
             <X />

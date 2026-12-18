@@ -117,6 +117,7 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",
+    fillerClass: "hidden!",
     tableHeaderClass: "[&_[role=cell]]:hidden!",
     tableBodyClass: cn(TABLE_BODY_BASE_CLASS, TIME_GRID_GUTTER_CLASS),
   },
@@ -469,7 +470,7 @@ function FullCalendarBody({
           "--calendar-slot-min-height": `${slotMinHeight}px`,
         } as React.CSSProperties
       }
-      className={cn("relative h-full", className)}
+      className={cn("@container/calendar relative h-full", className)}
       ref={calendarContainerRef}
       data-calendar-scrolled={isScrolled}
       data-calendar-view={viewType}
@@ -556,8 +557,8 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
           info.isToday && "text-primary",
         )}
       >
-        <span className="hidden md:inline">{dayName}</span>
-        <span className="md:hidden">{dayNameShort}</span>
+        <span className="hidden @4xl/calendar:inline">{dayName}</span>
+        <span className="@4xl/calendar:hidden">{dayNameShort}</span>
       </div>
     </div>
   );

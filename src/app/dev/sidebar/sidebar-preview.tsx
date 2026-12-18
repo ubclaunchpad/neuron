@@ -1,7 +1,13 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { Inbox, ChevronsUpDown, Ellipsis, Settings } from "lucide-react";
+import {
+  CircleUserRound,
+  Inbox,
+  ChevronsUpDown,
+  Ellipsis,
+  Settings,
+} from "lucide-react";
 import Logo from "@public/assets/logo.svg";
 import { NotificationInbox } from "@/components/notifications/notification-inbox";
 import { navbarItems } from "@/components/app-navbar";
@@ -36,6 +42,10 @@ const layouts = [
   ["F", "Below the brand", "A full account row above navigation."],
   ["G", "Role and name", "Role under the name with Settings above."],
   ["H", "Email and name", "Email under the name with Settings above."],
+  ["I", "Aligned profile", "Small avatar, name and email under the brand."],
+  ["J", "First navigation row", "Profile icon and email, with no divider."],
+  ["K", "Wide email", "Email spans the row beneath the avatar and name."],
+  ["L", "Aligned footer", "Compact name and email above Settings."],
 ] as const;
 
 type Layout = (typeof layouts)[number][0];
@@ -98,21 +108,32 @@ function Profile({ option }: { option: Layout }) {
   const compact = !isMobile && !open;
   const image = useImageUrl(user?.image);
   const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
-  const Arrow = option === "C" ? Ellipsis : ChevronsUpDown;
+  const aligned =
+    option === "C" || option === "I" || option === "K" || option === "L";
+  const Arrow = aligned ? Ellipsis : ChevronsUpDown;
+  const showEmail =
+    option === "H" || option === "I" || option === "J" || option === "L";
   return (
     <SettingsDropdown>
       <span
         className={cn(
           "flex items-center gap-2 rounded-lg text-left hover:bg-sidebar-accent group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary group-data-[popup-open]/account:bg-sidebar-accent",
           compact ? "p-1" : "p-2",
-          option === "C" && !compact && "gap-1.25 px-1.25 py-1",
+          aligned && !compact && "gap-1.25 px-1.25 py-1",
+          option === "K" && !compact && "flex-wrap gap-y-0.5",
+          option === "J" && "justify-center py-1",
+          option === "J" && compact && "mx-auto size-8",
         )}
       >
-        <UserAvatar
-          src={image}
-          fallbackText={name}
-          size={option === "C" && !compact ? "sm" : "default"}
-        />
+        {option === "J" ? (
+          <CircleUserRound className="size-4.5 shrink-0 text-sidebar-foreground/85" />
+        ) : (
+          <UserAvatar
+            src={image}
+            fallbackText={name}
+            size={aligned && !compact ? "sm" : "default"}
+          />
+        )}
         {!compact && (
           <>
             <span className="min-w-0 flex-1">
@@ -122,13 +143,20 @@ function Profile({ option }: { option: Layout }) {
                   {user?.role}
                 </span>
               )}
-              {option === "H" && (
+              {showEmail && (
                 <span className="block truncate text-xs text-muted-foreground">
                   {user?.email}
                 </span>
               )}
             </span>
-            <Arrow className="size-4 shrink-0 text-muted-foreground" />
+            {option !== "J" && (
+              <Arrow className="size-4 shrink-0 text-muted-foreground" />
+            )}
+            {option === "K" && (
+              <span className="basis-full truncate px-0.75 text-xs text-muted-foreground">
+                {user?.email}
+              </span>
+            )}
           </>
         )}
       </span>
@@ -233,8 +261,15 @@ function Preview() {
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
-            {profile === "F" && (
-              <div className="mb-2 flex flex-col border-b pb-2">{account}</div>
+            {(profile === "F" ||
+              profile === "I" ||
+              profile === "J" ||
+              profile === "K") && (
+              <div
+                className={profile === "J" ? "mb-0.5" : "mb-2 border-b pb-2"}
+              >
+                {account}
+              </div>
             )}
             <nav aria-label="Preview navigation">
               <SidebarMenu>
@@ -269,7 +304,7 @@ function Preview() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          {profile === "C" && account}
+          {(profile === "C" || profile === "L") && account}
           {actions}
           {(profile === "G" || profile === "H") && account}
         </SidebarFooter>

@@ -1,27 +1,23 @@
 "use client";
 
-import Link from "next/link";
-
 import {
   AsideBody,
-  AsideLoadError,
+  AsideClampedText,
   AsideContainer,
   AsideDescription,
-  AsideField,
-  AsideFieldContent,
-  AsideFieldLabel,
-  AsideHeader,
   AsideFooter,
+  AsideHeader,
+  AsideListField,
+  AsideLoadError,
+  AsideLocationRow,
   AsideSection,
-  AsideSectionContent,
+  AsideSectionLabel,
   AsideTitle,
 } from "@/components/aside";
-import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { UserList } from "@/components/users/user-list";
 import { formatTimeRange, formatWeekdayDate } from "@/lib/date-format";
 import { clientApi } from "@/trpc/client";
-import { Video } from "lucide-react";
-import type { Route } from "next";
 import { CancelShiftButton } from "./cancel-shift-button";
 import { useSchedulePage } from "./schedule-page-context";
 import { WithPermission } from "../utils/with-permission";
@@ -66,80 +62,71 @@ export function ShiftDetailsAside() {
       </AsideHeader>
 
       <AsideBody>
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField inline={false}>
-              <AsideFieldLabel>
-                Instructor{instructors.length === 1 ? "" : "s"}
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <UserList
-                  users={instructors.map((instructor) => ({
-                    id: instructor.id,
-                    fullName: `${instructor.name} ${instructor.lastName}`,
-                    email: instructor.email,
-                    image: "image" in instructor ? instructor.image : null,
-                  }))}
-                  emptyLabel="No instructors assigned"
-                />
-              </AsideFieldContent>
-            </AsideField>
+        <AsideSection className="gap-3">
+          <AsideLocationRow
+            location={shift.class.location}
+            locationType={shift.class.locationType}
+          />
+        </AsideSection>
 
-            <AsideField inline={false}>
-              <AsideFieldLabel>Volunteers</AsideFieldLabel>
-              <AsideFieldContent>
-                <UserList
-                  users={volunteers.map((volunteer) => ({
-                    id: volunteer.id,
-                    fullName: `${volunteer.name} ${volunteer.lastName}`,
-                    email: volunteer.email,
-                    image: "image" in volunteer ? volunteer.image : null,
-                    subtitle:
-                      "coveringFor" in volunteer && volunteer.coveringFor
-                        ? `Covering for ${volunteer.coveringFor.name} ${volunteer.coveringFor.lastName}`
-                        : undefined,
-                  }))}
-                  emptyLabel="No volunteers assigned"
-                />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
+        <Separator />
 
-          <AsideSectionContent>
-            <AsideField inline>
-              <AsideFieldLabel>Location</AsideFieldLabel>
-              <AsideFieldContent>
-                {shift.class.location ? (
-                  shift.class.locationType === "MeetingLink" ? (
-                    <Button
-                      className="cursor-pointer"
-                      variant="outline"
-                      render={
-                        <Link
-                          href={shift.class.location as Route}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        />
-                      }
-                    >
-                      <Video /> Join Class
-                    </Button>
-                  ) : (
-                    <span>{shift.class.location}</span>
-                  )
-                ) : (
-                  <span>No meeting link</span>
-                )}
-              </AsideFieldContent>
-            </AsideField>
+        <AsideSection className="gap-2">
+          <AsideSectionLabel>About</AsideSectionLabel>
+          <AsideClampedText
+            text={shift.class.description}
+            emptyLabel="No description available."
+          />
+        </AsideSection>
 
-            <AsideField inline={false}>
-              <AsideFieldLabel>Description</AsideFieldLabel>
-              <AsideFieldContent className="text-sm">
-                {shift.class.description ?? "No description available."}
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
+        <Separator />
+
+        <AsideSection className="gap-1">
+          <AsideListField
+            label={`Instructor${instructors.length === 1 ? "" : "s"}`}
+            meta={
+              instructors.length > 0 && (
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {instructors.length}
+                </span>
+              )
+            }
+          >
+            <UserList
+              users={instructors.map((instructor) => ({
+                id: instructor.id,
+                fullName: `${instructor.name} ${instructor.lastName}`,
+                email: instructor.email,
+                image: "image" in instructor ? instructor.image : null,
+              }))}
+              emptyLabel="No instructors assigned"
+            />
+          </AsideListField>
+
+          <AsideListField
+            label="Volunteers"
+            meta={
+              volunteers.length > 0 && (
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {volunteers.length}
+                </span>
+              )
+            }
+          >
+            <UserList
+              users={volunteers.map((volunteer) => ({
+                id: volunteer.id,
+                fullName: `${volunteer.name} ${volunteer.lastName}`,
+                email: volunteer.email,
+                image: "image" in volunteer ? volunteer.image : null,
+                subtitle:
+                  "coveringFor" in volunteer && volunteer.coveringFor
+                    ? `Covering for ${volunteer.coveringFor.name} ${volunteer.coveringFor.lastName}`
+                    : undefined,
+              }))}
+              emptyLabel="No volunteers assigned"
+            />
+          </AsideListField>
         </AsideSection>
       </AsideBody>
       <AsideFooter>

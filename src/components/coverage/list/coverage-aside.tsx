@@ -2,19 +2,22 @@
 
 import {
   AsideBody,
-  AsideLoadError,
+  AsideClampedText,
   AsideContainer,
   AsideDescription,
   AsideField,
   AsideFieldContent,
   AsideFieldLabel,
-  AsideHeader,
-  AsideSection,
-  AsideSectionContent,
-  AsideTitle,
   AsideFooter,
+  AsideHeader,
+  AsideListField,
+  AsideLoadError,
+  AsideLocationRow,
+  AsideSection,
+  AsideTitle,
 } from "@/components/aside";
 import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
 import { WithPermission } from "@/components/utils/with-permission";
 import { CoverageRequestCategory, CoverageStatus } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
@@ -92,104 +95,124 @@ export function CoverageAside() {
         </AsideDescription>
       </AsideHeader>
       <AsideBody>
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField inline={false}>
-              <AsideFieldLabel>
-                Instructor{instructors.length === 1 ? "" : "s"}
-              </AsideFieldLabel>
-              <AsideFieldContent className="w-auto">
-                <UserList
-                  users={instructors.map((instructor) => ({
-                    id: instructor.id,
-                    fullName: `${instructor.name} ${instructor.lastName}`,
-                    email: instructor.email,
-                    image: "image" in instructor ? instructor.image : null,
-                  }))}
-                  emptyLabel="No instructors assigned"
-                />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
+        <AsideSection className="gap-3">
+          <AsideLocationRow
+            location={coverageRequestData.shift.class.location}
+            locationType={coverageRequestData.shift.class.locationType}
+          />
+        </AsideSection>
 
-          <AsideSectionContent>
-            <AsideField inline={false}>
-              <AsideFieldLabel>Volunteers</AsideFieldLabel>
-              <AsideFieldContent>
-                <UserList
-                  users={volunteers.map((volunteer) => ({
-                    id: volunteer.id,
-                    fullName: `${volunteer.name} ${volunteer.lastName}`,
-                    email: volunteer.email,
-                    image: "image" in volunteer ? volunteer.image : null,
-                  }))}
-                  emptyLabel="No volunteers assigned"
-                />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
+        <Separator />
 
-          <AsideSectionContent>
-            <AsideField inline={false}>
-              <AsideFieldLabel>Requested by</AsideFieldLabel>
-              <AsideFieldContent>
-                <UserList
-                  users={[
-                    {
-                      id: requestingVolunteer.id,
-                      fullName: `${requestingVolunteer.name} ${requestingVolunteer.lastName}`,
-                      email: requestingVolunteer.email,
-                      image:
-                        "image" in requestingVolunteer
-                          ? requestingVolunteer.image
-                          : null,
-                    },
-                  ]}
-                  emptyLabel="Requesting volunteer not found"
-                />
-              </AsideFieldContent>
-            </AsideField>
+        <AsideSection className="gap-1">
+          <AsideListField
+            label={`Instructor${instructors.length === 1 ? "" : "s"}`}
+            meta={
+              instructors.length > 0 && (
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {instructors.length}
+                </span>
+              )
+            }
+          >
+            <UserList
+              users={instructors.map((instructor) => ({
+                id: instructor.id,
+                fullName: `${instructor.name} ${instructor.lastName}`,
+                email: instructor.email,
+                image: "image" in instructor ? instructor.image : null,
+              }))}
+              emptyLabel="No instructors assigned"
+            />
+          </AsideListField>
 
-            <AsideField inline>
-              <AsideFieldLabel>Requested on</AsideFieldLabel>
-              <AsideFieldContent>{requestedOn}</AsideFieldContent>
-            </AsideField>
+          <AsideListField
+            label="Volunteers"
+            meta={
+              volunteers.length > 0 && (
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {volunteers.length}
+                </span>
+              )
+            }
+          >
+            <UserList
+              users={volunteers.map((volunteer) => ({
+                id: volunteer.id,
+                fullName: `${volunteer.name} ${volunteer.lastName}`,
+                email: volunteer.email,
+                image: "image" in volunteer ? volunteer.image : null,
+              }))}
+              emptyLabel="No volunteers assigned"
+            />
+          </AsideListField>
+        </AsideSection>
 
-            <WithPermission
-              permissions={{ permission: { shifts: ["view-all"] } }}
-            >
-              {"category" in coverageRequestData && (
-                <AsideField inline>
-                  <AsideFieldLabel>Reason for Request</AsideFieldLabel>
-                  <AsideFieldContent className="w-auto font-semibold">
-                    {CoverageRequestCategory.getName(
-                      coverageRequestData.category,
-                    )}
+        <Separator />
+
+        <AsideSection className="gap-3">
+          <AsideListField label="Requested by">
+            <UserList
+              users={[
+                {
+                  id: requestingVolunteer.id,
+                  fullName: `${requestingVolunteer.name} ${requestingVolunteer.lastName}`,
+                  email: requestingVolunteer.email,
+                  image:
+                    "image" in requestingVolunteer
+                      ? requestingVolunteer.image
+                      : null,
+                },
+              ]}
+              emptyLabel="Requesting volunteer not found"
+            />
+          </AsideListField>
+
+          <AsideField inline>
+            <AsideFieldLabel>Requested on</AsideFieldLabel>
+            <AsideFieldContent>{requestedOn}</AsideFieldContent>
+          </AsideField>
+
+          <WithPermission
+            permissions={{ permission: { shifts: ["view-all"] } }}
+          >
+            {"category" in coverageRequestData && (
+              <AsideField inline>
+                <AsideFieldLabel>Reason for Request</AsideFieldLabel>
+                <AsideFieldContent className="w-auto font-semibold">
+                  {CoverageRequestCategory.getName(
+                    coverageRequestData.category,
+                  )}
+                </AsideFieldContent>
+              </AsideField>
+            )}
+
+            {"details" in coverageRequestData &&
+              coverageRequestData.details !== "" && (
+                <AsideField inline={false}>
+                  <AsideFieldLabel>Reason Details</AsideFieldLabel>
+                  <AsideFieldContent className="w-auto">
+                    <AsideClampedText
+                      text={coverageRequestData.details}
+                      emptyLabel=""
+                    />
                   </AsideFieldContent>
                 </AsideField>
               )}
 
-              {"details" in coverageRequestData &&
-                coverageRequestData.details !== "" && (
-                  <AsideField inline={false}>
-                    <AsideFieldLabel>Reason Details</AsideFieldLabel>
-                    <AsideFieldContent className="w-auto">
-                      {coverageRequestData.details}
-                    </AsideFieldContent>
-                  </AsideField>
-                )}
-
-              {"comments" in coverageRequestData &&
-                coverageRequestData.comments && (
-                  <AsideField inline={false}>
-                    <AsideFieldLabel>Additional Comments</AsideFieldLabel>
-                    <AsideFieldContent className="w-auto">
-                      {coverageRequestData.comments}
-                    </AsideFieldContent>
-                  </AsideField>
-                )}
-            </WithPermission>
-          </AsideSectionContent>
+            {"comments" in coverageRequestData &&
+              coverageRequestData.comments && (
+                <AsideField inline={false}>
+                  <AsideFieldLabel>Additional Comments</AsideFieldLabel>
+                  <AsideFieldContent className="w-auto">
+                    <AsideClampedText
+                      text={coverageRequestData.comments}
+                      emptyLabel=""
+                    />
+                  </AsideFieldContent>
+                </AsideField>
+              )}
+          </WithPermission>
         </AsideSection>
       </AsideBody>
       <AsideFooter>

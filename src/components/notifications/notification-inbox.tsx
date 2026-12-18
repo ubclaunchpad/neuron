@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Inbox } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import {
   Popover,
   PopoverContent,
@@ -44,13 +45,9 @@ function NotificationInboxSkeleton() {
   );
 }
 
-export function NotificationInbox({
-  renderTrigger,
-  side = "bottom",
-}: {
-  side?: "bottom" | "right";
-  renderTrigger?: (unreadCount: number) => React.ReactElement;
-}) {
+export function NotificationInbox() {
+  const { open: sidebarOpen, isMobile } = useSidebar();
+  const compact = !isMobile && !sidebarOpen;
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -106,26 +103,35 @@ export function NotificationInbox({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {renderTrigger?.(unreadCount) ?? (
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Notifications"
-            className="relative"
-          >
-            <Inbox className="size-5" />
-            {unreadCount > 0 && (
-              <span className="absolute top-2 right-2 size-2 rounded-full bg-destructive" />
+        <SidebarMenuButton
+          aria-label={
+            unreadCount
+              ? `Notifications, ${unreadCount} unread`
+              : "Notifications"
+          }
+          tooltip="Notifications"
+        >
+          <span className="relative flex shrink-0">
+            <Inbox />
+            {compact && unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive" />
             )}
-            <span className="sr-only">Notifications</span>
-          </Button>
-        )}
+          </span>
+          <span className="group-data-[state=collapsed]:hidden">
+            Notifications
+          </span>
+          {!compact && unreadCount > 0 && (
+            <Badge variant="notification-sm" className="ml-auto shrink-0">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </Badge>
+          )}
+        </SidebarMenuButton>
       </PopoverTrigger>
       <PopoverContent
-        align={renderTrigger ? "start" : "end"}
+        align="start"
         // Center the first 32px control row against the trigger, accounting for border and top padding.
-        alignOffset={side === "right" ? -5 : 0}
-        side={side}
+        alignOffset={isMobile ? 0 : -5}
+        side={isMobile ? "bottom" : "right"}
         padding="none"
         className="w-96 max-w-(--available-width) overflow-hidden"
         sideOffset={8}

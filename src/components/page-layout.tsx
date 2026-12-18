@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { TypographyPageTitle } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
-import { NotificationInbox } from "./notifications/notification-inbox";
 import { SidebarTrigger } from "./ui/sidebar";
 
 type PageLayoutContextValue = {
@@ -176,13 +175,11 @@ function PageLayoutHeaderContent({
   className,
   showBackButton,
   onBack,
-  hideInbox,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showBackButton?: boolean;
   onBack?: () => void;
-  hideInbox?: boolean;
 }) {
   const router = useRouter();
   return (
@@ -209,12 +206,6 @@ function PageLayoutHeaderContent({
       )}
 
       {children}
-
-      {!hideInbox && (
-        <div className="self-justify-end">
-          <NotificationInbox />
-        </div>
-      )}
     </div>
   );
 }

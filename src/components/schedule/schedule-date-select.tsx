@@ -41,6 +41,7 @@ export function ScheduleDateSelect({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
+          size="sm"
           className="min-w-0 justify-between"
           aria-label={`Choose date, ${formatDate(value)}`}
         >

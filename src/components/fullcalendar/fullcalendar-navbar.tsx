@@ -14,7 +14,7 @@ export function FullCalendarToolbar({
   return (
     <div
       className={cn(
-        "flex w-full flex-wrap items-center justify-between gap-3 px-(--page-gutter) pb-3",
+        "flex w-full flex-wrap items-center justify-between gap-2 px-(--page-gutter) pb-2.5",
         className,
       )}
       {...props}
@@ -32,7 +32,7 @@ export function FullCalendarControls({ onToday }: { onToday: () => void }) {
       <ButtonGroup>
         <Button
           variant="outline"
-          size="icon"
+          size="icon-sm"
           onClick={() => controller.prev()}
           disabled={buttons.prev.isDisabled}
           aria-label={buttons.prev.hint || "Previous"}
@@ -41,7 +41,7 @@ export function FullCalendarControls({ onToday }: { onToday: () => void }) {
         </Button>
         <Button
           variant="outline"
-          size="icon"
+          size="icon-sm"
           onClick={() => controller.next()}
           disabled={buttons.next.isDisabled}
           aria-label={buttons.next.hint || "Next"}
@@ -49,7 +49,7 @@ export function FullCalendarControls({ onToday }: { onToday: () => void }) {
           <ChevronRight />
         </Button>
       </ButtonGroup>
-      <Button variant="outline" onClick={onToday}>
+      <Button variant="outline" size="sm" onClick={onToday}>
         Today
       </Button>
     </div>

@@ -64,7 +64,7 @@ export function SettingsDropdown({ children }: { children: React.ReactNode }) {
               <Flag />
               <span>Report Issue</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={handleLogout}>
+            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
               <LogOut />
               <span>Logout</span>
             </DropdownMenuItem>

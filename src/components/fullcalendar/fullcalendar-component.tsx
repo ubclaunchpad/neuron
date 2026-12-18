@@ -193,6 +193,12 @@ function renderDayCellTopContent(info: DayCellInfo) {
   );
 }
 
+function handleSlotLaneDidMount(info: SlotLaneInfo & { el: HTMLElement }) {
+  if (info.view.type === CalendarView.Week) {
+    info.el.dataset.calendarWeekSlotLane = "";
+  }
+}
+
 function getSlotLaneClass(info: SlotLaneInfo) {
   const todayIndex = toPlainDate(
     info.view.calendar,
@@ -501,6 +507,7 @@ function FullCalendarBody({
         slotHeaderInnerClass="p-0"
         slotHeaderDividerClass="border-none"
         slotLaneClass={getSlotLaneClass}
+        slotLaneDidMount={handleSlotLaneDidMount}
         slotHeaderContent={renderSlotHeaderContent}
         nowIndicator
         nowIndicatorHeaderClass="[&:not([style])]:invisible left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground"

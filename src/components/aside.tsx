@@ -17,10 +17,7 @@ function AsideContainer({
   return (
     <div
       data-slot="aside-container"
-      className={cn(
-        "pt-[4.25rem] pr-9 pb-9 pl-5 space-y-5 relative",
-        className,
-      )}
+      className={cn("pt-17 pr-9 pb-9 pl-5 space-y-5 relative", className)}
       {...props}
     >
       {!hideClose && <AsideClose className="absolute top-8 right-6" />}

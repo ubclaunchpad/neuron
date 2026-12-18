@@ -30,7 +30,7 @@ export function NotificationDetailDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{notification.title}</DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription>
             {formatRelativeTime(notification.createdAt)}
           </DialogDescription>
         </DialogHeader>

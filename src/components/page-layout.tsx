@@ -194,13 +194,13 @@ function PageLayoutHeaderContent({
       )}
       {...props}
     >
-      <SidebarTrigger className="md:hidden self-justify-start"></SidebarTrigger>
+      <SidebarTrigger className="md:hidden order-none"></SidebarTrigger>
 
       {showBackButton && (
         <Button
           variant="ghost"
           size="icon-xs"
-          className="self-justify-start"
+          className="order-none"
           aria-label="Go back"
           type="button"
           onClick={onBack ?? (() => router.back())}
@@ -227,7 +227,8 @@ function PageLayoutHeaderTitle({
   return (
     <TypographyPageTitle
       data-slot="page-header-title"
-      className={cn("truncate self-justify-start", className)}
+      truncate
+      className={cn("order-none", className)}
       {...props}
     />
   );

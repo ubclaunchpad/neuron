@@ -11,7 +11,7 @@ export default function RootLayout({
   return (
     <div className="h-[100dvh] w-[100dvw] flex">
       {/* Sidebar (desktop and up) */}
-      <aside className="hidden md:flex w-[clamp(80px,40%,596px)] h-full p-12 flex-col justify-center items-center gap-12 flex-none bg-sidebar border-r-2 border-outline overflow-hidden">
+      <aside className="hidden md:flex w-[clamp(80px,40%,596px)] h-full p-12 flex-col justify-center items-center gap-12 flex-none bg-sidebar border-r-2 border-border overflow-hidden">
         <div className="w-full flex flex-col text-center items-center gap-12">
           <div className="w-[15rem] h-auto">
             <Logo className="w-full h-auto" />

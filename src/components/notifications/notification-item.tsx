@@ -120,7 +120,7 @@ export function NotificationItem({
           {formatRelativeTime(notification.createdAt)}
           <span
             className={cn(
-              "size-2 rounded-full bg-blue-500",
+              "size-2 rounded-full bg-info",
               (isArchivedView || !isUnread) && "invisible",
             )}
           />

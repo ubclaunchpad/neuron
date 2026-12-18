@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronsUpDown } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarSync,
+  ChevronRight,
+  GraduationCap,
+  House,
+  UsersRound,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -24,11 +31,6 @@ import type { Permissions } from "@/lib/auth/extensions/permissions";
 import { useImageUrl } from "@/lib/build-image-url";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
-import ClassesIcon from "@public/assets/icons/nav/classes.svg";
-import CoverageIcon from "@public/assets/icons/nav/coverage.svg";
-import DashboardIcon from "@public/assets/icons/nav/dashboard.svg";
-import MemberIcon from "@public/assets/icons/nav/member.svg";
-import ScheduleIcon from "@public/assets/icons/nav/schedule.svg";
 import Logo from "@public/assets/logo.svg";
 import { SettingsDialog } from "./settings/settings-dialog";
 import { SettingsDropdown } from "./settings/settings-dropdown";
@@ -37,30 +39,30 @@ export const navbarItems = [
   {
     href: "/",
     label: "Overview",
-    icon: DashboardIcon,
+    icon: House,
   },
   {
     href: "/schedule",
     label: "Schedule",
-    icon: ScheduleIcon,
+    icon: CalendarDays,
     permissions: { permission: { shifts: ["view"] } },
   },
   {
     href: "/coverage",
     label: "Coverage Requests",
-    icon: CoverageIcon,
+    icon: CalendarSync,
     permissions: { permission: { coverage: ["view"] } },
   },
   {
     href: "/classes",
     label: "Classes",
-    icon: ClassesIcon,
+    icon: GraduationCap,
     permissions: { permission: { classes: ["view"] } },
   },
   {
     href: "/members",
     label: "Member Management",
-    icon: MemberIcon,
+    icon: UsersRound,
     permissions: { permission: { users: ["view"] } },
   },
 ];
@@ -74,19 +76,19 @@ function ProfileCard() {
     <SettingsDropdown>
       <span
         className={cn(
-          "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 text-left shadow-xs transition-colors",
-          "hover:border-primary/40 group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary group-data-[popup-open]/account:border-primary",
-          "group-data-[state=collapsed]:rounded-full group-data-[state=collapsed]:border-0 group-data-[state=collapsed]:p-0 group-data-[state=collapsed]:shadow-none",
+          "flex w-full min-w-0 items-center gap-2 rounded-lg bg-card p-3 text-left shadow",
+          "group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary",
+          "group-data-[state=collapsed]:p-0.5",
         )}
       >
         <UserAvatar size="md" src={imageUrl} fallbackText={userFullname} />
         <span className="flex min-w-0 flex-1 flex-col group-data-[state=collapsed]:hidden">
-          <span className="truncate text-sm font-medium">{userFullname}</span>
+          <span className="truncate text-sm font-medium">{user?.name}</span>
           <span className="truncate text-xs text-muted-foreground">
             {user?.email}
           </span>
         </span>
-        <ChevronsUpDown
+        <ChevronRight
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]:hidden"
         />
@@ -102,7 +104,7 @@ export function AppNavbar() {
         <SidebarHeader>
           <div className="flex items-center">
             <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:opacity-0">
-              <Logo className="size-10 shrink-0" />
+              <Logo className="size-8 shrink-0" />
               <div className="flex shrink-0 flex-col">
                 <span className="font-display text-lg leading-6 font-semibold text-primary">
                   Neuron

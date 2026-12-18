@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronsUpDown } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -27,7 +27,6 @@ import { useAuth } from "@/providers/client-auth-provider";
 import ClassesIcon from "@public/assets/icons/nav/classes.svg";
 import CoverageIcon from "@public/assets/icons/nav/coverage.svg";
 import DashboardIcon from "@public/assets/icons/nav/dashboard.svg";
-import LogIcon from "@public/assets/icons/nav/log.svg";
 import MemberIcon from "@public/assets/icons/nav/member.svg";
 import ScheduleIcon from "@public/assets/icons/nav/schedule.svg";
 import Logo from "@public/assets/logo.svg";
@@ -64,60 +63,34 @@ export const navbarItems = [
     icon: MemberIcon,
     permissions: { permission: { users: ["view"] } },
   },
-  // {
-  //   href: "/logs",
-  //   label: "Log History",
-  //   icon: LogIcon,
-  //   permissions: { permission: { logs: ["view"] } },
-  // },
 ];
 
 function ProfileCard() {
   const { user } = useAuth();
-  const userFullname = `${user?.name} ${user?.lastName}`;
+  const userFullname = [user?.name, user?.lastName].filter(Boolean).join(" ");
   const imageUrl = useImageUrl(user?.image);
 
   return (
-    <SettingsDropdown
-      className={cn(
-        "flex w-full min-w-0 flex-1 items-center justify-between",
-        "bg-card shadow rounded-lg",
-        "p-3 transition-[padding,margin]",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
-        "group-data-[state=collapsed]:p-0.5! group-data-[state=collapsed]:my-2.5 group-data-[state=collapsed]:rounded-lg",
-        "group-data-[state=collapsed]:shrink-0 group-data-[state=collapsed]:gap-0 group-data-[state=collapsed]:min-w-max",
-      )}
-    >
-      <div
+    <SettingsDropdown>
+      <span
         className={cn(
-          "flex h-10 min-w-0 items-center gap-2",
-          "group-data-[state=collapsed]:gap-0",
+          "flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 text-left shadow-xs transition-colors",
+          "hover:border-primary/40 group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary group-data-[popup-open]/account:border-primary",
+          "group-data-[state=collapsed]:rounded-full group-data-[state=collapsed]:border-0 group-data-[state=collapsed]:p-0 group-data-[state=collapsed]:shadow-none",
         )}
       >
         <UserAvatar size="md" src={imageUrl} fallbackText={userFullname} />
-
-        <div
-          className={cn(
-            "flex min-w-0 flex-col items-start justify-center transition-opacity duration-200",
-            "group-data-[state=collapsed]:w-0 group-data-[state=collapsed]:h-0 group-data-[state=collapsed]:overflow-hidden group-data-[state=collapsed]:opacity-0",
-          )}
-        >
-          <span className="truncate text-sm font-medium text-foreground max-w-full">
-            {user?.name}
-          </span>
-          <span className="truncate text-xs text-muted-foreground max-w-full">
+        <span className="flex min-w-0 flex-1 flex-col group-data-[state=collapsed]:hidden">
+          <span className="truncate text-sm font-medium">{userFullname}</span>
+          <span className="truncate text-xs text-muted-foreground">
             {user?.email}
           </span>
-        </div>
-      </div>
-
-      <ChevronRight
-        aria-hidden="true"
-        className={cn(
-          "size-4 transition-opacity duration-200 text-muted-foreground",
-          "group-data-[state=collapsed]:size-0 group-data-[state=collapsed]:opacity-0",
-        )}
-      />
+        </span>
+        <ChevronsUpDown
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]:hidden"
+        />
+      </span>
     </SettingsDropdown>
   );
 }
@@ -126,58 +99,64 @@ export function AppNavbar() {
   return (
     <>
       <Sidebar collapsible="icon">
-        <SidebarHeader className="p-5">
+        <SidebarHeader>
           <div className="flex items-center">
             <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:opacity-0">
               <Logo className="size-10 shrink-0" />
-              <span className="shrink-0 text-2xl font-light text-primary">
-                BC BWP
-              </span>
+              <div className="flex shrink-0 flex-col">
+                <span className="font-display text-lg leading-6 font-semibold text-primary">
+                  Neuron
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  BC BWP
+                </span>
+              </div>
             </div>
             <SidebarHeaderToggle />
           </div>
         </SidebarHeader>
 
         <SidebarContent>
-          <SidebarGroup className="p-5">
+          <SidebarGroup>
             <SidebarGroupContent>
-              <SidebarMenu className="gap-0">
-                {navbarItems.map((item) => (
-                  <WithPermission
-                    key={item.href}
-                    permissions={item.permissions as Permissions}
-                  >
-                    <ActiveContext url={item.href}>
-                      {({ isActive }) => (
-                        <SidebarMenuItem>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={isActive}
-                            tooltip={item.label}
-                            className={cn(
-                              "relative h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
-                              "overflow-visible transition-all",
-                              "before:absolute before:-left-6.25 before:top-0 before:bottom-0  before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
-                            )}
-                          >
-                            <Link href={item.href as Route}>
-                              <item.icon aria-hidden="true" />
-                              <span className="text-sm font-medium truncate">
-                                {item.label}
-                              </span>
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )}
-                    </ActiveContext>
-                  </WithPermission>
-                ))}
-              </SidebarMenu>
+              <nav aria-label="Main">
+                <SidebarMenu>
+                  {navbarItems.map((item) => (
+                    <WithPermission
+                      key={item.href}
+                      permissions={item.permissions as Permissions}
+                    >
+                      <ActiveContext url={item.href}>
+                        {({ isActive }) => (
+                          <SidebarMenuItem>
+                            <SidebarMenuButton
+                              asChild
+                              isActive={isActive}
+                              tooltip={item.label}
+                            >
+                              <Link
+                                href={item.href as Route}
+                                aria-current={isActive ? "page" : undefined}
+                                aria-label={item.label}
+                              >
+                                <item.icon aria-hidden="true" />
+                                <span className="truncate group-data-[state=collapsed]:hidden">
+                                  {item.label}
+                                </span>
+                              </Link>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        )}
+                      </ActiveContext>
+                    </WithPermission>
+                  ))}
+                </SidebarMenu>
+              </nav>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="p-5">
+        <SidebarFooter>
           <ProfileCard />
         </SidebarFooter>
       </Sidebar>

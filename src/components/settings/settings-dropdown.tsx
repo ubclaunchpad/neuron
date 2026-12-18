@@ -18,13 +18,7 @@ import { ReportIssueDialog } from "../report-issue-dialog";
 import { useSidebar } from "@/components/ui/sidebar";
 import { settingsTabParser } from "./settings-dialog";
 
-export function SettingsDropdown({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+export function SettingsDropdown({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { setOpenMobile } = useSidebar();
   const [, setSettingsTab] = useQueryState("settings", settingsTabParser);
@@ -35,14 +29,21 @@ export function SettingsDropdown({
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger className={className}>
+        <DropdownMenuTrigger
+          aria-label={`Account and settings for ${user?.email ?? "your profile"}`}
+          className="group/account min-w-0"
+        >
           {children}
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-80" align="start" side="top">
+        <DropdownMenuContent
+          className="w-64 max-w-(--available-width)"
+          align="start"
+          side="top"
+        >
           <DropdownMenuGroup>
             <DropdownMenuItem disabled>
               <UserCircle2 />
-              <span>{user?.email}</span>
+              <span className="truncate">{user?.email}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {

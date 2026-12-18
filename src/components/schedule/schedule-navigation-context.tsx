@@ -40,8 +40,12 @@ function useNavigationState() {
   const [today] = useState(() => Temporal.Now.plainDateISO());
   const selectedDate = params.date ?? today;
   const [dateSelectionId, setDateSelectionId] = useState(0);
+  const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(
+    null,
+  );
   const selectDate = useCallback(
     (date: Temporal.PlainDate) => {
+      setPassiveScrollDate(null);
       void setParams({ date });
       setDateSelectionId((id) => id + 1);
     },
@@ -50,8 +54,12 @@ function useNavigationState() {
   const syncCalendarDate = useCallback(
     (
       date: Temporal.PlainDate,
-      { history }: { history?: "push" | "replace" } = {},
+      {
+        history,
+        scroll = true,
+      }: { history?: "push" | "replace"; scroll?: boolean } = {},
     ) => {
+      setPassiveScrollDate(scroll ? null : date.toString());
       // Read the latest URL selection without changing the calendar callback.
       void setParams(
         (prev) => ((prev.date ?? today).equals(date) ? {} : { date }),
@@ -79,6 +87,7 @@ function useNavigationState() {
       period: params.period,
       selectedDate,
       dateSelectionId,
+      passiveScrollDate,
       selectDate,
       syncCalendarDate,
       setPeriod,
@@ -90,6 +99,7 @@ function useNavigationState() {
       params.period,
       selectedDate,
       dateSelectionId,
+      passiveScrollDate,
       selectDate,
       syncCalendarDate,
       setPeriod,

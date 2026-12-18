@@ -67,7 +67,7 @@ export function ScheduleListView() {
                   shift.startAt
                     .toZonedDateTimeISO(Temporal.Now.timeZoneId())
                     .toPlainDate(),
-                  { history: "replace" },
+                  { history: "replace", scroll: false },
                 );
               }}
             />

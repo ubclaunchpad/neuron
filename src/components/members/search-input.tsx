@@ -37,10 +37,12 @@ export function SearchInput({
   }
 
   return (
-    <InputGroup className={cn("ring-0!", className)} {...rest}>
+    <InputGroup className={className} {...rest}>
       <InputGroupAddon align="inline-start">
         {isDebouncing ? (
-          <Spinner className="shrink-0 opacity-50" />
+          <span className="shrink-0 opacity-50">
+            <Spinner />
+          </span>
         ) : (
           <Search className="shrink-0 opacity-50" />
         )}
@@ -53,20 +55,25 @@ export function SearchInput({
       />
 
       <InputGroupAddon align="inline-end">
-        <InputGroupButton
-          variant="ghost"
-          size="icon-sm"
+        <div
           className={cn(
             "transition-opacity",
             query ? "opacity-60" : "opacity-0 pointer-events-none",
           )}
-          onClick={() => {
-            // Reset both
-            setDebouncedInstantly("");
-          }}
         >
-          <X />
-        </InputGroupButton>
+          <InputGroupButton
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Clear search"
+            tabIndex={query ? 0 : -1}
+            onClick={() => {
+              // Reset both
+              setDebouncedInstantly("");
+            }}
+          >
+            <X />
+          </InputGroupButton>
+        </div>
       </InputGroupAddon>
     </InputGroup>
   );

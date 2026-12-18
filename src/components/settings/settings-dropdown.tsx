@@ -18,27 +18,28 @@ import { ReportIssueDialog } from "../report-issue-dialog";
 import { useSidebar } from "@/components/ui/sidebar";
 import { settingsTabParser } from "./settings-dialog";
 
-export function SettingsDropdown({ children }: { children: React.ReactNode }) {
+export function SettingsDropdown({
+  children,
+}: {
+  children: React.ReactElement;
+}) {
   const { user } = useAuth();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const [, setSettingsTab] = useQueryState("settings", settingsTabParser);
   const handleLogout = async () => {
+    setOpenMobile(false);
     await forceLogout();
   };
 
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger
-          aria-label={`Account and settings for ${user?.email ?? "your profile"}`}
-          className="group/account min-w-0"
-        >
-          {children}
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent
           className="w-80 max-w-(--available-width)"
           align="start"
-          side="top"
+          side={isMobile ? "bottom" : "right"}
+          sideOffset={isMobile ? 8 : 6}
         >
           <DropdownMenuGroup>
             <DropdownMenuItem disabled>
@@ -59,7 +60,11 @@ export function SettingsDropdown({ children }: { children: React.ReactNode }) {
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              onSelect={() => NiceModal.show(ReportIssueDialog)}
+              onSelect={() => {
+                // ReportIssueDialog renders via ModalProvider outside the drawer.
+                setOpenMobile(false);
+                void NiceModal.show(ReportIssueDialog);
+              }}
             >
               <Flag />
               <span>Report Issue</span>

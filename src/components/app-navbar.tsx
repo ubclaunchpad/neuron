@@ -78,15 +78,18 @@ function AccountMenu() {
 
   return (
     <SettingsDropdown>
-      <span
+      <button
+        type="button"
+        aria-label={
+          userFullname || user?.email ? undefined : "Account and settings"
+        }
         className={cn(
-          "flex h-11 w-full min-w-0 items-center gap-1.25 overflow-hidden rounded-lg px-1 text-left transition-[height,background-color] duration-200 ease-linear hover:bg-sidebar-accent group-data-[popup-open]/account:bg-sidebar-accent",
-          "group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary",
+          "flex h-11 w-full min-w-0 cursor-pointer items-center gap-1.25 overflow-hidden rounded-lg px-1 text-left ring-primary outline-hidden transition-[height,background-color] duration-200 ease-linear hover:bg-sidebar-accent focus-visible:ring-2 data-[popup-open]:bg-sidebar-accent",
           "group-data-[state=collapsed]:h-8",
         )}
       >
         <UserAvatar size="sm" src={imageUrl} fallbackText={userFullname} />
-        <span className="min-w-0 flex-1 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
+        <span className="min-w-0 flex-1 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
           <span className="block truncate text-sm font-medium">
             {userFullname}
           </span>
@@ -98,20 +101,23 @@ function AccountMenu() {
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0"
         />
-      </span>
+      </button>
     </SettingsDropdown>
   );
 }
 
 export function AppNavbar() {
-  const { setOpenMobile } = useSidebar();
+  const { open, isMobile, setOpenMobile } = useSidebar();
   const [, setSettings] = useQueryState("settings", settingsTabParser);
   return (
     <>
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <div className="flex items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
+            <div
+              aria-hidden={!open && !isMobile}
+              className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none"
+            >
               <Logo className="size-8 shrink-0" />
               <div className="flex shrink-0 flex-col">
                 <span className="font-display text-lg leading-6 font-semibold text-primary">
@@ -154,7 +160,7 @@ export function AppNavbar() {
                                 aria-label={item.label}
                               >
                                 <item.icon aria-hidden="true" />
-                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
+                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
                                   {item.label}
                                 </span>
                               </Link>
@@ -180,7 +186,7 @@ export function AppNavbar() {
             }}
           >
             <Settings />
-            <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0">
+            <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
               Settings
             </span>
           </SidebarMenuButton>

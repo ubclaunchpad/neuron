@@ -71,6 +71,7 @@ export function ClassSchedulesSection() {
   const {
     form: { control, getValues },
     termId,
+    isClassPublished,
   } = useClassForm();
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   // Usually cached by the class list; without it the dialog just shows
@@ -112,13 +113,14 @@ export function ClassSchedulesSection() {
           NiceModal.show(ScheduleFormDialog, {
             initial: scheduleOutputToFormValues(schedule),
             isEditing: true,
+            published: isClassPublished,
             termDates: term && { start: term.startDate, end: term.endDate },
           }),
         );
       if (hasError) return;
       replaceSchedule(index, scheduleOutputToFormValues(updatedScheduleData));
     },
-    [replaceSchedule, term],
+    [replaceSchedule, term, isClassPublished],
   );
 
   const handleDuplicateSchedule = useCallback(

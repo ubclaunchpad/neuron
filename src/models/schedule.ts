@@ -29,6 +29,7 @@ export type SingleRule = {
 export type ScheduleRule = WeeklyRule | MonthlyRule | SingleRule;
 
 export type Schedule = {
+  holidays?: { from: string; to: string }[];
   id: string;
   durationMinutes: number;
   effectiveStart?: string;
@@ -40,13 +41,18 @@ export type Schedule = {
 };
 
 export function buildSchedule(
-  scheduleDB: ScheduleDB,
+  scheduleDB: ScheduleDB & {
+    blackouts?: { startsOn: string; endsOn: string }[];
+  },
   rule: ScheduleRule,
   instructors: User[] = [],
   volunteers: Volunteer[] = [],
 ): Schedule {
   return {
     id: scheduleDB.id,
+    holidays:
+      scheduleDB.blackouts?.map((h) => ({ from: h.startsOn, to: h.endsOn })) ??
+      [],
     durationMinutes: scheduleDB.durationMinutes,
     effectiveStart: scheduleDB.effectiveStart ?? undefined,
     effectiveEnd: scheduleDB.effectiveEnd ?? undefined,
@@ -62,6 +68,7 @@ export function getSingleSchedule(s: Schedule) {
 
   return {
     id: s.id,
+    holidays: s.holidays ?? [],
     localStartTime: s.rule.localStartTime,
     localEndTime: Temporal.PlainTime.from(s.rule.localStartTime)
       .add(Temporal.Duration.from({ minutes: s.durationMinutes }))

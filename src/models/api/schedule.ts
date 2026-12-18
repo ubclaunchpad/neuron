@@ -52,7 +52,19 @@ export const ScheduleRule = z.discriminatedUnion("type", [
 ]);
 export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
+const scheduleHolidays = z
+  .array(
+    z
+      .object({ from: z.iso.date(), to: z.iso.date() })
+      .refine((h) => h.from <= h.to, {
+        path: ["to"],
+        message: "End date cannot precede start date.",
+      }),
+  )
+  .optional();
+
 export const CreateSchedule = z.object({
+  holidays: scheduleHolidays,
   localStartTime: z.iso.time().transform(toPlainTime),
   localEndTime: z.iso.time().transform(toPlainTime),
   volunteerUserIds: z.array(z.uuid()).default([]),
@@ -65,6 +77,7 @@ export const CreateSchedule = z.object({
 export type CreateScheduleInput = z.infer<typeof CreateSchedule>;
 
 export const UpdateSchedule = z.object({
+  holidays: scheduleHolidays,
   id: z.uuid(),
   localStartTime: z.iso.time().transform(toPlainTime).optional(),
   localEndTime: z.iso.time().transform(toPlainTime).optional(),

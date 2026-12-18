@@ -1,3 +1,4 @@
+import { HolidaysSchema } from "../../holiday-schema";
 import { Temporal } from "@/lib/temporal";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
@@ -68,6 +69,7 @@ export const ScheduleEditSchema = z
     instructors: z.array(UserSchema),
     effectiveStart: optionalDate,
     effectiveEnd: optionalDate,
+    holidays: HolidaysSchema,
     rule: ScheduleRuleEditSchema,
   })
   .superRefine((value, ctx): void => {

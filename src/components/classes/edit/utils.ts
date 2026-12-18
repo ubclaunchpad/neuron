@@ -43,6 +43,7 @@ export function classToFormValues(
         rule: scheduleRuleToFormValues(s.rule),
         effectiveStart: s.effectiveStart,
         effectiveEnd: s.effectiveEnd,
+        holidays: s.holidays,
       })) ?? [],
   };
 }
@@ -91,6 +92,7 @@ export function buildEmptySchedule(): ScheduleEditSchemaInput {
     volunteers: [],
     instructors: [],
     preferredVolunteerCount: "",
+    holidays: [],
     rule: emptyRule,
   };
 }

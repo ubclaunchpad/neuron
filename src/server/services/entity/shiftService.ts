@@ -110,7 +110,7 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
-  cancelShift(input: CancelShiftInput): Promise<void>;
+  cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
   assertValidShift(
     volunteerId: string,
     shiftId: string,
@@ -788,11 +788,11 @@ export class ShiftService implements IShiftService {
     });
   }
 
-  async cancelShift({
-    shiftId,
-    cancelReason,
-  }: CancelShiftInput): Promise<void> {
-    await this.db.transaction(async (tx) => {
+  async cancelShift(
+    { shiftId, cancelReason }: CancelShiftInput,
+    outerTx?: Transaction,
+  ): Promise<void> {
+    const run = async (tx: Transaction) => {
       const [shiftRow] = await tx
         .select({
           id: shift.id,
@@ -870,7 +870,13 @@ export class ShiftService implements IShiftService {
         },
         tx,
       );
-    });
+    };
+
+    if (outerTx) {
+      await run(outerTx);
+    } else {
+      await this.db.transaction(run);
+    }
   }
 
   async assertValidShift(

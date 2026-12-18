@@ -29,7 +29,11 @@ export function useClassFormSubmit({ onSubmit }: { onSubmit: ClassSubmit }) {
       dirtyFields: DirtyFields<ScheduleEditSchemaOutput> | undefined,
       original: Pick<
         ScheduleEditSchemaInput,
-        "volunteers" | "instructors" | "effectiveStart" | "effectiveEnd"
+        | "holidays"
+        | "volunteers"
+        | "instructors"
+        | "effectiveStart"
+        | "effectiveEnd"
       >,
     ) => {
       // The custom dates are compared with the saved ones below instead:
@@ -39,6 +43,7 @@ export function useClassFormSubmit({ onSubmit }: { onSubmit: ClassSubmit }) {
         id,
         volunteers,
         instructors,
+        holidays,
         effectiveStart: _effectiveStart,
         effectiveEnd: _effectiveEnd,
         ...rest
@@ -82,7 +87,17 @@ export function useClassFormSubmit({ onSubmit }: { onSubmit: ClassSubmit }) {
         }
       }
 
-      return { ...updatedValues, ...dateUpdates };
+      const saved = original.holidays ?? [];
+      const holidaysChanged =
+        saved.length !== holidays.length ||
+        holidays.some(
+          (h, i) => h.from !== saved[i]?.from || h.to !== saved[i]?.to,
+        );
+      return {
+        ...updatedValues,
+        ...dateUpdates,
+        ...(holidaysChanged ? { holidays } : {}),
+      };
     },
     [isEditing],
   );

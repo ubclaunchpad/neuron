@@ -209,13 +209,15 @@ export class TermService implements ITermService {
       }
 
       if (updatedHolidays.length > 0) {
-        await this.updateHolidays(tx, updatedHolidays);
+        await this.updateHolidays(tx, id, updatedHolidays);
       }
 
       if (deletedHolidays.length > 0) {
         const affected = await tx
           .delete(blackout)
-          .where(inArray(blackout.id, deletedHolidays))
+          .where(
+            and(eq(blackout.termId, id), inArray(blackout.id, deletedHolidays)),
+          )
           .returning();
 
         if (affected.length != deletedHolidays.length)
@@ -289,12 +291,16 @@ export class TermService implements ITermService {
     );
   }
 
-  private async updateHolidays(tx: Transaction, holidays: UpdatedHoliday[]) {
+  private async updateHolidays(
+    tx: Transaction,
+    termId: string,
+    holidays: UpdatedHoliday[],
+  ) {
     for (const { id, ...holidayData } of holidays) {
       const updated = await tx
         .update(blackout)
         .set(holidayData)
-        .where(eq(blackout.id, id))
+        .where(and(eq(blackout.termId, termId), eq(blackout.id, id)))
         .returning();
 
       if (updated.length === 0)

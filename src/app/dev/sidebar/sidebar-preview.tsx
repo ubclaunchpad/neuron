@@ -30,6 +30,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/avatar";
 import { useAuth } from "@/providers/client-auth-provider";
@@ -69,7 +70,8 @@ const placementParser = parseAsStringLiteral(
 ).withDefault("profile");
 
 function SidebarInbox({ row = false }: { row?: boolean }) {
-  const { isMobile } = useSidebar();
+  const { isMobile, open } = useSidebar();
+  const showCount = row && (isMobile || open);
   return (
     <NotificationInbox
       side={isMobile ? "bottom" : "right"}
@@ -80,7 +82,7 @@ function SidebarInbox({ row = false }: { row?: boolean }) {
         const icon = (
           <span className="relative flex shrink-0">
             <Inbox className="size-4.5" />
-            {count > 0 && (
+            {count > 0 && !showCount && (
               <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive" />
             )}
           </span>
@@ -91,6 +93,11 @@ function SidebarInbox({ row = false }: { row?: boolean }) {
             <span className="group-data-[state=collapsed]:hidden">
               Notifications
             </span>
+            {count > 0 && showCount && (
+              <Badge variant="notification" className="ml-auto shrink-0">
+                {count > 99 ? "99+" : count}
+              </Badge>
+            )}
           </SidebarMenuButton>
         ) : (
           <Button aria-label={label} variant="sidebar" size="icon-sm">

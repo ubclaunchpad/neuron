@@ -154,7 +154,7 @@ function getDayHeaderClass(info: DayHeaderInfo) {
 function renderDayHeaderContent(info: DayHeaderInfo) {
   if (info.view.type === CalendarView.Month) {
     return (
-      <div className="py-3 text-center text-sm font-medium text-muted-foreground">
+      <div className="py-2.5 text-center text-sm font-medium text-muted-foreground">
         {info.text}
       </div>
     );
@@ -541,16 +541,21 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
   const dayNameShort = formatWeekday(info.date, "short");
 
   return (
-    <div className="w-full p-2 pt-3 text-left font-normal">
+    <div className="w-full p-2 pt-3 text-left">
       <div
         className={cn(
-          "font-display text-lg",
-          info.isToday && "font-bold text-primary",
+          "font-display text-lg leading-tight font-medium text-foreground",
+          info.isToday && "font-semibold text-primary",
         )}
       >
         {info.dayNumberText || info.date.getDate()}
       </div>
-      <div className={cn("truncate", info.isToday && "font-bold text-primary")}>
+      <div
+        className={cn(
+          "truncate text-sm font-medium text-muted-foreground",
+          info.isToday && "text-primary",
+        )}
+      >
         <span className="hidden md:inline">{dayName}</span>
         <span className="md:hidden">{dayNameShort}</span>
       </div>

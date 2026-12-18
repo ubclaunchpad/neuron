@@ -36,16 +36,16 @@ export function DayViewHeader({
           >
             <div
               className={cn(
-                "font-display text-lg font-normal",
-                isSelected && "font-bold text-primary",
+                "font-display text-lg leading-tight font-medium text-foreground",
+                isSelected && "font-semibold text-primary",
               )}
             >
               {curDate.day}
             </div>
             <div
               className={cn(
-                "font-normal",
-                isSelected && "font-bold text-primary",
+                "text-sm font-medium text-muted-foreground",
+                isSelected && "text-primary",
               )}
             >
               {formatWeekday(curDate, "short")}

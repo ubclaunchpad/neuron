@@ -33,14 +33,14 @@ function VolunteerDashboard() {
   );
 }
 
-export default function DashboardPage() {
+export default function HomePage() {
   const { user } = useAuth();
 
   return (
     <PageLayout>
       <PageLayoutHeader>
         <PageLayoutHeaderContent>
-          <PageLayoutHeaderTitle>Dashboard</PageLayoutHeaderTitle>
+          <PageLayoutHeaderTitle>Home</PageLayoutHeaderTitle>
         </PageLayoutHeaderContent>
       </PageLayoutHeader>
 
@@ -57,7 +57,7 @@ export default function DashboardPage() {
                   </EmptyMedia>
                   <EmptyTitle>Welcome back, {user.name}!</EmptyTitle>
                   <EmptyDescription>
-                    The {Role.getName(user.role)} dashboard is still under
+                    The {Role.getName(user.role)} home page is still under
                     construction.
                   </EmptyDescription>
                 </EmptyHeader>

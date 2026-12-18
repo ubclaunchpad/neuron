@@ -16,7 +16,7 @@ import {
   CalendarRange,
   CalendarClock,
   CalendarCheck,
-  CalendarFold,
+  Calendar,
   CalendarPlus,
   ArrowLeftRight,
   Repeat2,
@@ -24,7 +24,7 @@ import {
   ClipboardList,
   CalendarArrowUp,
   RefreshCw,
-  BookOpen,
+  GraduationCap,
   Library,
   School,
   Presentation,
@@ -131,7 +131,7 @@ const alternatives: Record<string, LucideIcon[]> = {
     CalendarRange,
     CalendarClock,
     CalendarCheck,
-    CalendarFold,
+    Calendar,
     CalendarPlus,
   ],
   "/coverage": [
@@ -143,7 +143,7 @@ const alternatives: Record<string, LucideIcon[]> = {
     RefreshCw,
   ],
   "/classes": [
-    BookOpen,
+    GraduationCap,
     Library,
     School,
     Presentation,
@@ -238,7 +238,7 @@ function Preview() {
                           setOpenMobile(false);
                         }}
                       >
-                        <Icon />
+                        <Icon strokeWidth={selected === index ? 2.25 : 2} />
                         <span className="group-data-[state=collapsed]:hidden">
                           {label}
                         </span>

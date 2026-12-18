@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  Calendar,
+  BookOpen,
+  CalendarFold,
   CalendarSync,
   ChevronsUpDown,
-  GraduationCap,
   House,
   Users,
 } from "lucide-react";
@@ -44,7 +44,7 @@ export const navbarItems = [
   {
     href: "/schedule",
     label: "Schedule",
-    icon: Calendar,
+    icon: CalendarFold,
     permissions: { permission: { shifts: ["view"] } },
   },
   {
@@ -56,7 +56,7 @@ export const navbarItems = [
   {
     href: "/classes",
     label: "Classes",
-    icon: GraduationCap,
+    icon: BookOpen,
     permissions: { permission: { classes: ["view"] } },
   },
   {
@@ -138,7 +138,10 @@ export function AppNavbar() {
                                 aria-current={isActive ? "page" : undefined}
                                 aria-label={item.label}
                               >
-                                <item.icon aria-hidden="true" />
+                                <item.icon
+                                  aria-hidden="true"
+                                  strokeWidth={isActive ? 2.25 : 2}
+                                />
                                 <span className="truncate group-data-[state=collapsed]:hidden">
                                   {item.label}
                                 </span>

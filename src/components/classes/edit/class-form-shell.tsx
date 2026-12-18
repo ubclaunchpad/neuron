@@ -116,7 +116,7 @@ function ClassEditorLayout({
         </AlertDialogContent>
       </AlertDialog>
       <PageLayoutHeader border="scroll">
-        <PageLayoutHeaderContent showBackButton onBack={guard.onBack} hideInbox>
+        <PageLayoutHeaderContent showBackButton onBack={guard.onBack}>
           <PageLayoutHeaderTitle>
             {isEditing ? "Edit Class" : "Create Class"}
           </PageLayoutHeaderTitle>

@@ -20,29 +20,31 @@ import { settingsTabParser } from "./settings-dialog";
 
 export function SettingsDropdown({
   children,
-  className,
 }: {
-  children: React.ReactNode;
-  className?: string;
+  children: React.ReactElement;
 }) {
   const { user } = useAuth();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const [, setSettingsTab] = useQueryState("settings", settingsTabParser);
   const handleLogout = async () => {
+    setOpenMobile(false);
     await forceLogout();
   };
 
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger className={className}>
-          {children}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-80" align="start" side="top">
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="w-80 max-w-(--available-width)"
+          align="start"
+          side={isMobile ? "bottom" : "right"}
+          sideOffset={isMobile ? 8 : 6}
+        >
           <DropdownMenuGroup>
             <DropdownMenuItem disabled>
               <UserCircle2 />
-              <span>{user?.email}</span>
+              <span className="truncate">{user?.email}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
@@ -58,12 +60,16 @@ export function SettingsDropdown({
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              onSelect={() => NiceModal.show(ReportIssueDialog)}
+              onSelect={() => {
+                // ReportIssueDialog renders via ModalProvider outside the drawer.
+                setOpenMobile(false);
+                void NiceModal.show(ReportIssueDialog);
+              }}
             >
               <Flag />
               <span>Report Issue</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={handleLogout}>
+            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
               <LogOut />
               <span>Logout</span>
             </DropdownMenuItem>

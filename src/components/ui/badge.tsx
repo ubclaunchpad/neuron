@@ -17,6 +17,8 @@ const badgeVariants = cva(
         outline: "text-foreground",
         notification:
           "flex h-5 min-w-5 items-center justify-center border-transparent bg-destructive/80 px-1.5 text-destructive-foreground shadow-xs",
+        "notification-sm":
+          "h-4 min-w-4 justify-center border-0 bg-destructive px-1 py-0 leading-none text-destructive-foreground tabular-nums",
         filter: "rounded border-transparent px-1 py-px font-medium",
         compact: "rounded-md border-transparent px-1.5 py-px font-medium",
         colored: "border-transparent",

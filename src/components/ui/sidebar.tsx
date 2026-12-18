@@ -270,7 +270,7 @@ function SidebarHeaderToggle() {
   return (
     <Button
       variant="sidebar"
-      size="icon-lg"
+      size="icon-sm"
       onClick={toggleSidebar}
       aria-label={
         isMobile
@@ -281,7 +281,7 @@ function SidebarHeaderToggle() {
       }
       aria-expanded={isMobile ? undefined : open}
     >
-      <Icon className="size-5 text-muted-foreground" />
+      <Icon className="size-4.5 text-muted-foreground" />
     </Button>
   );
 }
@@ -376,10 +376,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn(
-        "flex flex-col gap-2 p-3 group-data-[state=collapsed]:px-2",
-        className,
-      )}
+      className={cn("flex flex-col gap-2 p-3", className)}
       {...props}
     />
   );

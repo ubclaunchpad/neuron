@@ -97,7 +97,7 @@ function Profile({ option }: { option: (typeof options)[number] }) {
       <span
         className={cn(
           "flex items-center gap-2 rounded-lg text-left hover:bg-sidebar-accent group-focus-visible/account:outline-2 group-focus-visible/account:outline-primary group-data-[popup-open]/account:bg-sidebar-accent",
-          header || compact ? "p-1" : "p-2",
+          header && compact ? "p-0" : header || compact ? "p-1" : "p-2",
           card && !compact && "bg-card shadow-sm",
         )}
       >

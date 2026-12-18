@@ -41,7 +41,11 @@ export function DeleteClassButton({
       >
         <Button
           {...props}
-          variant="destructive-outline"
+          variant={
+            props.size?.startsWith("icon")
+              ? "ghost-muted"
+              : "destructive-outline"
+          }
           className={className}
           pending={isPending}
           onClick={(event) => {

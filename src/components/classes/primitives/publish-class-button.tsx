@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { useRefreshClassQueries } from "../use-refresh-class-queries";
 import { DisabledPublishButton } from "./disabled-publish-button";
 import { clientApi } from "@/trpc/client";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WithPermission } from "../../utils/with-permission";
 
@@ -19,6 +19,14 @@ export function PublishClassButton({
   hasSchedules: boolean;
   onSuccess?: () => void | Promise<void>;
 }) {
+  const label = props.size?.startsWith("icon") ? (
+    <>
+      <Send />
+      <span className="sr-only">Publish</span>
+    </>
+  ) : (
+    "Publish"
+  );
   const refresh = useRefreshClassQueries();
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
@@ -33,7 +41,7 @@ export function PublishClassButton({
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
       {!published && !hasSchedules ? (
         <DisabledPublishButton size={props.size} className={className}>
-          Publish
+          {label}
         </DisabledPublishButton>
       ) : (
         <Button
@@ -45,9 +53,13 @@ export function PublishClassButton({
         >
           {published && <CircleCheck />}
           <span
-            className={props.size?.startsWith("icon") ? "sr-only" : "contents"}
+            className={
+              published && props.size?.startsWith("icon")
+                ? "sr-only"
+                : "contents"
+            }
           >
-            {published ? "Published" : "Publish"}
+            {published ? "Published" : label}
           </span>
         </Button>
       )}

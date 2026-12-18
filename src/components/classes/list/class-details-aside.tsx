@@ -1,10 +1,12 @@
 "use client";
-import { SimpleTooltip } from "@/components/ui/tooltip";
+import { Badge } from "@/components/ui/badge";
 
-import { useEffect, useMemo } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { useMemo } from "react";
 
 import {
   AsideBody,
+  AsideLoadError,
   AsideContainer,
   AsideDescription,
   AsideField,
@@ -39,14 +41,18 @@ import { SkeletonAside } from "@/components/ui/skeleton";
 export function ClassDetailsAside() {
   const { selectedClassId, closeAside } = useClassesPage();
 
-  const { data: classData, isPending: isLoadingClassData } =
-    clientApi.class.byId.useQuery(
-      { classId: selectedClassId ?? "" },
-      {
-        enabled: !!selectedClassId,
-        meta: { suppressToast: true },
-      },
-    );
+  const {
+    data: classData,
+    isPending: isLoadingClassData,
+    isError,
+    refetch,
+  } = clientApi.class.byId.useQuery(
+    { classId: selectedClassId ?? "" },
+    {
+      enabled: !!selectedClassId,
+      meta: { suppressToast: true },
+    },
+  );
 
   const scheduleViews = useMemo(() => {
     return (classData?.schedules ?? []).map((s) => ({
@@ -68,17 +74,79 @@ export function ClassDetailsAside() {
     }));
   }, [classData?.schedules]);
 
+  if (isError && !classData)
+    return <AsideLoadError onRetry={() => void refetch()} />;
+
   if (isLoadingClassData || !classData) {
     return <SkeletonAside />;
   }
 
   return (
-    <AsideContainer>
-      <AsideHeader className="border-0">
+    <AsideContainer key={classData.id}>
+      <AsideHeader
+        status={
+          <Badge
+            variant="colored"
+            color={classData.published ? "success" : "muted"}
+          >
+            {classData.published ? "Published" : "Draft"}
+          </Badge>
+        }
+        actions={
+          <>
+            <WithPermission
+              permissions={{ permission: { classes: ["prefer"] } }}
+            >
+              <StarClassButton size="icon" classId={classData.id} />
+            </WithPermission>
+            <WithPermission
+              permissions={{ permission: { classes: ["create"] } }}
+            >
+              <SimpleTooltip content="Edit class">
+                <Button
+                  variant="ghost-muted"
+                  size="icon-sm"
+                  render={
+                    <Link
+                      href={{
+                        pathname: "/classes/edit",
+                        query: { class: classData.id },
+                      }}
+                    />
+                  }
+                >
+                  <SquarePen />
+                  <span className="sr-only">Edit</span>
+                </Button>
+              </SimpleTooltip>
+            </WithPermission>
+            {!classData.published && (
+              <SimpleTooltip
+                content={scheduleViews.length ? "Publish class" : undefined}
+              >
+                <PublishClassButton
+                  size="icon-sm"
+                  variant="ghost-muted"
+                  classId={classData.id}
+                  hasSchedules={scheduleViews.length > 0}
+                />
+              </SimpleTooltip>
+            )}
+            <SimpleTooltip content="Delete class">
+              <DeleteClassButton
+                size="icon-sm"
+                classId={classData.id}
+                classLabel={classData.name}
+                onSuccess={() => closeAside()}
+              />
+            </SimpleTooltip>
+          </>
+        }
+      >
         <AsideTitle>{classData.name}</AsideTitle>
         <AsideDescription>
           {classData.category}
-          {classData.subcategory && " | "}
+          {classData.subcategory && " · "}
           {classData.subcategory}
         </AsideDescription>
       </AsideHeader>
@@ -87,11 +155,11 @@ export function ClassDetailsAside() {
         <AsideSection>
           <AsideSectionContent>
             <AsideField inline={false}>
-              <AsideFieldLabel>Description</AsideFieldLabel>
+              <AsideFieldLabel>About</AsideFieldLabel>
               <AsideFieldContent>
-                {!classData.description
-                  ? "No description"
-                  : classData.description}
+                {classData.description?.trim()
+                  ? classData.description
+                  : "No description"}
               </AsideFieldContent>
             </AsideField>
           </AsideSectionContent>
@@ -100,6 +168,10 @@ export function ClassDetailsAside() {
         <Separator />
 
         <AsideSection>
+          <AsideFieldLabel>Schedule</AsideFieldLabel>
+          {!scheduleViews.length && (
+            <p className="text-muted-foreground">No schedules yet</p>
+          )}
           {scheduleViews.map(
             (
               { id, time, dates, frequency, instructors, volunteers },
@@ -109,16 +181,16 @@ export function ClassDetailsAside() {
                 {index > 0 && <Separator />}
 
                 <AsideSectionContent>
-                  <div className="flex items-end gap-3">
+                  <div className="space-y-0.5">
                     <TypographyTitle>{dates}</TypographyTitle>
-                    <span className="inline truncate text-muted-foreground">
+                    <span className="block text-sm text-muted-foreground">
                       {frequency}
-                      {!!frequency && " | "}
+                      {!!frequency && " · "}
                       {time}
                     </span>
                   </div>
 
-                  <AsideField inline>
+                  <AsideField inline={false}>
                     <AsideFieldLabel>Instructors</AsideFieldLabel>
                     <AsideFieldContent>
                       <UserList
@@ -131,7 +203,7 @@ export function ClassDetailsAside() {
                   <WithPermission
                     permissions={{ permission: { classes: ["update"] } }}
                   >
-                    <AsideField inline>
+                    <AsideField inline={false}>
                       <AsideFieldLabel>Volunteers</AsideFieldLabel>
                       <AsideFieldContent>
                         <UserList
@@ -146,49 +218,6 @@ export function ClassDetailsAside() {
             ),
           )}
         </AsideSection>
-
-        <Separator />
-
-        <div className="flex flex-wrap gap-2">
-          <WithPermission permissions={{ permission: { classes: ["prefer"] } }}>
-            <StarClassButton classId={classData.id} />
-          </WithPermission>
-          <WithPermission permissions={{ permission: { classes: ["create"] } }}>
-            <Button
-              variant="outline"
-              render={
-                <Link
-                  href={{
-                    pathname: "/classes/edit",
-                    query: { class: classData.id },
-                  }}
-                />
-              }
-            >
-              <SquarePen />
-              <span>Edit</span>
-            </Button>
-          </WithPermission>
-          <SimpleTooltip
-            content={
-              classData.published ? "Class already published" : undefined
-            }
-          >
-            <PublishClassButton
-              classId={classData.id}
-              published={classData.published}
-              hasSchedules={scheduleViews.length > 0}
-              aria-label={
-                classData.published ? "Class already published" : undefined
-              }
-            ></PublishClassButton>
-          </SimpleTooltip>
-          <DeleteClassButton
-            classId={classData.id}
-            classLabel={classData.name}
-            onSuccess={() => closeAside()}
-          />
-        </div>
       </AsideBody>
     </AsideContainer>
   );

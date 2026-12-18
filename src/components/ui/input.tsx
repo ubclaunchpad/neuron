@@ -9,6 +9,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "./input-group";
+import { SimpleTooltip } from "./tooltip";
 
 function Input({
   className,
@@ -42,16 +43,19 @@ function PasswordInput(props: Omit<React.ComponentProps<"input">, "type">) {
     <InputGroup>
       <InputGroupInput {...props} type={isPassVisible ? "text" : "password"} />
       <InputGroupAddon align="inline-end">
-        <InputGroupButton
-          aria-label="Toggle Password Visibility"
-          title="Toggle Password Visibility"
-          size="icon-sm"
-          onClick={() => {
-            setIsPassVisible(!isPassVisible);
-          }}
+        <SimpleTooltip
+          content={isPassVisible ? "Hide password" : "Show password"}
         >
-          {isPassVisible ? <EyeOff /> : <Eye />}
-        </InputGroupButton>
+          <InputGroupButton
+            aria-label={isPassVisible ? "Hide password" : "Show password"}
+            size="icon-sm"
+            onClick={() => {
+              setIsPassVisible(!isPassVisible);
+            }}
+          >
+            {isPassVisible ? <EyeOff /> : <Eye />}
+          </InputGroupButton>
+        </SimpleTooltip>
       </InputGroupAddon>
     </InputGroup>
   );

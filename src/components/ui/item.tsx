@@ -6,13 +6,21 @@ import { cn } from "@/lib/utils";
 
 import { Separator } from "@/components/ui/separator";
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+function ItemGroup({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<"div"> & { variant?: "default" | "divided" }) {
   return (
     <div
       role="list"
       data-slot="item-group"
+      data-variant={variant}
       className={cn(
-        "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+        "group/item-group flex w-full flex-col",
+        variant === "divided"
+          ? "gap-0 overflow-hidden rounded-md border divide-y has-data-[size=sm]:gap-0 has-data-[size=xs]:gap-0"
+          : "gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
         className,
       )}
       {...props}
@@ -35,7 +43,7 @@ function ItemSeparator({
 }
 
 const itemVariants = cva(
-  "group/item flex min-w-0 w-full flex-wrap items-center rounded-md text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-accent/50",
+  "group/item flex min-w-0 w-full flex-wrap items-center rounded-md text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 group-data-[variant=divided]/item-group:rounded-none [a]:transition-colors [a]:hover:bg-accent/50",
   {
     variants: {
       variant: {

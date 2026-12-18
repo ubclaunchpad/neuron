@@ -24,14 +24,37 @@ function Skeleton({
   );
 }
 
+const FORM_FIELD_LABEL_WIDTHS = {
+  xs: "w-14",
+  sm: "w-16",
+  md: "w-20",
+  lg: "w-24",
+  xl: "w-28",
+} as const;
+
+function FormFieldSkeleton({
+  labelWidth = "md",
+}: {
+  labelWidth?: keyof typeof FORM_FIELD_LABEL_WIDTHS;
+}) {
+  return (
+    <div>
+      <Skeleton
+        className={cn(FORM_FIELD_LABEL_WIDTHS[labelWidth], "h-4 mb-2")}
+      />
+      <Skeleton className="w-full h-9" />
+    </div>
+  );
+}
+
 function SkeletonList({
   numItems,
-  containerClassName,
+  containerClassName = "space-y-2",
   itemClassName,
   itemRenderer,
 }: {
   numItems: number;
-  containerClassName: string;
+  containerClassName?: string;
   itemClassName?: string;
   itemRenderer?: (index: number) => React.ReactNode;
 }) {
@@ -52,18 +75,18 @@ function SkeletonList({
 
 function SkeletonListGroup({
   numGroups = 3,
-  containerClassName,
-  titleContainerClassName,
-  titleClassName,
-  itemContainerClassName,
+  containerClassName = "space-y-3",
+  titleContainerClassName = "pt-3 pb-2",
+  titleClassName = "h-6 w-31",
+  itemContainerClassName = "flex flex-col gap-3 px-5",
   itemClassName,
   itemRenderer,
 }: {
   numGroups?: number;
-  containerClassName: string;
-  titleContainerClassName: string;
-  titleClassName: string;
-  itemContainerClassName: string;
+  containerClassName?: string;
+  titleContainerClassName?: string;
+  titleClassName?: string;
+  itemContainerClassName?: string;
   itemClassName?: string;
   itemRenderer?: (index: number) => React.ReactNode;
 }) {
@@ -183,6 +206,7 @@ function SkeletonAside() {
 }
 
 export {
+  FormFieldSkeleton,
   Skeleton,
   SkeletonList,
   SkeletonListGroup,

@@ -1,5 +1,6 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
 import { isVerticalScroller, scrollToElement } from "@/lib/dom";
 import { getEntityAccentColor } from "@/lib/entity-accent";
@@ -62,7 +63,7 @@ const RevealEventContext = createContext<{
   handledId: RefObject<number>;
 } | null>(null);
 
-// Literal class names so Tailwind generates them; consumed by .calendar-week-slot-lane.
+// Literal class names so Tailwind generates them; consumed by fullcalendar.css.
 const TODAY_COLUMN_CLASSES = [
   "[--calendar-today-column:0]",
   "[--calendar-today-column:1]",
@@ -76,6 +77,10 @@ const TODAY_COLUMN_CLASSES = [
 const GRID_COLUMN_BORDER =
   "border-l border-(--calendar-grid-border) first:border-l-0";
 const TIME_GRID_GUTTER_CLASS = "pl-7 pr-px";
+const TABLE_BODY_BASE_CLASS =
+  "relative before:pointer-events-none before:absolute before:inset-x-0 before:-top-2.5 before:z-10 before:h-2.5 before:opacity-0 before:shadow-bottom before:transition-opacity before:duration-150 before:content-[''] in-data-[calendar-scrolled=true]:before:opacity-100 [&_[role=rowheader]]:min-w-(--calendar-time-axis-width) [&_[role=rowheader]]:shrink-0";
+const EVENT_SELECTED_RING_CLASS =
+  "has-[>div>[data-event-selected=true]]:border-primary has-[>div>[data-event-selected=true]]:ring-1 has-[>div>[data-event-selected=true]]:ring-primary";
 
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Month]: {
@@ -89,8 +94,10 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
     dayCellTopInnerClass: "block",
     dayMaxEvents: true,
     fixedWeekCount: false,
-    rowEventClass:
-      "calendar-event-card @container mx-0 my-0.5 rounded-md border border-transparent bg-(--fc-event-color) text-(--fc-event-contrast-color) hover:bg-accent",
+    rowEventClass: cn(
+      "@container mx-0 my-0.5 rounded-md border border-transparent bg-(--fc-event-color) text-(--fc-event-contrast-color) hover:bg-accent",
+      EVENT_SELECTED_RING_CLASS,
+    ),
     rowEventInnerClass: "min-w-0",
     moreLinkClass:
       "mx-1 my-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -111,7 +118,7 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Day]: {
     nowIndicatorDotClass: "hidden!",
     tableHeaderClass: "[&_[role=cell]]:hidden!",
-    tableBodyClass: cn("calendar-body", TIME_GRID_GUTTER_CLASS),
+    tableBodyClass: cn(TABLE_BODY_BASE_CLASS, TIME_GRID_GUTTER_CLASS),
   },
 };
 
@@ -195,11 +202,10 @@ function getSlotLaneClass(info: SlotLaneInfo) {
   return cn(
     "min-h-(--calendar-slot-min-height)! border-t border-(--calendar-grid-border)",
     info.isMinor && "border-dotted",
-    info.view.type === CalendarView.Week &&
-      cn("calendar-week-slot-lane", TODAY_COLUMN_CLASSES[todayIndex]),
+    info.view.type === CalendarView.Week && TODAY_COLUMN_CLASSES[todayIndex],
     info.view.type === CalendarView.Day &&
       todayIndex === 0 &&
-      "calendar-day-slot-today",
+      "in-data-[calendar-week-as-day=true]:bg-(--calendar-today-background)",
   );
 }
 
@@ -263,6 +269,7 @@ function renderEventContent(info: EventDisplayInfo) {
 
 type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
   className?: string;
+  weekAsDay?: boolean;
   selectedEventId?: string | null;
   /** null waits for a selected event's time; undefined keeps the 8 AM default. */
   initialScrollTime?: string | null;
@@ -316,7 +323,10 @@ function useRevealOnClick(eventId: string) {
     if (handledId.current === request.id) return;
     // Wait out the side panel's 200ms open transition, which can switch views.
     const timeout = window.setTimeout(() => {
-      const card = ref.current?.closest<HTMLElement>(".calendar-event-card");
+      const card =
+        ref.current?.closest<HTMLElement>("[role='listitem']") ??
+        ref.current?.parentElement?.parentElement ??
+        ref.current;
       if (!card?.isConnected) return;
       handledId.current = request.id;
       scrollToElement(card, { block: "nearest" });
@@ -329,6 +339,7 @@ function useRevealOnClick(eventId: string) {
 
 function FullCalendarBody({
   className,
+  weekAsDay,
   plugins,
   views,
   initialView,
@@ -371,7 +382,8 @@ function FullCalendarBody({
     const target = event.target;
     if (
       target instanceof HTMLElement &&
-      target.closest(".calendar-body") &&
+      target.closest("[data-calendar-scrolled]") &&
+      !target.closest("[role='columnheader']") &&
       target.scrollHeight > target.clientHeight
     ) {
       setIsScrolled(target.scrollTop > 0);
@@ -456,6 +468,8 @@ function FullCalendarBody({
       className={cn("relative h-full", className)}
       ref={calendarContainerRef}
       data-calendar-scrolled={isScrolled}
+      data-calendar-view={viewType}
+      data-calendar-week-as-day={weekAsDay ? "true" : undefined}
       onScrollCapture={handleScroll}
     >
       <FullCalendarComponent
@@ -472,10 +486,10 @@ function FullCalendarBody({
         firstDay={FIRST_DAY_OF_WEEK}
         slotMinHeight={slotMinHeight}
         tableHeaderClass="bg-background"
-        tableBodyClass="calendar-body"
+        tableBodyClass={TABLE_BODY_BASE_CLASS}
         dayHeaderDividerClass="border-b border-(--calendar-grid-border)"
         dayHeaderAlign="start"
-        dayHeaderRowClass="calendar-header-row"
+        dayHeaderRowClass="[&>[role=cell]]:min-w-(--calendar-time-axis-width) [&>[role=cell]]:shrink-0"
         dayHeaderInnerClass="block w-full max-w-full p-0"
         dayHeaderClass={getDayHeaderClass}
         dayHeaderContent={renderDayHeaderContent}
@@ -483,24 +497,27 @@ function FullCalendarBody({
         dayLaneInnerClass="m-0"
         dayCellClass={getDayCellClass}
         dayCellTopContent={renderDayCellTopContent}
-        slotHeaderClass="calendar-slot-header min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
+        slotHeaderClass="min-w-(--calendar-time-axis-width) shrink-0 min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
         slotHeaderInnerClass="p-0"
         slotHeaderDividerClass="border-none"
         slotLaneClass={getSlotLaneClass}
         slotHeaderContent={renderSlotHeaderContent}
         nowIndicator
-        nowIndicatorHeaderClass="calendar-now-indicator left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground"
+        nowIndicatorHeaderClass="[&:not([style])]:invisible left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground"
         nowIndicatorHeaderContent={renderNowIndicatorHeaderContent}
-        nowIndicatorLineClass="calendar-now-indicator -mt-px border-t-2 border-(--fc-now-indicator-color)"
+        nowIndicatorLineClass="[&:not([style])]:invisible -mt-px border-t-2 border-(--fc-now-indicator-color)"
         nowIndicatorLineContent={renderNowIndicatorLineContent}
         nowIndicatorLineDidMount={handleNowIndicatorLineDidMount}
         nowIndicatorLineWillUnmount={handleNowIndicatorLineWillUnmount}
-        nowIndicatorDotClass="calendar-now-indicator -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
+        nowIndicatorDotClass="[&:not([style])]:invisible -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
         eventColor="var(--card)"
         eventDisplay="block"
         eventContrastColor="var(--card-foreground)"
         eventClass="cursor-pointer select-none focus-visible:outline-2 outline-ring/50"
-        columnEventClass="calendar-event calendar-event-card my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-accent"
+        columnEventClass={cn(
+          "my-[1px] mr-[2px] rounded-sm border border-border bg-(--fc-event-color) text-(--fc-event-contrast-color) shadow hover:bg-accent",
+          EVENT_SELECTED_RING_CLASS,
+        )}
         columnEventInnerClass="h-full p-0"
         eventContent={renderEventContent}
         viewDidMount={handleViewDidMount}
@@ -544,31 +561,34 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const timeRangeLabel = getEventTimeLabel(event);
 
   return (
-    <div
-      ref={revealRef}
-      data-event-selected={isSelected}
-      className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
-      title={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
+    <SimpleTooltip
+      content={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
     >
-      <span
-        aria-hidden
-        className="h-3 w-1 shrink-0 rounded-full"
-        style={{ backgroundColor: color }}
-      />
-      <span className="min-w-0 truncate font-medium">{event.title}</span>
-      {isSelected && <span className="sr-only">Selected</span>}
-      {timeRangeLabel && (
-        <>
-          <span className="sr-only">{timeRangeLabel}</span>
-          <span
-            aria-hidden
-            className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
-          >
-            {timeRangeLabel}
-          </span>
-        </>
-      )}
-    </div>
+      <div
+        ref={revealRef}
+        data-event-selected={isSelected}
+        className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
+      >
+        <span
+          aria-hidden
+          className="h-3 w-1 shrink-0 rounded-full"
+          style={{ backgroundColor: color }}
+        />
+        <span className="min-w-0 truncate font-medium">{event.title}</span>
+        {isSelected && <span className="sr-only">Selected</span>}
+        {timeRangeLabel && (
+          <>
+            <span className="sr-only">{timeRangeLabel}</span>
+            <span
+              aria-hidden
+              className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
+            >
+              {timeRangeLabel}
+            </span>
+          </>
+        )}
+      </div>
+    </SimpleTooltip>
   );
 }
 
@@ -615,7 +635,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
       <div
         style={{ "--avatar-bg": color } as React.CSSProperties}
         className={cn(
-          "border-box w-1.5 shrink-0 translate-0 rounded bg-(--avatar-bg)",
+          "box-border w-1.5 shrink-0 translate-0 rounded bg-(--avatar-bg)",
           mostTitleLines === 1 ? "h-full" : "h-[min(70%,4rem)]",
         )}
       />
@@ -629,7 +649,7 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
           lang="en"
           className={cn(
             "shrink-0 text-sm wrap-break-word hyphens-auto",
-            mostTitleLines === 1 && "leading-[0.85]",
+            mostTitleLines === 1 && "leading-none",
             // This is the equivalent of line-clamp-[--line-clamp]
             // however, this is not legal in tailwind so we have to do this workaround
             "overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--line-clamp)]",

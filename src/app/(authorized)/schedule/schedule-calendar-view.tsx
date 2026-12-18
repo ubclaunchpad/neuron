@@ -148,11 +148,7 @@ export function ScheduleCalendarView() {
 
   return (
     <FullCalendar
-      className={
-        layout === "calendar" && period === "week" && isNarrow
-          ? "calendar-week-as-day"
-          : undefined
-      }
+      weekAsDay={layout === "calendar" && period === "week" && isNarrow}
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}
       initialDate={initialDate}

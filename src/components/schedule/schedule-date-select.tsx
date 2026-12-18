@@ -42,13 +42,13 @@ export function ScheduleDateSelect({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          className="min-w-0 justify-between px-4 font-normal shadow-none"
+          className="min-w-0 justify-between"
           aria-label={`Choose date, ${formatDate(value)}`}
         >
-          <span className="hidden truncate sm:inline">
+          <span className="hidden truncate font-normal sm:inline">
             {showDay ? formatDate(value) : formatMonthYear(value)}
           </span>
-          <span className="truncate sm:hidden">
+          <span className="truncate font-normal sm:hidden">
             {showDay ? formatShortDate(value) : formatMonthYear(value)}
           </span>
           <ChevronDown

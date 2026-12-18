@@ -94,7 +94,7 @@ function SidebarInbox({ row = false }: { row?: boolean }) {
               Notifications
             </span>
             {count > 0 && showCount && (
-              <Badge variant="notification" className="ml-auto shrink-0">
+              <Badge variant="notification-sm" className="ml-auto shrink-0">
                 {count > 99 ? "99+" : count}
               </Badge>
             )}

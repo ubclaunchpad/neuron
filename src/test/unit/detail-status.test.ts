@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { Temporal } from "@/lib/temporal";
+import {
+  attendanceMessage,
+  shiftTiming,
+} from "@/components/schedule/detail-status";
+
+const start = Temporal.Instant.from("2026-05-19T17:00Z");
+const end = start.add({ hours: 1 });
+const at = (seconds: number) => shiftTiming(start, end, start.add({ seconds }));
+describe("shift detail timing", () => {
+  it.each([
+    [-901, false, false],
+    [-900, true, false],
+    [0, true, false],
+    [900, true, false],
+    [901, true, true],
+    [1800, true, true],
+    [1801, false, true],
+  ] as const)("at %i seconds from the start", (seconds, canCheckIn, late) => {
+    expect(at(seconds)).toMatchObject({ canCheckIn, late });
+  });
+  it("keeps distant shifts quiet unless coverage is pending", () => {
+    expect(attendanceMessage(start, at(-86400), null, false)).toBeNull();
+    expect(attendanceMessage(start, at(-86400), null, true)?.heading).toBe(
+      "Coverage requested",
+    );
+  });
+  it("keeps responsibility with the requester after an unfilled shift starts", () => {
+    expect(attendanceMessage(start, at(300), null, true)?.heading).toBe(
+      "Nobody took your shift",
+    );
+    expect(at(300).canCheckIn).toBe(true);
+    expect(attendanceMessage(start, at(1801), null, true)?.heading).toBe(
+      "Missed check-in",
+    );
+    expect(attendanceMessage(start, at(3600), null, true)?.heading).toBe(
+      "Missed shift",
+    );
+  });
+  it("retains late attendance after completion", () => {
+    const result = attendanceMessage(
+      start,
+      at(3600),
+      {
+        shiftId: "s",
+        volunteerUserId: "v",
+        status: "late",
+        checkedInAt: start.add({ minutes: 20 }),
+      },
+      false,
+    );
+    expect(result).toMatchObject({
+      heading: "Shift complete",
+      tone: "warning",
+    });
+    expect(result?.detail).toContain("Checked in late");
+  });
+});

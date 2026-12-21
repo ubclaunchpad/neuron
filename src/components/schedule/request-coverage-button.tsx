@@ -1,41 +1,55 @@
 "use client";
+import { toast } from "sonner";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CoverageStatus } from "@/models/api/coverage";
+import { ShiftStatus } from "@/models/shift";
 import type { SingleShiftWithPersonalContext } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
 import { RequestCoverageModal } from "./modals/request-coverage-modal";
-import { UserX, UserXIcon, XIcon } from "lucide-react";
+import { UserXIcon, XIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 
 export function RequestCoverageButton({
   shift,
   className,
+  compact = false,
+  withdrawVariant = "destructive-outline",
 }: {
   shift: SingleShiftWithPersonalContext;
   className?: string;
+  compact?: boolean;
+  withdrawVariant?: ComponentProps<typeof Button>["variant"];
 }) {
-  const apiUtils = clientApi.useUtils();
+  const refresh = useRefreshShiftDetails();
   const { mutate: cancelCoverageRequest, isPending: isCancelling } =
     clientApi.coverage.cancelCoverageRequest.useMutation({
       onSuccess: () => {
-        void apiUtils.shift.list.invalidate();
-        void apiUtils.shift.byId.invalidate({ shiftId: shift.id });
+        toast.success("Request withdrawn");
+        void refresh();
       },
     });
 
   if (
     !shift.coverageRequest ||
+    (compact && shift.coverageRequest.status === CoverageStatus.resolved) ||
     shift.coverageRequest.status === CoverageStatus.withdrawn
   ) {
+    // The server rejects requests for cancelled or started shifts, so only
+    // offer one while the shift is still scheduled.
+    if (shift.status !== ShiftStatus.scheduled) return null;
+
     return (
       <Button
-        variant="outline"
+        variant={compact ? "ghost" : "outline"}
+        size={compact ? "sm" : "default"}
         className={className}
         onClick={() => NiceModal.show(RequestCoverageModal, { shift })}
       >
-        <UserXIcon />
+        {!compact && <UserXIcon />}
         <span>Request coverage</span>
       </Button>
     );
@@ -51,7 +65,7 @@ export function RequestCoverageButton({
         confirmVariant="destructive"
       >
         <Button
-          variant="destructive-outline"
+          variant={withdrawVariant}
           className={className}
           pending={isCancelling}
           onClick={() =>

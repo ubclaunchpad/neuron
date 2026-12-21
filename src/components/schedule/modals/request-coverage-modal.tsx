@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "sonner";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 
 import { FormCheckboxField } from "@/components/form/FormCheckbox";
 import { FormFieldController } from "@/components/form/FormField";
@@ -138,12 +140,12 @@ export const RequestCoverageModal = NiceModal.create(
   ({ shift }: { shift: SingleShift }) => {
     const modal = useModal();
 
-    const apiUtils = clientApi.useUtils();
+    const refresh = useRefreshShiftDetails();
     const { mutate: requestCoverage, isPending } =
       clientApi.coverage.requestCoverage.useMutation({
-        onSuccess: (_, variables) => {
-          void apiUtils.shift.list.invalidate();
-          void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
+        onSuccess: () => {
+          toast.success("Coverage requested");
+          void refresh();
           void modal.hide();
         },
       });

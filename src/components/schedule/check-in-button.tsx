@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "sonner";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,13 +23,15 @@ const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 export function CheckInButton({
   shift,
   size,
+  variant = "outline-primary",
   className,
 }: {
   shift: ListShiftWithPersonalStatus;
   size?: ComponentProps<typeof Button>["size"];
+  variant?: ComponentProps<typeof Button>["variant"];
   className?: string;
 }) {
-  const now = useCurrentTime();
+  const now = useCurrentTime(10000);
 
   const checkInOpensAt = useMemo(
     () => shift.startAt.subtract({ minutes: 15 }),
@@ -53,11 +57,11 @@ export function CheckInButton({
 
   const attendance = shift.attendance;
 
-  const apiUtils = clientApi.useUtils();
+  const refresh = useRefreshShiftDetails();
   const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
-    onSuccess: (_, variables) => {
-      void apiUtils.shift.list.invalidate();
-      void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
+    onSuccess: () => {
+      toast.success("Checked in");
+      void refresh();
     },
   });
 
@@ -145,14 +149,14 @@ export function CheckInButton({
   if (isWithinWindow) {
     return (
       <Button
-        variant="outline-primary"
+        variant={variant}
         size={size}
         className={className}
         pending={isPending}
         onClick={() => checkIn({ shiftId: shift.id })}
       >
         <Clock4Icon aria-hidden />
-        Check In
+        {size === "sm" ? "Check in" : "Check In"}
       </Button>
     );
   }

@@ -1,13 +1,11 @@
 "use client";
-import { toast } from "sonner";
-import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
+import { useCheckInMutation } from "./use-check-in-mutation";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { shiftTiming } from "./detail-status";
 import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
-import { clientApi } from "@/trpc/client";
 
 import { Clock4Icon } from "lucide-react";
 import { type ComponentProps } from "react";
@@ -98,21 +96,7 @@ export function CheckInAction({
 }: Pick<ComponentProps<typeof Button>, "size" | "variant" | "className"> & {
   shiftId: string;
 }) {
-  const refresh = useRefreshShiftDetails();
-  const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
-    onError: (error) => {
-      if (
-        ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
-          error.data?.code ?? "",
-        )
-      )
-        void refresh();
-    },
-    onSuccess: () => {
-      toast.success("Checked in");
-      void refresh();
-    },
-  });
+  const { mutate: checkIn, isPending } = useCheckInMutation();
 
   return (
     <Button

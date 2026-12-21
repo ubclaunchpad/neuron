@@ -3,7 +3,9 @@
 import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clientApi } from "@/trpc/client";
+import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
+import { isDashboardCheckInShift } from "./check-in-status";
+import { CHECK_IN } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { AttendanceStatus } from "@/models/interfaces";
@@ -35,17 +37,12 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 }
 
 function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const apiUtils = clientApi.useUtils();
-  const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
-    onSuccess: (_, variables) => {
-      void apiUtils.shift.list.invalidate();
-      void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
-    },
-  });
+  const { mutate: checkIn, isPending } = useCheckInMutation();
 
   const hasCheckedIn =
     shift.attendance?.status === AttendanceStatus.present ||
-    shift.attendance?.status === AttendanceStatus.late;
+    shift.attendance?.status === AttendanceStatus.late ||
+    shift.attendance?.status === AttendanceStatus.excused;
   const timeRange = formatTimeRange(shift.startAt, shift.endAt);
 
   if (hasCheckedIn) {
@@ -83,7 +80,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 }
 
 function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const checkInOpensAt = shift.startAt.subtract({ minutes: 15 });
+  const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
 
   // Switch to check-in card once window opens
@@ -129,15 +126,9 @@ export function DashboardCheckInWidget() {
 
   // Find the earliest upcoming shift within 12 hours or currently active
   const relevantShift = useMemo(() => {
-    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-    return (shifts as ListShiftWithPersonalStatus[]).find((s) => {
-      if (!("attendance" in s)) return false;
-      const msUntilStart = s.startAt.epochMilliseconds - now.epochMilliseconds;
-      return (
-        Temporal.Instant.compare(s.endAt, now) > 0 &&
-        msUntilStart < TWELVE_HOURS_MS
-      );
-    });
+    return (shifts as ListShiftWithPersonalStatus[]).find((s) =>
+      isDashboardCheckInShift(s, now),
+    );
   }, [shifts, now]);
 
   if (query.isLoading) {

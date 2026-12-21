@@ -15,9 +15,9 @@ const AsideContext = React.createContext<{
   isScrolled: boolean;
   setIsScrolled: (value: boolean) => void;
 } | null>(null);
-function AsideContainer({
+
+export function AsideContainer({
   className,
-  children,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   const [isScrolled, setIsScrolled] = React.useState(false);
@@ -30,18 +30,16 @@ function AsideContainer({
           className,
         )}
         {...props}
-      >
-        {children}
-      </div>
+      />
     </AsideContext.Provider>
   );
 }
 
-function AsideNavigation({
+export function AsideNavigation({
   ids,
   selected,
   onSelect,
-  itemLabel,
+  itemLabel = "",
 }: {
   ids: readonly string[];
   selected: string;
@@ -54,9 +52,8 @@ function AsideNavigation({
     <>
       {[-1, 1].map((offset) => {
         const id = ids[index + offset];
-        const label = [offset < 0 ? "Previous" : "Next", itemLabel]
-          .filter(Boolean)
-          .join(" ");
+        const label =
+          `${offset < 0 ? "Previous" : "Next"} ${itemLabel}`.trimEnd();
         return (
           <SimpleTooltip key={offset} content={label}>
             <Button
@@ -75,7 +72,7 @@ function AsideNavigation({
   );
 }
 
-function AsideLoadError({ onRetry }: { onRetry: () => void }) {
+export function AsideLoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <AsideContainer>
       <div className="flex justify-end px-4 pt-4">
@@ -97,7 +94,7 @@ function AsideLoadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-function AsideHeader({
+export function AsideHeader({
   status,
   tools,
   summary,
@@ -115,10 +112,8 @@ function AsideHeader({
   nav?: React.ReactNode;
   hideClose?: boolean;
 }) {
-  const asideContext = React.useContext(AsideContext);
-  const isScrolled = asideContext?.isScrolled ?? false;
-  const showToolbar =
-    Boolean(status) || Boolean(nav) || Boolean(tools) || !hideClose;
+  const isScrolled = React.useContext(AsideContext)?.isScrolled ?? false;
+  const showToolbar = !hideClose || [status, nav, tools].some(Boolean);
 
   return (
     <div
@@ -166,7 +161,7 @@ function AsideHeader({
   );
 }
 
-function AsideTitle({
+export function AsideTitle({
   className,
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>) {
@@ -182,7 +177,7 @@ function AsideTitle({
   );
 }
 
-function AsideDescription({
+export function AsideDescription({
   className,
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
@@ -210,7 +205,7 @@ function AsideClose() {
   );
 }
 
-function AsideBody({
+export function AsideBody({
   className,
   onScroll,
   ...props
@@ -234,7 +229,7 @@ function AsideBody({
 }
 
 /** A body section: a quiet heading, then its content. */
-function AsideSection({
+export function AsideSection({
   title,
   count,
   trailing,
@@ -272,7 +267,7 @@ function AsideSection({
 }
 
 /** Offset the last fact’s bottom padding so the body sets the section gap. */
-function AsideFacts({
+export function AsideFacts({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
@@ -285,7 +280,7 @@ function AsideFacts({
   );
 }
 
-function AsideFact({
+export function AsideFact({
   label,
   detail,
   trailing,
@@ -315,7 +310,7 @@ function AsideFact({
   );
 }
 
-function AsidePeople({
+export function AsidePeople({
   label,
   users,
   emptyLabel,
@@ -338,7 +333,13 @@ function AsidePeople({
 }
 
 /** A full-width labelled block of prose, used for long free-text fields. */
-function AsideNote({ label, text }: { label: string; text?: string | null }) {
+export function AsideNote({
+  label,
+  text,
+}: {
+  label: string;
+  text?: string | null;
+}) {
   return (
     <div data-slot="aside-note" className="flex flex-col">
       <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>
@@ -347,7 +348,7 @@ function AsideNote({ label, text }: { label: string; text?: string | null }) {
   );
 }
 
-function AsideClampedText({
+export function AsideClampedText({
   text,
   emptyLabel = "No description",
 }: {
@@ -389,19 +390,3 @@ function AsideClampedText({
     </div>
   );
 }
-
-export {
-  AsideNavigation,
-  AsideBody,
-  AsideClampedText,
-  AsideContainer,
-  AsideDescription,
-  AsideHeader,
-  AsideLoadError,
-  AsideFact,
-  AsideFacts,
-  AsideNote,
-  AsidePeople,
-  AsideSection,
-  AsideTitle,
-};

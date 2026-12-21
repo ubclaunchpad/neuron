@@ -40,7 +40,6 @@ import type {
   SingleShiftWithPersonalContext,
   SingleShiftWithRosterContext,
 } from "@/models/shift";
-import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
 import { attendanceMessage, shiftTiming } from "./detail-status";
 import { clientApi } from "@/trpc/client";
@@ -76,7 +75,6 @@ export function ShiftDetailsAside() {
   const { selectedShiftId } = useSchedulePage();
   const {
     data: shift,
-    isPending: isLoadingShift,
     isError,
     refetch,
   } = clientApi.shift.byId.useQuery(
@@ -90,12 +88,21 @@ export function ShiftDetailsAside() {
   if (isError && !shift)
     return <AsideLoadError onRetry={() => void refetch()} />;
 
-  if (isLoadingShift || !shift) {
-    return <SkeletonAside />;
-  }
+  if (!shift) return <SkeletonAside />;
 
   return <ShiftDetail key={shift.id} shift={shift} />;
 }
+
+function shiftBadge(
+  cancelled: boolean,
+  { finished, started, soon }: ReturnType<typeof shiftTiming>,
+) {
+  if (cancelled) return { label: "Cancelled", color: "error" } as const;
+  if (finished) return { label: "Complete", color: "success" } as const;
+  if (started) return { label: "In progress", color: "warning" } as const;
+  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
+}
+
 function ShiftDetail({
   shift,
 }: {
@@ -125,17 +132,10 @@ function ShiftDetail({
     (r) => r.requestingVolunteer.id === user?.id && r.status === "open",
   );
   const available = !started && !shift.canceled;
-  const canRequest =
-    personal && assigned && available && !requested && !personal.attendance;
-  const status = shift.canceled
-    ? "Cancelled"
-    : finished
-      ? "Complete"
-      : started
-        ? "In progress"
-        : soon
-          ? "Starting soon"
-          : "Upcoming";
+  const pendingAttendance =
+    personal && assigned && !shift.canceled && !personal.attendance;
+  const canRequest = pendingAttendance && !started && !requested;
+  const status = shiftBadge(shift.canceled, timing);
   const sender = shift.cancelledByUser;
   const message = shift.canceled
     ? {
@@ -157,30 +157,14 @@ function ShiftDetail({
       : null;
   const summaryStyle = summaryStyles[message?.tone ?? "info"];
   const Icon = shift.canceled ? Ban : summaryStyle.icon;
-  const showButton =
-    assigned &&
-    !shift.canceled &&
-    !personal?.attendance &&
-    !finished &&
-    (soon || canCheckIn) &&
-    (!requested || started);
+  const showCheckIn =
+    pendingAttendance && (canCheckIn || soon) && (!requested || started);
   return (
     <AsideContainer>
       <AsideHeader
         status={
-          <Badge
-            variant="compact"
-            color={
-              shift.canceled
-                ? "error"
-                : finished
-                  ? "success"
-                  : started
-                    ? "warning"
-                    : "info"
-            }
-          >
-            {status}
+          <Badge variant="compact" color={status.color}>
+            {status.label}
           </Badge>
         }
         nav={
@@ -220,7 +204,7 @@ function ShiftDetail({
                 )}
               </div>
               {shift.canceled && <CancelShiftButton shift={shift} />}
-              {showButton && personal && (
+              {showCheckIn && (
                 <WithPermission
                   permissions={{ permission: { shifts: ["check-in"] } }}
                 >
@@ -247,11 +231,25 @@ function ShiftDetail({
       </AsideHeader>
       <AsideBody>
         <ShiftFacts shift={shift} />
-        <ShiftRequests
-          requests={requests}
-          cancelled={shift.canceled}
-          started={started}
-        />
+        {requests.length > 0 && (
+          <AsideSection
+            title={
+              requests.length > 1 ? "Coverage requests" : "Coverage request"
+            }
+            count={requests.length > 1 ? requests.length : undefined}
+          >
+            <div className="flex flex-col gap-5">
+              {requests.map((request) => (
+                <ShiftRequest
+                  key={request.id}
+                  request={request}
+                  started={started}
+                  cancelled={shift.canceled}
+                />
+              ))}
+            </div>
+          </AsideSection>
+        )}
         <ShiftRoster
           instructors={shift.instructors}
           volunteers={shift.volunteers}
@@ -282,118 +280,77 @@ function ShiftDetail({
   );
 }
 
-function ShiftRequests({
-  requests,
-  cancelled,
+function ShiftRequest({
+  request,
   started,
+  cancelled,
 }: {
-  requests: ShiftCoverageSummary[];
-  cancelled: boolean;
+  request: ShiftCoverageSummary;
   started: boolean;
+  cancelled: boolean;
 }) {
   const { user } = useAuth();
-  if (!requests.length) return null;
+  const who = request.requestingVolunteer;
+  const mine = who.id === user?.id;
+  const name = who.name + " " + who.lastName;
+  const phase = coveragePhase(request.status, started, cancelled);
+  const badge = coverageBadges[phase];
+  const tab =
+    request.status === "open"
+      ? started
+        ? "past"
+        : "upcoming"
+      : request.status;
+  const category = CoverageRequestCategoryEnum.safeParse(request.category);
   return (
-    <AsideSection
-      title={requests.length > 1 ? "Coverage requests" : "Coverage request"}
-      count={requests.length > 1 ? requests.length : undefined}
-    >
-      <div className="flex flex-col gap-5">
-        {requests.map((request) => {
-          const who = request.requestingVolunteer;
-          const mine = who.id === user?.id;
-          const name = who.name + " " + who.lastName;
-          const phase = coveragePhase(request.status, started, cancelled);
-          const badge = coverageBadges[phase];
-          const tab =
-            request.status === "open"
-              ? started
-                ? "past"
-                : "upcoming"
-              : request.status;
-          const category = CoverageRequestCategoryEnum.safeParse(
-            request.category,
-          );
-          return (
-            <div key={request.id} className="flex flex-col gap-2">
-              <div className="flex items-center gap-3">
-                <UserAvatar
-                  size="sm"
-                  shape="lg"
-                  fallbackText={name}
-                  src={who.image}
-                />
-                <span className="truncate font-medium">
-                  {name}
-                  {mine ? " (you)" : ""}
-                </span>
-                <Badge variant="colored" color={badge.color}>
-                  {phase === "resolved"
-                    ? "Covered"
-                    : phase === "cancelled"
-                      ? "Not covered"
-                      : badge.label}
-                </Badge>
-                <WithPermission
-                  permissions={{ permission: { coverage: ["view"] } }}
-                >
-                  <Button
-                    variant="link-primary"
-                    className="ml-auto"
-                    aria-label={`View request for ${name}`}
-                    render={
-                      <Link
-                        href={{
-                          pathname: "/coverage",
-                          query: {
-                            coverageId: request.id,
-                            tab,
-                          },
-                        }}
-                      />
-                    }
-                  >
-                    View request
-                    <ArrowRight aria-hidden className="size-3.5" />
-                  </Button>
-                </WithPermission>
-              </div>
-              <CoverageTimeline
-                request={request}
-                phase={phase}
-                reason={
-                  category.success && (
-                    <WithPermission
-                      permissions={{
-                        permission: { shifts: ["view-all"] },
-                      }}
-                    >
-                      <p>
-                        Reason ·{" "}
-                        {CoverageRequestCategory.getName(category.data)}
-                      </p>
-                    </WithPermission>
-                  )
-                }
-                action={
-                  mine && (
-                    <WithPermission
-                      permissions={{
-                        permission: { coverage: ["request"] },
-                      }}
-                    >
-                      <WithdrawCoverageButton
-                        item={request}
-                        variant="outline"
-                      />
-                    </WithPermission>
-                  )
-                }
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <UserAvatar size="sm" shape="lg" fallbackText={name} src={who.image} />
+        <span className="truncate font-medium">
+          {name}
+          {mine ? " (you)" : ""}
+        </span>
+        <Badge variant="colored" color={badge.color}>
+          {phase === "resolved"
+            ? "Covered"
+            : phase === "cancelled"
+              ? "Not covered"
+              : badge.label}
+        </Badge>
+        <WithPermission permissions={{ permission: { coverage: ["view"] } }}>
+          <Button
+            variant="link-primary"
+            className="ml-auto"
+            aria-label={`View request for ${name}`}
+            render={
+              <Link
+                href={{
+                  pathname: "/coverage",
+                  query: { coverageId: request.id, tab },
+                }}
               />
-            </div>
-          );
-        })}
+            }
+          >
+            View request
+            <ArrowRight aria-hidden className="size-3.5" />
+          </Button>
+        </WithPermission>
       </div>
-    </AsideSection>
+      <CoverageTimeline
+        request={request}
+        phase={phase}
+        reason={
+          category.success && (
+            <WithPermission
+              permissions={{
+                permission: { shifts: ["view-all"] },
+              }}
+            >
+              <p>Reason · {CoverageRequestCategory.getName(category.data)}</p>
+            </WithPermission>
+          )
+        }
+      />
+    </div>
   );
 }

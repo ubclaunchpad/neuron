@@ -15,7 +15,6 @@ import {
   AsideSection,
 } from "@/components/aside";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
-import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
@@ -57,7 +56,6 @@ export function CoverageAside() {
   }
 
   const { shift, requestingVolunteer } = request;
-  const isOwnRequest = user?.id === requestingVolunteer.id;
   const started = now.epochMilliseconds >= shift.startAt.epochMilliseconds;
   const phase = coveragePhase(request.status, started, !!shift.canceled);
   const badge = coverageBadges[phase];
@@ -138,26 +136,16 @@ export function CoverageAside() {
               </WithPermission>
             }
             action={
-              <>
-                {!isOwnRequest &&
-                  !shift.volunteers.some((v) => v.id === user?.id) && (
-                    <WithPermission
-                      permissions={{ permission: { coverage: ["fill"] } }}
-                    >
-                      <FillCoverageButton item={request}>
-                        <CalendarCheck aria-hidden />
-                        Take shift
-                      </FillCoverageButton>
-                    </WithPermission>
-                  )}
-                {isOwnRequest && (
-                  <WithPermission
-                    permissions={{ permission: { coverage: ["request"] } }}
-                  >
-                    <WithdrawCoverageButton item={request} variant="outline" />
-                  </WithPermission>
-                )}
-              </>
+              !shift.volunteers.some((v) => v.id === user?.id) && (
+                <WithPermission
+                  permissions={{ permission: { coverage: ["fill"] } }}
+                >
+                  <FillCoverageButton item={request}>
+                    <CalendarCheck aria-hidden />
+                    Take shift
+                  </FillCoverageButton>
+                </WithPermission>
+              )
             }
           />
         </AsideSection>

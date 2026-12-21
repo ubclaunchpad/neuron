@@ -9,9 +9,9 @@ const stateLabels = {
   stopped: "Stopped",
 };
 
-type TimelineState = keyof typeof stateLabels;
+export type TimelineState = keyof typeof stateLabels;
 
-function Timeline({ className, ...props }: React.ComponentProps<"ol">) {
+export function Timeline({ className, ...props }: React.ComponentProps<"ol">) {
   return (
     <ol
       data-slot="timeline"
@@ -21,7 +21,7 @@ function Timeline({ className, ...props }: React.ComponentProps<"ol">) {
   );
 }
 
-function TimelineItem({
+export function TimelineItem({
   state,
   className,
   children,
@@ -41,7 +41,7 @@ function TimelineItem({
   );
 }
 
-function TimelineIndicator({
+export function TimelineIndicator({
   className,
   children,
   ...props
@@ -69,7 +69,7 @@ function TimelineIndicator({
   );
 }
 
-function TimelineSeparator({
+export function TimelineSeparator({
   className,
   ...props
 }: React.ComponentProps<"span">) {
@@ -86,7 +86,10 @@ function TimelineSeparator({
   );
 }
 
-function TimelineRail({ className, ...props }: React.ComponentProps<"div">) {
+export function TimelineRail({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="timeline-rail"
@@ -96,7 +99,10 @@ function TimelineRail({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function TimelineContent({ className, ...props }: React.ComponentProps<"div">) {
+export function TimelineContent({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="timeline-content"
@@ -109,7 +115,10 @@ function TimelineContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function TimelineTitle({ className, ...props }: React.ComponentProps<"p">) {
+export function TimelineTitle({
+  className,
+  ...props
+}: React.ComponentProps<"p">) {
   return (
     <p
       data-slot="timeline-title"
@@ -122,7 +131,7 @@ function TimelineTitle({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
-function TimelineDescription({
+export function TimelineDescription({
   className,
   ...props
 }: React.ComponentProps<"div">) {
@@ -134,15 +143,3 @@ function TimelineDescription({
     />
   );
 }
-
-export {
-  Timeline,
-  TimelineItem,
-  TimelineRail,
-  TimelineIndicator,
-  TimelineSeparator,
-  TimelineContent,
-  TimelineTitle,
-  TimelineDescription,
-  type TimelineState,
-};

@@ -1,3 +1,5 @@
+import { WithPermission } from "@/components/utils/with-permission";
+import { WithdrawCoverageButton } from "./primitives/withdraw-coverage-button";
 import {
   Timeline,
   TimelineItem,
@@ -55,10 +57,17 @@ export function CoverageTimeline({
   action?: ReactNode;
 }) {
   const { user } = useAuth();
-  const mine = request.requestingVolunteer.id === user?.id;
-  const cover = request.coveredByVolunteer;
-  const requester = request.requestingVolunteer;
+  const { requestingVolunteer: requester, coveredByVolunteer: cover } = request;
+  const mine = requester.id === user?.id;
   const requestedBy = mine ? "You" : `${requester.name} ${requester.lastName}`;
+
+  const currentAction = mine ? (
+    <WithPermission permissions={{ permission: { coverage: ["request"] } }}>
+      <WithdrawCoverageButton item={request} variant="outline" />
+    </WithPermission>
+  ) : (
+    action
+  );
 
   return (
     <Timeline aria-label="Progress">
@@ -72,7 +81,7 @@ export function CoverageTimeline({
       {phase === "open" && (
         <>
           <CoverageStep state="current" title="Waiting for a volunteer">
-            {action && <div aria-live="polite">{action}</div>}
+            {currentAction && <div aria-live="polite">{currentAction}</div>}
           </CoverageStep>
           <CoverageStep state="next" title="Covered" />
         </>

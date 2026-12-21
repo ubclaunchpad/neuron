@@ -16,7 +16,11 @@ import {
 } from "@/components/ui/schedule-item-row";
 import { WithPermission } from "@/components/utils/with-permission";
 import { formatShortDate } from "@/lib/date-format";
-import { CoverageStatus } from "@/models/api/coverage";
+import {
+  coveragePhase,
+  coverageBadges,
+} from "@/components/coverage/detail-status";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import { useAuth } from "@/providers/client-auth-provider";
 import {
   useCoveragePage,
@@ -34,7 +38,14 @@ export function CoverageItem({
   const isSelected = selectedCoverageId === coverageRequest.id;
 
   const isMyRequest = user?.id === coverageRequest.requestingVolunteer.id;
-  const isOpen = coverageRequest.status === CoverageStatus.open;
+  const now = useCurrentTime();
+  const phase = coveragePhase(
+    coverageRequest.status,
+    now.epochMilliseconds >= startAt.epochMilliseconds,
+    !!coverageRequest.shift.canceled,
+  );
+  const isOpen = phase === "open";
+  const badge = coverageBadges[phase];
 
   return (
     <ScheduleItemRow
@@ -98,17 +109,8 @@ export function CoverageItem({
         )}
 
         {!isOpen && (
-          <Badge
-            variant="colored"
-            color={
-              coverageRequest.status === CoverageStatus.resolved
-                ? "success"
-                : "default"
-            }
-          >
-            {coverageRequest.status === CoverageStatus.resolved
-              ? "Fulfilled"
-              : "Withdrawn"}
+          <Badge variant="colored" color={badge.color}>
+            {badge.label}
           </Badge>
         )}
       </ScheduleItemRowActions>

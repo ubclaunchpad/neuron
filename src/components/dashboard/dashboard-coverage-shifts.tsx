@@ -18,7 +18,11 @@ import {
 } from "@/components/ui/schedule-item-row";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { CoverageStatus } from "@/models/api/coverage";
+import {
+  coveragePhase,
+  coverageBadges,
+} from "@/components/coverage/detail-status";
+import { Badge } from "@/components/ui/badge";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
@@ -37,7 +41,14 @@ function DashboardCoverageItem({
   const { user } = useAuth();
   const { startAt, endAt } = item.shift;
   const isMyRequest = user?.id === item.requestingVolunteer.id;
-  const isOpen = item.status === CoverageStatus.open;
+  const now = useCurrentTime();
+  const phase = coveragePhase(
+    item.status,
+    now.epochMilliseconds >= startAt.epochMilliseconds,
+    !!item.shift.canceled,
+  );
+  const isOpen = phase === "open";
+  const badge = coverageBadges[phase];
 
   return (
     <ScheduleItemRow
@@ -71,6 +82,11 @@ function DashboardCoverageItem({
           >
             <WithdrawCoverageButton item={item} />
           </WithPermission>
+        )}
+        {!isOpen && (
+          <Badge variant="colored" color={badge.color}>
+            {badge.label}
+          </Badge>
         )}
       </ScheduleItemRowActions>
     </ScheduleItemRow>

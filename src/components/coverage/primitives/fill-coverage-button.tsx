@@ -3,7 +3,19 @@ import { toast } from "sonner";
 
 import type * as React from "react";
 import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
 
 import { Button } from "@/components/ui/button";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -16,15 +28,20 @@ export function FillCoverageButton({
   variant = "default",
   children = "Take Shift",
 }: {
-  item: Pick<CoverageListItem, "id" | "status">;
+  item: Pick<CoverageListItem, "id" | "status" | "shift">;
   className?: string;
   variant?: React.ComponentProps<typeof Button>["variant"];
   children?: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const [available, setAvailable] = useState(false);
+  const [committed, setCommitted] = useState(false);
+  const { shift } = item;
   const refresh = useRefreshShiftDetails();
   const { mutate: fillCoverageRequest, isPending } =
     clientApi.coverage.fillCoverageRequest.useMutation({
       onSuccess: () => {
+        setOpen(false);
         toast.success("Shift taken");
         void refresh();
       },
@@ -35,23 +52,60 @@ export function FillCoverageButton({
   }
 
   return (
-    <ConfirmDialog
-      title="Take this shift?"
-      description="You will be assigned to cover this shift. The requesting volunteer will be notified."
-      confirmLabel="Yes, take shift"
-    >
-      <Button
-        onClick={() =>
-          fillCoverageRequest({
-            coverageRequestId: item.id,
-          })
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (isPending) return;
+        if (next) {
+          setAvailable(false);
+          setCommitted(false);
         }
-        variant={variant}
-        className={className}
-        pending={isPending}
+        setOpen(next);
+      }}
+    >
+      <AlertDialogTrigger
+        render={<Button variant={variant} className={className} />}
       >
         {children}
-      </Button>
-    </ConfirmDialog>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Are you sure you want to take this shift?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {shift.class.name} · {formatWeekdayDate(shift.startAt)} ·{" "}
+            {formatTimeRange(shift.startAt, shift.endAt)}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <label className="flex items-start gap-3 text-sm">
+          <Checkbox
+            checked={available}
+            onCheckedChange={setAvailable}
+            disabled={isPending}
+          />
+          I can attend the entire shift and will check in.
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <Checkbox
+            checked={committed}
+            onCheckedChange={setCommitted}
+            disabled={isPending}
+          />
+          I understand that once I take this shift, I can’t give it back or
+          request coverage for it.
+        </label>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+          <Button
+            disabled={!available || !committed}
+            pending={isPending}
+            onClick={() => fillCoverageRequest({ coverageRequestId: item.id })}
+          >
+            Take shift
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

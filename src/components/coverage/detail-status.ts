@@ -18,5 +18,5 @@ export const coverageBadges = {
   expired: { label: "Not covered", color: "muted" },
   cancelled: { label: "Cancelled", color: "muted" },
   withdrawn: { label: "Withdrawn", color: "muted" },
-  resolved: { label: "Fulfilled", color: "success" },
+  resolved: { label: "Covered", color: "success" },
 } as const;

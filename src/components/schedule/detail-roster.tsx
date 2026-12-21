@@ -106,12 +106,12 @@ export function ShiftClassTitle({
       <AsideTitle>
         <Link
           href={{ pathname: "/classes", query: { classId: course.id } }}
-          className="group rounded-sm underline-offset-4 hover:underline focus-visible:underline"
+          className="group rounded-sm focus-visible:outline-2 focus-visible:outline-ring underline-offset-4 hover:underline focus-visible:underline"
         >
           {course.name}&nbsp;
           <ArrowRight
             aria-hidden
-            className="inline-block size-3.5 align-middle opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="inline-block size-3.5 align-middle [@media(hover:hover)]:opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           />
         </Link>
       </AsideTitle>
@@ -195,26 +195,30 @@ export function ShiftRoster({
         {!current.length && !replacement && (
           <p className="text-muted-foreground">No volunteers assigned</p>
         )}
-        {current.map((v) => {
-          const status =
-            v.attendance?.status ??
-            (finished && "attendance" in v ? "absent" : null);
-          return v.coveringFor ? (
-            <ReplacementRoster
-              key={v.id}
-              cover={item(v)}
-              original={item(v.coveringFor)}
-              attendance={status}
-            />
-          ) : (
-            <ul key={v.id}>
-              <UserRow
-                user={item(v)}
-                nameBadge={status && <AttendanceBadge status={status} />}
-              />
-            </ul>
-          );
-        })}
+        {current.length > 0 && (
+          <ul className="flex flex-col gap-3">
+            {current.map((v) => {
+              const status =
+                v.attendance?.status ??
+                (finished && "attendance" in v ? "absent" : null);
+              return v.coveringFor ? (
+                <li key={v.id}>
+                  <ReplacementRoster
+                    cover={item(v)}
+                    original={item(v.coveringFor)}
+                    attendance={status}
+                  />
+                </li>
+              ) : (
+                <UserRow
+                  key={v.id}
+                  user={item(v)}
+                  nameBadge={status && <AttendanceBadge status={status} />}
+                />
+              );
+            })}
+          </ul>
+        )}
       </AsideSection>
     </div>
   );

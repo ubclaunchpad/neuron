@@ -10,6 +10,7 @@ import {
   AsideContainer,
   AsideHeader,
   AsideLoadError,
+  isUnavailable,
   AsideNote,
   AsideNavigation,
   AsideSection,
@@ -38,6 +39,7 @@ export function CoverageAside() {
   const {
     data: request,
     isLoading: isLoadingCoverage,
+    error,
     isError,
     refetch,
   } = clientApi.coverage.byId.useQuery(
@@ -48,6 +50,7 @@ export function CoverageAside() {
     },
   );
 
+  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
   if (isError && !request)
     return <AsideLoadError onRetry={() => void refetch()} />;
 
@@ -98,7 +101,7 @@ export function CoverageAside() {
                   />
                 }
               >
-                View shift <ArrowRight aria-hidden className="size-3.5" />
+                View shift <ArrowRight aria-hidden />
               </Button>
             </WithPermission>
           }

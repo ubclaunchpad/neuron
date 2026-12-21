@@ -87,7 +87,7 @@ export function SchedulePageProvider({
   const { data: shiftData, isPending: isSelectedShiftPending } =
     clientApi.shift.byId.useQuery(
       { shiftId: shiftId ?? "" },
-      { enabled: !!shiftId },
+      { enabled: !!shiftId, meta: { suppressToast: true } },
     );
 
   const lastNavigatedShiftIdRef = useRef<string | null>(null);
@@ -111,9 +111,6 @@ export function SchedulePageProvider({
 
   const openAsideFor = useCallback(
     (id: string) => {
-      // An item already in view needs only the aside. Reserve date navigation
-      // for shift links opened from elsewhere or entered in the URL.
-      lastNavigatedShiftIdRef.current = id;
       void setShiftId(id);
     },
     [setShiftId],

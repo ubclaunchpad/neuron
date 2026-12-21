@@ -81,7 +81,7 @@ export function CoverageTimeline({
       {phase === "open" && (
         <>
           <CoverageStep state="current" title="Waiting for a volunteer">
-            {currentAction && <div aria-live="polite">{currentAction}</div>}
+            {currentAction && <div>{currentAction}</div>}
           </CoverageStep>
           <CoverageStep state="next" title="Covered" />
         </>

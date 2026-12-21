@@ -4,6 +4,7 @@ import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/providers/client-auth-provider";
 import { cn } from "@/lib/utils";
 import { shiftTiming } from "./detail-status";
 import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
@@ -44,6 +45,7 @@ export function CheckInButton({
   variant?: ComponentProps<typeof Button>["variant"];
   className?: string;
 }) {
+  const { user } = useAuth();
   const now = useCurrentTime(10000);
 
   const refresh = useRefreshShiftDetails();
@@ -56,12 +58,19 @@ export function CheckInButton({
 
   if (shift.status === ShiftStatus.cancelled) return null;
 
-  const { elapsed, closed, untilOpen } = shiftTiming(
+  if (
+    shift.coverageRequest?.status === "resolved" &&
+    shift.coverageRequest.requestingVolunteer.id === user?.id
+  )
+    return null;
+
+  const { elapsed, closed, finished, untilOpen } = shiftTiming(
     shift.startAt,
     shift.endAt,
     now,
   );
-  const status = shift.attendance?.status ?? (closed ? "absent" : null);
+  const status =
+    shift.attendance?.status ?? (closed || finished ? "absent" : null);
   if (status) {
     const { color, label } = attendanceBadges[status];
     return (

@@ -21,6 +21,7 @@ import {
   AsideNavigation,
   AsideHeader,
   AsideLoadError,
+  isUnavailable,
 } from "@/components/aside";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +76,7 @@ export function ShiftDetailsAside() {
   const { selectedShiftId } = useSchedulePage();
   const {
     data: shift,
+    error,
     isError,
     refetch,
   } = clientApi.shift.byId.useQuery(
@@ -85,6 +87,7 @@ export function ShiftDetailsAside() {
     },
   );
 
+  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
   if (isError && !shift)
     return <AsideLoadError onRetry={() => void refetch()} />;
 
@@ -121,7 +124,7 @@ function ShiftDetail({
   });
   const personal: SingleShiftWithPersonalContext | undefined =
     canCheckAttendance && !("coverageRequests" in shift) ? shift : undefined;
-  const assigned = personal?.volunteers.some((v) => v.id === user?.id);
+  const assigned = personal?.volunteers.find((v) => v.id === user?.id);
   const requests =
     "coverageRequests" in shift
       ? shift.coverageRequests
@@ -134,7 +137,8 @@ function ShiftDetail({
   const available = !started && !shift.canceled;
   const pendingAttendance =
     personal && assigned && !shift.canceled && !personal.attendance;
-  const canRequest = pendingAttendance && !started && !requested;
+  const canRequest =
+    pendingAttendance && !assigned.coveringFor && !started && !requested;
   const status = shiftBadge(shift.canceled, timing);
   const sender = shift.cancelledByUser;
   const message = shift.canceled
@@ -169,6 +173,7 @@ function ShiftDetail({
         }
         nav={
           <AsideNavigation
+            itemLabel="shift"
             ids={shifts.map((s) => s.id)}
             selected={shift.id}
             onSelect={openAsideFor}
@@ -178,7 +183,6 @@ function ShiftDetail({
         summary={
           message && (
             <section
-              aria-live="polite"
               className={cn(
                 "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
                 summaryStyle.border,
@@ -192,7 +196,9 @@ function ShiftDetail({
                 )}
               />
               <div className="min-w-0 flex-1 leading-5">
-                <p className="font-medium">{message.heading}</p>
+                <p aria-live="polite" className="font-medium">
+                  {message.heading}
+                </p>
                 {message.detail && (
                   <p
                     className={
@@ -311,11 +317,7 @@ function ShiftRequest({
           {mine ? " (you)" : ""}
         </span>
         <Badge variant="colored" color={badge.color}>
-          {phase === "resolved"
-            ? "Covered"
-            : phase === "cancelled"
-              ? "Not covered"
-              : badge.label}
+          {badge.label}
         </Badge>
         <WithPermission permissions={{ permission: { coverage: ["view"] } }}>
           <Button
@@ -332,7 +334,7 @@ function ShiftRequest({
             }
           >
             View request
-            <ArrowRight aria-hidden className="size-3.5" />
+            <ArrowRight aria-hidden />
           </Button>
         </WithPermission>
       </div>

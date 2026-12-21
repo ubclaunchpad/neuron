@@ -21,6 +21,40 @@ describe("shift detail timing", () => {
   ] as const)("at %i seconds from the start", (seconds, canCheckIn, late) => {
     expect(at(seconds)).toMatchObject({ canCheckIn, late });
   });
+  it("closes check-in at the end of a short shift", () => {
+    const finish = start.add({ minutes: 10 });
+    const active = shiftTiming(start, finish, finish.subtract({ seconds: 1 }));
+    expect(active.canCheckIn).toBe(true);
+    expect(shiftTiming(start, finish, finish).canCheckIn).toBe(false);
+    expect(
+      attendanceMessage(start, shiftTiming(start, finish, finish), null, false)
+        ?.heading,
+    ).toBe("Missed shift");
+  });
+  it.each([
+    [-1200, "Check-in at"],
+    [-300, "Check-in until"],
+    [950, "Check in by"],
+  ] as const)("describes check-in at %i seconds", (seconds, label) => {
+    expect(
+      attendanceMessage(start, at(seconds), null, false)?.heading,
+    ).toContain(label);
+  });
+  it.each([
+    ["present", "Checked in"],
+    ["excused", "Excused"],
+    ["absent", "Missed shift"],
+  ] as const)("shows %s attendance", (status, label) => {
+    const attendance = {
+      shiftId: "s",
+      volunteerUserId: "v",
+      status,
+      checkedInAt: start,
+    };
+    expect(
+      attendanceMessage(start, at(5), attendance, false)?.heading,
+    ).toContain(label);
+  });
   it("keeps distant shifts quiet unless coverage is pending", () => {
     expect(attendanceMessage(start, at(-86400), null, false)).toBeNull();
     expect(attendanceMessage(start, at(-86400), null, true)?.heading).toBe(

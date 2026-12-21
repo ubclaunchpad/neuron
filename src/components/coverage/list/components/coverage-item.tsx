@@ -20,7 +20,7 @@ import {
   coveragePhase,
   coverageBadges,
 } from "@/components/coverage/detail-status";
-import { useCurrentTime } from "@/hooks/use-current-time";
+import type { Temporal } from "@/lib/temporal";
 import { useAuth } from "@/providers/client-auth-provider";
 import {
   useCoveragePage,
@@ -29,8 +29,10 @@ import {
 
 export function CoverageItem({
   coverageRequest,
+  now,
 }: {
   coverageRequest: CoverageListItem;
+  now: Temporal.Instant;
 }) {
   const { user } = useAuth();
   const { openAsideFor, selectedCoverageId } = useCoveragePage();
@@ -38,7 +40,6 @@ export function CoverageItem({
   const isSelected = selectedCoverageId === coverageRequest.id;
 
   const isMyRequest = user?.id === coverageRequest.requestingVolunteer.id;
-  const now = useCurrentTime();
   const phase = coveragePhase(
     coverageRequest.status,
     now.epochMilliseconds >= startAt.epochMilliseconds,

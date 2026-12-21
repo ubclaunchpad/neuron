@@ -1,4 +1,5 @@
 "use client";
+import type { Temporal } from "@/lib/temporal";
 
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
@@ -34,14 +35,15 @@ import { useMemo } from "react";
 function DashboardCoverageItem({
   item,
   onOpen,
+  now,
 }: {
   item: ListCoverageRequestBase;
+  now: Temporal.Instant;
   onOpen: (item: ListCoverageRequestBase) => void;
 }) {
   const { user } = useAuth();
   const { startAt, endAt } = item.shift;
   const isMyRequest = user?.id === item.requestingVolunteer.id;
-  const now = useCurrentTime();
   const phase = coveragePhase(
     item.status,
     now.epochMilliseconds >= startAt.epochMilliseconds,
@@ -145,6 +147,7 @@ export function DashboardCoverageShifts() {
               key={item.id}
               item={item}
               onOpen={handleOpen}
+              now={now}
             />
           )}
         />

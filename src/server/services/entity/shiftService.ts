@@ -13,6 +13,7 @@ import type {
 import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildShift,
+  coverageStatusPriority,
   getListShift,
   getListShiftWithPersonalStatus,
   getListShiftWithRosterStatus,
@@ -81,12 +82,6 @@ type SingleShiftView =
   | SingleShiftWithPersonalContext
   | SingleShiftWithRosterContext;
 
-const coverageStatusPriority = {
-  [CoverageStatus.open]: 0,
-  [CoverageStatus.resolved]: 1,
-  [CoverageStatus.withdrawn]: 2,
-} as const;
-
 export interface CreateShiftParams {
   scheduleId: string;
   date: Temporal.PlainDate;
@@ -125,6 +120,29 @@ function sortCoverageRequestsByStatus(
     (a, b) =>
       coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
   );
+}
+
+// All coverage mutations lock the shift first, so a claim cannot race this close.
+async function closeOpenRequests(
+  tx: Transaction,
+  shiftId: string,
+  requesterId?: string,
+) {
+  await tx
+    .update(coverageRequest)
+    .set({
+      status: CoverageStatus.closed,
+      version: sql`${coverageRequest.version} + 1`,
+    })
+    .where(
+      and(
+        eq(coverageRequest.shiftId, shiftId),
+        eq(coverageRequest.status, CoverageStatus.open),
+        requesterId
+          ? eq(coverageRequest.requestingVolunteerUserId, requesterId)
+          : undefined,
+      ),
+    );
 }
 
 export class ShiftService implements IShiftService {
@@ -602,6 +620,7 @@ export class ShiftService implements IShiftService {
         attendanceStatus = AttendanceStatus.excused;
       }
 
+      await closeOpenRequests(tx, shiftId, volunteerId);
       const [attendance] = await tx
         .insert(shiftAttendance)
         .values({
@@ -896,6 +915,7 @@ export class ShiftService implements IShiftService {
       }
 
       const currentUser = this.currentSessionService.getUser();
+      await closeOpenRequests(tx, shiftId);
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
@@ -966,6 +986,38 @@ export class ShiftService implements IShiftService {
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
+
+    const [checkedIn] = await db
+      .select({ id: shiftAttendance.userId })
+      .from(shiftAttendance)
+      .where(
+        and(
+          eq(shiftAttendance.shiftId, shiftId),
+          eq(shiftAttendance.userId, volunteerId),
+        ),
+      )
+      .limit(1);
+    if (checkedIn)
+      throw new NeuronError(
+        "You already checked in to this shift.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    const [replacement] = await db
+      .select({ id: coverageRequest.id })
+      .from(coverageRequest)
+      .where(
+        and(
+          eq(coverageRequest.shiftId, shiftId),
+          eq(coverageRequest.status, CoverageStatus.resolved),
+          eq(coverageRequest.coveredByVolunteerUserId, volunteerId),
+        ),
+      )
+      .limit(1);
+    if (replacement)
+      throw new NeuronError(
+        "You cannot request coverage for a shift you took.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
   }
 
   private resolveMonthWindow(cursor: string): {

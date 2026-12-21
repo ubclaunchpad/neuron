@@ -24,6 +24,7 @@ import { course, term } from "@/server/db/schema/course";
 import {
   coverageRequest,
   instructorToSchedule,
+  shiftAttendance,
   shift,
   type CoverageRequestDB,
 } from "@/server/db/schema";
@@ -146,7 +147,12 @@ export class CoverageService implements ICoverageService {
 
     // Optional upper bound date filter
     if (to) {
-      whereConditions.push(lte(shift.startAt, to));
+      const before = lte(shift.startAt, to);
+      whereConditions.push(
+        input.includeClosedBeforeStart
+          ? or(before, eq(coverageRequest.status, CoverageStatus.closed))!
+          : before,
+      );
     }
 
     // Optional course filter
@@ -618,6 +624,21 @@ export class CoverageService implements ICoverageService {
         );
       }
 
+      const [checkedIn] = await tx
+        .select({ id: shiftAttendance.userId })
+        .from(shiftAttendance)
+        .where(
+          and(
+            eq(shiftAttendance.shiftId, shiftRow.id),
+            eq(shiftAttendance.userId, request.requestingVolunteerUserId),
+          ),
+        )
+        .limit(1);
+      if (checkedIn)
+        throw new NeuronError(
+          "The requester has already checked in.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
       const roster = await getEffectiveShiftVolunteers(
         tx,
         shiftRow.scheduleId,

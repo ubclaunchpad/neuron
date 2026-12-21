@@ -87,10 +87,11 @@ export type ShiftCoverageSummary = {
   coveredByVolunteer?: ReturnType<typeof getEmbeddedVolunteer> | null;
 };
 
-const coverageStatusPriority: Record<CoverageStatusType, number> = {
+export const coverageStatusPriority: Record<CoverageStatusType, number> = {
   [CoverageStatus.open]: 0,
   [CoverageStatus.resolved]: 1,
-  [CoverageStatus.withdrawn]: 2,
+  [CoverageStatus.closed]: 2,
+  [CoverageStatus.withdrawn]: 3,
 };
 
 function getPersonalCoverage(
@@ -103,12 +104,10 @@ function getPersonalCoverage(
       coverage.coveredByVolunteer?.id === viewerVolunteerUserId,
   );
 
-  return relevantRequests
-    .slice()
-    .sort(
-      (a, b) =>
-        coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
-    )[0];
+  return relevantRequests.sort(
+    (a, b) =>
+      coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
+  )[0];
 }
 
 export function buildShift(
@@ -252,6 +251,7 @@ export function getListShiftWithPersonalStatus(
 
   return {
     ...getListShift(s),
+    assigned: !!personalVolunteer,
     attendance: getAttendanceSummary(personalVolunteer?.attendance),
     coverageRequest: personalCoverage
       ? getCoverageSummary(personalCoverage)
@@ -340,6 +340,7 @@ export function getEmbeddedShift(s: {
 
 export type ListShift = ReturnType<typeof getListShift>;
 export type ListShiftWithPersonalStatus = ListShift & {
+  assigned?: boolean;
   attendance?: ShiftAttendanceSummary;
   coverageRequest?: ShiftCoverageSummary;
 };

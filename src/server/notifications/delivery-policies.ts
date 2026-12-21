@@ -204,6 +204,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       if (
         !request ||
         request.status === CoverageStatus.withdrawn ||
+        request.status === CoverageStatus.closed ||
         request.requestingVolunteerUserId !== actorId
       ) {
         return null;

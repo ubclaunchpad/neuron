@@ -8,6 +8,7 @@ export const CoverageStatusEnum = z.enum([
   "open",
   "withdrawn",
   "resolved",
+  "closed",
 ] as const);
 export type CoverageStatus = z.infer<typeof CoverageStatusEnum>;
 export const CoverageStatus = createStringEnum(CoverageStatusEnum);
@@ -47,6 +48,7 @@ export const ListCoverageRequestsInput = ListRequest.extend({
   status: CoverageStatusEnum.optional(),
   from: TemporalInstant.optional(),
   to: TemporalInstant.optional(),
+  includeClosedBeforeStart: z.boolean().optional(),
   courseIds: z.array(z.uuid()).optional(),
   sortOrder: SortOrder.default("desc"),
 });

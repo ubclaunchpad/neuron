@@ -162,7 +162,7 @@ export class UserService implements IUserService {
 
     if (instructor.role !== "instructor") {
       throw new NeuronError(
-        `User with id ${id} is not an instructor`,
+        "This user isn't an instructor.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
@@ -218,7 +218,7 @@ export class UserService implements IUserService {
 
     if (currentStatus !== UserStatus.unverified) {
       throw new NeuronError(
-        `Volunteer with id ${id} is already verified. Cannot be rejected.`,
+        "This volunteer is already verified and can't be rejected.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
@@ -240,7 +240,7 @@ export class UserService implements IUserService {
         .for("update");
       if (existing?.status !== UserStatus.active) {
         throw new NeuronError(
-          `Volunteer with id ${id} is not active`,
+          "This volunteer isn't active.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
@@ -327,7 +327,7 @@ export class UserService implements IUserService {
 
     if (existing.role !== "instructor") {
       throw new NeuronError(
-        `User with id ${input.instructorId} is not an instructor`,
+        "This user isn't an instructor.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
@@ -393,7 +393,7 @@ export class UserService implements IUserService {
 
     if (existing.role !== "instructor") {
       throw new NeuronError(
-        `User with id ${id} is not an instructor`,
+        "This user isn't an instructor.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }

@@ -80,7 +80,7 @@ export function SecuritySettingsContent() {
     useMutation({
       mutationFn: () => authClient.revokeOtherSessions(),
       onSuccess: () => {
-        toast.success("All other sessions have been revoked.");
+        toast.success("Logged out of your other sessions.");
       },
     });
 

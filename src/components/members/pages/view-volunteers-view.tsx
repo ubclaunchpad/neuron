@@ -61,27 +61,35 @@ function ExportAvailabilityButton() {
     {
       enabled: false,
       refetchOnWindowFocus: false,
+      // handleExport reports failures itself; skip the global error toast.
+      meta: { suppressToast: true },
     },
   );
 
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      const result = await exportQuery.refetch();
+      // Without throwOnError a failed fetch resolves with no data and would
+      // be reported as an empty export.
+      const result = await exportQuery.refetch({ throwOnError: true });
       const volunteers = result.data ?? [];
 
       if (volunteers.length === 0) {
-        toast.info("No volunteer data to export.");
+        toast.info(
+          query.trim()
+            ? "No volunteers match your search."
+            : "No volunteers to export yet.",
+        );
         return;
       }
 
       const csv = buildVolunteerAvailabilityCsv(volunteers);
       const date = new Date().toISOString().split("T")[0];
       triggerCsvDownload(csv, `volunteers-availability-${date}.csv`);
-      toast.success("Volunteer availability exported to CSV.");
+      toast.success("Availability exported.");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to export CSV.");
+      toast.error("Couldn't export availability. Try again.");
     } finally {
       setIsExporting(false);
     }

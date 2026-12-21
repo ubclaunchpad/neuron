@@ -99,14 +99,14 @@ export function useClassUpsert({
         toast.error(
           reason ||
             (publish && !dirty
-              ? "Publishing failed. Try again."
-              : "Failed to save class."),
+              ? "Couldn't publish the class. Try again."
+              : "Couldn't save the class. Try again."),
         );
         return;
       }
       // The draft already exists. Retrying the create here would duplicate it.
       toast.error(
-        "Draft saved, but publishing failed. Reopen the draft to retry.",
+        "Draft saved, but it couldn't be published. Open the draft to try again.",
         { description: reason || undefined },
       );
     }

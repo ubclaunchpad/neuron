@@ -6,7 +6,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleX } from "lucide-react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { authClient } from "@/lib/auth/client";
@@ -56,8 +55,7 @@ export default function LoginForm() {
       });
       return;
     }
-
-    toast.success("Signed in.");
+    // Success needs no toast: the session refresh redirects into the app.
   };
 
   return (

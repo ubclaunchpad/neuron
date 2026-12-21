@@ -8,7 +8,7 @@ export function useVolunteerProfileSubmit() {
   const mutation = clientApi.volunteer.updateVolunteerProfile.useMutation({
     onSuccess: async () => {
       void utils.volunteer.me.invalidate();
-      toast.success("Your volunteer profile has been updated.");
+      toast.success("Volunteer profile saved.");
     },
   });
 

@@ -249,6 +249,7 @@ function PageLayoutContent({
     <main
       ref={mainRef}
       data-slot="page-main"
+      tabIndex={-1}
       className={cn(
         "h-full min-h-0 overflow-y-auto",
         "[scrollbar-gutter:stable_both-edges] [-webkit-overflow-scrolling:touch] overscroll-contain [touch-action:pan-y] scroll-smooth",
@@ -276,6 +277,7 @@ function PageLayoutAside({
   const { isOpen, setOpen } = usePageLayout();
   const panel = React.useRef<HTMLElement>(null);
   const trigger = React.useRef<HTMLElement | null>(null);
+  const triggerFallback = React.useRef<HTMLElement | null>(null);
   const focusedElement = React.useRef<HTMLElement | null>(null);
   const [fullScreen, setFullScreen] = React.useState(false);
   React.useLayoutEffect(() => {
@@ -314,23 +316,36 @@ function PageLayoutAside({
     const active = document.activeElement;
     const aside = panel.current;
     if (!isOpen || !aside || aside.contains(active)) return;
+    // Resizing the page must not move focus out of a nested modal.
+    if (
+      active instanceof Element &&
+      active.closest('[role="dialog"], [role="alertdialog"]')
+    )
+      return;
+    triggerFallback.current = document.querySelector<HTMLElement>(
+      '[data-slot="page-main"]',
+    );
     delete aside.dataset.navTarget;
     if (active instanceof HTMLElement && active !== document.body)
       trigger.current = active;
     aside.focus({ preventScroll: true });
-  }, [isOpen, selectionKey]);
+  }, [isOpen, selectionKey, fullScreen]);
   React.useEffect(() => {
     if (!isOpen) return;
     const aside = panel.current;
     return () => {
       if (aside) delete aside.dataset.navTarget;
       if (
-        trigger.current?.isConnected &&
-        (document.activeElement === document.body ||
-          aside?.contains(document.activeElement))
-      )
-        trigger.current.focus({ preventScroll: true });
+        document.activeElement === document.body ||
+        aside?.contains(document.activeElement)
+      ) {
+        const target = trigger.current?.isConnected
+          ? trigger.current
+          : triggerFallback.current;
+        target?.focus({ preventScroll: true });
+      }
       trigger.current = null;
+      triggerFallback.current = null;
     };
   }, [isOpen]);
 
@@ -391,6 +406,37 @@ function PageLayoutAside({
         }
       }}
       onKeyDown={(event) => {
+        // Portalled menus/dialogs manage their own keyboard interaction.
+        if (
+          fullScreen &&
+          event.key === "Tab" &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          const controls = [
+            ...event.currentTarget.querySelectorAll<HTMLElement>(
+              "a[href],button,input,select,textarea,[tabindex]",
+            ),
+          ].filter(
+            (el) =>
+              el.tabIndex >= 0 &&
+              !el.matches(":disabled") &&
+              !el.closest("[inert]") &&
+              el.getClientRects().length > 0,
+          );
+          const first = controls[0];
+          const last = controls.at(-1);
+          const active = document.activeElement;
+          if (
+            !first ||
+            (event.shiftKey
+              ? active === first || active === event.currentTarget
+              : active === last)
+          ) {
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
+          }
+        }
         if (
           event.key === "Escape" &&
           !event.defaultPrevented &&

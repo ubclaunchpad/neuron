@@ -496,7 +496,15 @@ describe("durable transactional domain events", () => {
       await coverage.fulfillCoverageRequest(volunteer3Id, second);
       await expect(
         coverage.createCoverageRequest(volunteer3Id, input),
-      ).rejects.toThrow();
+      ).rejects.toThrow("assigned to volunteer");
+      // A replacement later added to the regular schedule must still be unable
+      // to relinquish the occurrence they took. Exercise the explicit guard.
+      await db
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId: volunteer3Id });
+      await expect(
+        coverage.createCoverageRequest(volunteer3Id, input),
+      ).rejects.toThrow("You cannot request coverage for a shift you took.");
       mockSession.setAsAdmin({ id: adminId });
       await shifts.cancelShift({ shiftId, cancelReason: "Snow" });
       expect((await coverage.getCoverageRequestById(second)).status).toBe(

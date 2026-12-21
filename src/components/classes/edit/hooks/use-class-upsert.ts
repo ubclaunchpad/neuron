@@ -39,9 +39,11 @@ export function useClassUpsert({
   const submitHandler = async (data: ClassFormValues): Promise<string> => {
     const payload = { ...data };
 
-    // Handle image upload
-    if (data.image) {
+    if (data.image?.startsWith("blob:")) {
       payload.image = await uploadImage(data.image);
+    } else if (data.image) {
+      // The form holds a display URL; keep the model's storage key.
+      payload.image = editingClass?.image;
     }
 
     if (editingClass) {

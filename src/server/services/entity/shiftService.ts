@@ -2,8 +2,7 @@ import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/server/lib/temporal";
 
-const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
-const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
+import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type {
@@ -526,6 +525,7 @@ export class ShiftService implements IShiftService {
       const [shiftRow] = await tx
         .select({
           startAt: shift.startAt,
+          endAt: shift.endAt,
           scheduleId: shift.scheduleId,
           canceled: shift.canceled,
         })
@@ -568,18 +568,25 @@ export class ShiftService implements IShiftService {
       }
 
       const now = Temporal.Now.instant();
-      const earliestOnTime = shiftRow.startAt.subtract(CHECK_IN_ON_TIME_WINDOW);
-      const latestOnTime = shiftRow.startAt.add(CHECK_IN_ON_TIME_WINDOW);
-      const latestLate = shiftRow.startAt.add(CHECK_IN_LATE_WINDOW);
+      const earliestOnTime = shiftRow.startAt.subtract({
+        minutes: CHECK_IN.early,
+      });
+      const latestOnTime = shiftRow.startAt.add({
+        minutes: CHECK_IN.lateAfter,
+      });
+      const latestLate = shiftRow.startAt.add({ minutes: CHECK_IN.close });
 
+      const active = Temporal.Instant.compare(now, shiftRow.endAt) < 0;
       let attendanceStatus: AttendanceStatus;
 
       if (
+        active &&
         Temporal.Instant.compare(now, earliestOnTime) >= 0 &&
         Temporal.Instant.compare(now, latestOnTime) <= 0
       ) {
         attendanceStatus = AttendanceStatus.present;
       } else if (
+        active &&
         Temporal.Instant.compare(now, latestOnTime) > 0 &&
         Temporal.Instant.compare(now, latestLate) <= 0
       ) {
@@ -732,6 +739,13 @@ export class ShiftService implements IShiftService {
       if (canViewAll) {
         return getSingleShiftWithRosterContext(shiftModel);
       }
+      if (
+        !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
+        !shiftModel.instructors.some((i) => i.id === viewer.id)
+      ) {
+        shiftModel.cancelReason = undefined;
+        shiftModel.cancelledByUser = undefined;
+      }
       if (canCheckIn) {
         return getSingleShiftWithPersonalContext(shiftModel, viewer.id);
       }
@@ -869,7 +883,7 @@ export class ShiftService implements IShiftService {
           canceled: true,
           cancelledByUserId: currentUserId ?? null,
           canceledAt: now,
-          cancelReason,
+          cancelReason: cancelReason.trim() || null,
         })
         .where(eq(shift.id, shiftId))
         .returning({ id: shift.id });
@@ -887,7 +901,7 @@ export class ShiftService implements IShiftService {
           shiftId,
           className: courseRow.name,
           shiftDate: formatDate(shiftRow.startAt),
-          cancelReason,
+          cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser
             ? `${currentUser.name} ${currentUser.lastName}`

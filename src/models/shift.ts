@@ -317,6 +317,7 @@ export type EmbeddedShift = {
 };
 
 export function getEmbeddedShift(s: {
+  canceled?: boolean;
   id: string;
   date: string;
   startAt: Temporal.Instant;
@@ -326,6 +327,7 @@ export function getEmbeddedShift(s: {
   volunteers: EmbeddedVolunteer[];
 }): EmbeddedShift {
   return {
+    canceled: s.canceled,
     id: s.id,
     date: s.date,
     startAt: s.startAt,

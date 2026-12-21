@@ -221,6 +221,7 @@ export class CoverageService implements ICoverageService {
         coverageRequest: coverageRequest,
         shift: {
           id: shift.id,
+          canceled: shift.canceled,
           date: shift.date,
           startAt: shift.startAt,
           endAt: shift.endAt,
@@ -319,6 +320,7 @@ export class CoverageService implements ICoverageService {
 
       const embeddedShift: EmbeddedShift = {
         id: row.shift.id,
+        canceled: row.shift.canceled,
         date: row.shift.date,
         startAt: row.shift.startAt,
         endAt: row.shift.endAt,
@@ -511,6 +513,13 @@ export class CoverageService implements ICoverageService {
         throw new NeuronError(
           `Could not find coverage request with id ${coverageRequestId} requested by volunteer with id ${requestingVolunteerUserId}.`,
           NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      if (shiftRow?.canceled) {
+        throw new NeuronError(
+          "Cannot withdraw a request for a cancelled shift.",
+          NeuronErrorCodes.BAD_REQUEST,
         );
       }
 

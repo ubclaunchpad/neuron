@@ -59,16 +59,4 @@ export const coverageRouter = createTRPCRouter({
         input.coverageRequestId,
       );
     }),
-  unassignCoverage: authorizedProcedure({
-    permission: { coverage: ["fill"] },
-  })
-    .input(CoverageRequestIdInput)
-    .mutation(async ({ input, ctx }) => {
-      const currentUser = ctx.currentSessionService.requireUser();
-
-      await ctx.coverageService.unassignCoverage(
-        currentUser.id,
-        input.coverageRequestId,
-      );
-    }),
 });

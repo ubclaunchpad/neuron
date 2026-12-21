@@ -8,7 +8,7 @@ export function useAvailabilitySubmit(onSaveSuccess?: () => void) {
   const mutation = clientApi.volunteer.updateVolunteerAvailability.useMutation({
     onSuccess: async () => {
       void utils.volunteer.me.invalidate();
-      toast.success("Your availability has been updated.");
+      toast.success("Availability saved.");
       onSaveSuccess?.();
     },
   });

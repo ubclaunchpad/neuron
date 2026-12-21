@@ -43,9 +43,9 @@ export const CreateUserDialog = NiceModal.create(() => {
 
   const { mutate: createUserMutation, isPending: isCreating } =
     clientApi.user.create.useMutation({
-      onSuccess: async () => {
+      onSuccess: async (_, input) => {
         await apiUtils.user.list.invalidate();
-        toast.success("User created successfully.");
+        toast.success(`${input.name} ${input.lastName} added.`);
         void modal.hide();
         form.reset();
       },

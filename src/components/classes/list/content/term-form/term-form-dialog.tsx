@@ -111,7 +111,7 @@ export const TermFormDialog = NiceModal.create(
           publish
             ? "Term published."
             : editing
-              ? "Changes saved."
+              ? "Term saved."
               : "Draft saved.",
         );
         // Close before refreshing: the refetched term would otherwise flip

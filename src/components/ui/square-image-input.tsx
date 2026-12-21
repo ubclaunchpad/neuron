@@ -26,7 +26,7 @@ async function cropSquareImageFile(
     const { previewUrl } = await cropImageToSquare(file, options);
     return previewUrl;
   } catch {
-    toast.error("Failed to process image. Please try another file.");
+    toast.error("Couldn't read that image. Try a different file.");
     return null;
   }
 }

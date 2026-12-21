@@ -28,7 +28,10 @@ export function FillCoverageButton({
   variant = "default",
   children = "Take Shift",
 }: {
-  item: Pick<CoverageListItem, "id" | "status" | "shift">;
+  item: Pick<
+    CoverageListItem,
+    "id" | "status" | "shift" | "requesterCheckedIn"
+  >;
   className?: string;
   variant?: React.ComponentProps<typeof Button>["variant"];
   children?: React.ReactNode;
@@ -59,7 +62,11 @@ export function FillCoverageButton({
       },
     });
 
-  if (item.status !== CoverageStatus.open) {
+  if (
+    item.status !== CoverageStatus.open ||
+    item.shift.canceled ||
+    item.requesterCheckedIn
+  ) {
     return null;
   }
 

@@ -1,7 +1,37 @@
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lt,
+  type SQLWrapper,
+} from "drizzle-orm";
 import type { Drizzle, Transaction } from "@/server/db";
 import { schedule, volunteerToSchedule } from "@/server/db/schema/schedule";
-import { coverageRequest, shift } from "@/server/db/schema/shift";
+import {
+  coverageRequest,
+  shift,
+  shiftAttendance,
+} from "@/server/db/schema/shift";
+
+// Attendance is authoritative, including a check-in recorded before class starts.
+export function requesterAttendanceQuery(
+  db: Drizzle | Transaction,
+  shiftId: string | SQLWrapper,
+  requesterId: string | SQLWrapper,
+) {
+  return db
+    .select({ checkedInAt: shiftAttendance.checkedInAt })
+    .from(shiftAttendance)
+    .where(
+      and(
+        eq(shiftAttendance.shiftId, shiftId),
+        eq(shiftAttendance.userId, requesterId),
+        isNotNull(shiftAttendance.checkedInAt),
+      ),
+    );
+}
 
 export async function lockCoverageRequestForShare(
   tx: Transaction,

@@ -94,6 +94,23 @@ describe("shift detail timing", () => {
 });
 
 describe("coverage request lifecycle", () => {
+  it.each([false, true])(
+    "derives checked-in requests independently of class start (%s)",
+    (started) => {
+      expect(coveragePhase("open", started, false, true, true)).toBe(
+        "checked-in",
+      );
+      expect(coveragePhase("open", started, true, true, true)).toBe(
+        "cancelled",
+      );
+      expect(coveragePhase("resolved", started, true, true, true)).toBe(
+        "resolved",
+      );
+      expect(coveragePhase("withdrawn", started, true, true, true)).toBe(
+        "withdrawn",
+      );
+    },
+  );
   it("marks a resolved request without its replacement as not covered", () => {
     expect(coveragePhase("resolved", false, false, false)).toBe("missing");
   });
@@ -104,9 +121,6 @@ describe("coverage request lifecycle", () => {
     expect(attendanceMessage(start, at(950), null, true)?.tone).toBe("warning");
   });
   it.each([
-    ["closed", false, false, "closed"],
-    ["closed", true, false, "expired"],
-    ["closed", false, true, "cancelled"],
     ["open", false, false, "open"],
     ["open", true, false, "expired"],
     ["open", true, true, "cancelled"],

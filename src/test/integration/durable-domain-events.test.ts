@@ -427,16 +427,19 @@ describe("durable transactional domain events", () => {
   }
 
   describe("commit boundary", () => {
-    it("closes only the checking-in volunteer's request and prevents further claims", async () => {
-      const { shiftId, scheduleId } = await createPublishedClassWithShift();
+    it("derives only the checking-in volunteer's request as unavailable and prevents further claims", async () => {
+      const { shiftId, scheduleId } = await createPublishedClassWithShift({
+        includeSecondScheduleForEligibleVolunteer: true,
+      });
       deferNotificationJobs();
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer2Id });
       const shifts = container.resolve("shiftService");
       const coverage = container.resolve("coverageService");
       const input = { shiftId, category: "conflict", details: "Exam" } as const;
       const first = await coverage.createCoverageRequest(volunteer1Id, input);
+      await db
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId: volunteer2Id });
+
       const second = await coverage.createCoverageRequest(volunteer2Id, input);
       const startAt = Temporal.Now.instant().add({ minutes: 5 });
       await db
@@ -445,16 +448,51 @@ describe("durable transactional domain events", () => {
         .where(eq(shift.id, shiftId));
       mockSession.setAsVolunteer({ id: volunteer1Id });
       await shifts.checkIn(shiftId, volunteer1Id);
-      expect((await coverage.getCoverageRequestById(first)).status).toBe(
-        "closed",
+      expect(await coverage.getCoverageRequestById(first)).toMatchObject({
+        status: "open",
+        requesterCheckedIn: true,
+      });
+      await expect(
+        coverage.cancelCoverageRequest(volunteer1Id, first),
+      ).rejects.toThrow("already checked in");
+      expect(await shifts.getShiftById(shiftId, volunteer1Id)).toHaveProperty(
+        "coverageRequest.requesterCheckedIn",
+        true,
       );
+      for (const key of [
+        `coverage-requested-${first}-v1`,
+        `coverage-available-${first}-v1`,
+      ]) {
+        const [queued] = await findNotificationJobs({ idempotencyKey: key });
+        expect(queued).toBeDefined();
+        await processNotificationJob.handler(
+          queued!.data as ProcessNotificationPayload,
+          { container, cradle: container.cradle },
+        );
+      }
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.sourceId, first)),
+      ).toHaveLength(0);
+      const upcoming = await coverage.listCoverageRequests({
+        status: "open",
+        from: Temporal.Now.instant(),
+      });
+      expect(upcoming.data.map((r) => r.id)).not.toContain(first);
+      const past = await coverage.listCoverageRequests({
+        to: Temporal.Now.instant(),
+        includeUnavailableBeforeStart: true,
+      });
+      expect(past.data.map((r) => r.id)).toContain(first);
       await expect(
         coverage.createCoverageRequest(volunteer1Id, input),
       ).rejects.toThrow("already checked in");
       mockSession.setAsVolunteer({ id: volunteer3Id });
       await expect(
         coverage.fulfillCoverageRequest(volunteer3Id, first),
-      ).rejects.toThrow("not open");
+      ).rejects.toThrow("already checked in");
       await coverage.fulfillCoverageRequest(volunteer3Id, second);
       await expect(
         coverage.createCoverageRequest(volunteer3Id, input),
@@ -533,7 +571,15 @@ describe("durable transactional domain events", () => {
         "conflict",
       );
       await shifts.cancelShift({ shiftId, cancelReason: "Weather" });
-      expect((await coverage.getCoverageRequestById(id)).status).toBe("closed");
+      expect(await coverage.getCoverageRequestById(id)).toMatchObject({
+        status: "open",
+        shift: { canceled: true },
+      });
+      const past = await coverage.listCoverageRequests({
+        to: Temporal.Now.instant(),
+        includeUnavailableBeforeStart: true,
+      });
+      expect(past.data.map((r) => r.id)).toContain(id);
       for (const viewer of [adminId, volunteer1Id, instructorId]) {
         expect((await shifts.getShiftById(shiftId, viewer)).cancelReason).toBe(
           "Weather",
@@ -2096,7 +2142,7 @@ describe("durable transactional domain events", () => {
         .select()
         .from(coverageRequest)
         .where(eq(coverageRequest.id, openRequestId));
-      expect(closed?.status).toBe("closed");
+      expect(closed?.status).toBe("open");
     });
 
     it("drops a reminder if cancellation commits before fan-out", async () => {

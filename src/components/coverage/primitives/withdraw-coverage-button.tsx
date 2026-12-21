@@ -15,7 +15,9 @@ export function WithdrawCoverageButton({
   className,
   variant = "destructive-outline",
 }: {
-  item: Pick<CoverageListItem, "id" | "status">;
+  item: Pick<CoverageListItem, "id" | "status"> & {
+    requesterCheckedIn?: boolean;
+  };
   className?: string;
   variant?: React.ComponentProps<typeof Button>["variant"];
 }) {
@@ -28,7 +30,7 @@ export function WithdrawCoverageButton({
       },
     });
 
-  if (item.status !== CoverageStatus.open) {
+  if (item.status !== CoverageStatus.open || item.requesterCheckedIn) {
     return null;
   }
 

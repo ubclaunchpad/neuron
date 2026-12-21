@@ -28,7 +28,7 @@ export function buildFilterInput(
       break;
     case "past":
       input.to = Temporal.Now.instant();
-      input.includeClosedBeforeStart = !dateRange?.to;
+      input.includeUnavailableBeforeStart = !dateRange?.to;
       input.sortOrder = "desc";
       break;
     case "withdrawn":

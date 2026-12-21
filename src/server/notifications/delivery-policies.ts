@@ -1,7 +1,10 @@
 import { formatDate } from "@/server/lib/temporal";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
-import { lockCoverageRequestForShare } from "@/server/services/entity/coverageQueries";
+import {
+  requesterAttendanceQuery,
+  lockCoverageRequestForShare,
+} from "@/server/services/entity/coverageQueries";
 import {
   getEffectiveShiftVolunteers,
   getMissingShiftVolunteerNames,
@@ -204,11 +207,20 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       if (
         !request ||
         request.status === CoverageStatus.withdrawn ||
-        request.status === CoverageStatus.closed ||
         request.requestingVolunteerUserId !== actorId
       ) {
         return null;
       }
+      if (
+        (
+          await requesterAttendanceQuery(
+            tx,
+            context.shiftId,
+            request.requestingVolunteerUserId,
+          ).limit(1)
+        ).length
+      )
+        return null;
       return { context };
     },
   },
@@ -231,6 +243,16 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       ) {
         return null;
       }
+      if (
+        (
+          await requesterAttendanceQuery(
+            tx,
+            context.shiftId,
+            request.requestingVolunteerUserId,
+          ).limit(1)
+        ).length
+      )
+        return null;
       return { context };
     },
   },

@@ -65,6 +65,7 @@ export function CoverageAside() {
     started,
     !!shift.canceled,
     !!request.coveringVolunteer,
+    request.requesterCheckedIn,
   );
   const badge = coverageBadges[phase];
   const hasDetails = "details" in request && request.details !== "";

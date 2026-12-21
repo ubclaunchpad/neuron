@@ -1,1 +1,0 @@
-ALTER TYPE "public"."coverage_status" ADD VALUE 'closed';

@@ -42,6 +42,7 @@ export type ShiftCoverage = {
   shiftId: string;
   requestedAt: Temporal.Instant;
   status: CoverageStatusType;
+  requesterCheckedIn?: boolean;
   requestingVolunteer: Volunteer;
   coveredByVolunteer?: Volunteer | null;
   category?: string;
@@ -82,6 +83,7 @@ export type ShiftCoverageSummary = {
   id: string;
   requestedAt: Temporal.Instant;
   status: CoverageStatusType;
+  requesterCheckedIn?: boolean;
   category?: string;
   requestingVolunteer: ReturnType<typeof getEmbeddedVolunteer>;
   coveredByVolunteer?: ReturnType<typeof getEmbeddedVolunteer> | null;
@@ -90,8 +92,7 @@ export type ShiftCoverageSummary = {
 export const coverageStatusPriority: Record<CoverageStatusType, number> = {
   [CoverageStatus.open]: 0,
   [CoverageStatus.resolved]: 1,
-  [CoverageStatus.closed]: 2,
-  [CoverageStatus.withdrawn]: 3,
+  [CoverageStatus.withdrawn]: 2,
 };
 
 function getPersonalCoverage(
@@ -182,6 +183,7 @@ function getCoverageSummary(coverage: ShiftCoverage): ShiftCoverageSummary {
     id: coverage.id,
     requestedAt: coverage.requestedAt,
     status: coverage.status,
+    requesterCheckedIn: coverage.requesterCheckedIn ?? false,
     requestingVolunteer: getEmbeddedVolunteer(coverage.requestingVolunteer),
     coveredByVolunteer: coverage.coveredByVolunteer
       ? getEmbeddedVolunteer(coverage.coveredByVolunteer)

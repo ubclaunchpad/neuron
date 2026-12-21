@@ -6,11 +6,12 @@ export function coveragePhase(
   started: boolean,
   cancelled: boolean,
   hasReplacement = true,
+  requesterCheckedIn = false,
 ) {
   if (status === "withdrawn") return status;
   if (status === "resolved") return hasReplacement ? "resolved" : "missing";
   if (cancelled) return "cancelled";
-  if (status === "closed") return started ? "expired" : "closed";
+  if (requesterCheckedIn) return "checked-in";
   return started ? "expired" : "open";
 }
 
@@ -18,7 +19,7 @@ export type CoveragePhase = ReturnType<typeof coveragePhase>;
 
 export const coverageBadges = {
   open: { label: "Open", color: "info" },
-  closed: { label: "Not covered", color: "muted" },
+  "checked-in": { label: "Not covered", color: "muted" },
   missing: { label: "Not covered", color: "muted" },
   expired: { label: "Not covered", color: "muted" },
   cancelled: { label: "Cancelled", color: "muted" },

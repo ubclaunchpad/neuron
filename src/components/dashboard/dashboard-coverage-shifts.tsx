@@ -47,6 +47,7 @@ function DashboardCoverageItem({
     now.epochMilliseconds >= startAt.epochMilliseconds,
     !!item.shift.canceled,
     !!item.coveringVolunteer,
+    item.requesterCheckedIn,
   );
   const isOpen = phase === "open";
   const badge = coverageBadges[phase];

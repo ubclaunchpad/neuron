@@ -66,6 +66,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 
+import { requesterAttendanceQuery } from "./coverageQueries";
+
 type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
@@ -120,29 +122,6 @@ function sortCoverageRequestsByStatus(
     (a, b) =>
       coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
   );
-}
-
-// All coverage mutations lock the shift first, so a claim cannot race this close.
-async function closeOpenRequests(
-  tx: Transaction,
-  shiftId: string,
-  requesterId?: string,
-) {
-  await tx
-    .update(coverageRequest)
-    .set({
-      status: CoverageStatus.closed,
-      version: sql`${coverageRequest.version} + 1`,
-    })
-    .where(
-      and(
-        eq(coverageRequest.shiftId, shiftId),
-        eq(coverageRequest.status, CoverageStatus.open),
-        requesterId
-          ? eq(coverageRequest.requestingVolunteerUserId, requesterId)
-          : undefined,
-      ),
-    );
 }
 
 export class ShiftService implements IShiftService {
@@ -409,6 +388,9 @@ export class ShiftService implements IShiftService {
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
         status: record.status,
+        requesterCheckedIn: !!attendanceByShiftUser.get(
+          `${record.shiftId}:${record.requestingVolunteerUserId}`,
+        )?.checkedInAt,
         category: record.category,
         details: record.details,
         comments: record.comments,
@@ -620,7 +602,6 @@ export class ShiftService implements IShiftService {
         attendanceStatus = AttendanceStatus.excused;
       }
 
-      await closeOpenRequests(tx, shiftId, volunteerId);
       const [attendance] = await tx
         .insert(shiftAttendance)
         .values({
@@ -915,7 +896,6 @@ export class ShiftService implements IShiftService {
       }
 
       const currentUser = this.currentSessionService.getUser();
-      await closeOpenRequests(tx, shiftId);
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
@@ -987,16 +967,11 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const [checkedIn] = await db
-      .select({ id: shiftAttendance.userId })
-      .from(shiftAttendance)
-      .where(
-        and(
-          eq(shiftAttendance.shiftId, shiftId),
-          eq(shiftAttendance.userId, volunteerId),
-        ),
-      )
-      .limit(1);
+    const [checkedIn] = await requesterAttendanceQuery(
+      db,
+      shiftId,
+      volunteerId,
+    ).limit(1);
     if (checkedIn)
       throw new NeuronError(
         "You already checked in to this shift.",

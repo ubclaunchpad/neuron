@@ -132,7 +132,10 @@ function ShiftDetail({
         ? [personal.coverageRequest]
         : [];
   const requested = requests.some(
-    (r) => r.requestingVolunteer.id === user?.id && r.status === "open",
+    (r) =>
+      r.requestingVolunteer.id === user?.id &&
+      r.status === "open" &&
+      !r.requesterCheckedIn,
   );
   const available = !started && !shift.canceled;
   const pendingAttendance =
@@ -303,10 +306,11 @@ function ShiftRequest({
     started,
     cancelled,
     !!request.coveredByVolunteer,
+    request.requesterCheckedIn,
   );
   const badge = coverageBadges[phase];
   const tab =
-    request.status === "closed" || phase === "cancelled"
+    phase === "checked-in" || phase === "cancelled"
       ? "past"
       : request.status === "open"
         ? started

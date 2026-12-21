@@ -110,7 +110,7 @@ export function CoverageTimeline({
           detail="The replacement is no longer assigned."
         />
       )}
-      {phase === "closed" && (
+      {phase === "checked-in" && (
         <CoverageStep
           state="stopped"
           title="Not covered"

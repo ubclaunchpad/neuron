@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, Check, Copy, Navigation } from "lucide-react";
 import { toast } from "sonner";
-import * as React from "react";
+import { useClipboard } from "@/hooks/use-clipboard";
 import { AsideFact } from "./aside";
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -13,19 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from "./map-app-icons";
-
-const isWebUrl = (value: string) => /^https?:\/\//i.test(value);
-
-const displayUrl = (url: string) =>
-  url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-
-const hostnameOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return displayUrl(url);
-  }
-};
 
 function meetingProvider(hostname: string) {
   if (/(^|\.)zoom\.(us|com)$/.test(hostname)) return "Zoom";
@@ -58,35 +45,18 @@ const mapApps = (address: string) => {
 };
 
 function CopyIconButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = React.useState(false);
-  const timeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, []);
+  const { copied, copy } = useClipboard(1000);
+  const title = copied ? "Copied" : label;
 
   return (
-    <SimpleTooltip content={copied ? "Copied" : label}>
+    <SimpleTooltip content={title}>
       <Button
         variant="ghost-muted"
         size="icon-sm"
-        aria-label={copied ? "Copied" : label}
-        onClick={() => {
-          const clipboard = navigator.clipboard;
-          if (!clipboard) {
-            toast.error("Clipboard unavailable");
-            return;
-          }
-          void clipboard
-            .writeText(value)
-            .then(() => {
-              setCopied(true);
-              if (timeoutRef.current) clearTimeout(timeoutRef.current);
-              timeoutRef.current = setTimeout(() => setCopied(false), 1000);
-            })
-            .catch(() => toast.error("Unable to copy"));
+        aria-label={title}
+        onClick={async () => {
+          const result = await copy(value);
+          if (!result.success) toast.error("Unable to copy");
         }}
       >
         {copied ? <Check /> : <Copy />}
@@ -144,8 +114,10 @@ export function AsideLocationFact({
   }
 
   // Only http(s) links are rendered as hrefs; anything else stays plain text.
-  if (locationType === "MeetingLink" && isWebUrl(trimmed)) {
-    const hostname = hostnameOf(trimmed);
+  const online = locationType === "MeetingLink";
+  const url = online ? URL.parse(trimmed) : null;
+  if (url && (url.protocol === "http:" || url.protocol === "https:")) {
+    const hostname = url.hostname.replace(/^www\./, "");
     const provider = meetingProvider(hostname);
     return (
       <AsideFact
@@ -181,14 +153,10 @@ export function AsideLocationFact({
       label="Location"
       trailing={
         <>
-          {locationType !== "MeetingLink" && (
-            <DirectionsMenu address={trimmed} />
-          )}
+          {!online && <DirectionsMenu address={trimmed} />}
           <CopyIconButton
             value={trimmed}
-            label={
-              locationType === "MeetingLink" ? "Copy location" : "Copy address"
-            }
+            label={online ? "Copy location" : "Copy address"}
           />
         </>
       }

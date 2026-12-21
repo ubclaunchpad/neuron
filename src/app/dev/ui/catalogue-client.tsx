@@ -479,8 +479,8 @@ export function CatalogueClient() {
           <CardTitle>Toasts</CardTitle>
           <CardDescription>
             Neutral surface for every variant; success, warning, and error color
-            only the built-in icon. Press to preview; each uses a message from a
-            real call site.
+            only the built-in icon. Press to preview; the semantic samples use
+            real call-site copy.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -500,7 +500,7 @@ export function CatalogueClient() {
             <Button
               variant="outline"
               onClick={() =>
-                toast.warning("Everything except your email was updated.")
+                toast.warning("Profile saved, but your email wasn't changed.")
               }
             >
               Warning
@@ -517,7 +517,7 @@ export function CatalogueClient() {
             </Button>
             <Button
               variant="outline"
-              onClick={() => toast.info("No volunteer data to export.")}
+              onClick={() => toast.info("No volunteers to export yet.")}
             >
               Info
             </Button>

@@ -117,7 +117,7 @@ export default function PasswordResetForm() {
       }
       footer={
         <Button variant="link" render={<Link href="/auth/login" />}>
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden />
           Back to login
         </Button>
       }

@@ -46,6 +46,21 @@ export function AsideNavigation({
   onSelect: (id: string) => void;
   itemLabel?: string;
 }) {
+  // The panel survives keyed detail changes and loading skeletons.
+  const { setOpen } = usePageAside();
+  const nav = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    const panel = nav.current?.closest<HTMLElement>('[data-slot="page-aside"]');
+    if (!panel?.dataset.navTarget) return;
+    const direction = panel.dataset.navTarget;
+    delete panel.dataset.navTarget;
+    if (document.activeElement !== panel) return;
+    panel
+      .querySelector<HTMLButtonElement>(
+        `[data-aside-nav="${direction}"]:not(:disabled)`,
+      )
+      ?.focus({ preventScroll: true });
+  }, [selected]);
   const index = ids.indexOf(selected);
   if (index < 0) return null;
   return (
@@ -57,11 +72,30 @@ export function AsideNavigation({
         return (
           <SimpleTooltip key={offset} content={label}>
             <Button
+              ref={offset === -1 ? nav : undefined}
+              data-aside-nav={offset}
+              onKeyDownCapture={(event) => {
+                // The tooltip would otherwise consume Escape after focus returns.
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setOpen(false);
+                }
+              }}
               aria-label={label}
               variant="ghost-muted"
               size="icon-sm"
               disabled={!id}
-              onClick={() => id && onSelect(id)}
+              onClick={(event) => {
+                if (!id) return;
+                const panel = event.currentTarget.closest<HTMLElement>(
+                  '[data-slot="page-aside"]',
+                );
+                if (panel) {
+                  panel.dataset.navTarget = String(offset);
+                  panel.focus({ preventScroll: true });
+                }
+                onSelect(id);
+              }}
             >
               {offset < 0 ? <ChevronLeft /> : <ChevronRight />}
             </Button>
@@ -72,7 +106,11 @@ export function AsideNavigation({
   );
 }
 
-export function AsideLoadError({ onRetry }: { onRetry: () => void }) {
+export function isUnavailable(code?: string) {
+  return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
+}
+
+export function AsideLoadError({ onRetry }: { onRetry?: () => void }) {
   return (
     <AsideContainer>
       <div className="flex justify-end px-4 pt-4">
@@ -82,13 +120,21 @@ export function AsideLoadError({ onRetry }: { onRetry: () => void }) {
         role="status"
         className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 py-4 text-center text-sm"
       >
-        <h2 className="font-display font-semibold">Couldn’t load details</h2>
+        <h2 className="font-display font-semibold">
+          {onRetry
+            ? "Couldn’t load details"
+            : "This item is no longer available"}
+        </h2>
         <p className="text-muted-foreground">
-          Check your connection and try again.
+          {onRetry
+            ? "Check your connection and try again."
+            : "It may have been removed or your access may have changed."}
         </p>
-        <Button variant="outline" onClick={onRetry}>
-          Try again
-        </Button>
+        {onRetry && (
+          <Button variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
       </div>
     </AsideContainer>
   );
@@ -135,7 +181,7 @@ export function AsideHeader({
           <div className="-mr-2 ml-auto flex items-center gap-0.5">
             {/* Tools and nav may render nothing for this viewer; the divider
                 belongs to their group so it disappears with them. */}
-            <div className="hidden items-center gap-0.5 has-[button]:flex">
+            <div className="hidden items-center gap-0.5 has-[button,a,[role=button]]:flex">
               {tools}
               {nav}
               {!hideClose && (
@@ -340,6 +386,7 @@ export function AsideNote({
   label: string;
   text?: string | null;
 }) {
+  if (!text?.trim()) return null;
   return (
     <div data-slot="aside-note" className="flex flex-col">
       <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>

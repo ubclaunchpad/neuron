@@ -83,7 +83,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   // to its term so the list shows the correct term's classes.
   const { data: linkedClass } = clientApi.class.byId.useQuery(
     { classId: classId ?? "" },
-    { enabled: !!classId },
+    { enabled: !!classId, meta: { suppressToast: true } },
   );
 
   const canCreateTerm = usePermission({ permission: { terms: ["create"] } });

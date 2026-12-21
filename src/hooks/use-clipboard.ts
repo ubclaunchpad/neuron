@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 function copyWithSelection(text: string) {
+  const previous = document.activeElement;
   const field = document.createElement("textarea");
   field.value = text;
   field.style.cssText = "position:fixed;left:-99999px";
@@ -12,6 +13,8 @@ function copyWithSelection(text: string) {
     if (!document.execCommand("copy")) throw new Error("Copy failed");
   } finally {
     field.remove();
+    if (previous instanceof HTMLElement)
+      previous.focus({ preventScroll: true });
   }
 }
 

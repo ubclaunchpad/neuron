@@ -14,6 +14,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from "./map-app-icons";
 
+export function meetingUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 function meetingProvider(hostname: string) {
   if (/(^|\.)zoom\.(us|com)$/.test(hostname)) return "Zoom";
   if (hostname === "meet.google.com") return "Google Meet";
@@ -115,8 +124,8 @@ export function AsideLocationFact({
 
   // Only http(s) links are rendered as hrefs; anything else stays plain text.
   const online = locationType === "MeetingLink";
-  const url = online ? URL.parse(trimmed) : null;
-  if (url && (url.protocol === "http:" || url.protocol === "https:")) {
+  const url = online ? meetingUrl(trimmed) : null;
+  if (url) {
     const hostname = url.hostname.replace(/^www\./, "");
     const provider = meetingProvider(hostname);
     return (
@@ -161,9 +170,7 @@ export function AsideLocationFact({
         </>
       }
     >
-      <SimpleTooltip content={trimmed}>
-        <span className="line-clamp-2 wrap-break-word">{trimmed}</span>
-      </SimpleTooltip>
+      <span className="wrap-break-word">{trimmed}</span>
     </AsideFact>
   );
 }

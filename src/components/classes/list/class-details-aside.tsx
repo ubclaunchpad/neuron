@@ -14,12 +14,15 @@ import {
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { useRefreshClassQueries } from "../use-refresh-class-queries";
+import { useClipboard } from "@/hooks/use-clipboard";
+import { usePermission } from "@/hooks/use-permission";
+import { useDeleteClass } from "../primitives/delete-class-button";
 import { useState, useMemo, useEffect } from "react";
 
 import {
@@ -32,6 +35,7 @@ import {
   AsideFacts,
   AsideHeader,
   AsideLoadError,
+  isUnavailable,
   AsidePeople,
   AsideSection,
   AsideTitle,
@@ -60,6 +64,7 @@ export function ClassDetailsAside() {
   const {
     data: classData,
     isPending: isLoadingClassData,
+    error,
     isError,
     refetch,
   } = clientApi.class.byId.useQuery(
@@ -90,6 +95,7 @@ export function ClassDetailsAside() {
     }));
   }, [classData?.schedules]);
 
+  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
   if (isError && !classData)
     return <AsideLoadError onRetry={() => void refetch()} />;
 
@@ -118,6 +124,7 @@ export function ClassDetailsAside() {
         }
         nav={
           <AsideNavigation
+            itemLabel="class"
             ids={orderedIds}
             selected={classData.id}
             onSelect={openAsideFor}
@@ -208,6 +215,8 @@ function ClassTools({
   hasSchedules: boolean;
   onDelete: () => void;
 }) {
+  const clipboard = useClipboard();
+  const canPublish = usePermission({ permission: { classes: ["create"] } });
   const [justPublished, setJustPublished] = useState(false);
   useEffect(() => {
     if (!justPublished) return;
@@ -215,34 +224,23 @@ function ClassTools({
     return () => clearTimeout(timer);
   }, [justPublished]);
   const [deleting, setDeleting] = useState(false);
-  const refresh = useRefreshClassQueries();
-  const remove = clientApi.class.delete.useMutation({
-    onSuccess: async () => {
-      setDeleting(false);
-      onDelete();
-      toast.success("Class deleted");
-      await refresh();
-    },
-  });
+  const remove = useDeleteClass();
   const edit = (
     <Link href={{ pathname: "/classes/edit", query: { class: id } }} />
   );
   async function copy() {
     const url = new URL("/classes", window.location.origin);
     url.searchParams.set("classId", id);
-    try {
-      await navigator.clipboard.writeText(url.href);
-      toast.success("Link copied");
-    } catch {
-      toast.error("Unable to copy link");
-    }
+    const result = await clipboard.copy(url.href);
+    if (result.success) toast.success("Link copied");
+    else toast.error("Unable to copy link");
   }
   return (
     <>
       <WithPermission permissions={{ permission: { classes: ["prefer"] } }}>
         <StarClassButton size="icon-sm" classId={id} />
       </WithPermission>
-      {published && !justPublished ? (
+      {!canPublish || (published && !justPublished) ? (
         <>
           <SimpleTooltip content="Copy link">
             <Button
@@ -282,21 +280,17 @@ function ClassTools({
       ) : (
         <>
           {(["sm", "icon-sm"] as const).map((size) => (
-            <SimpleTooltip
+            <PublishClassButton
               key={size}
-              content={hasSchedules ? "Publish" : undefined}
-            >
-              <PublishClassButton
-                size={size}
-                className={
-                  size === "sm" ? "hidden @sm:inline-flex" : "@sm:hidden"
-                }
-                classId={id}
-                hasSchedules={hasSchedules}
-                published={justPublished}
-                onSuccess={() => setJustPublished(true)}
-              />
-            </SimpleTooltip>
+              size={size}
+              className={
+                size === "sm" ? "hidden @sm:inline-flex" : "@sm:hidden"
+              }
+              classId={id}
+              hasSchedules={hasSchedules}
+              published={justPublished}
+              onSuccess={() => setJustPublished(true)}
+            />
           ))}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger
@@ -340,18 +334,29 @@ function ClassTools({
         </>
       )}
       <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
-        <AlertDialog open={deleting} onOpenChange={setDeleting}>
+        <AlertDialog
+          open={deleting}
+          onOpenChange={(next) => {
+            if (!remove.isPending) setDeleting(next);
+          }}
+        >
           <AlertDialogContent>
-            <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently deletes the class and all of its shifts.
-            </AlertDialogDescription>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes the class and all of its shifts.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep class</AlertDialogCancel>
+              <AlertDialogCancel disabled={remove.isPending}>
+                Keep class
+              </AlertDialogCancel>
               <Button
                 variant="destructive"
                 pending={remove.isPending}
-                onClick={() => remove.mutate({ classId: id })}
+                onClick={() =>
+                  remove.mutate({ classId: id }, { onSuccess: onDelete })
+                }
               >
                 Delete class
               </Button>

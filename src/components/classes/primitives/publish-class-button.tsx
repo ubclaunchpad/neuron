@@ -1,3 +1,4 @@
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useRefreshClassQueries } from "../use-refresh-class-queries";
 import { DisabledPublishButton } from "./disabled-publish-button";
@@ -31,9 +32,9 @@ export function PublishClassButton({
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
       onSuccess: async () => {
-        await refresh();
-        toast.success("Class published.");
         await onSuccess?.();
+        toast.success("Class published.");
+        await refresh();
       },
     });
 
@@ -44,24 +45,38 @@ export function PublishClassButton({
           {label}
         </DisabledPublishButton>
       ) : (
-        <Button
-          {...props}
-          className={className}
-          onClick={() => publishClass({ classId })}
-          pending={isPending || props.pending}
-          disabled={published || props.disabled}
+        <SimpleTooltip
+          content={
+            props.size?.startsWith("icon")
+              ? published
+                ? "Published"
+                : "Publish"
+              : undefined
+          }
         >
-          {published && <CircleCheck />}
-          <span
-            className={
-              published && props.size?.startsWith("icon")
-                ? "sr-only"
-                : "contents"
-            }
+          <Button
+            {...props}
+            className={className}
+            onClick={() => publishClass({ classId })}
+            pending={isPending || props.pending}
+            disabled={published || props.disabled}
           >
-            {published ? "Published" : label}
-          </span>
-        </Button>
+            {published ? (
+              <>
+                <CircleCheck />
+                <span
+                  className={
+                    props.size?.startsWith("icon") ? "sr-only" : undefined
+                  }
+                >
+                  Published
+                </span>
+              </>
+            ) : (
+              label
+            )}
+          </Button>
+        </SimpleTooltip>
       )}
     </WithPermission>
   );

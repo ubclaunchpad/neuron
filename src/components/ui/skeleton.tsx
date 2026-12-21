@@ -135,7 +135,12 @@ function SkeletonAside() {
 
       <AsideBody>
         {[3, 2].map((rows, section) => (
-          <AsideSection key={section} title={<Skeleton className="h-4 w-16" />}>
+          <AsideSection
+            key={section}
+            title={
+              <span className="block h-4 w-16 animate-pulse rounded-md bg-accent" />
+            }
+          >
             {Array.from({ length: rows }, (_, i) => (
               <div key={i} className="flex items-center gap-4">
                 <Skeleton className="h-4 w-30 shrink-0" />

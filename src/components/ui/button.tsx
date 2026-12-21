@@ -56,7 +56,7 @@ const buttonVariants = cva(
       {
         variant: ["link", "link-emphasis", "link-muted", "link-primary"],
         class: [
-          "relative h-fit gap-1 px-0 py-0",
+          "relative h-fit gap-1 px-0 py-0 [&>svg]:size-3.5",
           "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-current after:opacity-0 after:transition-opacity",
           "not-data-disabled:hover:after:opacity-100 focus-visible:after:opacity-100",
           "not-data-disabled:hover:brightness-90 focus-visible:brightness-90 dark:not-data-disabled:hover:brightness-110 dark:focus-visible:brightness-110",

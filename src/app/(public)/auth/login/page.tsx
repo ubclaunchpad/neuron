@@ -55,7 +55,6 @@ export default function LoginForm() {
       });
       return;
     }
-    // Success needs no toast: the session refresh redirects into the app.
   };
 
   return (

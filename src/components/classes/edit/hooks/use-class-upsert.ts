@@ -7,6 +7,10 @@ import type { ClassFormValues } from "../schema";
 import { useImageUpload } from "@/hooks/use-image-upload";
 import { useClassMutations } from "./use-class-mutations";
 import { useRouter } from "next/navigation";
+import {
+  GENERIC_ERROR_MESSAGE,
+  getUserFacingErrorMessage,
+} from "@/trpc/error-message";
 
 export function useClassUpsert({
   editingClass,
@@ -94,7 +98,9 @@ export function useClassUpsert({
             : "Draft saved.",
       );
     } catch (error) {
-      const reason = error instanceof Error ? error.message.trim() : "";
+      // Prefer the editor's own fallbacks over the generic message.
+      const message = getUserFacingErrorMessage(error).trim();
+      const reason = message === GENERIC_ERROR_MESSAGE ? "" : message;
       if (!draftSaved) {
         inFlight.current = false;
         setPending(null);

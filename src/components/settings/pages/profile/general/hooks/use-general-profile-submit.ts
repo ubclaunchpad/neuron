@@ -103,10 +103,7 @@ export function useGeneralProfileSubmit() {
           currentSessionEmail,
         });
       } catch (error) {
-        emailChangeErrorMessage =
-          error instanceof Error
-            ? error.message
-            : "The email change couldn't be started. Try again.";
+        emailChangeErrorMessage = getUserFacingErrorMessage(error);
       }
       await refetchSession();
       if (emailChangeErrorMessage) {

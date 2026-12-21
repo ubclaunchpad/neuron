@@ -5,6 +5,8 @@ import {
   type TRPC_ERROR_CODE_KEY,
 } from "@trpc/server/rpc";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { CONNECTION_ERROR_MESSAGE } from "@/lib/error-messages";
 import { trpc } from "@/server/api/trpc";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import {
@@ -19,8 +21,24 @@ const router = trpc.router({
   }),
   knownInternal: trpc.procedure.query(() => {
     throw new NeuronError(
-      "Failed to update term",
+      "Error getting presigned PUT URL",
       NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+    );
+  }),
+  internalValidation: trpc.procedure.query(() => {
+    z.object({ internalSetting: z.string() }).parse({});
+  }),
+  inputValidation: trpc.procedure.input(z.string()).query(() => "ok"),
+  forbidden: trpc.procedure.query(() => {
+    throw new NeuronError(
+      "Ask an admin for access.",
+      NeuronErrorCodes.FORBIDDEN,
+    );
+  }),
+  notFound: trpc.procedure.query(() => {
+    throw new NeuronError(
+      "Notification not found.",
+      NeuronErrorCodes.NOT_FOUND,
     );
   }),
   badRequest: trpc.procedure.query(() => {
@@ -31,7 +49,7 @@ const router = trpc.router({
   }),
 });
 
-async function serverMessage(path: keyof typeof router._def.procedures) {
+async function serverError(path: keyof typeof router._def.procedures) {
   const response = await fetchRequestHandler({
     endpoint: "/api",
     req: new Request(`http://localhost/api/${path}`),
@@ -39,9 +57,14 @@ async function serverMessage(path: keyof typeof router._def.procedures) {
     createContext: () => ({}) as never,
   });
   const body = (await response.json()) as {
-    error: { json: { message: string } };
+    error: {
+      json: {
+        message: string;
+        data: { zodError: { fieldErrors: Record<string, string[]> } | null };
+      };
+    };
   };
-  return body.error.json.message;
+  return body.error.json;
 }
 
 // Mirrors what the client receives after the server's errorFormatter runs.
@@ -65,19 +88,30 @@ function clientError(
 }
 
 describe("server error formatting", () => {
-  it("hides the message of unexpected internal errors", async () => {
-    await expect(serverMessage("crash")).resolves.toBe(
-      "Something went wrong. Try again.",
+  it.each(["crash", "knownInternal", "internalValidation"] as const)(
+    "hides internal details for %s",
+    async (path) => {
+      const error = await serverError(path);
+      expect(error.message).toBe(GENERIC_ERROR_MESSAGE);
+      expect(error.data.zodError).toBeNull();
+    },
+  );
+
+  it("keeps actionable domain messages", async () => {
+    expect((await serverError("badRequest")).message).toBe(
+      "You already have a coverage request for this shift.",
+    );
+    expect((await serverError("forbidden")).message).toBe(
+      "Ask an admin for access.",
+    );
+    expect((await serverError("notFound")).message).toBe(
+      "Notification not found.",
     );
   });
 
-  it("keeps messages of errors thrown as NeuronError", async () => {
-    await expect(serverMessage("knownInternal")).resolves.toBe(
-      "Failed to update term",
-    );
-    await expect(serverMessage("badRequest")).resolves.toBe(
-      "You already have a coverage request for this shift.",
-    );
+  it("keeps validation details for rejected input", async () => {
+    const error = await serverError("inputValidation");
+    expect(error.data.zodError).not.toBeNull();
   });
 });
 
@@ -127,6 +161,35 @@ describe("getUserFacingErrorMessage", () => {
     expect(
       getUserFacingErrorMessage(new TRPCClientError("Failed to fetch")),
     ).toBe("Couldn't reach Neuron. Check your connection and try again.");
+  });
+
+  it.each([
+    "Failed to fetch",
+    "Load failed",
+    "NetworkError when attempting to fetch resource.",
+  ])("explains browser connection failures: %s", (message) => {
+    expect(getUserFacingErrorMessage(new TypeError(message))).toBe(
+      CONNECTION_ERROR_MESSAGE,
+    );
+  });
+
+  it("hides programming TypeErrors without blaming the connection", () => {
+    expect(
+      getUserFacingErrorMessage(
+        new TypeError("Cannot read properties of undefined"),
+      ),
+    ).toBe(GENERIC_ERROR_MESSAGE);
+  });
+
+  it("does not ask users to fix validation errors caused by server failures", () => {
+    expect(
+      getUserFacingErrorMessage(
+        clientError(GENERIC_ERROR_MESSAGE, "INTERNAL_SERVER_ERROR", {
+          formErrors: [],
+          fieldErrors: { internalSetting: ["Required"] },
+        }),
+      ),
+    ).toBe(GENERIC_ERROR_MESSAGE);
   });
 
   it("keeps client-side messages and falls back for unknown values", () => {

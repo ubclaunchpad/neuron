@@ -1,13 +1,18 @@
 import { isTRPCClientError } from "@trpc/client";
 import type { AppRouter } from "./types";
 
-export const GENERIC_ERROR_MESSAGE = "Something went wrong. Try again.";
+import {
+  CONNECTION_ERROR_MESSAGE,
+  GENERIC_ERROR_MESSAGE,
+} from "@/lib/error-messages";
+
+export { GENERIC_ERROR_MESSAGE } from "@/lib/error-messages";
 
 /**
  * Turns a failed request into copy a user can act on.
  *
  * Server messages are shown as-is: the server writes them for users and
- * masks unexpected internal errors in `errorFormatter`. The exceptions are
+ * masks internal errors in `errorFormatter`. The exceptions are
  * errors whose server text is aimed at developers (validation details,
  * "not found" messages naming record ids) or that carry no text at all.
  */
@@ -16,9 +21,9 @@ export function getUserFacingErrorMessage(error: unknown): string {
     // No tRPC payload: the request never got an API response (offline, DNS,
     // or a proxy error page).
     if (!error.data) {
-      return "Couldn't reach Neuron. Check your connection and try again.";
+      return CONNECTION_ERROR_MESSAGE;
     }
-    if (error.data.zodError) {
+    if (error.data.code === "BAD_REQUEST" && error.data.zodError) {
       return "Some details aren't valid. Check them and try again.";
     }
     if (error.data.code === "NOT_FOUND") {
@@ -31,6 +36,15 @@ export function getUserFacingErrorMessage(error: unknown): string {
         : GENERIC_ERROR_MESSAGE;
     }
     return error.message;
+  }
+  // Fetch rejects with a TypeError in browsers. Other TypeErrors can be
+  // programming failures, so do not expose their messages or blame connectivity.
+  if (error instanceof TypeError) {
+    return /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/i.test(
+      error.message,
+    )
+      ? CONNECTION_ERROR_MESSAGE
+      : GENERIC_ERROR_MESSAGE;
   }
   // Client-side failures throw messages written for users (for example,
   // mapped Better Auth errors).

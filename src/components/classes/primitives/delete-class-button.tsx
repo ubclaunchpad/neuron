@@ -1,3 +1,4 @@
+import { getQueryKey } from "@trpc/react-query";
 import { clientApi } from "@/trpc/client";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,10 @@ export function useDeleteClass() {
   return clientApi.class.delete.useMutation({
     onSuccess: (_, { classId }) => {
       toast.success("Class deleted");
-      void utils.class.byId.invalidate({ classId }, { refetchType: "none" });
+      queryClient.removeQueries({
+        queryKey: getQueryKey(clientApi.class.byId, { classId }, "query"),
+        exact: true,
+      });
       void utils.class.list.invalidate();
       void utils.class.forSelect.invalidate();
       void utils.shift.invalidate();

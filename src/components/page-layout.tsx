@@ -265,28 +265,70 @@ function PageLayoutAside({
   style,
   side = "right",
   ariaLabel = "Page aside",
+  selectionKey,
   children,
   ...props
 }: React.ComponentProps<"aside"> & {
   side?: "right" | "left";
   ariaLabel?: string;
+  selectionKey?: string | null;
 }) {
   const { isOpen, setOpen } = usePageLayout();
   const panel = React.useRef<HTMLElement>(null);
+  const trigger = React.useRef<HTMLElement | null>(null);
+  const [fullScreen, setFullScreen] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const aside = panel.current;
+    if (!isOpen || !aside) return;
+    const observer = new ResizeObserver(() =>
+      setFullScreen(aside.offsetWidth >= document.documentElement.clientWidth),
+    );
+    observer.observe(aside);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [isOpen]);
+  React.useLayoutEffect(() => {
+    if (!isOpen || !fullScreen || !panel.current) return;
+    // Keep body-level portals available to menus and dialogs inside the panel.
+    const hidden: HTMLElement[] = [];
+    let child: HTMLElement = panel.current;
+    while (child.parentElement && child.parentElement !== document.body) {
+      for (const sibling of child.parentElement.children) {
+        if (
+          sibling !== child &&
+          sibling instanceof HTMLElement &&
+          !sibling.inert
+        ) {
+          hidden.push(sibling);
+          sibling.setAttribute("inert", "");
+        }
+      }
+      child = child.parentElement;
+    }
+    return () => {
+      for (const el of hidden) el.removeAttribute("inert");
+    };
+  }, [isOpen, fullScreen]);
+  React.useLayoutEffect(() => {
+    const active = document.activeElement;
+    const aside = panel.current;
+    if (!isOpen || !aside || aside.contains(active)) return;
+    if (active instanceof HTMLElement && active !== document.body)
+      trigger.current = active;
+    aside.focus({ preventScroll: true });
+  }, [isOpen, selectionKey]);
   React.useEffect(() => {
     if (!isOpen) return;
-    const trigger = document.activeElement;
     const aside = panel.current;
-    aside?.focus({ preventScroll: true });
     return () => {
       if (aside) delete aside.dataset.navTarget;
       if (
-        trigger instanceof HTMLElement &&
-        trigger.isConnected &&
+        trigger.current?.isConnected &&
         (document.activeElement === document.body ||
           aside?.contains(document.activeElement))
       )
-        trigger.focus({ preventScroll: true });
+        trigger.current.focus({ preventScroll: true });
+      trigger.current = null;
     };
   }, [isOpen]);
 
@@ -297,6 +339,18 @@ function PageLayoutAside({
     <aside
       ref={panel}
       tabIndex={-1}
+      onKeyDownCapture={(event) => {
+        if (
+          event.key === "Escape" &&
+          event.target instanceof HTMLElement &&
+          event.currentTarget.contains(event.target) &&
+          event.target.closest("[data-base-ui-tooltip-trigger]") &&
+          !event.target.closest('[aria-expanded="true"]')
+        ) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
       onKeyDown={(event) => {
         if (
           event.key === "Escape" &&
@@ -307,7 +361,8 @@ function PageLayoutAside({
           setOpen(false);
         }
       }}
-      role="complementary"
+      role={fullScreen ? "dialog" : "complementary"}
+      aria-modal={fullScreen || undefined}
       aria-hidden={!isOpen}
       inert={!isOpen}
       aria-label={ariaLabel}

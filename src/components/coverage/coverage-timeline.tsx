@@ -48,11 +48,13 @@ function CoverageStep({
 export function CoverageTimeline({
   request,
   phase,
+  cancelled,
   reason,
   action,
 }: {
   request: ShiftCoverageSummary;
   phase: CoveragePhase;
+  cancelled?: boolean;
   reason?: ReactNode;
   action?: ReactNode;
 }) {
@@ -101,20 +103,32 @@ export function CoverageTimeline({
       {phase === "withdrawn" && (
         <CoverageStep state="stopped" title="Withdrawn" />
       )}
-      {phase === "cancelled" && (
-        <CoverageStep state="stopped" title="Shift cancelled" />
+      {phase === "missing" && (
+        <CoverageStep
+          state="stopped"
+          title="Not covered"
+          detail="The replacement is no longer assigned."
+        />
       )}
-      {phase === "expired" && (
+      {phase === "closed" && (
         <CoverageStep
           state="stopped"
           title="Not covered"
           detail={
             mine
-              ? "You’re still on this shift."
-              : "The class started without a replacement."
+              ? "You checked in without a replacement."
+              : "The requester checked in without a replacement."
           }
         />
       )}
+      {phase === "expired" && (
+        <CoverageStep
+          state="stopped"
+          title="Not covered"
+          detail="The class started without a replacement."
+        />
+      )}
+      {cancelled && <CoverageStep state="stopped" title="Class cancelled" />}
     </Timeline>
   );
 }

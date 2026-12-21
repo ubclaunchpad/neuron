@@ -9,6 +9,7 @@ import {
   AsideBody,
   AsideContainer,
   AsideHeader,
+  SkeletonAside,
   AsideLoadError,
   isUnavailable,
   AsideNote,
@@ -18,7 +19,6 @@ import {
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SkeletonAside } from "@/components/ui/skeleton";
 import { WithPermission } from "@/components/utils/with-permission";
 import {
   ShiftClassTitle,
@@ -60,7 +60,12 @@ export function CoverageAside() {
 
   const { shift, requestingVolunteer } = request;
   const started = now.epochMilliseconds >= shift.startAt.epochMilliseconds;
-  const phase = coveragePhase(request.status, started, !!shift.canceled);
+  const phase = coveragePhase(
+    request.status,
+    started,
+    !!shift.canceled,
+    !!request.coveringVolunteer,
+  );
   const badge = coverageBadges[phase];
   const hasDetails = "details" in request && request.details !== "";
   const hasComments = "comments" in request && !!request.comments;
@@ -72,6 +77,16 @@ export function CoverageAside() {
           <Badge variant="compact" color={badge.color}>
             {badge.label}
           </Badge>
+        }
+        summary={
+          shift.canceled && (
+            <p
+              role="status"
+              className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
+            >
+              Class cancelled
+            </p>
+          )
         }
         nav={
           <AsideNavigation
@@ -115,6 +130,7 @@ export function CoverageAside() {
               coveredByVolunteer: request.coveringVolunteer,
             }}
             phase={phase}
+            cancelled={shift.canceled}
             reason={
               <WithPermission
                 permissions={{ permission: { shifts: ["view-all"] } }}

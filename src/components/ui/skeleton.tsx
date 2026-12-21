@@ -1,9 +1,3 @@
-import {
-  AsideBody,
-  AsideContainer,
-  AsideHeader,
-  AsideSection,
-} from "@/components/aside";
 import { cn } from "@/lib/utils";
 import React from "react";
 
@@ -125,40 +119,10 @@ function UserListSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-function SkeletonAside() {
-  return (
-    <AsideContainer aria-busy>
-      <AsideHeader status={<Skeleton className="h-5 w-20" />}>
-        <Skeleton className="h-7 w-3/5" />
-        <Skeleton className="h-5 w-1/3" />
-      </AsideHeader>
-
-      <AsideBody>
-        {[3, 2].map((rows, section) => (
-          <AsideSection
-            key={section}
-            title={
-              <span className="block h-4 w-16 animate-pulse rounded-md bg-accent" />
-            }
-          >
-            {Array.from({ length: rows }, (_, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <Skeleton className="h-4 w-30 shrink-0" />
-                <Skeleton className="h-4 w-1/2" />
-              </div>
-            ))}
-          </AsideSection>
-        ))}
-      </AsideBody>
-    </AsideContainer>
-  );
-}
-
 export {
   FormFieldSkeleton,
   Skeleton,
   SkeletonList,
   SkeletonListGroup,
-  SkeletonAside,
   UserListSkeleton,
 };

@@ -23,7 +23,7 @@ import {
 import { useClipboard } from "@/hooks/use-clipboard";
 import { usePermission } from "@/hooks/use-permission";
 import { useDeleteClass } from "../primitives/delete-class-button";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 
 import {
   AsideNavigation,
@@ -34,6 +34,7 @@ import {
   AsideFact,
   AsideFacts,
   AsideHeader,
+  SkeletonAside,
   AsideLoadError,
   isUnavailable,
   AsidePeople,
@@ -43,7 +44,6 @@ import {
 import { useClassesPage } from "@/components/classes/list/class-list-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SkeletonAside } from "@/components/ui/skeleton";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
 import {
@@ -217,12 +217,21 @@ function ClassTools({
 }) {
   const clipboard = useClipboard();
   const canPublish = usePermission({ permission: { classes: ["create"] } });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const deleteTrigger = useRef<HTMLButtonElement>(null);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
   const [justPublished, setJustPublished] = useState(false);
   useEffect(() => {
-    if (!justPublished) return;
-    const timer = setTimeout(() => setJustPublished(false), 1100);
+    if (!justPublished || !published || menuOpen) return;
+    const timer = setTimeout(() => {
+      if (document.activeElement === moreTrigger.current)
+        moreTrigger.current
+          ?.closest<HTMLElement>('[data-slot="page-aside"]')
+          ?.focus({ preventScroll: true });
+      setJustPublished(false);
+    }, 1100);
     return () => clearTimeout(timer);
-  }, [justPublished]);
+  }, [justPublished, published, menuOpen]);
   const [deleting, setDeleting] = useState(false);
   const remove = useDeleteClass();
   const edit = (
@@ -269,6 +278,7 @@ function ClassTools({
               <Button
                 variant="ghost-destructive"
                 size="icon-sm"
+                ref={deleteTrigger}
                 aria-label="Delete class"
                 onClick={() => setDeleting(true)}
               >
@@ -279,25 +289,23 @@ function ClassTools({
         </>
       ) : (
         <>
-          {(["sm", "icon-sm"] as const).map((size) => (
-            <PublishClassButton
-              key={size}
-              size={size}
-              className={
-                size === "sm" ? "hidden @sm:inline-flex" : "@sm:hidden"
-              }
-              classId={id}
-              hasSchedules={hasSchedules}
-              published={justPublished}
-              onSuccess={() => setJustPublished(true)}
-            />
-          ))}
-          <DropdownMenu modal={false}>
+          <PublishClassButton
+            classId={id}
+            hasSchedules={hasSchedules}
+            published={justPublished}
+            onSuccess={() => setJustPublished(true)}
+          />
+          <DropdownMenu
+            modal={false}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+          >
             <DropdownMenuTrigger
               render={
                 <Button
                   variant="ghost-muted"
                   size="icon-sm"
+                  ref={moreTrigger}
                   aria-label="More actions"
                 />
               }
@@ -340,7 +348,9 @@ function ClassTools({
             if (!remove.isPending) setDeleting(next);
           }}
         >
-          <AlertDialogContent>
+          <AlertDialogContent
+            finalFocus={() => deleteTrigger.current ?? moreTrigger.current}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
               <AlertDialogDescription>

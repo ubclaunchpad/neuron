@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonAside } from "@/components/aside";
 import { Plus } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import {
@@ -33,7 +34,6 @@ import { ClassListSkeleton } from "./class-list-skeleton";
 import Link from "next/link";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
-import { SkeletonAside } from "@/components/ui/skeleton";
 
 type ClassesPageContextValue = {
   selectedTermId: string | null;
@@ -194,7 +194,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
         <ClassCategoriesNav />
       </PageLayoutHeader>
 
-      <PageLayoutAside>
+      <PageLayoutAside selectionKey={classId}>
         <Suspense fallback={<SkeletonAside />}>
           <ClassDetailsAside />
         </Suspense>

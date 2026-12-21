@@ -58,19 +58,24 @@ function CopyIconButton({ value, label }: { value: string; label: string }) {
   const title = copied ? "Copied" : label;
 
   return (
-    <SimpleTooltip content={title}>
-      <Button
-        variant="ghost-muted"
-        size="icon-sm"
-        aria-label={title}
-        onClick={async () => {
-          const result = await copy(value);
-          if (!result.success) toast.error("Unable to copy");
-        }}
-      >
-        {copied ? <Check /> : <Copy />}
-      </Button>
-    </SimpleTooltip>
+    <>
+      <span role="status" className="sr-only">
+        {copied ? "Copied" : ""}
+      </span>
+      <SimpleTooltip content={title}>
+        <Button
+          variant="ghost-muted"
+          size="icon-sm"
+          aria-label={title}
+          onClick={async () => {
+            const result = await copy(value);
+            if (!result.success) toast.error("Unable to copy");
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </SimpleTooltip>
+    </>
   );
 }
 

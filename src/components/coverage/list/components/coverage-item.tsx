@@ -43,6 +43,7 @@ export function CoverageItem({
     coverageRequest.status,
     now.epochMilliseconds >= startAt.epochMilliseconds,
     !!coverageRequest.shift.canceled,
+    !!coverageRequest.coveringVolunteer,
   );
   const isOpen = phase === "open";
   const badge = coverageBadges[phase];

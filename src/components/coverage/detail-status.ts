@@ -5,9 +5,12 @@ export function coveragePhase(
   status: ShiftCoverageSummary["status"],
   started: boolean,
   cancelled: boolean,
+  hasReplacement = true,
 ) {
-  if (status !== "open") return status;
+  if (status === "withdrawn") return status;
+  if (status === "resolved") return hasReplacement ? "resolved" : "missing";
   if (cancelled) return "cancelled";
+  if (status === "closed") return started ? "expired" : "closed";
   return started ? "expired" : "open";
 }
 
@@ -15,6 +18,8 @@ export type CoveragePhase = ReturnType<typeof coveragePhase>;
 
 export const coverageBadges = {
   open: { label: "Open", color: "info" },
+  closed: { label: "Not covered", color: "muted" },
+  missing: { label: "Not covered", color: "muted" },
   expired: { label: "Not covered", color: "muted" },
   cancelled: { label: "Cancelled", color: "muted" },
   withdrawn: { label: "Withdrawn", color: "muted" },

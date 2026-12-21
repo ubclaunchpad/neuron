@@ -158,7 +158,7 @@ export const CancelShiftModal = NiceModal.create(
           </DialogHeader>
 
           <CancelShiftForm
-            key={shift.id}
+            key={`${shift.id}:${editing}:${shift.cancelReason ?? ""}`}
             editing={editing}
             initialReason={shift.cancelReason ?? ""}
             onSubmit={onSubmit}

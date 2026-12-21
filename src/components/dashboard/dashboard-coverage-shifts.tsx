@@ -46,6 +46,7 @@ function DashboardCoverageItem({
     item.status,
     now.epochMilliseconds >= startAt.epochMilliseconds,
     !!item.shift.canceled,
+    !!item.coveringVolunteer,
   );
   const isOpen = phase === "open";
   const badge = coverageBadges[phase];
@@ -105,6 +106,7 @@ export function DashboardCoverageShifts() {
       perPage: 8,
     },
     {
+      placeholderData: (previous) => previous,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     },
   );

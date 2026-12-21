@@ -13,7 +13,6 @@ import {
 import { Suspense } from "react";
 import { CoveragePageProvider } from "@/components/coverage/list/coverage-page-context";
 import { CoverageAside } from "@/components/coverage/list/coverage-aside";
-import { SkeletonAside } from "@/components/ui/skeleton";
 import { parseAsString, useQueryState } from "nuqs";
 
 export default function CoveragePage() {
@@ -33,7 +32,7 @@ export default function CoveragePage() {
         coverageId={coverageId}
         setCoverageId={setCoverageId}
       >
-        <PageLayoutAside>
+        <PageLayoutAside selectionKey={coverageId}>
           <CoverageAside />
         </PageLayoutAside>
 

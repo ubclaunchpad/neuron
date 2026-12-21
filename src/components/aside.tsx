@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import * as React from "react";
 
+import { Skeleton } from "./ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserList, type UserListItem } from "@/components/users/user-list";
@@ -47,7 +48,6 @@ export function AsideNavigation({
   itemLabel?: string;
 }) {
   // The panel survives keyed detail changes and loading skeletons.
-  const { setOpen } = usePageAside();
   const nav = React.useRef<HTMLButtonElement>(null);
   React.useLayoutEffect(() => {
     const panel = nav.current?.closest<HTMLElement>('[data-slot="page-aside"]');
@@ -55,11 +55,15 @@ export function AsideNavigation({
     const direction = panel.dataset.navTarget;
     delete panel.dataset.navTarget;
     if (document.activeElement !== panel) return;
-    panel
-      .querySelector<HTMLButtonElement>(
+    const target =
+      panel.querySelector<HTMLButtonElement>(
         `[data-aside-nav="${direction}"]:not(:disabled)`,
-      )
-      ?.focus({ preventScroll: true });
+      ) ??
+      panel.querySelector<HTMLButtonElement>(
+        "[data-aside-nav]:not(:disabled)",
+      ) ??
+      panel.querySelector<HTMLButtonElement>('[data-slot="aside-close"]');
+    target?.focus({ preventScroll: true });
   }, [selected]);
   const index = ids.indexOf(selected);
   if (index < 0) return null;
@@ -74,13 +78,6 @@ export function AsideNavigation({
             <Button
               ref={offset === -1 ? nav : undefined}
               data-aside-nav={offset}
-              onKeyDownCapture={(event) => {
-                // The tooltip would otherwise consume Escape after focus returns.
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setOpen(false);
-                }
-              }}
               aria-label={label}
               variant="ghost-muted"
               size="icon-sm"
@@ -367,12 +364,12 @@ export function AsidePeople({
 }) {
   return (
     <div data-slot="aside-people" className="flex flex-col gap-2">
-      <h4 className="flex gap-1.5 text-xs font-medium text-muted-foreground">
+      <h5 className="flex gap-1.5 text-xs font-medium text-muted-foreground">
         {label}
         {users.length > 0 && (
           <span className="tabular-nums">{users.length}</span>
         )}
-      </h4>
+      </h5>
       <UserList users={users} emptyLabel={emptyLabel} />
     </div>
   );
@@ -404,27 +401,39 @@ export function AsideClampedText({
 }) {
   const [expanded, setExpanded] = React.useState(false);
   const trimmed = text?.trim();
+  const paragraph = React.useRef<HTMLParagraphElement>(null);
+  const [overflows, setOverflows] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const node = paragraph.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => {
+      const lineHeight = parseFloat(getComputedStyle(node).lineHeight);
+      setOverflows(node.scrollHeight > Math.ceil(2 * lineHeight));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [trimmed]);
   if (!trimmed) {
     return emptyLabel ? (
       <p className="text-muted-foreground">{emptyLabel}</p>
     ) : null;
   }
 
-  const isLong = trimmed.length > 120;
   return (
     <div
       data-slot="aside-clamped-text"
       className="flex flex-col items-start gap-1.5"
     >
       <p
+        ref={paragraph}
         className={cn(
-          "whitespace-pre-line",
-          isLong && !expanded && "line-clamp-2",
+          "w-full whitespace-pre-line",
+          !expanded && "line-clamp-2",
         )}
       >
         {trimmed}
       </p>
-      {isLong && (
+      {overflows && (
         <Button
           type="button"
           variant="link-primary"
@@ -435,5 +444,30 @@ export function AsideClampedText({
         </Button>
       )}
     </div>
+  );
+}
+
+export function SkeletonAside() {
+  return (
+    <AsideContainer aria-busy>
+      <AsideHeader status={<Skeleton className="h-5 w-20" />}>
+        <Skeleton className="h-7 w-3/5" />
+        <Skeleton className="h-5 w-1/3" />
+      </AsideHeader>
+
+      <AsideBody>
+        {[3, 2].map((rows, section) => (
+          <div key={section} className="flex flex-col gap-3" aria-hidden>
+            <Skeleton className="h-4 w-16" />
+            {Array.from({ length: rows }, (_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-4 w-30 shrink-0" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </AsideBody>
+    </AsideContainer>
   );
 }

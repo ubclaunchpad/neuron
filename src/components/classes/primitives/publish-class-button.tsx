@@ -8,31 +8,28 @@ import { Button } from "@/components/ui/button";
 import { WithPermission } from "../../utils/with-permission";
 
 export function PublishClassButton({
-  className,
   classId,
-  published = false,
+  published,
   hasSchedules,
   onSuccess,
-  ...props
-}: Omit<React.ComponentProps<typeof Button>, "children"> & {
+}: {
   classId: string;
-  published?: boolean;
+  published: boolean;
   hasSchedules: boolean;
-  onSuccess?: () => void | Promise<void>;
+  onSuccess: () => void;
 }) {
-  const label = (
+  const label = published ? "Published" : "Publish";
+  const content = (
     <>
-      <Send />
-      <span className={props.size?.startsWith("icon") ? "sr-only" : undefined}>
-        Publish
-      </span>
+      {published ? <CircleCheck /> : <Send />}
+      <span className="sr-only @sm:not-sr-only">{label}</span>
     </>
   );
   const refresh = useRefreshClassQueries();
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
       onSuccess: async () => {
-        await onSuccess?.();
+        onSuccess();
         toast.success("Class published.");
         await refresh();
       },
@@ -40,41 +37,24 @@ export function PublishClassButton({
 
   return (
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
-      {!published && !hasSchedules ? (
-        <DisabledPublishButton size={props.size} className={className}>
-          {label}
+      {!hasSchedules && !published ? (
+        <DisabledPublishButton size="aside-publish">
+          {content}
         </DisabledPublishButton>
       ) : (
-        <SimpleTooltip
-          content={
-            props.size?.startsWith("icon")
-              ? published
-                ? "Published"
-                : "Publish"
-              : undefined
-          }
-        >
+        <SimpleTooltip content={label}>
           <Button
-            {...props}
-            className={className}
-            onClick={() => publishClass({ classId })}
-            pending={isPending || props.pending}
-            disabled={published || props.disabled}
+            size="aside-publish"
+            pending={isPending && !published}
+            disabled={published}
+            onClick={(event) => {
+              event.currentTarget
+                .closest<HTMLElement>('[data-slot="page-aside"]')
+                ?.focus({ preventScroll: true });
+              publishClass({ classId });
+            }}
           >
-            {published ? (
-              <>
-                <CircleCheck />
-                <span
-                  className={
-                    props.size?.startsWith("icon") ? "sr-only" : undefined
-                  }
-                >
-                  Published
-                </span>
-              </>
-            ) : (
-              label
-            )}
+            {content}
           </Button>
         </SimpleTooltip>
       )}

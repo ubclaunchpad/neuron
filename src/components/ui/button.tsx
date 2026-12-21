@@ -44,6 +44,7 @@ const buttonVariants = cva(
         icon: "size-9",
         "icon-xs": "size-7",
         "icon-sm": "size-8",
+        "aside-publish": "size-8 gap-1.5 @sm:w-auto @sm:px-2.5",
         "icon-lg": "size-10",
       },
       pending: {

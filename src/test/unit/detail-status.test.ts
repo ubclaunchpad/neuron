@@ -94,7 +94,19 @@ describe("shift detail timing", () => {
 });
 
 describe("coverage request lifecycle", () => {
+  it("marks a resolved request without its replacement as not covered", () => {
+    expect(coveragePhase("resolved", false, false, false)).toBe("missing");
+  });
+  it("explains early check-in and warns when an uncovered volunteer is late", () => {
+    expect(attendanceMessage(start, at(-300), null, true)?.detail).toContain(
+      "closes your request",
+    );
+    expect(attendanceMessage(start, at(950), null, true)?.tone).toBe("warning");
+  });
   it.each([
+    ["closed", false, false, "closed"],
+    ["closed", true, false, "expired"],
+    ["closed", false, true, "cancelled"],
     ["open", false, false, "open"],
     ["open", true, false, "expired"],
     ["open", true, true, "cancelled"],

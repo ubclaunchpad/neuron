@@ -20,6 +20,7 @@ import {
   AsideClampedText,
   AsideNavigation,
   AsideHeader,
+  SkeletonAside,
   AsideLoadError,
   isUnavailable,
 } from "@/components/aside";
@@ -44,12 +45,11 @@ import type {
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
 import { attendanceMessage, shiftTiming } from "./detail-status";
 import { clientApi } from "@/trpc/client";
-import { SkeletonAside } from "../ui/skeleton";
 import { WithPermission } from "../utils/with-permission";
 
 import NiceModal from "@ebay/nice-modal-react";
 import { CancelShiftButton } from "./cancel-shift-button";
-import { CheckInButton } from "./check-in-button";
+import { CheckInAction } from "./check-in-button";
 import { RequestCoverageModal } from "./modals/request-coverage-modal";
 import { useSchedulePage } from "./schedule-page-context";
 
@@ -161,8 +161,7 @@ function ShiftDetail({
       : null;
   const summaryStyle = summaryStyles[message?.tone ?? "info"];
   const Icon = shift.canceled ? Ban : summaryStyle.icon;
-  const showCheckIn =
-    pendingAttendance && (canCheckIn || soon) && (!requested || started);
+  const showCheckIn = pendingAttendance && (canCheckIn || (soon && !requested));
   return (
     <AsideContainer>
       <AsideHeader
@@ -215,8 +214,8 @@ function ShiftDetail({
                   permissions={{ permission: { shifts: ["check-in"] } }}
                 >
                   {canCheckIn ? (
-                    <CheckInButton
-                      shift={personal}
+                    <CheckInAction
+                      shiftId={shift.id}
                       size="sm"
                       variant="default"
                     />
@@ -299,14 +298,21 @@ function ShiftRequest({
   const who = request.requestingVolunteer;
   const mine = who.id === user?.id;
   const name = who.name + " " + who.lastName;
-  const phase = coveragePhase(request.status, started, cancelled);
+  const phase = coveragePhase(
+    request.status,
+    started,
+    cancelled,
+    !!request.coveredByVolunteer,
+  );
   const badge = coverageBadges[phase];
   const tab =
-    request.status === "open"
-      ? started
-        ? "past"
-        : "upcoming"
-      : request.status;
+    request.status === "closed" || phase === "cancelled"
+      ? "past"
+      : request.status === "open"
+        ? started
+          ? "past"
+          : "upcoming"
+        : request.status;
   const category = CoverageRequestCategoryEnum.safeParse(request.category);
   return (
     <div className="flex flex-col gap-2">
@@ -341,6 +347,7 @@ function ShiftRequest({
       <CoverageTimeline
         request={request}
         phase={phase}
+        cancelled={cancelled}
         reason={
           category.success && (
             <WithPermission

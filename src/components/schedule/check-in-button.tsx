@@ -4,7 +4,6 @@ import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useAuth } from "@/providers/client-auth-provider";
 import { cn } from "@/lib/utils";
 import { shiftTiming } from "./detail-status";
 import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
@@ -45,24 +44,11 @@ export function CheckInButton({
   variant?: ComponentProps<typeof Button>["variant"];
   className?: string;
 }) {
-  const { user } = useAuth();
   const now = useCurrentTime(10000);
-
-  const refresh = useRefreshShiftDetails();
-  const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
-    onSuccess: () => {
-      toast.success("Checked in");
-      void refresh();
-    },
-  });
 
   if (shift.status === ShiftStatus.cancelled) return null;
 
-  if (
-    shift.coverageRequest?.status === "resolved" &&
-    shift.coverageRequest.requestingVolunteer.id === user?.id
-  )
-    return null;
+  if (shift.assigned === false) return null;
 
   const { elapsed, closed, finished, untilOpen } = shiftTiming(
     shift.startAt,
@@ -95,12 +81,38 @@ export function CheckInButton({
   }
 
   return (
+    <CheckInAction
+      shiftId={shift.id}
+      size={size}
+      variant={variant}
+      className={className}
+    />
+  );
+}
+
+export function CheckInAction({
+  shiftId,
+  size,
+  variant,
+  className,
+}: Pick<ComponentProps<typeof Button>, "size" | "variant" | "className"> & {
+  shiftId: string;
+}) {
+  const refresh = useRefreshShiftDetails();
+  const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
+    onSuccess: () => {
+      toast.success("Checked in");
+      void refresh();
+    },
+  });
+
+  return (
     <Button
       variant={variant}
       size={size}
       className={className}
       pending={isPending}
-      onClick={() => checkIn({ shiftId: shift.id })}
+      onClick={() => checkIn({ shiftId })}
     >
       <Clock4Icon aria-hidden />
       {size === "sm" ? "Check in" : "Check In"}

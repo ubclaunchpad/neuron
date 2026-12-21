@@ -75,8 +75,10 @@ export function attendanceMessage(
       heading: started ? "Nobody took your shift" : "Coverage requested",
       detail: started
         ? "Check in by " + closes
-        : "You’re assigned until someone takes your shift.",
-      tone: "info",
+        : canCheckIn
+          ? "Checking in closes your request."
+          : "You’re assigned until someone takes your shift.",
+      tone: late ? "warning" : "info",
     } as const;
   if (!soon && !started) return null;
   if (!canCheckIn)

@@ -40,6 +40,18 @@ export function FillCoverageButton({
   const refresh = useRefreshShiftDetails();
   const { mutate: fillCoverageRequest, isPending } =
     clientApi.coverage.fillCoverageRequest.useMutation({
+      onError: (error) => {
+        const code = error.data?.code;
+        if (
+          code === "BAD_REQUEST" ||
+          code === "NOT_FOUND" ||
+          code === "CONFLICT" ||
+          code === "FORBIDDEN"
+        ) {
+          setOpen(false);
+          void refresh();
+        }
+      },
       onSuccess: () => {
         setOpen(false);
         toast.success("Shift taken");
@@ -80,6 +92,7 @@ export function FillCoverageButton({
         </AlertDialogHeader>
         <label className="flex items-start gap-3 text-sm">
           <Checkbox
+            required
             checked={available}
             onCheckedChange={setAvailable}
             disabled={isPending}
@@ -88,6 +101,7 @@ export function FillCoverageButton({
         </label>
         <label className="flex items-start gap-3 text-sm">
           <Checkbox
+            required
             checked={committed}
             onCheckedChange={setCommitted}
             disabled={isPending}

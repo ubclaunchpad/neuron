@@ -3,7 +3,7 @@
 import { AuthForm } from "../auth-form";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -79,7 +79,7 @@ export default function ForgotPasswordForm() {
       }
       footer={
         <Button variant="link" render={<Link prefetch href="/auth/login" />}>
-          <ChevronLeft />
+          <ArrowLeft aria-hidden className="size-3.5" />
           Back to login
         </Button>
       }

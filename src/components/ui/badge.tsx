@@ -21,6 +21,8 @@ const badgeVariants = cva(
           "h-4 min-w-4 justify-center border-0 bg-destructive px-1 py-0 leading-none text-destructive-foreground tabular-nums",
         filter: "rounded border-transparent px-1 py-px font-medium",
         compact: "rounded-md border-transparent px-1.5 py-px font-medium",
+        "compact-sm":
+          "h-4.5 shrink-0 justify-center rounded-sm border-transparent px-0.75 py-0 font-medium whitespace-nowrap has-[>svg]:px-0.75",
         colored: "border-transparent",
         "colored-outline": "bg-transparent",
       },

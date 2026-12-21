@@ -43,7 +43,7 @@ export function NotificationActionsMenu({
       <SimpleTooltip content={"More actions"}>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-sm"
             aria-label="Notification actions"
           >

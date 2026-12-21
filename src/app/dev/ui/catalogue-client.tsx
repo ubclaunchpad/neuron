@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import InactiveGraphic from "@public/assets/graphics/inactive-graphic.svg";
 import UnverifiedGraphic from "@public/assets/graphics/unverified-graphic.svg";
+import { toast } from "sonner";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -470,6 +471,56 @@ export function CatalogueClient() {
                 ]}
               />
             </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Toasts</CardTitle>
+          <CardDescription>
+            Neutral surface for every variant; success, warning, and error color
+            only the built-in icon. Press to preview; each uses a message from a
+            real call site.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => toast("This is a plain toast.")}
+            >
+              Plain
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => toast.success("Class published.")}
+            >
+              Success
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                toast.warning("Everything except your email was updated.")
+              }
+            >
+              Warning
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                toast.error("Service temporarily unavailable", {
+                  description: "Please try again shortly.",
+                })
+              }
+            >
+              Error
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => toast.info("No volunteer data to export.")}
+            >
+              Info
+            </Button>
           </div>
         </CardContent>
       </Card>

@@ -1,6 +1,7 @@
 import { initTRPC } from "@trpc/server";
 import { superjson } from "@/trpc/superjson";
 import { ZodError } from "zod";
+import { NeuronError } from "@/server/errors/neuron-error";
 import type { TRPCContext } from "./trpc-context";
 
 /**
@@ -13,8 +14,14 @@ import type { TRPCContext } from "./trpc-context";
 export const trpc = initTRPC.context<TRPCContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
+    // An internal error not thrown as a NeuronError is unexpected (a driver or
+    // runtime failure) and its message can expose queries or stack details.
+    // The route's onError logs the original before this runs.
+    const unexpected =
+      error.code === "INTERNAL_SERVER_ERROR" && !(error instanceof NeuronError);
     return {
       ...shape,
+      message: unexpected ? "Something went wrong. Try again." : shape.message,
       data: {
         ...shape.data,
         zodError:

@@ -6,6 +6,7 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { useImageUpload } from "@/hooks/use-image-upload";
 import type { GeneralProfileSchemaType } from "../schema";
 import type { Session } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/trpc/error-message";
 
 type GeneralProfileFormApi = {
   setValue: (
@@ -133,7 +134,7 @@ export function useGeneralProfileSubmit() {
       } satisfies SubmitResult;
     },
     onError: (error: Error) => {
-      toast.error(error.message);
+      toast.error(getUserFacingErrorMessage(error));
     },
   });
 

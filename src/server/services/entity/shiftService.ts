@@ -890,7 +890,7 @@ export class ShiftService implements IShiftService {
 
       if (!updated) {
         throw new NeuronError(
-          `Failed to cancel shift with id ${shiftId}`,
+          "Couldn't cancel the shift. Try again.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }

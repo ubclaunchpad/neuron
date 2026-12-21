@@ -72,7 +72,7 @@ export function SecuritySettingsContent() {
     },
     onSuccess: () => {
       reset();
-      toast.success("Password changed successfully.");
+      toast.success("Password changed.");
     },
   });
 
@@ -80,7 +80,7 @@ export function SecuritySettingsContent() {
     useMutation({
       mutationFn: () => authClient.revokeOtherSessions(),
       onSuccess: () => {
-        toast.success("All other sessions have been revoked.");
+        toast.success("Logged out of your other sessions.");
       },
     });
 

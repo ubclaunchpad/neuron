@@ -38,13 +38,15 @@ export const ReportIssueDialog = NiceModal.create(() => {
   });
 
   const submitBugReport = clientApi.bugReport.submit.useMutation({
+    // The dialog shows its own error toast; skip the global one.
+    meta: { suppressToast: true },
     onSuccess: () => {
-      toast.success("Issue reported successfully. Thank you!");
+      toast.success("Thanks! We received your report.");
       void modal.hide();
       form.reset();
     },
-    onError: (error) => {
-      toast.error(`Failed to report issue: ${error.message}`);
+    onError: () => {
+      toast.error("Couldn't send your report. Try again.");
     },
   });
 

@@ -7,6 +7,10 @@ import type { ClassFormValues } from "../schema";
 import { useImageUpload } from "@/hooks/use-image-upload";
 import { useClassMutations } from "./use-class-mutations";
 import { useRouter } from "next/navigation";
+import {
+  GENERIC_ERROR_MESSAGE,
+  getUserFacingErrorMessage,
+} from "@/trpc/error-message";
 
 export function useClassUpsert({
   editingClass,
@@ -35,9 +39,11 @@ export function useClassUpsert({
   const submitHandler = async (data: ClassFormValues): Promise<string> => {
     const payload = { ...data };
 
-    // Handle image upload
-    if (data.image) {
+    if (data.image?.startsWith("blob:")) {
       payload.image = await uploadImage(data.image);
+    } else if (data.image) {
+      // The form holds a display URL; keep the model's storage key.
+      payload.image = editingClass?.image;
     }
 
     if (editingClass) {
@@ -92,21 +98,23 @@ export function useClassUpsert({
             : "Draft saved.",
       );
     } catch (error) {
-      const reason = error instanceof Error ? error.message.trim() : "";
+      // Prefer the editor's own fallbacks over the generic message.
+      const message = getUserFacingErrorMessage(error).trim();
+      const reason = message === GENERIC_ERROR_MESSAGE ? "" : message;
       if (!draftSaved) {
         inFlight.current = false;
         setPending(null);
         toast.error(
           reason ||
             (publish && !dirty
-              ? "Publishing failed. Try again."
-              : "Failed to save class."),
+              ? "Couldn't publish the class. Try again."
+              : "Couldn't save the class. Try again."),
         );
         return;
       }
       // The draft already exists. Retrying the create here would duplicate it.
       toast.error(
-        "Draft saved, but publishing failed. Reopen the draft to retry.",
+        "Draft saved, but it couldn't be published. Open the draft to try again.",
         { description: reason || undefined },
       );
     }

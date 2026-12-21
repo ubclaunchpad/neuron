@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 import { toast } from "sonner";
+import { getUserFacingErrorMessage } from "./error-message";
 import { superjson } from "./superjson";
 import { forceLogout } from "@/lib/auth/logout";
 import type { AppRouter } from "./types";
@@ -45,8 +46,8 @@ const handleError = (error: unknown, suppressToast?: boolean) => {
     });
     return;
   }
-  if (!suppressToast && error instanceof Error) {
-    toast.error(error.message);
+  if (!suppressToast) {
+    toast.error(getUserFacingErrorMessage(error));
   }
 };
 

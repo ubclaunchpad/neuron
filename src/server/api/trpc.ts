@@ -1,6 +1,7 @@
 import { initTRPC } from "@trpc/server";
 import { superjson } from "@/trpc/superjson";
 import { ZodError } from "zod";
+import { GENERIC_ERROR_MESSAGE } from "@/lib/error-messages";
 import type { TRPCContext } from "./trpc-context";
 
 /**
@@ -13,12 +14,18 @@ import type { TRPCContext } from "./trpc-context";
 export const trpc = initTRPC.context<TRPCContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
+    // Internal errors can contain infrastructure details even when explicitly
+    // thrown as NeuronError. The route's onError retains the original for logs.
+    const internal = error.code === "INTERNAL_SERVER_ERROR";
     return {
       ...shape,
+      message: internal ? GENERIC_ERROR_MESSAGE : shape.message,
       data: {
         ...shape.data,
         zodError:
-          error.cause instanceof ZodError ? error.cause.flatten() : null,
+          error.code === "BAD_REQUEST" && error.cause instanceof ZodError
+            ? error.cause.flatten()
+            : null,
       },
     };
   },

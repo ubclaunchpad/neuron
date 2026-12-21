@@ -798,6 +798,7 @@ export class CoverageService implements ICoverageService {
           date: s.date,
           startAt: s.startAt,
           endAt: s.endAt,
+          canceled: s.canceled,
           class: s.class,
           instructors: s.instructors,
           volunteers: s.volunteers.map((v) => getEmbeddedVolunteer(v)),

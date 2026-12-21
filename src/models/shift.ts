@@ -183,12 +183,16 @@ function getCoverageSummary(coverage: ShiftCoverage): ShiftCoverageSummary {
     id: coverage.id,
     requestedAt: coverage.requestedAt,
     status: coverage.status,
-    category: coverage.category,
     requestingVolunteer: getEmbeddedVolunteer(coverage.requestingVolunteer),
     coveredByVolunteer: coverage.coveredByVolunteer
       ? getEmbeddedVolunteer(coverage.coveredByVolunteer)
       : null,
   } as const;
+}
+
+// Only the roster response may include a requester's private reason.
+function getRosterCoverageSummary(request: ShiftCoverage) {
+  return { ...getCoverageSummary(request), category: request.category };
 }
 
 function getShiftCore(s: Shift) {
@@ -262,7 +266,7 @@ export function getListShiftWithRosterStatus(s: Shift) {
       volunteer: getEmbeddedVolunteer(volunteer),
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
-    coverageRequests: s.coverageRequests.map(getCoverageSummary),
+    coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
   } satisfies ListShiftWithRosterStatus;
 }
 
@@ -297,11 +301,12 @@ export function getSingleShiftWithRosterContext(s: Shift) {
       ...getSingleShiftVolunteer(volunteer),
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
-    coverageRequests: s.coverageRequests.map(getCoverageSummary),
+    coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
   } satisfies SingleShiftWithRosterContext;
 }
 
 export type EmbeddedShift = {
+  canceled?: boolean;
   id: string;
   date: string;
   startAt: Temporal.Instant;

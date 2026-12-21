@@ -523,7 +523,11 @@ export class ShiftService implements IShiftService {
     return this.db.transaction(async (tx) => {
       // Serialize with coverage changes and the no-checkin fan-out snapshot.
       const [shiftRow] = await tx
-        .select({ startAt: shift.startAt, scheduleId: shift.scheduleId })
+        .select({
+          startAt: shift.startAt,
+          scheduleId: shift.scheduleId,
+          canceled: shift.canceled,
+        })
         .from(shift)
         .innerJoin(course, eq(shift.courseId, course.id))
         .innerJoin(term, eq(course.termId, term.id))
@@ -544,6 +548,11 @@ export class ShiftService implements IShiftService {
         );
       }
 
+      if (shiftRow.canceled)
+        throw new NeuronError(
+          "Cannot check in to a cancelled shift",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
       const roster = await getEffectiveShiftVolunteers(
         tx,
         shiftRow.scheduleId,

@@ -19,13 +19,13 @@ export function PublishClassButton({
   hasSchedules: boolean;
   onSuccess?: () => void | Promise<void>;
 }) {
-  const label = props.size?.startsWith("icon") ? (
+  const label = (
     <>
       <Send />
-      <span className="sr-only">Publish</span>
+      <span className={props.size?.startsWith("icon") ? "sr-only" : undefined}>
+        Publish
+      </span>
     </>
-  ) : (
-    "Publish"
   );
   const refresh = useRefreshClassQueries();
   const { mutate: publishClass, isPending } =

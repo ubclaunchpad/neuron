@@ -1,26 +1,46 @@
 "use client";
-import { Badge } from "@/components/ui/badge";
 
-import { SimpleTooltip } from "@/components/ui/tooltip";
-import { useMemo } from "react";
+import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { useRefreshClassQueries } from "../use-refresh-class-queries";
+import { useState, useMemo, useEffect } from "react";
 
 import {
+  AsideNavigation,
   AsideBody,
   AsideClampedText,
   AsideContainer,
   AsideDescription,
-  AsideDetailRow,
+  AsideFact,
+  AsideFacts,
   AsideHeader,
-  AsideListField,
   AsideLoadError,
-  AsideLocationRow,
+  AsideLocationFact,
+  AsidePeople,
   AsideSection,
-  AsideSectionLabel,
   AsideTitle,
 } from "@/components/aside";
 import { useClassesPage } from "@/components/classes/list/class-list-view";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { SkeletonAside } from "@/components/ui/skeleton";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
 import {
   formatCompressedDateList,
@@ -29,18 +49,13 @@ import {
   weekdayLabel,
 } from "@/lib/schedule-fmt";
 import { clientApi } from "@/trpc/client";
-import { BarChart3, SquarePen } from "lucide-react";
-import Link from "next/link";
-import React from "react";
-import { TypographyTitle } from "../../ui/typography";
-import { DeleteClassButton } from "../primitives/delete-class-button";
+
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";
-import { UserList } from "@/components/users/user-list";
-import { SkeletonAside } from "@/components/ui/skeleton";
 
 export function ClassDetailsAside() {
-  const { selectedClassId, closeAside } = useClassesPage();
+  const { selectedClassId, closeAside, openAsideFor, orderedIds } =
+    useClassesPage();
 
   const {
     data: classData,
@@ -82,164 +97,268 @@ export function ClassDetailsAside() {
     return <SkeletonAside />;
   }
 
+  const levels =
+    classData.lowerLevel == null || classData.upperLevel == null
+      ? null
+      : classData.lowerLevel === classData.upperLevel
+        ? String(classData.lowerLevel)
+        : `${classData.lowerLevel}–${classData.upperLevel}`;
+
   return (
     <AsideContainer key={classData.id}>
       <AsideHeader
-        status={
-          <Badge
-            variant="colored"
-            color={classData.published ? "success" : "muted"}
-          >
-            {classData.published ? "Published" : "Draft"}
-          </Badge>
+        tools={
+          <ClassTools
+            id={classData.id}
+            name={classData.name}
+            published={classData.published}
+            hasSchedules={scheduleViews.length > 0}
+            onDelete={closeAside}
+          />
         }
-        actions={
-          <>
-            {!classData.published && (
-              <SimpleTooltip
-                content={scheduleViews.length ? "Publish class" : undefined}
-              >
-                <PublishClassButton
-                  size="icon-sm"
-                  variant="ghost-muted"
-                  classId={classData.id}
-                  hasSchedules={scheduleViews.length > 0}
-                />
-              </SimpleTooltip>
-            )}
-            <WithPermission
-              permissions={{ permission: { classes: ["prefer"] } }}
+        nav={
+          <AsideNavigation
+            ids={orderedIds ?? []}
+            selected={classData.id}
+            onSelect={openAsideFor}
+          />
+        }
+        status={
+          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
+            <Badge
+              variant="compact"
+              color={classData.published ? "success" : "muted"}
             >
-              <StarClassButton size="icon-sm" classId={classData.id} />
-            </WithPermission>
-            <WithPermission
-              permissions={{ permission: { classes: ["create"] } }}
-            >
-              <SimpleTooltip content="Edit class">
-                <Button
-                  variant="ghost-muted"
-                  size="icon-sm"
-                  render={
-                    <Link
-                      href={{
-                        pathname: "/classes/edit",
-                        query: { class: classData.id },
-                      }}
-                    />
-                  }
-                >
-                  <SquarePen />
-                  <span className="sr-only">Edit</span>
-                </Button>
-              </SimpleTooltip>
-            </WithPermission>
-            <SimpleTooltip content="Delete class">
-              <DeleteClassButton
-                size="icon-sm"
-                classId={classData.id}
-                classLabel={classData.name}
-                onSuccess={() => closeAside()}
-              />
-            </SimpleTooltip>
-          </>
+              {classData.published ? "Published" : "Draft"}
+            </Badge>
+          </WithPermission>
         }
       >
         <AsideTitle>{classData.name}</AsideTitle>
         <AsideDescription>
-          {classData.category}
-          {classData.subcategory && " · "}
-          {classData.subcategory}
+          {[classData.category, classData.subcategory]
+            .filter(Boolean)
+            .join(" · ")}
         </AsideDescription>
       </AsideHeader>
 
       <AsideBody>
-        <AsideSection className="gap-3">
-          {classData.lowerLevel != null && classData.upperLevel != null && (
-            <AsideDetailRow icon={BarChart3} label="Level">
-              {classData.lowerLevel === classData.upperLevel
-                ? `Level ${classData.lowerLevel}`
-                : `Levels ${classData.lowerLevel}–${classData.upperLevel}`}
-            </AsideDetailRow>
-          )}
-          <AsideLocationRow
+        <AsideFacts>
+          {levels && <AsideFact label="Level">{levels}</AsideFact>}
+          <AsideLocationFact
             location={classData.location}
             locationType={classData.locationType}
           />
-        </AsideSection>
-
-        <Separator />
-
-        <AsideSection className="gap-2">
-          <AsideSectionLabel>About</AsideSectionLabel>
-          <AsideClampedText text={classData.description} />
-        </AsideSection>
-
-        <Separator />
-
-        <AsideSection className="gap-3">
-          <AsideSectionLabel count={scheduleViews.length}>
-            Schedule
-          </AsideSectionLabel>
+        </AsideFacts>
+        <AsideSection title="Schedule" count={scheduleViews.length}>
           {!scheduleViews.length && (
             <p className="text-muted-foreground">No schedules yet</p>
           )}
-          {scheduleViews.map(
-            (
-              { id, time, dates, frequency, instructors, volunteers },
-              index,
-            ) => (
-              <React.Fragment key={id}>
-                {index > 0 && <Separator className="my-2" />}
-
-                <section className="space-y-1">
-                  <div className="mb-2 space-y-0.5">
-                    <TypographyTitle className="block">{dates}</TypographyTitle>
-                    <p className="text-sm text-muted-foreground">
-                      {[frequency, time].filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
-
-                  <AsideListField
-                    label="Instructors"
-                    meta={
-                      instructors.length > 0 && (
-                        <span className="text-sm tabular-nums text-muted-foreground">
-                          {instructors.length}
-                        </span>
-                      )
-                    }
-                  >
-                    <UserList
-                      users={instructors}
-                      emptyLabel="No instructors assigned"
-                    />
-                  </AsideListField>
-
-                  <WithPermission
-                    permissions={{ permission: { classes: ["update"] } }}
-                  >
-                    <AsideListField
-                      label="Volunteers"
-                      meta={
-                        volunteers.length > 0 && (
-                          <span className="text-sm tabular-nums text-muted-foreground">
-                            {volunteers.length}
-                          </span>
-                        )
-                      }
-                    >
-                      <UserList
-                        users={volunteers}
-                        emptyLabel="No volunteers assigned"
+          {scheduleViews.length > 0 && (
+            <ul className="flex flex-col gap-6">
+              {scheduleViews.map(
+                ({ id, time, dates, frequency, instructors, volunteers }) => (
+                  <li key={id} className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-4 leading-5">
+                      <h4 className="font-display font-semibold">{dates}</h4>
+                      <span className="shrink-0 text-muted-foreground">
+                        {[frequency, time].filter(Boolean).join(" · ")}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-4">
+                      <AsidePeople
+                        label="Instructors"
+                        users={instructors}
+                        emptyLabel="No instructors assigned"
                       />
-                    </AsideListField>
-                  </WithPermission>
-                </section>
-              </React.Fragment>
-            ),
+                      <WithPermission
+                        permissions={{ permission: { classes: ["update"] } }}
+                      >
+                        <AsidePeople
+                          label="Volunteers"
+                          users={volunteers}
+                          emptyLabel="No volunteers assigned"
+                        />
+                      </WithPermission>
+                    </div>
+                  </li>
+                ),
+              )}
+            </ul>
           )}
+        </AsideSection>
+        <AsideSection title="About" className="gap-2">
+          <AsideClampedText text={classData.description} />
         </AsideSection>
       </AsideBody>
     </AsideContainer>
+  );
+}
+
+function ClassTools({
+  id,
+  name,
+  published,
+  hasSchedules,
+  onDelete,
+}: {
+  id: string;
+  name: string;
+  published: boolean;
+  hasSchedules: boolean;
+  onDelete: () => void;
+}) {
+  const [justPublished, setJustPublished] = useState(false);
+  useEffect(() => {
+    if (!justPublished) return;
+    const timer = setTimeout(() => setJustPublished(false), 1100);
+    return () => clearTimeout(timer);
+  }, [justPublished]);
+  const [deleting, setDeleting] = useState(false);
+  const refresh = useRefreshClassQueries();
+  const remove = clientApi.class.delete.useMutation({
+    onSuccess: async () => {
+      setDeleting(false);
+      onDelete();
+      toast.success("Class deleted");
+      await refresh();
+    },
+  });
+  const edit = (
+    <Link href={{ pathname: "/classes/edit", query: { class: id } }} />
+  );
+  async function copy() {
+    const url = new URL("/classes", window.location.origin);
+    url.searchParams.set("classId", id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Unable to copy link");
+    }
+  }
+  return (
+    <>
+      <WithPermission permissions={{ permission: { classes: ["prefer"] } }}>
+        <StarClassButton size="icon-sm" classId={id} />
+      </WithPermission>
+      {published && !justPublished ? (
+        <>
+          <SimpleTooltip content="Copy link">
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Copy link"
+              onClick={copy}
+            >
+              <Link2 />
+            </Button>
+          </SimpleTooltip>
+          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
+            <SimpleTooltip content="Edit class">
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label="Edit class"
+                render={edit}
+              >
+                <SquarePen />
+              </Button>
+            </SimpleTooltip>
+          </WithPermission>
+          <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
+            <SimpleTooltip content="Delete class">
+              <Button
+                variant="ghost-destructive"
+                size="icon-sm"
+                aria-label="Delete class"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 />
+              </Button>
+            </SimpleTooltip>
+          </WithPermission>
+        </>
+      ) : (
+        <>
+          {(["sm", "icon-sm"] as const).map((size) => (
+            <SimpleTooltip
+              key={size}
+              content={hasSchedules ? "Publish" : undefined}
+            >
+              <PublishClassButton
+                size={size}
+                className={
+                  size === "sm" ? "hidden @sm:inline-flex" : "@sm:hidden"
+                }
+                classId={id}
+                hasSchedules={hasSchedules}
+                published={justPublished}
+                onSuccess={() => setJustPublished(true)}
+              />
+            </SimpleTooltip>
+          ))}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost-muted"
+                  size="icon-sm"
+                  aria-label="More actions"
+                />
+              }
+            >
+              <Ellipsis />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <WithPermission
+                permissions={{ permission: { classes: ["update"] } }}
+              >
+                <DropdownMenuItem render={edit}>
+                  <SquarePen />
+                  Edit class
+                </DropdownMenuItem>
+              </WithPermission>
+              <DropdownMenuItem onClick={copy}>
+                <Link2 />
+                Copy link
+              </DropdownMenuItem>
+              <WithPermission
+                permissions={{ permission: { classes: ["delete"] } }}
+              >
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 />
+                  Delete class
+                </DropdownMenuItem>
+              </WithPermission>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      )}
+      <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
+        <AlertDialog open={deleting} onOpenChange={setDeleting}>
+          <AlertDialogContent>
+            <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes the class and all of its shifts.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep class</AlertDialogCancel>
+              <Button
+                variant="destructive"
+                pending={remove.isPending}
+                onClick={() => remove.mutate({ classId: id })}
+              >
+                Delete class
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </WithPermission>
+    </>
   );
 }

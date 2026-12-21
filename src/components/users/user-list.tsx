@@ -16,36 +16,41 @@ export function UserList({
   emptyLabel?: string;
 }) {
   if (!users.length) {
-    return <span className="text-muted-foreground">{emptyLabel}</span>;
+    return (
+      // Matches the height of an avatar row so labels stay centred.
+      <span className="flex h-10 items-center font-normal text-muted-foreground">
+        {emptyLabel}
+      </span>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-3">
       {users.map((user) => (
-        <div key={user.id} className="inline-flex items-center gap-2.5">
+        <li key={user.id} className="flex min-w-0 items-center gap-3">
           <UserAvatar
             size="md"
             shape="lg"
             src={user.image}
             fallbackText={user.fullName}
           />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium leading-none mb-0.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm leading-5 font-medium">
               {user.fullName}
             </div>
             {user.email && (
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-xs font-normal text-muted-foreground">
                 {user.email}
               </div>
             )}
             {user.subtitle && (
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-xs font-normal text-muted-foreground">
                 {user.subtitle}
               </div>
             )}
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

@@ -271,13 +271,41 @@ function PageLayoutAside({
   side?: "right" | "left";
   ariaLabel?: string;
 }) {
-  const { isOpen } = usePageLayout();
+  const { isOpen, setOpen } = usePageLayout();
+  const panel = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const trigger = document.activeElement;
+    const aside = panel.current;
+    aside?.focus({ preventScroll: true });
+    return () => {
+      if (
+        trigger instanceof HTMLElement &&
+        trigger.isConnected &&
+        (document.activeElement === document.body ||
+          aside?.contains(document.activeElement))
+      )
+        trigger.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   const closedTransform =
     side === "right" ? "translate-x-full" : "-translate-x-full";
 
   return (
     <aside
+      ref={panel}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Escape" &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
       role="complementary"
       aria-hidden={!isOpen}
       inert={!isOpen}

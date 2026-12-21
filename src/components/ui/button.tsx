@@ -26,6 +26,8 @@ const buttonVariants = cva(
           "not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground dark:not-data-disabled:hover:bg-accent/50",
         "ghost-muted":
           "text-muted-foreground not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground",
+        "ghost-destructive":
+          "text-destructive not-data-disabled:hover:bg-destructive/10 not-data-disabled:hover:text-destructive dark:not-data-disabled:hover:bg-destructive/20",
         "outline-primary":
           "border border-primary bg-background shadow-xs not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground",
         sidebar:

@@ -1,15 +1,15 @@
 "use client";
 
 import {
+  ArrowUpRight,
   Check,
   Copy,
-  Link2,
-  MapPin,
+  ChevronLeft,
+  ChevronRight,
   Navigation,
-  Video,
   X,
-  type LucideIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,28 +20,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { UserList, type UserListItem } from "@/components/users/user-list";
 import { cn } from "@/lib/utils";
+import {
+  AppleMapsIcon,
+  GoogleMapsIcon,
+  OpenStreetMapIcon,
+  WazeIcon,
+} from "./map-app-icons";
 import { usePageAside } from "./page-layout";
-import { TypographyTitle } from "./ui/typography";
 
+// The header stays pinned. Only the body scrolls, so the divider follows
+// the scroll position without tracking layout measurements.
 const AsideContext = React.createContext<{
   isScrolled: boolean;
-  setIsScrolled: (scrolled: boolean) => void;
+  setIsScrolled: (value: boolean) => void;
 } | null>(null);
-
 function AsideContainer({
   className,
   children,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   const [isScrolled, setIsScrolled] = React.useState(false);
-  const context = React.useMemo(
-    () => ({ isScrolled, setIsScrolled }),
-    [isScrolled],
-  );
-
   return (
-    <AsideContext.Provider value={context}>
+    <AsideContext.Provider value={{ isScrolled, setIsScrolled }}>
       <div
         data-slot="aside-container"
         className={cn(
@@ -56,16 +58,57 @@ function AsideContainer({
   );
 }
 
+function AsideNavigation({
+  ids,
+  selected,
+  onSelect,
+}: {
+  ids: readonly string[];
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const index = ids.indexOf(selected);
+  if (index < 0) return null;
+  return (
+    <>
+      {[-1, 1].map((offset) => {
+        const id = ids[index + offset];
+        const label = offset < 0 ? "Previous" : "Next";
+        return (
+          <SimpleTooltip key={offset} content={label}>
+            <Button
+              aria-label={label}
+              variant="ghost-muted"
+              size="icon-sm"
+              disabled={!id}
+              onClick={() => id && onSelect(id)}
+            >
+              {offset < 0 ? <ChevronLeft /> : <ChevronRight />}
+            </Button>
+          </SimpleTooltip>
+        );
+      })}
+    </>
+  );
+}
+
 function AsideLoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <AsideContainer>
       <AsideHeader>
         <AsideTitle>Unable to load details</AsideTitle>
+        <AsideDescription>
+          Something went wrong while loading this item.
+        </AsideDescription>
       </AsideHeader>
       <AsideBody>
-        <Button variant="outline" onClick={onRetry}>
-          Try again
-        </Button>
+        <AsideSection>
+          <div>
+            <Button variant="outline" onClick={onRetry}>
+              Try again
+            </Button>
+          </div>
+        </AsideSection>
       </AsideBody>
     </AsideContainer>
   );
@@ -73,27 +116,34 @@ function AsideLoadError({ onRetry }: { onRetry: () => void }) {
 
 function AsideHeader({
   status,
-  actions,
+  tools,
+  summary,
+  nav,
   children,
   hideClose,
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & {
+  /** A status badge, shown at the leading edge of the toolbar. */
   status?: React.ReactNode;
-  actions?: React.ReactNode;
+  tools?: React.ReactNode;
+  summary?: React.ReactNode;
+  /** Previous/next controls, shown beside the close button. */
+  nav?: React.ReactNode;
   hideClose?: boolean;
 }) {
   const asideContext = React.useContext(AsideContext);
   const isScrolled = asideContext?.isScrolled ?? false;
-  const showToolbar = Boolean(status) || Boolean(actions) || !hideClose;
+  const showToolbar =
+    Boolean(status) || Boolean(nav) || Boolean(tools) || !hideClose;
 
   return (
     <div
       data-slot="aside-header"
       data-scrolled={isScrolled}
       className={cn(
-        "relative z-10 shrink-0 bg-background px-5 py-5 transition-shadow duration-150 after:pointer-events-none after:absolute after:right-5 after:bottom-0 after:left-5 after:h-px after:bg-border after:transition-[left,right] after:duration-150",
-        isScrolled && "shadow-bottom after:inset-x-0",
+        "@container relative z-10 flex max-h-[65dvh] shrink-0 flex-col gap-3 overflow-y-auto bg-background px-6 pt-4 transition-shadow duration-150",
+        isScrolled && "shadow-bottom",
         className,
       )}
       {...props}
@@ -101,28 +151,34 @@ function AsideHeader({
       {showToolbar && (
         <div
           data-slot="aside-toolbar"
-          className="mb-3 flex flex-wrap items-center justify-between gap-2"
+          className="flex min-h-8 shrink-0 flex-wrap items-center gap-2"
         >
           {status}
-          <div className="ml-auto flex items-center gap-2">
-            <div
-              className={cn(
-                "flex flex-wrap items-center gap-0.5 empty:hidden",
-                !hideClose && "border-r pr-2",
+          <div className="-mr-2 ml-auto flex items-center gap-0.5">
+            {/* Tools and nav may render nothing for this viewer; the divider
+                belongs to their group so it disappears with them. */}
+            <div className="hidden items-center gap-0.5 has-[button]:flex">
+              {tools}
+              {nav}
+              {!hideClose && (
+                <span aria-hidden className="mx-1.5 h-4 w-px bg-border" />
               )}
-            >
-              {actions}
             </div>
             {!hideClose && <AsideClose />}
           </div>
         </div>
       )}
-      <div
-        data-slot="aside-heading"
-        className="max-h-[35dvh] space-y-1.5 overflow-y-auto"
-      >
+      <div data-slot="aside-heading" className="flex shrink-0 flex-col gap-1">
         {children}
       </div>
+      {summary}
+      <div
+        aria-hidden
+        className={cn(
+          "mt-1 h-px shrink-0 bg-border transition-[margin] duration-200",
+          isScrolled && "-mx-6",
+        )}
+      />
     </div>
   );
 }
@@ -132,9 +188,12 @@ function AsideTitle({
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <TypographyTitle
+    <h2
       data-slot="aside-title"
-      className={cn("inline-block", className)}
+      className={cn(
+        "font-display text-lg leading-7 font-semibold tracking-tight text-balance",
+        className,
+      )}
       {...props}
     />
   );
@@ -147,7 +206,7 @@ function AsideDescription({
   return (
     <p
       data-slot="aside-description"
-      className={cn("text-muted-foreground", className)}
+      className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />
   );
@@ -184,7 +243,7 @@ function AsideBody({
     <div
       data-slot="aside-body"
       className={cn(
-        "min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-5 pb-8",
+        "flex min-h-0 flex-1 flex-col gap-10 overflow-y-auto overscroll-contain px-6 pt-4 pb-8 text-sm",
         className,
       )}
       onScroll={(event) => {
@@ -196,194 +255,117 @@ function AsideBody({
   );
 }
 
+/** A body section: a quiet heading, then its content. */
 function AsideSection({
+  title,
+  count,
+  trailing,
   className,
+  children,
   ...props
-}: React.HTMLAttributes<HTMLElement>) {
+}: Omit<React.HTMLAttributes<HTMLElement>, "title"> & {
+  title?: React.ReactNode;
+  count?: number;
+  /** A small control aligned with the heading, such as Share. */
+  trailing?: React.ReactNode;
+}) {
   return (
     <section
       data-slot="aside-section"
-      className={cn("flex flex-col gap-4", className)}
-      {...props}
-    />
-  );
-}
-
-function AsideSectionHeader({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLElement>) {
-  return (
-    <div
-      data-slot="aside-section-header"
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
-  );
-}
-
-function AsideSectionTitle({ ...props }: React.HTMLAttributes<HTMLElement>) {
-  return <TypographyTitle data-slot="aside-section-title" {...props} />;
-}
-
-function AsideSectionContent({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLElement>) {
-  return (
-    <div
-      data-slot="aside-section-content"
-      className={cn("space-y-3", className)}
-      {...props}
-    />
-  );
-}
-
-function AsideField({
-  className,
-  inline = true,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  inline?: boolean;
-}) {
-  return (
-    <div
-      data-slot="aside-field"
-      data-inline={inline}
-      className={cn(
-        "grid gap-x-3 gap-y-1.5",
-        inline
-          ? "[grid-template-columns:min(36%,7.5rem)_minmax(0,1fr)]"
-          : "grid-cols-1",
-        className,
-      )}
+      className={cn("flex flex-col gap-3", className)}
       {...props}
     >
+      {title && (
+        <div className="flex items-center gap-2">
+          <h3 className="font-display font-semibold text-muted-foreground">
+            {title}
+          </h3>
+          {!!count && (
+            <span className="text-muted-foreground tabular-nums">{count}</span>
+          )}
+          {trailing && (
+            <div className="ml-auto flex items-center">{trailing}</div>
+          )}
+        </div>
+      )}
       {children}
-    </div>
+    </section>
   );
 }
 
-function AsideFieldLabel({
+/** Fact rows include 8px of vertical padding. Keep section gaps at 40px. */
+function AsideFacts({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <h3
-      data-slot="aside-field-label"
-      className={cn("self-start text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-function AsideFieldContent({
-  className,
-  full = false,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & { full?: boolean }) {
-  return (
     <div
-      data-slot="aside-field-content"
-      data-full={full}
-      className={cn(
-        "flex min-w-0 flex-col justify-center gap-1",
-        full && "col-span-2",
-        className,
-      )}
+      data-slot="aside-facts"
+      className={cn("-mb-2 flex flex-col gap-1", className)}
       {...props}
     />
   );
 }
 
-function AsideSectionLabel({
-  className,
-  count,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLHeadingElement> & { count?: number }) {
-  return (
-    <h3
-      data-slot="aside-section-label"
-      className={cn(
-        "flex items-center gap-2 text-sm font-medium text-muted-foreground",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      {!!count && (
-        <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">
-          {count}
-        </span>
-      )}
-    </h3>
-  );
-}
-
-function AsideListField({
+function AsideFact({
   label,
-  meta,
+  detail,
   trailing,
-  className,
   children,
-  ...props
-}: Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
-  label: React.ReactNode;
-  meta?: React.ReactNode;
+}: {
+  label: string;
+  detail?: React.ReactNode;
+  /** Compact icon buttons that act on the fact, such as Copy. */
   trailing?: React.ReactNode;
-  children?: React.ReactNode;
+  children: React.ReactNode;
 }) {
   return (
-    <div
-      data-slot="aside-list-field"
-      className={cn(
-        "-mx-2.5 space-y-2 rounded-lg px-2.5 py-2 outline-none",
-        className,
-      )}
-      {...props}
-    >
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <AsideFieldLabel className="self-auto">{label}</AsideFieldLabel>
-          {meta}
-        </div>
-        {trailing}
+    <div data-slot="aside-fact" className="flex min-h-9 gap-3">
+      <span className="w-24 shrink-0 py-2 text-muted-foreground">{label}</span>
+      <div className="min-w-0 flex-1 py-2">
+        <div className="leading-5 font-medium">{children}</div>
+        {detail && (
+          <div className="leading-5 text-muted-foreground">{detail}</div>
+        )}
       </div>
-      {children}
+      {trailing && (
+        <div className="-mr-2 flex shrink-0 items-center self-start">
+          {trailing}
+        </div>
+      )}
     </div>
   );
 }
 
-function AsideDetailRow({
-  icon: Icon,
+function AsidePeople({
   label,
-  trailing,
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  icon: LucideIcon;
-  label: string;
-  trailing?: React.ReactNode;
+  users,
+  emptyLabel,
+}: {
+  label?: string;
+  users: UserListItem[];
+  emptyLabel: string;
 }) {
+  if (!label) return <UserList users={users} emptyLabel={emptyLabel} />;
   return (
-    <div
-      data-slot="aside-detail-row"
-      className={cn("flex items-start gap-3", className)}
-      {...props}
-    >
-      <span className="flex h-6 shrink-0 items-center">
-        <Icon aria-hidden className="size-4 text-muted-foreground" />
-      </span>
-      <span className="sr-only">{label}: </span>
-      <div className="min-w-0 flex-1 leading-6">{children}</div>
-      {trailing && (
-        <div className="-mr-2 flex shrink-0 items-center self-center">
-          {trailing}
-        </div>
-      )}
+    <div data-slot="aside-people" className="flex flex-col gap-2">
+      <h4 className="flex gap-1.5 text-xs font-medium text-muted-foreground">
+        {label}
+        {users.length > 0 && (
+          <span className="tabular-nums">{users.length}</span>
+        )}
+      </h4>
+      <UserList users={users} emptyLabel={emptyLabel} />
+    </div>
+  );
+}
+
+/** A full-width labelled block of prose, used for long free-text fields. */
+function AsideNote({ label, text }: { label: string; text?: string | null }) {
+  return (
+    <div data-slot="aside-note" className="flex flex-col gap-1">
+      <h4 className="text-xs font-medium text-muted-foreground">{label}</h4>
+      <AsideClampedText text={text} emptyLabel="" />
     </div>
   );
 }
@@ -406,12 +388,22 @@ const mapApps = (address: string) => {
   return [
     {
       name: "Google Maps",
+      icon: GoogleMapsIcon,
       href: `https://www.google.com/maps/dir/?api=1&destination=${q}`,
     },
-    { name: "Apple Maps", href: `https://maps.apple.com/?daddr=${q}` },
-    { name: "Waze", href: `https://waze.com/ul?q=${q}&navigate=yes` },
+    {
+      name: "Apple Maps",
+      icon: AppleMapsIcon,
+      href: `https://maps.apple.com/?daddr=${q}`,
+    },
+    {
+      name: "Waze",
+      icon: WazeIcon,
+      href: `https://waze.com/ul?q=${q}&navigate=yes`,
+    },
     {
       name: "OpenStreetMap",
+      icon: OpenStreetMapIcon,
       href: `https://www.openstreetmap.org/directions?to=${q}`,
     },
   ];
@@ -435,15 +427,19 @@ function CopyIconButton({ value, label }: { value: string; label: string }) {
         aria-label={copied ? "Copied" : label}
         onClick={() => {
           const clipboard = navigator.clipboard;
-          if (!clipboard) return;
+          if (!clipboard) {
+            toast.error("Clipboard unavailable");
+            return;
+          }
           void clipboard
             .writeText(value)
             .then(() => {
+              toast.success("Copied to clipboard");
               setCopied(true);
               if (timeoutRef.current) clearTimeout(timeoutRef.current);
               timeoutRef.current = setTimeout(() => setCopied(false), 1500);
             })
-            .catch(() => {});
+            .catch(() => toast.error("Unable to copy"));
         }}
       >
         {copied ? <Check /> : <Copy />}
@@ -469,11 +465,12 @@ function DirectionsMenu({ address }: { address: string }) {
         </DropdownMenuTrigger>
       </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
-        {mapApps(address).map(({ name, href }) => (
+        {mapApps(address).map(({ name, icon: Icon, href }) => (
           <DropdownMenuItem
             key={name}
             render={<a href={href} target="_blank" rel="noopener noreferrer" />}
           >
+            <Icon className="text-muted-foreground" />
             {name}
           </DropdownMenuItem>
         ))}
@@ -482,7 +479,7 @@ function DirectionsMenu({ address }: { address: string }) {
   );
 }
 
-function AsideLocationRow({
+function AsideLocationFact({
   location,
   locationType,
 }: {
@@ -493,18 +490,22 @@ function AsideLocationRow({
 
   if (!trimmed) {
     return (
-      <AsideDetailRow icon={MapPin} label="Location">
-        <span className="text-muted-foreground">No location set</span>
-      </AsideDetailRow>
+      <AsideFact label="Location" detail="Location to be confirmed">
+        No location set
+      </AsideFact>
     );
   }
 
   // Only http(s) links are rendered as hrefs; anything else stays plain text.
   if (locationType === "MeetingLink" && isWebUrl(trimmed)) {
     return (
-      <AsideDetailRow
-        icon={Link2}
+      <AsideFact
         label="Location"
+        detail={
+          <SimpleTooltip content={trimmed}>
+            <span className="block truncate">{hostnameOf(trimmed)}</span>
+          </SimpleTooltip>
+        }
         trailing={
           <>
             <SimpleTooltip content="Join online class">
@@ -516,26 +517,20 @@ function AsideLocationRow({
                   <a href={trimmed} target="_blank" rel="noopener noreferrer" />
                 }
               >
-                <Video />
+                <ArrowUpRight />
               </Button>
             </SimpleTooltip>
             <CopyIconButton value={trimmed} label="Copy meeting link" />
           </>
         }
       >
-        <span className="block leading-6">Online class</span>
-        <SimpleTooltip content={trimmed}>
-          <span className="block truncate text-sm text-muted-foreground">
-            {hostnameOf(trimmed)}
-          </span>
-        </SimpleTooltip>
-      </AsideDetailRow>
+        Online
+      </AsideFact>
     );
   }
 
   return (
-    <AsideDetailRow
-      icon={MapPin}
+    <AsideFact
       label="Location"
       trailing={
         <>
@@ -554,14 +549,14 @@ function AsideLocationRow({
       <SimpleTooltip content={trimmed}>
         <span className="line-clamp-2 wrap-break-word">{trimmed}</span>
       </SimpleTooltip>
-    </AsideDetailRow>
+    </AsideFact>
   );
 }
 
 function AsideClampedText({
   text,
   emptyLabel = "No description",
-  maxChars = 220,
+  maxChars = 120,
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & {
@@ -572,17 +567,26 @@ function AsideClampedText({
   const [expanded, setExpanded] = React.useState(false);
   const trimmed = text?.trim();
   if (!trimmed) {
-    return <p className="text-muted-foreground">{emptyLabel}</p>;
+    return emptyLabel ? (
+      <p className="text-muted-foreground">{emptyLabel}</p>
+    ) : null;
   }
 
   const isLong = trimmed.length > maxChars;
   return (
     <div
       data-slot="aside-clamped-text"
-      className={cn("space-y-1", className)}
+      className={cn("flex flex-col items-start gap-1.5", className)}
       {...props}
     >
-      <p className={cn(isLong && !expanded && "line-clamp-4")}>{trimmed}</p>
+      <p
+        className={cn(
+          "leading-6 whitespace-pre-line",
+          isLong && !expanded && "line-clamp-2",
+        )}
+      >
+        {trimmed}
+      </p>
       {isLong && (
         <Button
           type="button"
@@ -597,41 +601,20 @@ function AsideClampedText({
   );
 }
 
-function AsideFooter({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      data-slot="aside-footer"
-      className={cn(
-        "mx-5 flex flex-wrap items-center justify-end gap-2 border-t py-3 empty:hidden",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
+  AsideNavigation,
   AsideBody,
   AsideClampedText,
   AsideClose,
   AsideContainer,
   AsideDescription,
-  AsideDetailRow,
-  AsideField,
-  AsideFieldContent,
-  AsideFieldLabel,
-  AsideFooter,
   AsideHeader,
-  AsideListField,
   AsideLoadError,
-  AsideLocationRow,
+  AsideFact,
+  AsideFacts,
+  AsideLocationFact,
+  AsideNote,
+  AsidePeople,
   AsideSection,
-  AsideSectionContent,
-  AsideSectionHeader,
-  AsideSectionLabel,
-  AsideSectionTitle,
   AsideTitle,
 };

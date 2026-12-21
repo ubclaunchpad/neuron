@@ -1,14 +1,9 @@
 import {
   AsideBody,
   AsideContainer,
-  AsideField,
-  AsideFieldContent,
-  AsideFieldLabel,
   AsideHeader,
   AsideSection,
-  AsideSectionContent,
 } from "@/components/aside";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import React from "react";
 
@@ -132,72 +127,23 @@ function UserListSkeleton({ count = 3 }: { count?: number }) {
 
 function SkeletonAside() {
   return (
-    <AsideContainer>
-      <AsideHeader>
-        <Skeleton className="h-5 w-2/5" />
-        <Skeleton className="h-5 w-1/3" />
+    <AsideContainer aria-busy>
+      <AsideHeader status={<Skeleton className="h-5 w-20" />}>
         <Skeleton className="h-7 w-3/5" />
+        <Skeleton className="h-5 w-1/3" />
       </AsideHeader>
 
       <AsideBody>
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
-        </AsideSection>
-
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField inline={false}>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-1/3" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
-        </AsideSection>
-
-        <Separator />
-
-        <div className="flex gap-2">
-          <Skeleton className="w-24 h-9" />
-          <Skeleton className="w-24 h-9" />
-        </div>
+        {[3, 2].map((rows, section) => (
+          <AsideSection key={section} title={<Skeleton className="h-4 w-16" />}>
+            {Array.from({ length: rows }, (_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-4 w-30 shrink-0" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
+            ))}
+          </AsideSection>
+        ))}
       </AsideBody>
     </AsideContainer>
   );

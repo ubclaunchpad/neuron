@@ -1,39 +1,39 @@
 "use client";
 
+import { CalendarCheck, ChevronLeft, ChevronRight } from "lucide-react";
+
 import {
   AsideBody,
-  AsideClampedText,
   AsideContainer,
   AsideDescription,
-  AsideField,
-  AsideFieldContent,
-  AsideFieldLabel,
-  AsideFooter,
   AsideHeader,
-  AsideListField,
   AsideLoadError,
-  AsideLocationRow,
+  AsideNote,
   AsideSection,
   AsideTitle,
 } from "@/components/aside";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { WithPermission } from "@/components/utils/with-permission";
-import { CoverageRequestCategory, CoverageStatus } from "@/models/api/coverage";
-import { useAuth } from "@/providers/client-auth-provider";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCoveragePage } from "./coverage-page-context";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
-import { UserList } from "@/components/users/user-list";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatTimeRange } from "@/lib/date-format";
-import { clientApi } from "@/trpc/client";
 import { SkeletonAside } from "@/components/ui/skeleton";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { WithPermission } from "@/components/utils/with-permission";
+import {
+  CoverageTimeline,
+  ShiftFacts,
+  ShiftRoster,
+} from "@/components/schedule/detail-roster";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { CoverageRequestCategory, CoverageStatus } from "@/models/api/coverage";
+import { useAuth } from "@/providers/client-auth-provider";
+import { clientApi } from "@/trpc/client";
+import { useCoveragePage } from "./coverage-page-context";
 
 export function CoverageAside() {
   const { selectedCoverageId, goToNext, goToPrev, hasNext, hasPrev } =
     useCoveragePage();
+  const now = useCurrentTime();
   const { user } = useAuth();
 
   const {
@@ -56,205 +56,154 @@ export function CoverageAside() {
     return <SkeletonAside />;
   }
 
-  const shiftDate = formatDate(coverageRequestData.shift.startAt);
-  const shiftTimeRange = formatTimeRange(
-    coverageRequestData.shift.startAt,
-    coverageRequestData.shift.endAt,
-  );
-  const requestedOn = formatDate(coverageRequestData.requestedAt);
-
-  const instructors = coverageRequestData.shift.instructors;
-  const requestingVolunteer = coverageRequestData.requestingVolunteer;
-  const volunteers = coverageRequestData.shift.volunteers;
+  const request = coverageRequestData;
+  const { shift, requestingVolunteer } = request;
+  const isOwnRequest = user?.id === requestingVolunteer.id;
+  const started = now.epochMilliseconds >= shift.startAt.epochMilliseconds;
+  const expired = request.status === "open" && (started || shift.canceled);
+  const hasDetails = "details" in request && request.details !== "";
+  const hasComments = "comments" in request && !!request.comments;
 
   return (
-    <AsideContainer key={coverageRequestData.id}>
+    <AsideContainer key={request.id}>
       <AsideHeader
         status={
           <Badge
-            variant="colored"
+            variant="compact"
             color={
-              coverageRequestData.status === CoverageStatus.resolved
-                ? "success"
-                : coverageRequestData.status === CoverageStatus.open
-                  ? "info"
-                  : "muted"
+              expired
+                ? "muted"
+                : request.status === CoverageStatus.resolved
+                  ? "success"
+                  : request.status === CoverageStatus.open
+                    ? "info"
+                    : "muted"
             }
           >
-            {coverageRequestData.status === CoverageStatus.open
-              ? "Open"
-              : coverageRequestData.status === CoverageStatus.resolved
-                ? "Fulfilled"
-                : "Withdrawn"}
+            {expired
+              ? shift.canceled
+                ? "Cancelled"
+                : "Not covered"
+              : request.status === CoverageStatus.open
+                ? "Open"
+                : request.status === CoverageStatus.resolved
+                  ? "Fulfilled"
+                  : "Withdrawn"}
           </Badge>
         }
+        nav={
+          <>
+            <SimpleTooltip content="Previous request">
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label="Previous request"
+                disabled={!hasPrev}
+                onClick={() => goToPrev()}
+              >
+                <ChevronLeft />
+              </Button>
+            </SimpleTooltip>
+            <SimpleTooltip content="Next request">
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label="Next request"
+                disabled={!hasNext}
+                onClick={() => goToNext()}
+              >
+                <ChevronRight />
+              </Button>
+            </SimpleTooltip>
+          </>
+        }
       >
-        <AsideTitle>{coverageRequestData.shift.class.name}</AsideTitle>
+        <AsideTitle>{shift.class.name}</AsideTitle>
         <AsideDescription>
-          {shiftDate} · {shiftTimeRange}
+          {[shift.class.category, shift.class.subcategory]
+            .filter(Boolean)
+            .join(" · ")}
         </AsideDescription>
       </AsideHeader>
+
       <AsideBody>
-        <AsideSection className="gap-3">
-          <AsideLocationRow
-            location={coverageRequestData.shift.class.location}
-            locationType={coverageRequestData.shift.class.locationType}
+        <ShiftFacts shift={shift} />
+        <AsideSection title="Coverage request">
+          <CoverageTimeline
+            request={{
+              ...request,
+              coveredByVolunteer: request.coveringVolunteer,
+            }}
+            started={started}
+            cancelled={!!shift.canceled}
+            reason={
+              <WithPermission
+                permissions={{ permission: { shifts: ["view-all"] } }}
+              >
+                {"category" in request && (
+                  <AsideNote
+                    label="Reason"
+                    text={CoverageRequestCategory.getName(request.category)}
+                  />
+                )}
+                {hasDetails && (
+                  <AsideNote label="Details" text={request.details} />
+                )}
+                {hasComments && (
+                  <AsideNote
+                    label="Additional comments"
+                    text={request.comments}
+                  />
+                )}
+              </WithPermission>
+            }
+            action={
+              <>
+                {!isOwnRequest &&
+                  !shift.volunteers.some((v) => v.id === user?.id) && (
+                    <WithPermission
+                      permissions={{ permission: { coverage: ["fill"] } }}
+                    >
+                      <FillCoverageButton item={request}>
+                        <CalendarCheck aria-hidden />
+                        Take shift
+                      </FillCoverageButton>
+                    </WithPermission>
+                  )}
+                {isOwnRequest && (
+                  <WithPermission
+                    permissions={{ permission: { coverage: ["request"] } }}
+                  >
+                    <WithdrawCoverageButton item={request} variant="outline" />
+                  </WithPermission>
+                )}
+              </>
+            }
           />
         </AsideSection>
-
-        <Separator />
-
-        <AsideSection className="gap-1">
-          <AsideListField
-            label={`Instructor${instructors.length === 1 ? "" : "s"}`}
-            meta={
-              instructors.length > 0 && (
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {instructors.length}
-                </span>
-              )
-            }
-          >
-            <UserList
-              users={instructors.map((instructor) => ({
-                id: instructor.id,
-                fullName: `${instructor.name} ${instructor.lastName}`,
-                email: instructor.email,
-                image: "image" in instructor ? instructor.image : null,
-              }))}
-              emptyLabel="No instructors assigned"
-            />
-          </AsideListField>
-
-          <AsideListField
-            label="Volunteers"
-            meta={
-              volunteers.length > 0 && (
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {volunteers.length}
-                </span>
-              )
-            }
-          >
-            <UserList
-              users={volunteers.map((volunteer) => ({
-                id: volunteer.id,
-                fullName: `${volunteer.name} ${volunteer.lastName}`,
-                email: volunteer.email,
-                image: "image" in volunteer ? volunteer.image : null,
-              }))}
-              emptyLabel="No volunteers assigned"
-            />
-          </AsideListField>
-        </AsideSection>
-
-        <Separator />
-
-        <AsideSection className="gap-3">
-          <AsideListField label="Requested by">
-            <UserList
-              users={[
-                {
-                  id: requestingVolunteer.id,
-                  fullName: `${requestingVolunteer.name} ${requestingVolunteer.lastName}`,
-                  email: requestingVolunteer.email,
-                  image:
-                    "image" in requestingVolunteer
-                      ? requestingVolunteer.image
-                      : null,
-                },
-              ]}
-              emptyLabel="Requesting volunteer not found"
-            />
-          </AsideListField>
-
-          <AsideField inline>
-            <AsideFieldLabel>Requested on</AsideFieldLabel>
-            <AsideFieldContent>{requestedOn}</AsideFieldContent>
-          </AsideField>
-
-          <WithPermission
-            permissions={{ permission: { shifts: ["view-all"] } }}
-          >
-            {"category" in coverageRequestData && (
-              <AsideField inline>
-                <AsideFieldLabel>Reason for Request</AsideFieldLabel>
-                <AsideFieldContent className="w-auto font-semibold">
-                  {CoverageRequestCategory.getName(
-                    coverageRequestData.category,
-                  )}
-                </AsideFieldContent>
-              </AsideField>
-            )}
-
-            {"details" in coverageRequestData &&
-              coverageRequestData.details !== "" && (
-                <AsideField inline={false}>
-                  <AsideFieldLabel>Reason Details</AsideFieldLabel>
-                  <AsideFieldContent className="w-auto">
-                    <AsideClampedText
-                      text={coverageRequestData.details}
-                      emptyLabel=""
-                    />
-                  </AsideFieldContent>
-                </AsideField>
-              )}
-
-            {"comments" in coverageRequestData &&
-              coverageRequestData.comments && (
-                <AsideField inline={false}>
-                  <AsideFieldLabel>Additional Comments</AsideFieldLabel>
-                  <AsideFieldContent className="w-auto">
-                    <AsideClampedText
-                      text={coverageRequestData.comments}
-                      emptyLabel=""
-                    />
-                  </AsideFieldContent>
-                </AsideField>
-              )}
-          </WithPermission>
-        </AsideSection>
-      </AsideBody>
-      <AsideFooter>
-        {coverageRequestData.status === CoverageStatus.open && (
-          <>
-            {user?.id !== coverageRequestData.requestingVolunteer.id && (
-              <WithPermission
-                permissions={{ permission: { coverage: ["fill"] } }}
-              >
-                <FillCoverageButton item={coverageRequestData} />
-              </WithPermission>
-            )}
-
-            {user?.id === coverageRequestData.requestingVolunteer.id && (
-              <WithPermission
-                permissions={{ permission: { coverage: ["request"] } }}
-              >
-                <WithdrawCoverageButton item={coverageRequestData} />
-              </WithPermission>
-            )}
-          </>
+        <ShiftRoster
+          instructors={shift.instructors}
+          volunteers={shift.volunteers}
+          replacement={
+            request.status === "resolved" && request.coveringVolunteer
+              ? {
+                  original: requestingVolunteer,
+                  cover: request.coveringVolunteer,
+                }
+              : undefined
+          }
+        />
+        {shift.class.description && (
+          <details>
+            <summary className="cursor-pointer font-display font-semibold text-muted-foreground">
+              About
+            </summary>
+            <p className="mt-2 whitespace-pre-line">
+              {shift.class.description}
+            </p>
+          </details>
         )}
-
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            aria-label="Previous request"
-            disabled={!hasPrev}
-            onClick={() => goToPrev()}
-          >
-            <ChevronLeft></ChevronLeft>
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="Next request"
-            disabled={!hasNext}
-            onClick={() => goToNext()}
-          >
-            <ChevronRight></ChevronRight>
-          </Button>
-        </div>
-      </AsideFooter>
+      </AsideBody>
     </AsideContainer>
   );
 }

@@ -427,6 +427,30 @@ describe("durable transactional domain events", () => {
   }
 
   describe("commit boundary", () => {
+    it("edits and clears only a cancelled shift's note without repeating the cancellation", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      const service = container.resolve("shiftService");
+      const edit = (cancelReason: string) =>
+        service.updateCancellationReason({ shiftId, cancelReason });
+      await expect(edit("Weather")).rejects.toThrow("Only cancelled shifts");
+      await service.cancelShift({ shiftId, cancelReason: "Weather" });
+      const read = async () =>
+        (await db.select().from(shift).where(eq(shift.id, shiftId)))[0];
+      const original = await read();
+      const notify = vi.spyOn(
+        container.resolve("notificationEventService"),
+        "notifyShiftCancelled",
+      );
+      await edit("  Snow closure  ");
+      expect(await read()).toEqual({
+        ...original,
+        cancelReason: "Snow closure",
+      });
+      await edit("  ");
+      expect(await read()).toEqual({ ...original, cancelReason: null });
+      expect(notify).not.toHaveBeenCalled();
+    });
+
     it("rolls back shift cancellation if notification enqueue fails, then succeeds idempotently on retry", async () => {
       const { shiftId } = await createPublishedClassWithShift();
       const shiftService = container.resolve("shiftService");

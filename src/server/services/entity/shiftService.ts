@@ -110,6 +110,7 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
+  updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
   assertValidShift(
     volunteerId: string,
@@ -795,6 +796,21 @@ export class ShiftService implements IShiftService {
 
       await tx.delete(shift).where(eq(shift.id, input.shiftId));
     });
+  }
+
+  async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {
+    const [updated] = await this.db
+      .update(shift)
+      .set({ cancelReason: cancelReason.trim() || null })
+      .where(and(eq(shift.id, shiftId), eq(shift.canceled, true)))
+      .returning({ id: shift.id });
+
+    if (!updated) {
+      throw new NeuronError(
+        "Only cancelled shifts can have a cancellation reason.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
   }
 
   async cancelShift(

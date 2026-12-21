@@ -19,11 +19,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import z from "zod";
+import { toast } from "sonner";
+import { useRefreshShiftDetails } from "../use-refresh-shift-details";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { FieldGroup } from "../../ui/field";
 
 const ClassCancellationSchema = z.object({
-  reason: z.string().nonempty("Please fill out this field."),
+  reason: z.string().trim(),
 });
 type ClassCancellationSchemaType = z.infer<typeof ClassCancellationSchema>;
 
@@ -31,17 +33,21 @@ function CancelShiftForm({
   onSubmit,
   isSubmitting,
   shiftLabel,
+  editing,
+  initialReason,
 }: {
   onSubmit: (data: ClassCancellationSchemaType) => void;
   isSubmitting: boolean;
   shiftLabel: string;
+  editing: boolean;
+  initialReason: string;
 }) {
   const form = useForm({
     resolver: zodResolver(ClassCancellationSchema),
     mode: "onSubmit",
     reValidateMode: "onChange",
     defaultValues: {
-      reason: "",
+      reason: initialReason,
     },
   });
 
@@ -54,10 +60,9 @@ function CancelShiftForm({
         <FormTextareaField
           control={form.control}
           name="reason"
-          label="Cancellation Notice"
-          placeholder="Enter the reason for cancellation..."
+          label="Cancellation reason (optional)"
+          placeholder="Visible to everyone on this shift"
           rows={5}
-          required
         />
       </FieldGroup>
 
@@ -67,23 +72,34 @@ function CancelShiftForm({
             Close
           </Button>
         </DialogClose>
-        <ConfirmDialog
-          title="Cancel this class?"
-          description={`This will cancel ${shiftLabel} and notify the assigned volunteers. This action cannot be undone.`}
-          confirmLabel="Cancel class"
-          cancelLabel="Keep class"
-          confirmVariant="destructive"
-        >
+        {editing ? (
           <Button
             type="submit"
             size="sm"
-            variant="destructive"
             pending={isSubmitting}
+            disabled={!form.formState.isDirty}
           >
-            <X />
-            Cancel Class
+            Save changes
           </Button>
-        </ConfirmDialog>
+        ) : (
+          <ConfirmDialog
+            title="Cancel this shift?"
+            description={`This will cancel ${shiftLabel} and notify the assigned volunteers. This action cannot be undone.`}
+            confirmLabel="Cancel shift"
+            cancelLabel="Keep shift"
+            confirmVariant="destructive"
+          >
+            <Button
+              type="submit"
+              size="sm"
+              variant="destructive"
+              pending={isSubmitting}
+            >
+              <X />
+              Cancel shift
+            </Button>
+          </ConfirmDialog>
+        )}
       </DialogFooter>
     </form>
   );
@@ -93,21 +109,23 @@ export const CancelShiftModal = NiceModal.create(
   ({ shift }: { shift: SingleShift }) => {
     const modal = useModal();
 
-    const apiUtils = clientApi.useUtils();
-    const { mutate: cancelShift, isPending } =
-      clientApi.shift.cancel.useMutation({
-        onSuccess: (_, variables) => {
-          void apiUtils.shift.list.invalidate();
-          void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
-          void modal.hide();
-        },
-      });
+    const refresh = useRefreshShiftDetails();
+    const editing = shift.canceled;
+    const onSuccess = async () => {
+      toast.success(
+        editing ? "Cancellation reason updated" : "Shift cancelled",
+      );
+      void modal.hide();
+      await refresh();
+    };
+    const cancel = clientApi.shift.cancel.useMutation({ onSuccess });
+    const edit = clientApi.shift.updateCancellationReason.useMutation({
+      onSuccess,
+    });
+    const { mutate, isPending } = editing ? edit : cancel;
 
     const onSubmit = (formData: ClassCancellationSchemaType) => {
-      cancelShift({
-        shiftId: shift.id,
-        cancelReason: formData.reason,
-      });
+      mutate({ shiftId: shift.id, cancelReason: formData.reason });
     };
 
     // Format date/time text
@@ -118,18 +136,31 @@ export const CancelShiftModal = NiceModal.create(
     return (
       <Dialog
         open={modal.visible}
-        onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+        onOpenChange={(open) => {
+          if (!open && !isPending) void modal.hide();
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) modal.remove();
+        }}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cancel {shift.class.name}</DialogTitle>
+            <DialogTitle>
+              {editing
+                ? "Edit cancellation reason"
+                : `Cancel ${shift.class.name}`}
+            </DialogTitle>
             <DialogDescription>
-              Cancel the class on {day}, from {startTime} to {endTime}.
+              {editing
+                ? `${shift.class.name} on ${day}, from ${startTime} to ${endTime}. Changes are visible on the shift. No new notification will be sent.`
+                : `Cancel only the shift on ${day}, from ${startTime} to ${endTime}.`}
             </DialogDescription>
           </DialogHeader>
 
           <CancelShiftForm
             key={shift.id}
+            editing={editing}
+            initialReason={shift.cancelReason ?? ""}
             onSubmit={onSubmit}
             isSubmitting={isPending}
             shiftLabel={`${shift.class.name} on ${day} from ${startTime} to ${endTime}`}

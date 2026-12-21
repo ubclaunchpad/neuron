@@ -5,20 +5,33 @@ import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { AttendanceStatus } from "@/models/interfaces";
-import {
-  ShiftStatus,
-  type ListShiftWithPersonalStatus,
-  type ShiftAttendanceSummary,
-} from "@/models/shift";
-import { Temporal } from "@/lib/temporal";
+import { shiftTiming } from "./detail-status";
+import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 
 import { Clock4Icon } from "lucide-react";
-import { useMemo, type ComponentProps } from "react";
+import { type ComponentProps } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+const attendanceBadges = {
+  present: { color: "success", label: "Checked in" },
+  late: { color: "warning", label: "Checked in late" },
+  excused: { color: "info", label: "Checked in (excused)" },
+  absent: { color: "error", label: "Absent" },
+} as const;
+
+function countdown(ms: number) {
+  const total = Math.floor(ms / 60000);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return (
+    [hours && `${hours}h`, minutes && `${minutes}m`]
+      .filter(Boolean)
+      .join(" ") || "0m"
+  );
+}
 
 export function CheckInButton({
   shift,
@@ -33,30 +46,6 @@ export function CheckInButton({
 }) {
   const now = useCurrentTime(10000);
 
-  const checkInOpensAt = useMemo(
-    () => shift.startAt.subtract({ minutes: 15 }),
-    [shift.startAt],
-  );
-  const checkInClosesAt = useMemo(
-    () => shift.startAt.add({ minutes: 30 }),
-    [shift.startAt],
-  );
-  const timeUntilCheckIn = useMemo(() => {
-    if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) return "0m";
-
-    const totalMinutes = Math.floor(
-      now.until(checkInOpensAt).total({ unit: "minutes" }),
-    );
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    const parts: string[] = [];
-    if (hours > 0) parts.push(`${hours}h`);
-    if (minutes > 0) parts.push(`${minutes}m`);
-    return parts.length > 0 ? parts.join(" ") : "0m";
-  }, [checkInOpensAt, now]);
-
-  const attendance = shift.attendance;
-
   const refresh = useRefreshShiftDetails();
   const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
     onSuccess: () => {
@@ -67,99 +56,45 @@ export function CheckInButton({
 
   if (shift.status === ShiftStatus.cancelled) return null;
 
-  const msUntilStart = shift.startAt.epochMilliseconds - now.epochMilliseconds;
-  const isBeforeWindow = Temporal.Instant.compare(now, checkInOpensAt) < 0;
-  const isWithinWindow =
-    Temporal.Instant.compare(now, checkInOpensAt) >= 0 &&
-    Temporal.Instant.compare(now, checkInClosesAt) <= 0;
-  const isAfterWindow = Temporal.Instant.compare(now, checkInClosesAt) > 0;
-
-  if (attendance) {
-    switch (attendance.status) {
-      case AttendanceStatus.present:
-        return (
-          <Badge
-            variant="colored-outline"
-            color="success"
-            className={cn("z-10", className)}
-          >
-            Checked in
-          </Badge>
-        );
-      case AttendanceStatus.late:
-        return (
-          <Badge
-            variant="colored-outline"
-            color="warning"
-            className={cn("z-10", className)}
-          >
-            Checked in late
-          </Badge>
-        );
-      case AttendanceStatus.excused:
-        return (
-          <Badge
-            variant="colored-outline"
-            color="info"
-            className={cn("z-10", className)}
-          >
-            Checked in (excused)
-          </Badge>
-        );
-      case AttendanceStatus.absent:
-        return (
-          <Badge
-            variant="colored-outline"
-            color="error"
-            className={cn("z-10", className)}
-          >
-            Absent
-          </Badge>
-        );
-      default:
-        break;
-    }
-  }
-
-  if (msUntilStart > TWELVE_HOURS_MS) {
-    return null;
-  }
-
-  if (isAfterWindow) {
+  const { elapsed, closed, untilOpen } = shiftTiming(
+    shift.startAt,
+    shift.endAt,
+    now,
+  );
+  const status = shift.attendance?.status ?? (closed ? "absent" : null);
+  if (status) {
+    const { color, label } = attendanceBadges[status];
     return (
       <Badge
         variant="colored-outline"
-        color="error"
+        color={color}
         className={cn("z-10", className)}
       >
-        Absent
+        {label}
       </Badge>
     );
   }
 
-  if (isBeforeWindow) {
+  if (-elapsed > TWELVE_HOURS_MS) return null;
+  if (untilOpen > 0) {
     return (
       <Badge className={className}>
         <Clock4Icon aria-hidden />
-        <span>Check in: {timeUntilCheckIn}</span>
+        <span>Check in: {countdown(untilOpen)}</span>
       </Badge>
     );
   }
 
-  if (isWithinWindow) {
-    return (
-      <Button
-        variant={variant}
-        size={size}
-        className={className}
-        pending={isPending}
-        onClick={() => checkIn({ shiftId: shift.id })}
-      >
-        <Clock4Icon aria-hidden />
-        {size === "sm" ? "Check in" : "Check In"}
-      </Button>
-    );
-  }
-
-  return null;
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      className={className}
+      pending={isPending}
+      onClick={() => checkIn({ shiftId: shift.id })}
+    >
+      <Clock4Icon aria-hidden />
+      {size === "sm" ? "Check in" : "Check In"}
+    </Button>
+  );
 }

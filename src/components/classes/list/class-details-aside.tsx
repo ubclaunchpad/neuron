@@ -1,5 +1,6 @@
 "use client";
 
+import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -31,7 +32,6 @@ import {
   AsideFacts,
   AsideHeader,
   AsideLoadError,
-  AsideLocationFact,
   AsidePeople,
   AsideSection,
   AsideTitle,
@@ -118,7 +118,7 @@ export function ClassDetailsAside() {
         }
         nav={
           <AsideNavigation
-            ids={orderedIds ?? []}
+            ids={orderedIds}
             selected={classData.id}
             onSelect={openAsideFor}
           />
@@ -150,12 +150,15 @@ export function ClassDetailsAside() {
             locationType={classData.locationType}
           />
         </AsideFacts>
+        <AsideSection title="About">
+          <AsideClampedText text={classData.description} />
+        </AsideSection>
         <AsideSection title="Schedule" count={scheduleViews.length}>
           {!scheduleViews.length && (
             <p className="text-muted-foreground">No schedules yet</p>
           )}
           {scheduleViews.length > 0 && (
-            <ul className="flex flex-col gap-6">
+            <ul className="flex flex-col gap-5">
               {scheduleViews.map(
                 ({ id, time, dates, frequency, instructors, volunteers }) => (
                   <li key={id} className="flex flex-col gap-2">
@@ -165,7 +168,7 @@ export function ClassDetailsAside() {
                         {[frequency, time].filter(Boolean).join(" · ")}
                       </span>
                     </div>
-                    <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-5">
                       <AsidePeople
                         label="Instructors"
                         users={instructors}
@@ -186,9 +189,6 @@ export function ClassDetailsAside() {
               )}
             </ul>
           )}
-        </AsideSection>
-        <AsideSection title="About" className="gap-2">
-          <AsideClampedText text={classData.description} />
         </AsideSection>
       </AsideBody>
     </AsideContainer>

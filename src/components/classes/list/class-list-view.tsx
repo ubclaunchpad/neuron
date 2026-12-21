@@ -35,11 +35,10 @@ import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
 
-export type ClassesPageContextValue = {
+type ClassesPageContextValue = {
   selectedTermId: string | null;
-  orderedIds?: string[];
+  orderedIds: string[];
   selectedClassId: string | null;
-  queryTerm: string;
   hasTerms: boolean;
   setSelectedClassId: (id: string | null) => Promise<URLSearchParams>;
   setSelectedTermId: (id: string) => void;
@@ -48,23 +47,7 @@ export type ClassesPageContextValue = {
   contentScrollRef: RefObject<HTMLElement | null>;
 };
 
-export const ClassesPageContext = createContext<ClassesPageContextValue | null>(
-  null,
-);
-
-export function ClassesPageContextProvider({
-  value,
-  children,
-}: {
-  value: ClassesPageContextValue;
-  children: React.ReactNode;
-}) {
-  return (
-    <ClassesPageContext.Provider value={value}>
-      {children}
-    </ClassesPageContext.Provider>
-  );
-}
+const ClassesPageContext = createContext<ClassesPageContextValue | null>(null);
 
 export function useClassesPage() {
   const ctx = useContext(ClassesPageContext);
@@ -176,7 +159,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
         .map((item) => item.id),
       selectedClassId: classId,
       selectedTermId,
-      queryTerm,
       hasTerms,
       setSelectedClassId: setClassId,
       setSelectedTermId: handleSelectTerm,
@@ -188,7 +170,6 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       groups,
       classId,
       selectedTermId,
-      queryTerm,
       hasTerms,
       setClassId,
       handleSelectTerm,

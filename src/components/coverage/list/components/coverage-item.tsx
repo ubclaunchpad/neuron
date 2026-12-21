@@ -40,7 +40,7 @@ export function CoverageItem({
     <ScheduleItemRow
       selected={isSelected}
       openLabel={`Open coverage request for ${coverageRequest.shift.class.name}`}
-      onOpen={() => openAsideFor(coverageRequest)}
+      onOpen={() => openAsideFor(coverageRequest.id)}
     >
       <ScheduleItemRowBody>
         <ScheduleItemRowAccent seed={coverageRequest.shift.class.name} />

@@ -1,3 +1,4 @@
+import { coveragePhase } from "@/components/coverage/detail-status";
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import {
@@ -56,4 +57,20 @@ describe("shift detail timing", () => {
     });
     expect(result?.detail).toContain("Checked in late");
   });
+});
+
+describe("coverage request lifecycle", () => {
+  it.each([
+    ["open", false, false, "open"],
+    ["open", true, false, "expired"],
+    ["open", true, true, "cancelled"],
+    ["open", false, true, "cancelled"],
+    ["resolved", true, true, "resolved"],
+    ["withdrawn", true, true, "withdrawn"],
+  ] as const)(
+    "%s with started=%s and cancelled=%s becomes %s",
+    (status, started, cancelled, expected) => {
+      expect(coveragePhase(status, started, cancelled)).toBe(expected);
+    },
+  );
 });

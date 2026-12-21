@@ -2,6 +2,9 @@ import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import type { ShiftAttendanceSummary } from "@/models/shift";
 
+const opensBeforeStart = 15;
+const closesAfterStart = 30;
+
 export function shiftTiming(
   start: Temporal.Instant,
   end: Temporal.Instant,
@@ -12,7 +15,8 @@ export function shiftTiming(
   const finished = now.epochMilliseconds >= end.epochMilliseconds;
   const soon = elapsed >= -60 * 60000 && !started;
   const late = elapsed > 15 * 60000;
-  const closed = elapsed > 30 * 60000;
+  const closed = elapsed > closesAfterStart * 60000;
+  const untilOpen = -elapsed - opensBeforeStart * 60000;
   return {
     started,
     finished,
@@ -20,7 +24,8 @@ export function shiftTiming(
     late,
     closed,
     elapsed,
-    canCheckIn: elapsed >= -15 * 60000 && !closed && !finished,
+    untilOpen,
+    canCheckIn: untilOpen <= 0 && !closed && !finished,
   };
 }
 export function attendanceMessage(
@@ -30,7 +35,7 @@ export function attendanceMessage(
   requested: boolean,
 ) {
   const { started, finished, soon, late, closed, elapsed, canCheckIn } = timing;
-  const closes = formatTime(start.add({ minutes: 30 }));
+  const closes = formatTime(start.add({ minutes: closesAfterStart }));
   const when =
     "Class " + (started ? "started" : "starts") + " at " + formatTime(start);
   if (attendance && attendance.status !== "absent") {
@@ -72,7 +77,9 @@ export function attendanceMessage(
   if (!soon && !started) return null;
   if (!canCheckIn)
     return {
-      heading: "Check-in at " + formatTime(start.subtract({ minutes: 15 })),
+      heading:
+        "Check-in at " +
+        formatTime(start.subtract({ minutes: opensBeforeStart })),
       detail: when,
       tone: "info",
     } as const;

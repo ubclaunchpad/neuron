@@ -1,21 +1,22 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
+import {
+  coveragePhase,
+  coverageBadges,
+} from "@/components/coverage/detail-status";
+import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
 import {
   Ban,
   CheckCircle2,
   Clock3,
-  ChevronRight,
+  ArrowRight,
   AlertCircle,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   AsideContainer,
   AsideBody,
   AsideSection,
-  AsideTitle,
-  AsideDescription,
   AsideClampedText,
   AsideNavigation,
   AsideHeader,
@@ -25,11 +26,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/ui/avatar";
-import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/providers/client-auth-provider";
 import { usePermission } from "@/hooks/use-permission";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { formatWeekdayDate } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import {
   CoverageRequestCategory,
@@ -42,16 +41,36 @@ import type {
   SingleShiftWithRosterContext,
 } from "@/models/shift";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
-import { ShiftFacts, ShiftRoster, CoverageTimeline } from "./detail-roster";
+import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
 import { attendanceMessage, shiftTiming } from "./detail-status";
-import { useRefreshShiftDetails } from "./use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import { SkeletonAside } from "../ui/skeleton";
 import { WithPermission } from "../utils/with-permission";
 
+import NiceModal from "@ebay/nice-modal-react";
+import { CancelShiftButton } from "./cancel-shift-button";
 import { CheckInButton } from "./check-in-button";
-import { RequestCoverageButton } from "./request-coverage-button";
+import { RequestCoverageModal } from "./modals/request-coverage-modal";
 import { useSchedulePage } from "./schedule-page-context";
+
+const summaryStyles = {
+  success: {
+    icon: CheckCircle2,
+    border: "border-success-foreground",
+    color: "text-success-foreground",
+  },
+  warning: {
+    icon: AlertCircle,
+    border: "border-warning-foreground",
+    color: "text-warning-foreground",
+  },
+  error: {
+    icon: AlertCircle,
+    border: "border-destructive",
+    color: "text-destructive",
+  },
+  info: { icon: Clock3, border: "border-primary", color: "text-primary" },
+};
 
 export function ShiftDetailsAside() {
   const { selectedShiftId } = useSchedulePage();
@@ -87,16 +106,6 @@ function ShiftDetail({
 }) {
   const { shifts, openAsideFor } = useSchedulePage();
   const { user } = useAuth();
-  const [cancelling, setCancelling] = useState(false);
-  const [reason, setReason] = useState("");
-  const refresh = useRefreshShiftDetails();
-  const cancel = clientApi.shift.cancel.useMutation({
-    onSuccess: async () => {
-      setCancelling(false);
-      toast.success("Shift cancelled");
-      await refresh();
-    },
-  });
   const now = useCurrentTime(10000);
   const timing = shiftTiming(shift.startAt, shift.endAt, now);
   const { started, finished, soon, canCheckIn } = timing;
@@ -130,13 +139,13 @@ function ShiftDetail({
   const sender = shift.cancelledByUser;
   const message = shift.canceled
     ? {
-        tone: "error",
+        tone: "error" as const,
         heading: sender
           ? (sender.id === user?.id
               ? "You"
               : sender.name + " " + sender.lastName) + " cancelled this shift"
           : "Shift cancelled",
-        detail: shift.cancelReason ? "“" + shift.cancelReason + "”" : null,
+        detail: shift.cancelReason?.trim(),
       }
     : assigned
       ? attendanceMessage(
@@ -146,13 +155,8 @@ function ShiftDetail({
           requested,
         )
       : null;
-  const Icon = shift.canceled
-    ? Ban
-    : message?.tone === "success"
-      ? CheckCircle2
-      : message?.tone === "info"
-        ? Clock3
-        : AlertCircle;
+  const summaryStyle = summaryStyles[message?.tone ?? "info"];
+  const Icon = shift.canceled ? Ban : summaryStyle.icon;
   const showButton =
     assigned &&
     !shift.canceled &&
@@ -186,134 +190,60 @@ function ShiftDetail({
             onSelect={openAsideFor}
           />
         }
-        tools={
-          available && (
-            <WithPermission
-              permissions={{ permission: { shifts: ["cancel"] } }}
-            >
-              <SimpleTooltip content="Cancel shift">
-                <Button
-                  size="icon-sm"
-                  variant="ghost-destructive"
-                  aria-label="Cancel shift"
-                  aria-expanded={cancelling}
-                  onClick={() => setCancelling(!cancelling)}
-                >
-                  <Ban />
-                </Button>
-              </SimpleTooltip>
-            </WithPermission>
-          )
-        }
+        tools={available && <CancelShiftButton shift={shift} />}
         summary={
-          available && cancelling ? (
-            <form
-              className="mt-1 flex flex-col gap-2 border-l-2 border-destructive pl-3 text-sm"
-              onSubmit={(e) => {
-                e.preventDefault();
-                cancel.mutate({
-                  shiftId: shift.id,
-                  cancelReason: reason.trim(),
-                });
-              }}
+          message && (
+            <section
+              aria-live="polite"
+              className={cn(
+                "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
+                summaryStyle.border,
+              )}
             >
-              <strong>Cancel {formatWeekdayDate(shift.startAt)}?</strong>
-              <p>Only this date is cancelled. Everyone assigned is notified.</p>
-              <Textarea
-                aria-label="Cancellation reason"
-                placeholder="Reason (optional, visible to everyone)"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="destructive"
-                  pending={cancel.isPending}
-                >
-                  Cancel shift
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={cancel.isPending}
-                  onClick={() => setCancelling(false)}
-                >
-                  Keep shift
-                </Button>
-              </div>
-            </form>
-          ) : (
-            message && (
-              <section
-                aria-live="polite"
+              <Icon
+                aria-hidden
                 className={cn(
-                  "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
-                  message.tone === "success"
-                    ? "border-success-foreground"
-                    : message.tone === "warning"
-                      ? "border-warning-foreground"
-                      : message.tone === "error"
-                        ? "border-destructive"
-                        : "border-primary",
+                  "mt-0.5 size-4 shrink-0 self-start",
+                  summaryStyle.color,
                 )}
-              >
-                <Icon
-                  aria-hidden
-                  className={cn(
-                    "mt-0.5 size-4 shrink-0 self-start",
-                    message.tone === "success"
-                      ? "text-success-foreground"
-                      : message.tone === "warning"
-                        ? "text-warning-foreground"
-                        : message.tone === "error"
-                          ? "text-destructive"
-                          : "text-primary",
-                  )}
-                />
-                <div className="min-w-0 flex-1 leading-5">
-                  <p className="font-medium">{message.heading}</p>
-                  {message.detail && (
-                    <p
-                      className={
-                        shift.canceled ? undefined : "text-muted-foreground"
-                      }
-                    >
-                      {message.detail}
-                    </p>
-                  )}
-                </div>
-                {showButton && personal && (
-                  <WithPermission
-                    permissions={{ permission: { shifts: ["check-in"] } }}
+              />
+              <div className="min-w-0 flex-1 leading-5">
+                <p className="font-medium">{message.heading}</p>
+                {message.detail && (
+                  <p
+                    className={
+                      shift.canceled ? "text-xs" : "text-muted-foreground"
+                    }
                   >
-                    {canCheckIn ? (
-                      <CheckInButton
-                        shift={personal}
-                        size="sm"
-                        variant="default"
-                      />
-                    ) : (
-                      <SimpleTooltip content={message.heading}>
-                        <Button size="sm" disabled focusableWhenDisabled>
-                          Check in
-                        </Button>
-                      </SimpleTooltip>
-                    )}
-                  </WithPermission>
+                    {message.detail}
+                  </p>
                 )}
-              </section>
-            )
+              </div>
+              {shift.canceled && <CancelShiftButton shift={shift} />}
+              {showButton && personal && (
+                <WithPermission
+                  permissions={{ permission: { shifts: ["check-in"] } }}
+                >
+                  {canCheckIn ? (
+                    <CheckInButton
+                      shift={personal}
+                      size="sm"
+                      variant="default"
+                    />
+                  ) : (
+                    <SimpleTooltip content={message.heading}>
+                      <Button size="sm" disabled focusableWhenDisabled>
+                        Check in
+                      </Button>
+                    </SimpleTooltip>
+                  )}
+                </WithPermission>
+              )}
+            </section>
           )
         }
       >
-        <AsideTitle>{shift.class.name}</AsideTitle>
-        <AsideDescription>
-          {[shift.class.category, shift.class.subcategory]
-            .filter(Boolean)
-            .join(" · ")}
-        </AsideDescription>
+        <ShiftClassTitle course={shift.class} />
       </AsideHeader>
       <AsideBody>
         <ShiftFacts shift={shift} />
@@ -331,12 +261,20 @@ function ShiftDetail({
               <WithPermission
                 permissions={{ permission: { coverage: ["request"] } }}
               >
-                <RequestCoverageButton shift={personal} compact />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    NiceModal.show(RequestCoverageModal, { shift: personal })
+                  }
+                >
+                  Request coverage
+                </Button>
               </WithPermission>
             )
           }
         />
-        <AsideSection title="About" className="gap-2">
+        <AsideSection title="About">
           <AsideClampedText text={shift.class.description} />
         </AsideSection>
       </AsideBody>
@@ -355,25 +293,24 @@ function ShiftRequests({
 }) {
   const { user } = useAuth();
   if (!requests.length) return null;
-  const available = !started && !cancelled;
   return (
     <AsideSection
       title={requests.length > 1 ? "Coverage requests" : "Coverage request"}
       count={requests.length > 1 ? requests.length : undefined}
     >
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         {requests.map((request) => {
           const who = request.requestingVolunteer;
           const mine = who.id === user?.id;
           const name = who.name + " " + who.lastName;
-          const label =
-            request.status === "resolved"
-              ? "Covered"
-              : request.status === "withdrawn"
-                ? "Withdrawn"
-                : available
-                  ? "Open"
-                  : "Not covered";
+          const phase = coveragePhase(request.status, started, cancelled);
+          const badge = coverageBadges[phase];
+          const tab =
+            request.status === "open"
+              ? started
+                ? "past"
+                : "upcoming"
+              : request.status;
           const category = CoverageRequestCategoryEnum.safeParse(
             request.category,
           );
@@ -390,17 +327,12 @@ function ShiftRequests({
                   {name}
                   {mine ? " (you)" : ""}
                 </span>
-                <Badge
-                  variant="colored"
-                  color={
-                    label === "Open"
-                      ? "info"
-                      : label === "Covered"
-                        ? "success"
-                        : "muted"
-                  }
-                >
-                  {label}
+                <Badge variant="colored" color={badge.color}>
+                  {phase === "resolved"
+                    ? "Covered"
+                    : phase === "cancelled"
+                      ? "Not covered"
+                      : badge.label}
                 </Badge>
                 <WithPermission
                   permissions={{ permission: { coverage: ["view"] } }}
@@ -408,25 +340,27 @@ function ShiftRequests({
                   <Button
                     variant="link-primary"
                     className="ml-auto"
-                    aria-label={"View " + name + "’s request"}
+                    aria-label={`View request for ${name}`}
                     render={
                       <Link
                         href={{
                           pathname: "/coverage",
-                          query: { coverageId: request.id },
+                          query: {
+                            coverageId: request.id,
+                            tab,
+                          },
                         }}
                       />
                     }
                   >
-                    View
-                    <ChevronRight />
+                    View request
+                    <ArrowRight aria-hidden className="size-3.5" />
                   </Button>
                 </WithPermission>
               </div>
               <CoverageTimeline
                 request={request}
-                started={started}
-                cancelled={cancelled}
+                phase={phase}
                 reason={
                   category.success && (
                     <WithPermission

@@ -1,43 +1,43 @@
 "use client";
 
-import { CalendarCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { coveragePhase, coverageBadges } from "../detail-status";
+import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
+import { ArrowRight, CalendarCheck } from "lucide-react";
 
 import {
   AsideBody,
   AsideContainer,
-  AsideDescription,
   AsideHeader,
   AsideLoadError,
   AsideNote,
+  AsideNavigation,
   AsideSection,
-  AsideTitle,
 } from "@/components/aside";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SkeletonAside } from "@/components/ui/skeleton";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
 import {
-  CoverageTimeline,
+  ShiftClassTitle,
   ShiftFacts,
   ShiftRoster,
 } from "@/components/schedule/detail-roster";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { CoverageRequestCategory, CoverageStatus } from "@/models/api/coverage";
+import { CoverageRequestCategory } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import { useCoveragePage } from "./coverage-page-context";
 
 export function CoverageAside() {
-  const { selectedCoverageId, goToNext, goToPrev, hasNext, hasPrev } =
-    useCoveragePage();
+  const { selectedCoverageId, orderedIds, openAsideFor } = useCoveragePage();
   const now = useCurrentTime();
   const { user } = useAuth();
 
   const {
-    data: coverageRequestData,
+    data: request,
     isLoading: isLoadingCoverage,
     isError,
     refetch,
@@ -49,18 +49,18 @@ export function CoverageAside() {
     },
   );
 
-  if (isError && !coverageRequestData)
+  if (isError && !request)
     return <AsideLoadError onRetry={() => void refetch()} />;
 
-  if (isLoadingCoverage || !coverageRequestData) {
+  if (isLoadingCoverage || !request) {
     return <SkeletonAside />;
   }
 
-  const request = coverageRequestData;
   const { shift, requestingVolunteer } = request;
   const isOwnRequest = user?.id === requestingVolunteer.id;
   const started = now.epochMilliseconds >= shift.startAt.epochMilliseconds;
-  const expired = request.status === "open" && (started || shift.canceled);
+  const phase = coveragePhase(request.status, started, !!shift.canceled);
+  const badge = coverageBadges[phase];
   const hasDetails = "details" in request && request.details !== "";
   const hasComments = "comments" in request && !!request.comments;
 
@@ -68,93 +68,73 @@ export function CoverageAside() {
     <AsideContainer key={request.id}>
       <AsideHeader
         status={
-          <Badge
-            variant="compact"
-            color={
-              expired
-                ? "muted"
-                : request.status === CoverageStatus.resolved
-                  ? "success"
-                  : request.status === CoverageStatus.open
-                    ? "info"
-                    : "muted"
-            }
-          >
-            {expired
-              ? shift.canceled
-                ? "Cancelled"
-                : "Not covered"
-              : request.status === CoverageStatus.open
-                ? "Open"
-                : request.status === CoverageStatus.resolved
-                  ? "Fulfilled"
-                  : "Withdrawn"}
+          <Badge variant="compact" color={badge.color}>
+            {badge.label}
           </Badge>
         }
         nav={
-          <>
-            <SimpleTooltip content="Previous request">
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label="Previous request"
-                disabled={!hasPrev}
-                onClick={() => goToPrev()}
-              >
-                <ChevronLeft />
-              </Button>
-            </SimpleTooltip>
-            <SimpleTooltip content="Next request">
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label="Next request"
-                disabled={!hasNext}
-                onClick={() => goToNext()}
-              >
-                <ChevronRight />
-              </Button>
-            </SimpleTooltip>
-          </>
+          <AsideNavigation
+            ids={orderedIds}
+            selected={request.id}
+            onSelect={openAsideFor}
+            itemLabel="request"
+          />
         }
       >
-        <AsideTitle>{shift.class.name}</AsideTitle>
-        <AsideDescription>
-          {[shift.class.category, shift.class.subcategory]
-            .filter(Boolean)
-            .join(" · ")}
-        </AsideDescription>
+        <ShiftClassTitle course={shift.class} />
       </AsideHeader>
 
       <AsideBody>
-        <ShiftFacts shift={shift} />
+        <AsideSection
+          title="Shift details"
+          trailing={
+            <WithPermission permissions={{ permission: { shifts: ["view"] } }}>
+              <Button
+                variant="link-primary"
+                render={
+                  <Link
+                    href={{
+                      pathname: "/schedule",
+                      query: { date: shift.date, shiftId: shift.id },
+                    }}
+                  />
+                }
+              >
+                View shift <ArrowRight aria-hidden className="size-3.5" />
+              </Button>
+            </WithPermission>
+          }
+        >
+          <ShiftFacts shift={shift} />
+        </AsideSection>
         <AsideSection title="Coverage request">
           <CoverageTimeline
             request={{
               ...request,
               coveredByVolunteer: request.coveringVolunteer,
             }}
-            started={started}
-            cancelled={!!shift.canceled}
+            phase={phase}
             reason={
               <WithPermission
                 permissions={{ permission: { shifts: ["view-all"] } }}
               >
-                {"category" in request && (
-                  <AsideNote
-                    label="Reason"
-                    text={CoverageRequestCategory.getName(request.category)}
-                  />
-                )}
-                {hasDetails && (
-                  <AsideNote label="Details" text={request.details} />
-                )}
-                {hasComments && (
-                  <AsideNote
-                    label="Additional comments"
-                    text={request.comments}
-                  />
-                )}
+                <div className="mt-1 flex flex-col gap-5">
+                  {"category" in request && (
+                    <AsideNote
+                      label="Reason"
+                      text={CoverageRequestCategory.getName(request.category)}
+                    />
+                  )}
+                  {hasDetails && (
+                    <AsideNote label="Details" text={request.details} />
+                  )}
+                  {hasComments && (
+                    <AsideNote
+                      label="Additional comments"
+                      text={request.comments}
+                    />
+                  )}
+                </div>
               </WithPermission>
             }
             action={
@@ -193,16 +173,6 @@ export function CoverageAside() {
               : undefined
           }
         />
-        {shift.class.description && (
-          <details>
-            <summary className="cursor-pointer font-display font-semibold text-muted-foreground">
-              About
-            </summary>
-            <p className="mt-2 whitespace-pre-line">
-              {shift.class.description}
-            </p>
-          </details>
-        )}
       </AsideBody>
     </AsideContainer>
   );

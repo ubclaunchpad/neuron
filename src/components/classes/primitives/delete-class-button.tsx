@@ -13,10 +13,16 @@ export function useDeleteClass() {
   return clientApi.class.delete.useMutation({
     onSuccess: (_, { classId }) => {
       toast.success("Class deleted");
-      queryClient.removeQueries({
-        queryKey: getQueryKey(clientApi.class.byId, { classId }, "query"),
+      const queryKey = getQueryKey(clientApi.class.byId, { classId }, "query");
+      // The aside's URL selection clears asynchronously. Keep its active query
+      // stable until it closes, and make future visits fetch fresh data.
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      void queryClient.invalidateQueries({
+        queryKey,
         exact: true,
+        refetchType: "none",
       });
+      queryClient.removeQueries({ queryKey, exact: true, type: "inactive" });
       void utils.class.list.invalidate();
       void utils.class.forSelect.invalidate();
       void utils.shift.invalidate();

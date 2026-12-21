@@ -178,7 +178,7 @@ function ShiftDetail({
             itemLabel="shift"
             ids={shifts.map((s) => s.id)}
             selected={shift.id}
-            onSelect={openAsideFor}
+            onSelect={(id) => openAsideFor(id, { followDate: true })}
           />
         }
         tools={available && <CancelShiftButton shift={shift} />}

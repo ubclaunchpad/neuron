@@ -276,6 +276,7 @@ function PageLayoutAside({
   const { isOpen, setOpen } = usePageLayout();
   const panel = React.useRef<HTMLElement>(null);
   const trigger = React.useRef<HTMLElement | null>(null);
+  const focusedElement = React.useRef<HTMLElement | null>(null);
   const [fullScreen, setFullScreen] = React.useState(false);
   React.useLayoutEffect(() => {
     const aside = panel.current;
@@ -313,6 +314,7 @@ function PageLayoutAside({
     const active = document.activeElement;
     const aside = panel.current;
     if (!isOpen || !aside || aside.contains(active)) return;
+    delete aside.dataset.navTarget;
     if (active instanceof HTMLElement && active !== document.body)
       trigger.current = active;
     aside.focus({ preventScroll: true });
@@ -332,6 +334,42 @@ function PageLayoutAside({
     };
   }, [isOpen]);
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    // Actions and portalled dialogs can remove the focused control. Repair focus
+    // only when it was lost to body, leaving deliberate focus changes alone.
+    const observer = new MutationObserver(() => {
+      if (
+        focusedElement.current &&
+        (!focusedElement.current.isConnected ||
+          focusedElement.current.matches(":disabled, [data-disabled]")) &&
+        document.activeElement === document.body
+      ) {
+        panel.current?.focus({ preventScroll: true });
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "data-disabled"],
+    });
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        !panel.current?.contains(event.target) &&
+        !event.target.closest('[role="dialog"], [role="alertdialog"]')
+      )
+        focusedElement.current = null;
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("pointerdown", handlePointerDown);
+      focusedElement.current = null;
+    };
+  }, [isOpen]);
+
   const closedTransform =
     side === "right" ? "translate-x-full" : "-translate-x-full";
 
@@ -339,16 +377,17 @@ function PageLayoutAside({
     <aside
       ref={panel}
       tabIndex={-1}
-      onKeyDownCapture={(event) => {
+      onFocusCapture={(event) => {
+        focusedElement.current = event.target;
+      }}
+      onBlurCapture={(event) => {
         if (
-          event.key === "Escape" &&
-          event.target instanceof HTMLElement &&
-          event.currentTarget.contains(event.target) &&
-          event.target.closest("[data-base-ui-tooltip-trigger]") &&
-          !event.target.closest('[aria-expanded="true"]')
+          event.relatedTarget instanceof HTMLElement &&
+          event.relatedTarget !== document.body &&
+          !event.currentTarget.contains(event.relatedTarget) &&
+          !event.relatedTarget.closest('[role="dialog"], [role="alertdialog"]')
         ) {
-          event.stopPropagation();
-          setOpen(false);
+          focusedElement.current = null;
         }
       }}
       onKeyDown={(event) => {

@@ -100,6 +100,14 @@ export function CheckInAction({
 }) {
   const refresh = useRefreshShiftDetails();
   const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
+    onError: (error) => {
+      if (
+        ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
+          error.data?.code ?? "",
+        )
+      )
+        void refresh();
+    },
     onSuccess: () => {
       toast.success("Checked in");
       void refresh();

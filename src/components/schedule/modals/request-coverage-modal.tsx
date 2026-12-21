@@ -143,6 +143,16 @@ export const RequestCoverageModal = NiceModal.create(
     const refresh = useRefreshShiftDetails();
     const { mutate: requestCoverage, isPending } =
       clientApi.coverage.requestCoverage.useMutation({
+        onError: (error) => {
+          if (
+            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
+              error.data?.code ?? "",
+            )
+          ) {
+            void refresh();
+            void modal.hide();
+          }
+        },
         onSuccess: () => {
           toast.success("Coverage requested");
           void refresh();
@@ -167,7 +177,12 @@ export const RequestCoverageModal = NiceModal.create(
     return (
       <Dialog
         open={modal.visible}
-        onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+        onOpenChange={(open) => {
+          if (!open && !isPending) void modal.hide();
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) modal.remove();
+        }}
       >
         <DialogContent>
           <DialogHeader>

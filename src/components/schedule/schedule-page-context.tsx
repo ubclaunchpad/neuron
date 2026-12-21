@@ -37,7 +37,7 @@ type SchedulePageContextValue = {
   selectedShiftId: string | null;
   selectedShiftStartAt: Temporal.Instant | null;
   isLoadingSelectedShift: boolean;
-  openAsideFor: (shiftId: string) => void;
+  openAsideFor: (shiftId: string, options?: { followDate?: boolean }) => void;
 };
 
 export const SchedulePageContext =
@@ -110,7 +110,8 @@ export function SchedulePageProvider({
   }, [shiftId, shiftData?.startAt, syncCalendarDate]);
 
   const openAsideFor = useCallback(
-    (id: string) => {
+    (id: string, { followDate = false } = {}) => {
+      lastNavigatedShiftIdRef.current = followDate ? null : id;
       void setShiftId(id);
     },
     [setShiftId],

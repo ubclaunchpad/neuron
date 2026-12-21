@@ -222,7 +222,7 @@ function ClassTools({
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const [justPublished, setJustPublished] = useState(false);
   useEffect(() => {
-    if (!justPublished || !published || menuOpen) return;
+    if (!justPublished || menuOpen) return;
     const timer = setTimeout(() => {
       if (document.activeElement === moreTrigger.current)
         moreTrigger.current
@@ -231,7 +231,7 @@ function ClassTools({
       setJustPublished(false);
     }, 1100);
     return () => clearTimeout(timer);
-  }, [justPublished, published, menuOpen]);
+  }, [justPublished, menuOpen]);
   const [deleting, setDeleting] = useState(false);
   const remove = useDeleteClass();
   const edit = (

@@ -26,25 +26,29 @@ export function PublishClassButton({
     </>
   );
   const refresh = useRefreshClassQueries();
+  const utils = clientApi.useUtils();
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
-      onSuccess: async () => {
+      onSuccess: () => {
+        utils.class.byId.setData({ classId }, (prev) =>
+          prev ? { ...prev, published: true } : prev,
+        );
         onSuccess();
         toast.success("Class published.");
-        await refresh();
+        void refresh();
       },
     });
 
   return (
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
       {!hasSchedules && !published ? (
-        <DisabledPublishButton size="aside-publish">
+        <DisabledPublishButton size="responsive-sm">
           {content}
         </DisabledPublishButton>
       ) : (
         <SimpleTooltip content={label}>
           <Button
-            size="aside-publish"
+            size="responsive-sm"
             pending={isPending && !published}
             disabled={published}
             onClick={(event) => {

@@ -39,7 +39,7 @@ export const ReportIssueDialog = NiceModal.create(() => {
 
   const submitBugReport = clientApi.bugReport.submit.useMutation({
     onSuccess: () => {
-      toast.success("Issue reported successfully. Thank you!");
+      toast.success("Issue reported. Thank you!");
       void modal.hide();
       form.reset();
     },

@@ -72,7 +72,7 @@ export function SecuritySettingsContent() {
     },
     onSuccess: () => {
       reset();
-      toast.success("Password changed successfully.");
+      toast.success("Password changed.");
     },
   });
 

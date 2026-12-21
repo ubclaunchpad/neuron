@@ -57,7 +57,7 @@ export default function LoginForm() {
       return;
     }
 
-    toast.success("Signed in successfully.");
+    toast.success("Signed in.");
   };
 
   return (

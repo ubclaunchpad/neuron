@@ -16,7 +16,7 @@ import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { ArrowRight, Check, Clock, LoaderCircle } from "lucide-react";
+import { Check, CheckCircle2Icon, Clock, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
@@ -46,7 +46,7 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 
 function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   const now = useCurrentTime(10000);
-  const checkIn = useCheckInMutation();
+  const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
   // Keep that response while the related queries refresh.
   const attendance = shift.attendance ?? checkIn.data;
@@ -58,14 +58,15 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
     attendance,
     shift.coverageRequest?.status === "open",
   );
+  const retry = checkIn.isError && !checkedIn && timing.canCheckIn;
   const unavailable = checkedIn || checkIn.isPending || !timing.canCheckIn;
   const title = checkedIn
-    ? "Checked in"
+    ? (message?.heading ?? "Checked in")
     : checkIn.isPending
       ? "Checking in…"
       : !timing.canCheckIn
         ? "Check-in closed"
-        : checkIn.isError
+        : retry
           ? "Try again"
           : "Check in";
 
@@ -86,87 +87,74 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
           if (!unavailable) checkIn.mutate({ shiftId: shift.id });
         }}
         className={cn(
-          "group/check-in relative flex min-h-52 w-full min-w-0 flex-col justify-between gap-6 overflow-hidden rounded-xl border p-5 text-left shadow-sm outline-none transition-[background-color,border-color,color,box-shadow] duration-500 focus-visible:ring-3 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none sm:p-6",
+          "relative flex min-h-48 w-full min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border p-5 text-center shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:p-6",
           checkedIn
             ? "border-success/20 bg-success-surface text-success-foreground"
             : "border-primary bg-primary text-primary-foreground",
           !unavailable &&
-            "cursor-pointer hover:bg-primary/95 hover:shadow-md active:shadow-none",
+            "cursor-pointer transition-colors hover:bg-primary/90 motion-reduce:transition-none",
           checkIn.isPending && "cursor-wait",
         )}
       >
-        <span className="relative flex w-full min-w-0 items-start justify-between gap-4">
-          <span className="flex min-w-0 flex-col gap-3">
-            <span className="text-xs font-medium opacity-80">
-              {checkedIn ? "You’re all set" : "Your shift check-in"}
-            </span>
-            <span className="font-display text-2xl leading-tight font-semibold tracking-tight">
-              {title}
-            </span>
-            <span className="flex min-w-0 flex-col gap-1 text-sm">
-              <span className="font-medium [overflow-wrap:anywhere]">
-                {shift.className}
-              </span>
-              <span className="opacity-80">
-                {formatTimeRange(shift.startAt, shift.endAt)}
-              </span>
-            </span>
-          </span>
-          <span
-            aria-hidden
-            className={cn(
-              "mt-1 flex size-12 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-500 motion-reduce:transition-none",
-              checkedIn
-                ? "border-success/20 bg-success/10"
-                : "border-primary-foreground/25 bg-primary-foreground/10",
-              checkedIn &&
-                checkIn.isSuccess &&
-                "motion-safe:animate-check-in-confirm",
-            )}
-          >
-            {checkedIn ? (
-              <Check
-                className={cn(
-                  "size-6",
-                  checkIn.isSuccess &&
-                    "motion-safe:[&_path]:animate-check-in-draw",
-                )}
-              />
-            ) : checkIn.isPending ? (
-              <LoaderCircle className="size-6 motion-safe:animate-spin" />
-            ) : (
-              <ArrowRight className="size-6 transition-transform duration-200 group-hover/check-in:translate-x-0.5 motion-reduce:transform-none motion-reduce:transition-none" />
-            )}
-          </span>
-        </span>
         <span
           className={cn(
-            "flex w-full items-start gap-2 border-t pt-3 text-xs leading-5",
-            checkedIn ? "border-success/15" : "border-primary-foreground/20",
+            "flex items-center justify-center gap-2 text-balance font-display text-xl leading-tight font-semibold tracking-tight",
+            checkedIn && "flex-col text-lg",
           )}
         >
-          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 opacity-75" />
-          <span>
+          {checkIn.isPending ? (
+            <LoaderCircle
+              aria-hidden
+              className="size-5 motion-safe:animate-spin"
+            />
+          ) : (
+            <CheckCircle2Icon
+              aria-hidden
+              className={checkedIn ? "size-7" : "size-5"}
+            />
+          )}
+          {title}
+        </span>
+        <span className="flex max-w-full flex-col gap-1 text-sm">
+          <span className="font-medium [overflow-wrap:anywhere]">
+            {shift.className}
+          </span>
+          <span>{formatTimeRange(shift.startAt, shift.endAt)}</span>
+        </span>
+        {!checkedIn && (
+          <span className="text-xs leading-5">
             <span className="block font-medium">
-              {checkIn.isError && !checkedIn && timing.canCheckIn
+              {retry
                 ? "Couldn’t check in. Select to try again."
                 : message?.heading}
             </span>
-            {message?.detail && (
-              <span className="block opacity-80">{message.detail}</span>
-            )}
+            {message?.detail && <span className="block">{message.detail}</span>}
           </span>
-        </span>
+        )}
+        {checkedIn && checkIn.isSuccess && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 hidden place-items-center bg-primary text-primary-foreground motion-safe:grid motion-safe:animate-check-in-confirm"
+          >
+            <Check className="size-16 motion-safe:[&_path]:animate-check-in-draw" />
+          </span>
+        )}
       </button>
       <span role="status" className="sr-only">
-        {checkedIn ? message?.heading : checkIn.isPending ? "Checking in" : ""}
+        {checkedIn
+          ? title
+          : retry
+            ? "Couldn’t check in. Try again."
+            : checkIn.isPending
+              ? "Checking in"
+              : ""}
       </span>
       <div className="flex justify-end">
         <Button
           variant="link-primary"
           render={<Link href={`/schedule?shiftId=${shift.id}&view=list`} />}
         >
-          View shift <ArrowRight aria-hidden />
+          View shift
         </Button>
       </div>
     </div>

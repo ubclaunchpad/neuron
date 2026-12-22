@@ -167,8 +167,8 @@
 }
 
 @theme inline {
-  --animate-check-in-confirm: check-in-confirm 500ms ease-out;
-  --animate-check-in-draw: check-in-draw 350ms 150ms both;
+  --animate-check-in-confirm: check-in-confirm 260ms 560ms ease-out both;
+  --animate-check-in-draw: check-in-draw 380ms ease-in-out both;
 
   /* Fonts */
   --font-sans: var(--font-body);
@@ -337,23 +337,19 @@
   }
 }
 
-/* One-shot confirmation; the tile applies these only after a successful check-in. */
+/* Hold the blue surface through the stroke, then reveal the confirmation. */
 @keyframes check-in-confirm {
-  0% {
-    transform: scale(0.85);
-  }
-  65% {
-    transform: scale(1.08);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 
 @keyframes check-in-draw {
+  /* Lucide's path starts at the upper right. Draw from the short end. */
   from {
     stroke-dasharray: 24;
-    stroke-dashoffset: 24;
+    stroke-dashoffset: -24;
   }
   to {
     stroke-dasharray: 24;

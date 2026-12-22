@@ -74,14 +74,15 @@ Coverage entry actions now use the shared outlined “+ Cover” button across
 lists, dashboard and asides; the confirmation uses the same treatment and keeps
 both required acknowledgements.
 
-A real local check-in confirmed the full-surface tile's blue-to-green transition,
-icon pulse and checkmark drawing. The focused button survived success, and
-repeated pointer/Enter activation after success issued no duplicate requests.
-The mutation response drives success while related query invalidations finish.
-Loading a previously checked-in shift does not replay the celebration.
+The dashboard uses the same circle-check icon and label as the schedule.
+On a real local check-in the white checkmark finished drawing on blue before the
+green confirmation appeared. The card shows the recorded time in place of a
+second success toast. The focused button survived success, and repeated pointer
+and Enter activation issued no duplicate requests. Loading an existing attendance
+record did not replay the animation.
 
-A simulated connection failure left the tile actionable with “Try again”; the
-subsequent real request succeeded. An added 1.1-second browser delay made the
-pending state visible in the recording. Verified the tile and document did not
-overflow at 320, 390, 768, 1024, 1440 and 1920px. Motion uses reduced-motion media
-variants; the browser's reduced-motion preference itself was not emulated.
+A simulated connection failure left the tile actionable with “Try again”. The
+subsequent real request succeeded. The final recording uses normal local request
+timing. Both states fit without overflow at 320, 390, 768, 1024, 1440 and 1920px.
+Motion uses reduced-motion media variants. The browser's reduced-motion
+preference itself was not emulated.

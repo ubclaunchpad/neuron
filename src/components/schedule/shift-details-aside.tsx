@@ -1,6 +1,5 @@
 "use client";
 
-import { useDetailPanel } from "@/components/ui/detail-panel";
 import Link from "next/link";
 import {
   coveragePhase,
@@ -15,14 +14,10 @@ import {
   AlertCircle,
 } from "lucide-react";
 import {
-  AsideContainer,
-  AsideBody,
   AsideSection,
   AsideClampedText,
   AsideNavigation,
-  AsideHeader,
-  SkeletonAside,
-  AsideLoadError,
+  AsidePanel,
   isUnavailable,
 } from "@/components/aside";
 import { Button } from "@/components/ui/button";
@@ -39,9 +34,7 @@ import {
 } from "@/models/api/coverage";
 import type {
   ShiftCoverageSummary,
-  SingleShift,
   SingleShiftWithPersonalContext,
-  SingleShiftWithRosterContext,
 } from "@/models/shift";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
 import { attendanceMessage, shiftTiming } from "./detail-status";
@@ -73,8 +66,18 @@ const summaryStyles = {
   info: { icon: Clock3, border: "border-primary", color: "text-primary" },
 };
 
+function shiftBadge(
+  cancelled: boolean,
+  { finished, started, soon }: ReturnType<typeof shiftTiming>,
+) {
+  if (cancelled) return { label: "Cancelled", color: "error" } as const;
+  if (finished) return { label: "Complete", color: "success" } as const;
+  if (started) return { label: "In progress", color: "warning" } as const;
+  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
+}
+
 export function ShiftDetailsAside() {
-  const { selectedShiftId } = useSchedulePage();
+  const { selectedShiftId, shifts, openAsideFor } = useSchedulePage();
   const {
     data: shift,
     error,
@@ -88,42 +91,34 @@ export function ShiftDetailsAside() {
     },
   );
 
-  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
-  if (isError && !shift)
-    return <AsideLoadError onRetry={() => void refetch()} />;
-
-  if (!shift) return <SkeletonAside />;
-
-  return <ShiftDetail key={shift.id} shift={shift} />;
-}
-
-function shiftBadge(
-  cancelled: boolean,
-  { finished, started, soon }: ReturnType<typeof shiftTiming>,
-) {
-  if (cancelled) return { label: "Cancelled", color: "error" } as const;
-  if (finished) return { label: "Complete", color: "success" } as const;
-  if (started) return { label: "In progress", color: "warning" } as const;
-  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
-}
-
-function ShiftDetail({
-  shift,
-}: {
-  shift:
-    | SingleShift
-    | SingleShiftWithPersonalContext
-    | SingleShiftWithRosterContext;
-}) {
-  const detail = useDetailPanel();
-  const { shifts, openAsideFor } = useSchedulePage();
   const { user } = useAuth();
   const now = useCurrentTime(10000);
-  const timing = shiftTiming(shift.startAt, shift.endAt, now);
-  const { started, finished, soon, canCheckIn } = timing;
   const canCheckAttendance = usePermission({
     permission: { shifts: ["check-in"] },
   });
+  const navigation = (
+    <AsideNavigation
+      itemLabel="shift"
+      ids={shifts.map((s) => s.id)}
+      selected={selectedShiftId ?? ""}
+      onSelect={(id) => openAsideFor(id, { followDate: true })}
+    />
+  );
+  if (isUnavailable(error?.data?.code) || (isError && !shift))
+    return (
+      <AsidePanel
+        nav={navigation}
+        contentKey={selectedShiftId}
+        error
+        onRetry={
+          isUnavailable(error?.data?.code) ? undefined : () => void refetch()
+        }
+      />
+    );
+  if (!shift)
+    return <AsidePanel nav={navigation} contentKey={selectedShiftId} loading />;
+  const timing = shiftTiming(shift.startAt, shift.endAt, now);
+  const { started, finished, soon, canCheckIn } = timing;
   const personal: SingleShiftWithPersonalContext | undefined =
     canCheckAttendance && !("coverageRequests" in shift) ? shift : undefined;
   const assigned = personal?.volunteers.find((v) => v.id === user?.id);
@@ -168,128 +163,117 @@ function ShiftDetail({
   const Icon = shift.canceled ? Ban : summaryStyle.icon;
   const showCheckIn = pendingAttendance && (canCheckIn || (soon && !requested));
   return (
-    <AsideContainer>
-      <AsideHeader
-        status={
-          <Badge variant="compact" color={status.color}>
-            {status.label}
-          </Badge>
-        }
-        nav={
-          <AsideNavigation
-            itemLabel="shift"
-            ids={shifts.map((s) => s.id)}
-            selected={shift.id}
-            onSelect={(id) => openAsideFor(id, { followDate: true })}
-          />
-        }
-        tools={available && <CancelShiftButton shift={shift} />}
-        summary={
-          message && (
-            <section
-              className={cn(
-                "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
-                summaryStyle.border,
-              )}
-            >
-              <Icon
-                aria-hidden
-                className={cn(
-                  "mt-0.5 size-4 shrink-0 self-start",
-                  summaryStyle.color,
-                )}
-              />
-              <div className="min-w-0 flex-1 leading-5">
-                <p aria-live="polite" className="font-medium">
-                  {message.heading}
-                </p>
-                {message.detail && (
-                  <p
-                    className={
-                      shift.canceled ? "text-xs" : "text-muted-foreground"
-                    }
-                  >
-                    {message.detail}
-                  </p>
-                )}
-              </div>
-              {shift.canceled && <CancelShiftButton shift={shift} />}
-              {showCheckIn && (
-                <WithPermission
-                  permissions={{ permission: { shifts: ["check-in"] } }}
-                >
-                  {canCheckIn ? (
-                    <CheckInAction
-                      shiftId={shift.id}
-                      size="sm"
-                      variant="default"
-                    />
-                  ) : (
-                    <SimpleTooltip content={message.heading}>
-                      <Button size="sm" disabled focusableWhenDisabled>
-                        Check in
-                      </Button>
-                    </SimpleTooltip>
-                  )}
-                </WithPermission>
-              )}
-            </section>
-          )
-        }
-      >
-        <ShiftClassTitle course={shift.class} />
-      </AsideHeader>
-      <AsideBody>
-        <ShiftFacts shift={shift} />
-        {requests.length > 0 && (
-          <AsideSection
-            title={
-              requests.length > 1 ? "Coverage requests" : "Coverage request"
-            }
-            count={requests.length > 1 ? requests.length : undefined}
+    <AsidePanel
+      contentKey={shift.id}
+      status={
+        <Badge variant="compact" color={status.color}>
+          {status.label}
+        </Badge>
+      }
+      nav={navigation}
+      tools={available && <CancelShiftButton shift={shift} />}
+      summary={
+        message && (
+          <section
+            className={cn(
+              "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
+              summaryStyle.border,
+            )}
           >
-            <div className="flex flex-col gap-5">
-              {requests.map((request) => (
-                <ShiftRequest
-                  key={request.id}
-                  request={request}
-                  started={started}
-                  cancelled={shift.canceled}
-                />
-              ))}
-            </div>
-          </AsideSection>
-        )}
-        <ShiftRoster
-          instructors={shift.instructors}
-          volunteers={shift.volunteers}
-          finished={finished && !shift.canceled}
-          control={
-            canRequest && (
-              <WithPermission
-                permissions={{ permission: { coverage: ["request"] } }}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(event) =>
-                    NiceModal.show(RequestCoverageModal, {
-                      shift: personal,
-                      returnFocus: detail?.returnFocusFor(event.currentTarget),
-                    })
+            <Icon
+              aria-hidden
+              className={cn(
+                "mt-0.5 size-4 shrink-0 self-start",
+                summaryStyle.color,
+              )}
+            />
+            <div className="min-w-0 flex-1 leading-5">
+              <p aria-live="polite" className="font-medium">
+                {message.heading}
+              </p>
+              {message.detail && (
+                <p
+                  className={
+                    shift.canceled ? "text-xs" : "text-muted-foreground"
                   }
                 >
-                  Request coverage
-                </Button>
+                  {message.detail}
+                </p>
+              )}
+            </div>
+            {shift.canceled && <CancelShiftButton shift={shift} />}
+            {showCheckIn && (
+              <WithPermission
+                permissions={{ permission: { shifts: ["check-in"] } }}
+              >
+                {canCheckIn ? (
+                  <CheckInAction
+                    shiftId={shift.id}
+                    size="sm"
+                    variant="default"
+                  />
+                ) : (
+                  <SimpleTooltip content={message.heading}>
+                    <Button size="sm" disabled focusableWhenDisabled>
+                      Check in
+                    </Button>
+                  </SimpleTooltip>
+                )}
               </WithPermission>
-            )
-          }
-        />
-        <AsideSection title="About">
-          <AsideClampedText text={shift.class.description} />
+            )}
+          </section>
+        )
+      }
+      heading={
+        <>
+          <ShiftClassTitle course={shift.class} />
+        </>
+      }
+    >
+      <ShiftFacts shift={shift} />
+      {requests.length > 0 && (
+        <AsideSection
+          title={requests.length > 1 ? "Coverage requests" : "Coverage request"}
+          count={requests.length > 1 ? requests.length : undefined}
+        >
+          <div className="flex flex-col gap-5">
+            {requests.map((request) => (
+              <ShiftRequest
+                key={request.id}
+                request={request}
+                started={started}
+                cancelled={shift.canceled}
+              />
+            ))}
+          </div>
         </AsideSection>
-      </AsideBody>
-    </AsideContainer>
+      )}
+      <ShiftRoster
+        instructors={shift.instructors}
+        volunteers={shift.volunteers}
+        finished={finished && !shift.canceled}
+        control={
+          canRequest && (
+            <WithPermission
+              permissions={{ permission: { coverage: ["request"] } }}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  NiceModal.show(RequestCoverageModal, { shift: personal })
+                }
+              >
+                Request coverage
+              </Button>
+            </WithPermission>
+          )
+        }
+      />
+      <AsideSection title="About">
+        <AsideClampedText text={shift.class.description} />
+      </AsideSection>
+    </AsidePanel>
   );
 }
 

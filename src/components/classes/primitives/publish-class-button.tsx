@@ -1,4 +1,3 @@
-import { useDetailPanel } from "@/components/ui/detail-panel";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useRefreshClassQueries } from "../use-refresh-class-queries";
@@ -19,7 +18,6 @@ export function PublishClassButton({
   hasSchedules: boolean;
   onSuccess: () => void;
 }) {
-  const detail = useDetailPanel();
   const label = published ? "Published" : "Publish";
   const content = (
     <>
@@ -54,7 +52,6 @@ export function PublishClassButton({
             pending={isPending && !published}
             disabled={published}
             onClick={() => {
-              detail?.panel.current?.focus({ preventScroll: true });
               publishClass({ classId });
             }}
           >

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserList, type UserListItem } from "@/components/users/user-list";
 import { cn } from "@/lib/utils";
-import { DetailPanelClose, useDetailPanel } from "./ui/detail-panel";
+import { DetailPanelClose } from "./ui/detail-panel";
 
 // The header stays pinned. Only the body scrolls, so the divider follows
 // the scroll position without tracking layout measurements.
@@ -47,24 +47,16 @@ export function AsideNavigation({
   onSelect: (id: string) => void;
   itemLabel?: string;
 }) {
-  const detail = useDetailPanel();
-  const previous = React.useRef<HTMLButtonElement>(null);
-  const next = React.useRef<HTMLButtonElement>(null);
-  React.useLayoutEffect(() => {
-    detail?.restoreNavigation(previous.current, next.current);
-  }, [selected, detail]);
   const index = ids.indexOf(selected);
-  if (index < 0) return null;
   return (
     <>
       {[-1, 1].map((offset) => {
-        const id = ids[index + offset];
+        const id = index < 0 ? undefined : ids[index + offset];
         const label =
           `${offset < 0 ? "Previous" : "Next"} ${itemLabel}`.trimEnd();
         return (
           <SimpleTooltip key={offset} content={label}>
             <Button
-              ref={offset === -1 ? previous : next}
               data-aside-nav={offset}
               aria-label={label}
               variant="ghost-muted"
@@ -72,9 +64,6 @@ export function AsideNavigation({
               disabled={!id}
               onClick={() => {
                 if (!id) return;
-                if (detail) {
-                  detail.beginNavigation(offset);
-                }
                 onSelect(id);
               }}
             >
@@ -91,33 +80,26 @@ export function isUnavailable(code?: string) {
   return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
 }
 
-export function AsideLoadError({ onRetry }: { onRetry?: () => void }) {
+function AsideErrorContent({ onRetry }: { onRetry?: () => void }) {
   return (
-    <AsideContainer>
-      <div className="flex justify-end px-4 pt-4">
-        <AsideClose />
-      </div>
-      <div
-        role="status"
-        className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 py-4 text-center text-sm"
-      >
-        <h2 className="font-display font-semibold">
-          {onRetry
-            ? "Couldn’t load details"
-            : "This item is no longer available"}
-        </h2>
-        <p className="text-muted-foreground">
-          {onRetry
-            ? "Check your connection and try again."
-            : "It may have been removed or your access may have changed."}
-        </p>
-        {onRetry && (
-          <Button variant="outline" onClick={onRetry}>
-            Try again
-          </Button>
-        )}
-      </div>
-    </AsideContainer>
+    <div
+      role="status"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 py-4 text-center text-sm"
+    >
+      <h2 className="font-display font-semibold">
+        {onRetry ? "Couldn’t load details" : "This item is no longer available"}
+      </h2>
+      <p className="text-muted-foreground">
+        {onRetry
+          ? "Check your connection and try again."
+          : "It may have been removed or your access may have changed."}
+      </p>
+      {onRetry && (
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -238,6 +220,9 @@ export function AsideBody({
 
   return (
     <div
+      ref={(node) => {
+        if (node) asideContext?.setIsScrolled(node.scrollTop > 0);
+      }}
       data-slot="aside-body"
       className={cn(
         "flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto overscroll-contain px-6 pt-4 pb-8 text-sm",
@@ -428,27 +413,77 @@ export function AsideClampedText({
   );
 }
 
-export function SkeletonAside() {
+/** Header and navigation keep their DOM identity while only record content changes. */
+export function AsidePanel({
+  loading = false,
+  error = false,
+  onRetry,
+  contentKey,
+  heading,
+  children,
+  tools,
+  summary,
+  status,
+  nav,
+}: Pick<
+  React.ComponentProps<typeof AsideHeader>,
+  "tools" | "summary" | "status" | "nav"
+> & {
+  loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  contentKey?: string | null;
+  heading?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
-    <AsideContainer aria-busy>
-      <AsideHeader status={<Skeleton className="h-5 w-20" />}>
-        <Skeleton className="h-7 w-3/5" />
-        <Skeleton className="h-5 w-1/3" />
+    <AsideContainer aria-busy={loading || undefined}>
+      <AsideHeader
+        nav={nav}
+        tools={
+          !loading &&
+          !error && <React.Fragment key={contentKey}>{tools}</React.Fragment>
+        }
+        summary={
+          !loading &&
+          !error && <React.Fragment key={contentKey}>{summary}</React.Fragment>
+        }
+        status={loading ? <Skeleton className="h-5 w-20" /> : !error && status}
+      >
+        {loading ? (
+          <>
+            <Skeleton className="h-7 w-3/5" />
+            <Skeleton className="h-5 w-1/3" />
+          </>
+        ) : (
+          !error && <React.Fragment key={contentKey}>{heading}</React.Fragment>
+        )}
       </AsideHeader>
-
-      <AsideBody>
-        {[3, 2].map((rows, section) => (
-          <div key={section} className="flex flex-col gap-3" aria-hidden>
-            <Skeleton className="h-4 w-16" />
-            {Array.from({ length: rows }, (_, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <Skeleton className="h-4 w-30 shrink-0" />
-                <Skeleton className="h-4 w-1/2" />
+      <AsideBody key={contentKey}>
+        {error ? (
+          <AsideErrorContent onRetry={onRetry} />
+        ) : loading ? (
+          <>
+            {[3, 2].map((rows, section) => (
+              <div key={section} className="flex flex-col gap-3" aria-hidden>
+                <Skeleton className="h-4 w-16" />
+                {Array.from({ length: rows }, (_, i) => (
+                  <div key={i} className="flex items-center gap-4">
+                    <Skeleton className="h-4 w-30 shrink-0" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </div>
+                ))}
               </div>
             ))}
-          </div>
-        ))}
+          </>
+        ) : (
+          children
+        )}
       </AsideBody>
     </AsideContainer>
   );
+}
+
+export function SkeletonAside() {
+  return <AsidePanel loading />;
 }

@@ -112,11 +112,10 @@ containment, outside interaction, Escape ordering, inertness and focus recovery.
 Existing Sheet consumers keep their overlay and sizing defaults.
 
 [PageLayout](../../src/components/page-layout.tsx) owns page sizing and reflow.
-Record navigation and successful mutations still choose application-specific
-focus destinations through the panel context and Base UI focus callbacks.
-Use the surviving Close control after a mutation that removes its trigger.
-After deleting the selected record, both the confirmation and the panel return
-to the page heading. Returning a non-tabbable container to Base UI can focus its
-first tabbable descendant, which may itself disappear during the refresh.
+Base UI owns initial focus and focus restoration, including when a control or
+record disappears. Do not add custom focus destinations for those cases.
+[AsidePanel](../../src/components/aside.tsx) keeps its header, navigation and
+Close control mounted across selection, loading and error states. Only the
+record-specific content is keyed so its local state and scroll position reset.
 
 See the [browser regression procedure](../testing/detail-panels.md).

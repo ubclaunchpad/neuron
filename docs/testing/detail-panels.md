@@ -33,33 +33,33 @@ collapsed navigation, then at 390 px. Allow the 200 ms slide transition to finis
 before measuring. Check the page with the aside closed as well.
 
 - Check fixed edge position, unchanged page reflow, no backdrop or background
-  transform/filter, and access to every toolbar action. Scroll the detail body;
+  transform/filter, and access to toolbar actions. Scroll the detail body;
   its header stays pinned. On desktop, independently scroll and focus the page
   without dismissing details.
-- On mobile, Tab and Shift+Tab must wrap within the panel. Open a tooltip, menu,
-  or confirmation and press Escape: close the top interaction before details.
-  Repeat with the shift cancellation form and its nested confirmation.
-- Navigate previous/next through delayed detail responses. Focus stays on the
-  surviving panel during the skeleton and returns to the same direction when
-  details load, or the available direction/Close at an endpoint.
-- In `publish` mode, publish a class with schedules. Its controls disappear;
-  focus remains in details. `detailFixture.assertFocus("page-aside")` checks it.
-- In `cancel` mode, open a shift cancellation form and its confirmation. Confirm
-  with `[data-slot="alert-dialog-action"]`. After the refreshed cancellation
-  removes its original control, `detailFixture.assertFocus("Close aside")`
-  must pass. Cancelling the form instead restores its original trigger.
-- In `delete` mode, delete a class. Confirm with
-  `[role="alertdialog"] button:last-child`. The fixture empties the list to
-  remove the opener and replace the create control with the empty-state action.
-  `detailFixture.assertFocus("page-header-title")` must pass after closing.
-- Close ordinary details and confirm focus returns to the original row. Open a
-  detail deep link without a row opener and confirm the page heading receives
-  focus on close. Open/close the mobile navigation drawer afterward; its Sheet
-  overlay and focus behavior must still work.
+- On mobile, Tab and Shift+Tab must stay within the panel. Open a tooltip, menu,
+  or confirmation and press Escape. Repeat with the shift cancellation form
+  and its nested confirmation. Base UI owns focus behavior and restoration;
+  there is no application-specific destination when a control disappears.
+- Install the fixture in `navigation` mode before opening details. It delays
+  detail responses and blocks all mutations. Once the initial detail loads:
 
-The refactor was checked with the seeded admin session in all three contexts,
-including fixture cancellation, deletion, publication and delayed navigation.
-Volunteer-only take-shift/request-coverage successes still need a volunteer
-session check. The unit suite uses Node and does not provide DOM/browser tests;
-this fixture and procedure supplement it rather than claiming browser behavior
-is covered by the unit suite.
+  ```js
+  globalThis.assertNavigation = detailFixture.captureNavigation("class");
+  ```
+
+  Use `"shift"` or `"request"` in the other contexts. Click Next and call
+  `assertNavigation()` during the loading skeleton and after the record loads.
+  Repeat with Previous and cached records. The assertion checks DOM identity
+  for both navigation buttons and Close; replacement buttons fail the test.
+  The shell should retain those controls through error/unavailable states too.
+- Expand a description and scroll its body. Navigate to another record. Its
+  expansion state and body scroll reset while navigation stays mounted.
+- Exercise publication, cancellation and deletion using their fixture modes.
+  Verify the resulting state and access to remaining actions. No specific
+  focus destination is required when a control or its record disappears.
+- Close ordinary details and open a detail deep link. Open/close the mobile
+  navigation drawer afterward; its Sheet overlay must still work.
+
+The unit suite uses Node and does not provide DOM/browser tests; this fixture
+and procedure supplement it rather than claiming browser behavior is covered
+by the unit suite. Volunteer-only action successes require a volunteer session.

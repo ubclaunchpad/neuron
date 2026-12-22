@@ -1,6 +1,5 @@
 "use client";
 
-import { useDetailPanel } from "@/components/ui/detail-panel";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -24,19 +23,15 @@ import {
 import { useClipboard } from "@/hooks/use-clipboard";
 import { usePermission } from "@/hooks/use-permission";
 import { useDeleteClass } from "../primitives/delete-class-button";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect } from "react";
 
 import {
   AsideNavigation,
-  AsideBody,
   AsideClampedText,
-  AsideContainer,
   AsideDescription,
   AsideFact,
   AsideFacts,
-  AsideHeader,
-  SkeletonAside,
-  AsideLoadError,
+  AsidePanel,
   isUnavailable,
   AsidePeople,
   AsideSection,
@@ -64,7 +59,6 @@ export function ClassDetailsAside() {
 
   const {
     data: classData,
-    isPending: isLoadingClassData,
     error,
     isError,
     refetch,
@@ -96,13 +90,27 @@ export function ClassDetailsAside() {
     }));
   }, [classData?.schedules]);
 
-  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
-  if (isError && !classData)
-    return <AsideLoadError onRetry={() => void refetch()} />;
-
-  if (isLoadingClassData || !classData) {
-    return <SkeletonAside />;
-  }
+  const navigation = (
+    <AsideNavigation
+      ids={orderedIds}
+      selected={selectedClassId ?? ""}
+      onSelect={openAsideFor}
+      itemLabel="class"
+    />
+  );
+  if (isUnavailable(error?.data?.code) || (isError && !classData))
+    return (
+      <AsidePanel
+        nav={navigation}
+        contentKey={selectedClassId}
+        error
+        onRetry={
+          isUnavailable(error?.data?.code) ? undefined : () => void refetch()
+        }
+      />
+    );
+  if (!classData)
+    return <AsidePanel nav={navigation} contentKey={selectedClassId} loading />;
 
   const levels =
     classData.lowerLevel == null || classData.upperLevel == null
@@ -112,94 +120,87 @@ export function ClassDetailsAside() {
         : `${classData.lowerLevel}–${classData.upperLevel}`;
 
   return (
-    <AsideContainer key={classData.id}>
-      <AsideHeader
-        tools={
-          <ClassTools
-            id={classData.id}
-            name={classData.name}
-            published={classData.published}
-            hasSchedules={scheduleViews.length > 0}
-            onDelete={closeAside}
-          />
-        }
-        nav={
-          <AsideNavigation
-            itemLabel="class"
-            ids={orderedIds}
-            selected={classData.id}
-            onSelect={openAsideFor}
-          />
-        }
-        status={
-          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-            <Badge
-              variant="compact"
-              color={classData.published ? "success" : "muted"}
-            >
-              {classData.published ? "Published" : "Draft"}
-            </Badge>
-          </WithPermission>
-        }
-      >
-        <AsideTitle>{classData.name}</AsideTitle>
-        <AsideDescription>
-          {[classData.category, classData.subcategory]
-            .filter(Boolean)
-            .join(" · ")}
-        </AsideDescription>
-      </AsideHeader>
-
-      <AsideBody>
-        <AsideFacts>
-          {levels && <AsideFact label="Level">{levels}</AsideFact>}
-          <AsideLocationFact
-            location={classData.location}
-            locationType={classData.locationType}
-          />
-        </AsideFacts>
-        <AsideSection title="About">
-          <AsideClampedText text={classData.description} />
-        </AsideSection>
-        <AsideSection title="Schedule" count={scheduleViews.length}>
-          {!scheduleViews.length && (
-            <p className="text-muted-foreground">No schedules yet</p>
-          )}
-          {scheduleViews.length > 0 && (
-            <ul className="flex flex-col gap-5">
-              {scheduleViews.map(
-                ({ id, time, dates, frequency, instructors, volunteers }) => (
-                  <li key={id} className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-4 leading-5">
-                      <h4 className="font-display font-semibold">{dates}</h4>
-                      <span className="shrink-0 text-muted-foreground">
-                        {[frequency, time].filter(Boolean).join(" · ")}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-5">
+    <AsidePanel
+      contentKey={classData.id}
+      tools={
+        <ClassTools
+          id={classData.id}
+          name={classData.name}
+          published={classData.published}
+          hasSchedules={scheduleViews.length > 0}
+          onDelete={closeAside}
+        />
+      }
+      nav={navigation}
+      status={
+        <WithPermission permissions={{ permission: { classes: ["update"] } }}>
+          <Badge
+            variant="compact"
+            color={classData.published ? "success" : "muted"}
+          >
+            {classData.published ? "Published" : "Draft"}
+          </Badge>
+        </WithPermission>
+      }
+      heading={
+        <>
+          <AsideTitle>{classData.name}</AsideTitle>
+          <AsideDescription>
+            {[classData.category, classData.subcategory]
+              .filter(Boolean)
+              .join(" · ")}
+          </AsideDescription>
+        </>
+      }
+    >
+      <AsideFacts>
+        {levels && <AsideFact label="Level">{levels}</AsideFact>}
+        <AsideLocationFact
+          location={classData.location}
+          locationType={classData.locationType}
+        />
+      </AsideFacts>
+      <AsideSection title="About">
+        <AsideClampedText text={classData.description} />
+      </AsideSection>
+      <AsideSection title="Schedule" count={scheduleViews.length}>
+        {!scheduleViews.length && (
+          <p className="text-muted-foreground">No schedules yet</p>
+        )}
+        {scheduleViews.length > 0 && (
+          <ul className="flex flex-col gap-5">
+            {scheduleViews.map(
+              ({ id, time, dates, frequency, instructors, volunteers }) => (
+                <li key={id} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-4 leading-5">
+                    <h4 className="font-display font-semibold">{dates}</h4>
+                    <span className="shrink-0 text-muted-foreground">
+                      {[frequency, time].filter(Boolean).join(" · ")}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-5">
+                    <AsidePeople
+                      label="Instructors"
+                      users={instructors}
+                      emptyLabel="No instructors assigned"
+                    />
+                    <WithPermission
+                      permissions={{ permission: { classes: ["update"] } }}
+                    >
                       <AsidePeople
-                        label="Instructors"
-                        users={instructors}
-                        emptyLabel="No instructors assigned"
+                        label="Volunteers"
+                        users={volunteers}
+                        emptyLabel="No volunteers assigned"
                       />
-                      <WithPermission
-                        permissions={{ permission: { classes: ["update"] } }}
-                      >
-                        <AsidePeople
-                          label="Volunteers"
-                          users={volunteers}
-                          emptyLabel="No volunteers assigned"
-                        />
-                      </WithPermission>
-                    </div>
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-        </AsideSection>
-      </AsideBody>
-    </AsideContainer>
+                    </WithPermission>
+                  </div>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+      </AsideSection>
+    </AsidePanel>
   );
 }
 
@@ -219,19 +220,14 @@ function ClassTools({
   const clipboard = useClipboard();
   const canPublish = usePermission({ permission: { classes: ["create"] } });
   const [menuOpen, setMenuOpen] = useState(false);
-  const deleteTrigger = useRef<HTMLButtonElement>(null);
-  const detail = useDetailPanel();
-  const moreTrigger = useRef<HTMLButtonElement>(null);
   const [justPublished, setJustPublished] = useState(false);
   useEffect(() => {
     if (!justPublished || menuOpen) return;
     const timer = setTimeout(() => {
-      if (document.activeElement === moreTrigger.current)
-        detail?.panel.current?.focus({ preventScroll: true });
       setJustPublished(false);
     }, 1100);
     return () => clearTimeout(timer);
-  }, [justPublished, menuOpen, detail]);
+  }, [justPublished, menuOpen]);
   const [deleting, setDeleting] = useState(false);
   const remove = useDeleteClass();
   const edit = (
@@ -278,7 +274,6 @@ function ClassTools({
               <Button
                 variant="ghost-destructive"
                 size="icon-sm"
-                ref={deleteTrigger}
                 aria-label="Delete class"
                 onClick={() => setDeleting(true)}
               >
@@ -305,7 +300,6 @@ function ClassTools({
                 <Button
                   variant="ghost-muted"
                   size="icon-sm"
-                  ref={moreTrigger}
                   aria-label="More actions"
                 />
               }
@@ -348,13 +342,7 @@ function ClassTools({
             if (!remove.isPending) setDeleting(next);
           }}
         >
-          <AlertDialogContent
-            finalFocus={() =>
-              remove.isSuccess
-                ? (detail?.returnToPageOnClose() ?? true)
-                : (deleteTrigger.current ?? moreTrigger.current)
-            }
-          >
+          <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
               <AlertDialogDescription>
@@ -373,7 +361,6 @@ function ClassTools({
                     { classId: id },
                     {
                       onSuccess: () => {
-                        detail?.returnToPageOnClose();
                         onDelete();
                       },
                     },

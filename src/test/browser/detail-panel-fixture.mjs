@@ -2,10 +2,10 @@
 export function installDetailPanelFixture(mode, delay = 700) {
   if (
     !["localhost", "127.0.0.1"].includes(globalThis.location.hostname) ||
-    !["cancel", "delete", "publish"].includes(mode)
+    !["cancel", "delete", "publish", "navigation"].includes(mode)
   ) {
     throw new Error(
-      "Use a local demo page and cancel, delete, or publish mode",
+      "Use a local demo page and cancel, delete, publish, or navigation mode",
     );
   }
   const originalFetch = globalThis.fetch.bind(globalThis);
@@ -30,7 +30,9 @@ export function installDetailPanelFixture(mode, delay = 700) {
     const response = await originalFetch(input, init);
     if (
       !names.some((name) =>
-        ["class.byId", "class.list", "shift.byId"].includes(name),
+        ["class.byId", "class.list", "shift.byId", "coverage.byId"].includes(
+          name,
+        ),
       )
     ) {
       return response;
@@ -64,12 +66,27 @@ export function installDetailPanelFixture(mode, delay = 700) {
       if (!control) throw new Error("Confirmation control is missing");
       control.click();
     },
-    assertFocus(label) {
-      const active = globalThis.document.activeElement;
-      const actual =
-        active?.getAttribute("aria-label") ?? active?.getAttribute("data-slot");
-      if (actual !== label)
-        throw new Error(`Expected focus on ${label}; received ${actual}`);
+    captureNavigation(itemLabel) {
+      const selectors = [
+        `[aria-label="Previous ${itemLabel}"]`,
+        `[aria-label="Next ${itemLabel}"]`,
+        '[aria-label="Close aside"]',
+      ];
+      const controls = selectors.map((selector) =>
+        globalThis.document.querySelector(selector),
+      );
+      if (controls.some((control) => !control))
+        throw new Error("Navigation is missing");
+      return () => {
+        selectors.forEach((selector, index) => {
+          if (
+            !controls[index].isConnected ||
+            globalThis.document.querySelector(selector) !== controls[index]
+          ) {
+            throw new Error(`Control was remounted: ${selector}`);
+          }
+        });
+      };
     },
     restore() {
       globalThis.fetch = originalFetch;

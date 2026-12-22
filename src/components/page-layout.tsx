@@ -218,7 +218,6 @@ function PageLayoutHeaderTitle({
   return (
     <TypographyPageTitle
       data-slot="page-header-title"
-      tabIndex={-1}
       truncate
       className={className}
       {...props}
@@ -265,11 +264,9 @@ function PageLayoutContent({
 
 function PageLayoutAside({
   ariaLabel = "Page aside",
-  selectionKey,
   ...props
 }: Omit<React.ComponentProps<typeof DetailPanel>, "open" | "onOpenChange"> & {
   ariaLabel?: string;
-  selectionKey?: string | null;
 }) {
   const { isOpen, setOpen } = usePageLayout();
   return (
@@ -277,10 +274,6 @@ function PageLayoutAside({
       open={isOpen}
       onOpenChange={setOpen}
       aria-label={ariaLabel}
-      selectionKey={selectionKey}
-      fallbackFocus={() =>
-        document.querySelector<HTMLElement>('[data-slot="page-header-title"]')
-      }
       {...props}
     />
   );

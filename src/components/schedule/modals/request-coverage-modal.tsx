@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { toast } from "sonner";
 import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 
@@ -139,15 +138,8 @@ function RequestCoverageSchemaForm({
 }
 
 export const RequestCoverageModal = NiceModal.create(
-  ({
-    shift,
-    returnFocus,
-  }: {
-    shift: SingleShift;
-    returnFocus?: (committed?: boolean) => HTMLElement | null;
-  }) => {
+  ({ shift }: { shift: SingleShift }) => {
     const modal = useModal();
-    const committed = useRef(false);
 
     const refresh = useRefreshShiftDetails();
     const { mutate: requestCoverage, isPending } =
@@ -163,7 +155,6 @@ export const RequestCoverageModal = NiceModal.create(
           }
         },
         onSuccess: () => {
-          committed.current = true;
           toast.success("Coverage requested");
           void refresh();
           void modal.hide();
@@ -194,9 +185,7 @@ export const RequestCoverageModal = NiceModal.create(
           if (!open) modal.remove();
         }}
       >
-        <DialogContent
-          finalFocus={() => returnFocus?.(committed.current) ?? true}
-        >
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Request Coverage for {shift.class.name}</DialogTitle>
             <DialogDescription>

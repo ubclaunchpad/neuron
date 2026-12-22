@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
+import { AdminDashboard } from "@/components/dashboard/admin/admin-dashboard";
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout";
 import { VolunteerDashboard } from "@/components/dashboard/volunteer-dashboard";
 import {

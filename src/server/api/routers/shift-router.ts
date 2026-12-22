@@ -30,9 +30,6 @@ export const shiftRouter = createTRPCRouter({
         userId: input.userId ?? currentUser.id,
       });
     }),
-  attendanceAlerts: authorizedProcedure({
-    permission: { shifts: ["view-all"] },
-  }).query(({ ctx }) => ctx.shiftService.listAttendanceAlerts()),
   checkIn: authorizedProcedure({
     permissions: {
       statements: [{ shifts: ["check-in"] }, { shifts: ["override-check-in"] }],

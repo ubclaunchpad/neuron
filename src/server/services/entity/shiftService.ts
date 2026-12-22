@@ -14,6 +14,9 @@ import type {
 import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildAttendanceAlerts,
+  type AttendanceAlert,
+} from "@/models/attendance";
+import {
   buildShift,
   coverageStatusPriority,
   getListShift,
@@ -22,7 +25,6 @@ import {
   getSingleShift,
   getSingleShiftWithPersonalContext,
   getSingleShiftWithRosterContext,
-  type AttendanceAlert,
   type ListShift,
   type ListShiftWithPersonalStatus,
   type ListShiftWithRosterStatus,

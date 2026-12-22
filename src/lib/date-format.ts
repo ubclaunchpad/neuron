@@ -213,6 +213,21 @@ export function formatDuration(
   return `${hours} hr ${mins} min`;
 }
 
+/** e.g. "0m", "20m", "1h", "2h 15m" */
+export function formatElapsed(
+  start: Temporal.Instant,
+  end: Temporal.Instant,
+): string {
+  const minutes = Math.max(
+    0,
+    Math.floor(start.until(end).total({ unit: "minutes" })),
+  );
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`;
+}
+
 /** e.g. "just now", "5m ago", "2h ago", "3d ago", or short date after 7 days */
 export function formatRelativeTime(
   instant: Temporal.Instant,

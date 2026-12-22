@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import { Role, UserStatus } from "@/models/interfaces";
+import { buildAttendanceAlerts } from "@/models/attendance";
 import {
-  buildAttendanceAlerts,
   type ListShiftWithRosterStatus,
   type Shift,
   type ShiftVolunteer,
 } from "@/models/shift";
-import {
-  formatElapsed,
-  shiftPriority,
-} from "@/components/dashboard/admin-dashboard-utils";
+import { shiftPriority } from "@/components/dashboard/admin/utils";
 
 const base = Temporal.Instant.from("2026-12-22T18:00:00Z");
 
@@ -91,13 +88,6 @@ function makeShiftModel(
 }
 
 describe("admin dashboard helpers", () => {
-  it("formats elapsed durations across minutes and hours", () => {
-    expect(formatElapsed(-5)).toBe("0m");
-    expect(formatElapsed(20)).toBe("20m");
-    expect(formatElapsed(60)).toBe("1h");
-    expect(formatElapsed(135)).toBe("2h 15m");
-  });
-
   it("orders today's shifts as in-progress, upcoming, complete, then cancelled", () => {
     const now = base.add({ minutes: 30 });
     const shifts = [

@@ -3,8 +3,10 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
+  EmptyContent,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -89,4 +91,22 @@ function ListLoadingState({
   );
 }
 
-export { ListEmptyState, ListLoadingState, ListStateWrapper };
+function ListErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Empty size="sm" role="status">
+      <EmptyHeader>
+        <EmptyTitle>Couldn’t load results</EmptyTitle>
+        <EmptyDescription>
+          Check your connection and try again.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+export { ListEmptyState, ListLoadingState, ListStateWrapper, ListErrorState };

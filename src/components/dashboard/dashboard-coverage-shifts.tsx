@@ -6,6 +6,7 @@ import { FillCoverageButton } from "@/components/coverage/primitives/fill-covera
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListErrorState } from "@/components/ui/list-state";
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
 import {
   ScheduleItemRow,
@@ -27,7 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -73,10 +74,7 @@ function DashboardCoverageItem({
       <ScheduleItemRowActions>
         {isOpen && !isMyRequest && (
           <WithPermission permissions={{ permission: { coverage: ["fill"] } }}>
-            <FillCoverageButton item={item} variant="outline">
-              <Plus />
-              <span>Cover</span>
-            </FillCoverageButton>
+            <FillCoverageButton item={item} />
           </WithPermission>
         )}
 
@@ -101,18 +99,20 @@ export function DashboardCoverageShifts() {
   const router = useRouter();
   const now = useCurrentTime();
 
-  const { data, isLoading } = clientApi.coverage.list.useInfiniteQuery(
-    {
-      status: "open",
-      from: now,
-      sortOrder: "asc",
-      perPage: 8,
-    },
-    {
-      placeholderData: (previous) => previous,
-      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    },
-  );
+  const { data, isLoading, isError, refetch } =
+    clientApi.coverage.list.useInfiniteQuery(
+      {
+        status: "open",
+        from: now,
+        sortOrder: "asc",
+        perPage: 8,
+      },
+      {
+        meta: { suppressToast: true },
+        placeholderData: (previous) => previous,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      },
+    );
 
   const items = useMemo(
     () =>
@@ -136,21 +136,25 @@ export function DashboardCoverageShifts() {
         </Link>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 overflow-y-auto">
-        <DayGroupedList
-          density="compact"
-          groups={dayGroups}
-          isLoading={isLoading}
-          renderSkeleton={() => <ShiftItemSkeleton />}
-          emptyMessage="No shifts need coverage"
-          renderItem={(item) => (
-            <DashboardCoverageItem
-              key={item.id}
-              item={item}
-              onOpen={handleOpen}
-              now={now}
-            />
-          )}
-        />
+        {isError ? (
+          <ListErrorState onRetry={() => void refetch()} />
+        ) : (
+          <DayGroupedList
+            density="compact"
+            groups={dayGroups}
+            isLoading={isLoading}
+            renderSkeleton={() => <ShiftItemSkeleton />}
+            emptyMessage="No shifts need coverage"
+            renderItem={(item) => (
+              <DashboardCoverageItem
+                key={item.id}
+                item={item}
+                onOpen={handleOpen}
+                now={now}
+              />
+            )}
+          />
+        )}
       </CardContent>
     </Card>
   );

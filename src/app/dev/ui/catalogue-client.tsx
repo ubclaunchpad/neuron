@@ -1037,8 +1037,12 @@ export function CatalogueClient() {
                       </ScheduleItemRowColumns>
                     </ScheduleItemRowBody>
                     <ScheduleItemRowActions className="min-w-24">
-                      <Button onClick={() => setSelectedRow("coverage")}>
-                        Take Shift
+                      <Button
+                        variant="outline"
+                        onClick={() => setSelectedRow("coverage")}
+                      >
+                        <Plus aria-hidden />
+                        Cover
                       </Button>
                     </ScheduleItemRowActions>
                   </ScheduleItemRow>

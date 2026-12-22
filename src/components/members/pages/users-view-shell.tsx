@@ -124,7 +124,10 @@ export function ShellHeader({
 }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("flex justify-between gap-2 mb-3", className)}
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-between gap-2 mb-3",
+        className,
+      )}
       {...props}
     />
   );
@@ -140,7 +143,7 @@ export function ShellSearchInput({
     <SearchInput
       query={query}
       onQueryChange={setQuery}
-      className={cn("max-w-80", className)}
+      className={cn("min-w-0 flex-1 basis-48 max-w-80", className)}
       {...props}
     />
   );

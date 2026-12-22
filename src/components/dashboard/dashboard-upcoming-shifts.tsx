@@ -3,6 +3,7 @@
 import { formatMonthDay } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -77,10 +78,12 @@ export function DashboardUpcomingShifts() {
       <CardContent className="flex-1 min-h-0 overflow-y-auto">
         {query.isLoading ? (
           <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
+        ) : query.isError ? (
+          <ListErrorState onRetry={() => void query.refetch()} />
         ) : dayGroups.length === 0 ? (
-          <div className="flex items-center justify-center h-20 text-sm text-muted-foreground">
-            No upcoming shifts
-          </div>
+          <ListEmptyState title="No upcoming shifts">
+            Your assigned shifts will appear here.
+          </ListEmptyState>
         ) : (
           <div className="space-y-3">
             {dayGroups.map((group) => (

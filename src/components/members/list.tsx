@@ -12,13 +12,17 @@ export function ListItem({
 }) {
   return (
     <Card size="sm">
-      <CardContent>
-        <div className="flex flex-row items-center justify-between gap-2 md:gap-4">
+      <CardContent className="@container/member-row">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 @min-[28rem]/member-row:grid-cols-[auto_minmax(0,1fr)_auto]">
           {leadingContent}
 
           {mainContent && <div className="flex-1 min-w-0">{mainContent}</div>}
 
-          {endContent}
+          {endContent && (
+            <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 @min-[28rem]/member-row:col-span-1">
+              {endContent}
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

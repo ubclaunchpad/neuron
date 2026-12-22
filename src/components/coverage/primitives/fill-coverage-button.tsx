@@ -1,6 +1,6 @@
 "use client";
 
-import type * as React from "react";
+import { Plus } from "lucide-react";
 import NiceModal from "@ebay/nice-modal-react";
 import { Button } from "@/components/ui/button";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -12,13 +12,9 @@ import {
 export function FillCoverageButton({
   item,
   className,
-  variant = "default",
-  children = "Take shift",
 }: {
   item: CoverageToTake;
   className?: string;
-  variant?: React.ComponentProps<typeof Button>["variant"];
-  children?: React.ReactNode;
 }) {
   if (
     item.status !== CoverageStatus.open ||
@@ -28,7 +24,7 @@ export function FillCoverageButton({
     return null;
   return (
     <Button
-      variant={variant}
+      variant="outline"
       className={className}
       onClick={(event) => {
         const trigger = event.currentTarget;
@@ -40,7 +36,8 @@ export function FillCoverageButton({
         });
       }}
     >
-      {children}
+      <Plus aria-hidden />
+      Cover
     </Button>
   );
 }

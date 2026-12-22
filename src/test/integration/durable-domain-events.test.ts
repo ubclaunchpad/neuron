@@ -6,6 +6,7 @@ import type { PgBoss } from "pg-boss";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/env";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { jsDateToInstant } from "@/server/lib/temporal";
 import type { NeuronContainer, NeuronCradle } from "@/server/api/di-container";
 import type { Drizzle } from "@/server/db";
@@ -1253,21 +1254,21 @@ describe("durable transactional domain events", () => {
 
     it("enqueues reminders only for published, non-canceled shifts within the 15-minute rolling horizon", async () => {
       await boss().offWork("jobs.check-shift-notifications");
-      const { scheduleId } = await createPublishedClassWithShift();
-      const { scheduleId: unpublishedScheduleId } =
-        await createPublishedClassWithShift({ publishTerm: false });
       const shiftService = container.resolve("shiftService");
       const base = Temporal.Now.instant();
       const makeShift = async (
-        targetScheduleId: string,
         startOffset: Temporal.Duration | Temporal.DurationLike,
-        { canceled = false } = {},
+        { canceled = false, publishTerm = true } = {},
       ) => {
         const startAt = base.add(startOffset);
         const endAt = startAt.add({ hours: 1 });
+        // Each same-day occurrence needs its own schedule.
+        const { scheduleId } = await createPublishedClassWithShift({
+          publishTerm,
+        });
         const id = await shiftService.createShift({
-          scheduleId: targetScheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          scheduleId,
+          date: startAt.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate(),
           startAt,
           endAt,
         });
@@ -1282,28 +1283,25 @@ describe("durable transactional domain events", () => {
 
       // Eligible: reminder at +10m (within 15m horizon)
       const horizonShiftId = await makeShift(
-        scheduleId,
         SHIFT_REMINDER_LEAD.add({ minutes: 10 }),
       );
       // Eligible: shift starts in 30m so reminder lead already passed (runs immediately)
-      const immediateShiftId = await makeShift(scheduleId, { minutes: 30 });
+      const immediateShiftId = await makeShift({ minutes: 30 });
       // Out of horizon: reminder at +30m
       const farShiftId = await makeShift(
-        scheduleId,
         SHIFT_REMINDER_LEAD.add(SHIFT_CHECK_HORIZON).add({ minutes: 15 }),
       );
       // Already started: -10m
-      const startedShiftId = await makeShift(scheduleId, { minutes: -10 });
+      const startedShiftId = await makeShift({ minutes: -10 });
       // Canceled shift inside horizon
       const canceledShiftId = await makeShift(
-        scheduleId,
         SHIFT_REMINDER_LEAD.add({ minutes: 10 }),
         { canceled: true },
       );
       // Unpublished term shift inside horizon
       const unpublishedShiftId = await makeShift(
-        unpublishedScheduleId,
         SHIFT_REMINDER_LEAD.add({ minutes: 10 }),
+        { publishTerm: false },
       );
 
       // Run overlapping sweeps twice — deterministic idempotencyKey prevents duplicates.
@@ -1371,7 +1369,7 @@ describe("durable transactional domain events", () => {
         .resolve("shiftService")
         .createShift({
           scheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          date: startAt.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate(),
           startAt,
           endAt,
         });
@@ -1426,21 +1424,21 @@ describe("durable transactional domain events", () => {
 
     it("enqueues no-checkin checks within the 15-minute horizon and 2-hour lookback", async () => {
       await boss().offWork("jobs.check-shift-notifications");
-      const { scheduleId } = await createPublishedClassWithShift();
-      const { scheduleId: unpublishedScheduleId } =
-        await createPublishedClassWithShift({ publishTerm: false });
       const shiftService = container.resolve("shiftService");
       const base = Temporal.Now.instant();
       const makeEndedShift = async (
-        targetScheduleId: string,
         endOffset: Temporal.Duration | Temporal.DurationLike,
-        { canceled = false } = {},
+        { canceled = false, publishTerm = true } = {},
       ) => {
         const endAt = base.add(endOffset);
         const startAt = endAt.subtract({ hours: 1 });
+        // Each same-day occurrence needs its own schedule.
+        const { scheduleId } = await createPublishedClassWithShift({
+          publishTerm,
+        });
         const id = await shiftService.createShift({
-          scheduleId: targetScheduleId,
-          date: startAt.toZonedDateTimeISO("UTC").toPlainDate(),
+          scheduleId,
+          date: startAt.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate(),
           startAt,
           endAt,
         });
@@ -1454,31 +1452,29 @@ describe("durable transactional domain events", () => {
       };
 
       // Eligible: ends in +10m (within 15m horizon)
-      const horizonShiftId = await makeEndedShift(scheduleId, { minutes: 10 });
+      const horizonShiftId = await makeEndedShift({ minutes: 10 });
       // Eligible: ended 30m ago (within 2h lookback)
-      const lookbackShiftId = await makeEndedShift(scheduleId, {
+      const lookbackShiftId = await makeEndedShift({
         minutes: -30,
       });
       // Out of horizon: ends in +30m
       const futureShiftId = await makeEndedShift(
-        scheduleId,
         SHIFT_CHECK_HORIZON.add({ minutes: 15 }),
       );
       // Beyond lookback: ended 3h ago
       const staleShiftId = await makeEndedShift(
-        scheduleId,
         SHIFT_NO_CHECKIN_LOOKBACK.add({ hours: 1 }).negated(),
       );
       // Canceled shift inside horizon
       const canceledShiftId = await makeEndedShift(
-        scheduleId,
         { minutes: 10 },
         { canceled: true },
       );
       // Unpublished term shift inside horizon
-      const unpublishedShiftId = await makeEndedShift(unpublishedScheduleId, {
-        minutes: 10,
-      });
+      const unpublishedShiftId = await makeEndedShift(
+        { minutes: 10 },
+        { publishTerm: false },
+      );
 
       const context = { container, cradle: container.cradle };
       await enqueueShiftNotificationChecksJob.handler({}, context);
@@ -2577,7 +2573,7 @@ describe("durable transactional domain events", () => {
       const nearEnd = nearStart.add({ hours: 1 });
       const nearShiftId = await shiftService.createShift({
         scheduleId,
-        date: nearStart.toZonedDateTimeISO("UTC").toPlainDate(),
+        date: nearStart.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate(),
         startAt: nearStart,
         endAt: nearEnd,
       });

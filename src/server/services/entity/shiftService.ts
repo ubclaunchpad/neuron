@@ -779,18 +779,33 @@ export class ShiftService implements IShiftService {
       );
     }
 
+    const date = input.date.toString();
     const [row] = await executor
       .insert(shift)
       .values({
         courseId: scheduleRow.courseId,
         scheduleId: input.scheduleId,
-        date: input.date.toString(),
+        date,
         startAt: input.startAt,
         endAt: input.endAt,
       })
+      .onConflictDoNothing({ target: [shift.scheduleId, shift.date] })
       .returning({ id: shift.id });
+    if (row) return row.id;
 
-    return row!.id;
+    // A concurrent insert may only become visible in the next statement.
+    // Reuse its ID without overwriting cancellations or other shift changes.
+    const existing = await executor.query.shift.findFirst({
+      columns: { id: true },
+      where: and(eq(shift.scheduleId, input.scheduleId), eq(shift.date, date)),
+    });
+    if (!existing) {
+      throw new NeuronError(
+        "Shift was deleted during creation.",
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+      );
+    }
+    return existing.id;
   }
 
   async deleteShift(input: ShiftIdInput): Promise<void> {

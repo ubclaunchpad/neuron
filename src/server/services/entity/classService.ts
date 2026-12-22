@@ -1,4 +1,8 @@
-import { buildScheduleRuleFromRRule } from "./scheduleRule";
+import {
+  buildScheduleRuleFromRRule,
+  buildRRuleFromScheduleRule,
+  expandScheduleOccurrences,
+} from "./scheduleRule";
 import {
   and,
   asc,
@@ -11,7 +15,6 @@ import {
   inArray,
   type SQL,
 } from "drizzle-orm";
-import { RRuleTemporal } from "rrule-temporal";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
@@ -22,13 +25,11 @@ import type {
   UpdateClassOutput,
 } from "@/models/api/class";
 import {
-  ScheduleType,
   type CreateScheduleInput,
   type UpdateScheduleInput,
 } from "@/models/api/schedule";
 import { buildClass, type Class, type ClassResponse } from "@/models/class";
-import { buildSchedule, type ScheduleRule } from "@/models/schedule";
-import type { Term } from "@/models/term";
+import { buildSchedule } from "@/models/schedule";
 import { type Drizzle, type Transaction } from "@/server/db";
 import {
   blackout,
@@ -41,7 +42,7 @@ import {
   volunteerToSchedule,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { rejectionReasons, toMap, uniqueDefined } from "@/utils/arrayUtils";
+import { toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
 import {
@@ -437,6 +438,8 @@ export class ClassService implements IClassService {
         .where(eq(course.id, classId))
         .for("update");
       if (!publication) {
+        // A draft selected for the batch may be deleted before we lock it.
+        if (mode === "bulk") return;
         throw new NeuronError(
           `Could not find Class with id ${classId}`,
           NeuronErrorCodes.NOT_FOUND,
@@ -463,39 +466,20 @@ export class ClassService implements IClassService {
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
-        const rule = buildScheduleRuleFromRRule(schedule.rrule);
-        const dtstart = this.toTemporalZonedDateTime(startDate, rule);
-        const until = this.toTemporalZonedDateTime(endDate, rule);
-
-        const rrule = this.buildRRuleFromScheduleRule(rule);
-        const exDate = this.getExDate(term, rule, dtstart);
-
-        const finishedRule = new RRuleTemporal({
-          ...rrule.options(),
-          dtstart,
-          until,
-          exDate,
-        });
-
-        // create shifts for all dates in rrule
-        const occurrences = finishedRule.all();
-        const durationMinutes = schedule.durationMinutes;
+        const occurrences = expandScheduleOccurrences(
+          buildScheduleRuleFromRRule(schedule.rrule),
+          startDate,
+          endDate,
+          [...term.holidays, ...schedule.blackouts],
+        );
 
         for (const dt of occurrences) {
-          const date = dt.toPlainDate().toString();
-          if (
-            schedule.blackouts.some(
-              (h) => h.startsOn <= date && date <= h.endsOn,
-            )
-          )
-            continue;
-          // store start/end times in UTC
           await this.shiftService.createShift(
             {
               scheduleId: schedule.id,
               date: dt.toPlainDate(),
               startAt: dt.toInstant(),
-              endAt: dt.add({ minutes: durationMinutes }).toInstant(),
+              endAt: dt.add({ minutes: schedule.durationMinutes }).toInstant(),
             },
             tx,
           );
@@ -507,36 +491,6 @@ export class ClassService implements IClassService {
         .set({ published: true })
         .where(eq(course.id, classId));
     });
-  }
-
-  private getExDate(
-    term: Term,
-    rule: ScheduleRule,
-    startDate: Temporal.ZonedDateTime,
-  ) {
-    const exDate: Temporal.ZonedDateTime[] = [];
-    for (const holiday of term.holidays) {
-      const start = Temporal.PlainDate.from(holiday.startsOn);
-      const end = Temporal.PlainDate.from(holiday.endsOn);
-
-      for (
-        let d = start;
-        Temporal.PlainDate.compare(d, end) <= 0;
-        d = d.add({ days: 1 })
-      ) {
-        exDate.push(
-          d.toZonedDateTime({
-            plainTime: Temporal.PlainTime.from(rule.localStartTime),
-            timeZone: rule.tzid,
-          }),
-        );
-      }
-    }
-    // prevent start dates from being included in singles
-    if (rule.type == ScheduleType.single) {
-      exDate.push(startDate);
-    }
-    return exDate;
   }
 
   async publishAllClasses(): Promise<void> {
@@ -560,7 +514,15 @@ export class ClassService implements IClassService {
     const outcomes = await Promise.allSettled(
       courseIds.map(({ id }) => this.publishDraft(id, "bulk")),
     );
-    const failures = rejectionReasons(outcomes);
+    const failures = outcomes.flatMap((outcome, index) =>
+      outcome.status === "rejected"
+        ? [
+            new Error(`Failed to publish class ${courseIds[index]!.id}`, {
+              cause: outcome.reason,
+            }),
+          ]
+        : [],
+    );
     if (failures.length > 0) {
       throw new NeuronError(
         `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
@@ -756,7 +718,7 @@ export class ClassService implements IClassService {
       const originalRRruleObject = buildScheduleRuleFromRRule(
         originalSchedule.rrule,
       );
-      const rruleObject = this.buildRRuleFromScheduleRule({
+      const rruleObject = buildRRuleFromScheduleRule({
         ...originalRRruleObject,
         ...rule,
         localStartTime:
@@ -963,7 +925,7 @@ export class ClassService implements IClassService {
         termDates,
       );
 
-      const rruleObject = this.buildRRuleFromScheduleRule({
+      const rruleObject = buildRRuleFromScheduleRule({
         ...rule,
         localStartTime: localStartTime.toString(),
         tzid: NEURON_TIMEZONE,
@@ -1053,57 +1015,5 @@ export class ClassService implements IClassService {
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
-  }
-
-  private readonly PlaceholderDate =
-    Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("UTC");
-  private buildRRuleFromScheduleRule(rule: ScheduleRule): RRuleTemporal {
-    // Build base RRule parameters
-    const { hour, minute, second } = Temporal.PlainTime.from(
-      rule.localStartTime,
-    );
-    const baseRRuleParams = {
-      dtstart: this.PlaceholderDate,
-      byHour: [hour],
-      byMinute: [minute],
-      bySecond: [second],
-      tzid: rule.tzid,
-    };
-
-    switch (rule.type) {
-      case "weekly":
-        return new RRuleTemporal({
-          ...baseRRuleParams,
-          freq: "WEEKLY",
-          byDay: [rule.weekday],
-          interval: rule.interval,
-        });
-      case "monthly":
-        return new RRuleTemporal({
-          ...baseRRuleParams,
-          freq: "MONTHLY",
-          byDay: [rule.weekday],
-          bySetPos: [rule.nth],
-        });
-      case "single":
-        return new RRuleTemporal({
-          ...baseRRuleParams,
-          freq: "YEARLY",
-          count: rule.extraDates.length,
-          rDate: rule.extraDates.map((date) =>
-            this.toTemporalZonedDateTime(date, rule),
-          ),
-        });
-    }
-  }
-
-  private toTemporalZonedDateTime(
-    date: string,
-    rule: ScheduleRule,
-  ): Temporal.ZonedDateTime {
-    return Temporal.PlainDate.from(date).toZonedDateTime({
-      timeZone: rule.tzid,
-      plainTime: Temporal.PlainTime.from(rule.localStartTime),
-    });
   }
 }

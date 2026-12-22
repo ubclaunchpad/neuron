@@ -1,6 +1,9 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
+import { readFileSync } from "node:fs";
+import { MigrationsFolder } from "@/server/db/migration-config";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
   user,
   volunteer,
@@ -8,8 +11,15 @@ import {
   course,
   schedule,
   shift,
+  shiftAttendance,
+  coverageRequest,
+  notification,
 } from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { Transaction } from "@/server/db";
+import * as schema from "@/server/db/schema";
 import { env } from "@/env";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
@@ -26,6 +36,43 @@ import {
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
+
+const occurrenceMigration = readFileSync(
+  `${MigrationsFolder}/0014_add_unique_shift_occurrence.sql`,
+  "utf8",
+).split("--> statement-breakpoint");
+
+// The test pool has one connection. Hold an uncommitted write on a second
+// connection until Postgres confirms the service is waiting on it.
+async function raceWithWrite<T>(
+  write: (tx: Transaction) => Promise<T>,
+  run: () => Promise<T>,
+) {
+  const connection = postgres(env.DATABASE_URL, { max: 1 });
+  try {
+    const { first, pending } = await drizzle(connection, {
+      schema,
+    }).transaction(async (tx) => {
+      const first = await write(tx);
+      const pending = Promise.allSettled([run()]);
+      await vi.waitFor(async () => {
+        const [row] = await tx.execute<{ blocked: boolean }>(
+          sql`SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked`,
+        );
+        expect(row?.blocked).toBe(true);
+      });
+      return { first, pending };
+    });
+    const [second] = await pending;
+    if (second.status === "rejected") throw second.reason;
+    return [first, second.value] as const;
+  } finally {
+    await connection.end();
+  }
+}
 
 describe("ClassService", () => {
   let scope: ITestServiceScope;
@@ -233,6 +280,439 @@ describe("ClassService", () => {
 
     return classId;
   }
+
+  it("publishes explicit boundary dates once and applies both holiday calendars", async () => {
+    const termId = await termService.createTerm({
+      name: randomUUID(),
+      startDate: "2027-01-04",
+      endDate: "2027-04-30",
+      holidays: [{ startsOn: "2027-02-01", endsOn: "2027-02-02" }],
+    });
+    createdTermIds.push(termId);
+    const common = {
+      localStartTime: Temporal.PlainTime.from("19:00"),
+      localEndTime: Temporal.PlainTime.from("20:30"),
+      volunteerUserIds: [],
+      instructorUserIds: [instructorId],
+      preferredVolunteerCount: 1,
+    };
+    const classId = await classService.createClass({
+      termId,
+      name: randomUUID(),
+      category: "literacy",
+      schedules: [
+        { ...common, rule: { type: "single", extraDates: ["2027-01-04"] } },
+        {
+          ...common,
+          effectiveStart: "2027-01-05",
+          effectiveEnd: "2027-04-29",
+          holidays: [{ from: "2027-02-03", to: "2027-02-04" }],
+          rule: {
+            type: "single",
+            extraDates: [
+              "2027-01-04",
+              "2027-01-05",
+              "2027-01-05",
+              "2027-02-02",
+              "2027-02-03",
+              "2027-04-29",
+              "2027-04-30",
+            ],
+          },
+        },
+        { ...common, rule: { type: "single", extraDates: ["2027-04-30"] } },
+      ],
+    });
+    createdClassIds.push(classId);
+    await classService.publishClass(classId);
+    await classService.publishClass(classId);
+    const rows = await scope.db
+      .select()
+      .from(shift)
+      .where(eq(shift.courseId, classId))
+      .orderBy(shift.date);
+    expect(rows.map((row) => row.date)).toEqual([
+      "2027-01-04",
+      "2027-01-05",
+      "2027-04-29",
+      "2027-04-30",
+    ]);
+    for (const row of rows) {
+      expect(
+        row.startAt
+          .toZonedDateTimeISO(NEURON_TIMEZONE)
+          .toPlainDateTime()
+          .toString(),
+      ).toBe(`${row.date}T19:00:00`);
+      expect(row.endAt.since(row.startAt).total("minutes")).toBe(90);
+    }
+  });
+
+  it("reports a partial batch failure and retries only the failed draft", async () => {
+    const good = await createTermAndClass();
+    const bad = await createTermAndClass();
+    const [broken] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, bad.classId));
+    await scope.db
+      .update(schedule)
+      .set({ rrule: "invalid" })
+      .where(eq(schedule.id, broken!.id));
+    const error = await classService
+      .publishAllClasses()
+      .catch((err: unknown) => err);
+    expect(error).toMatchObject({
+      message: "Failed to publish 1 of 2 classes.",
+      cause: expect.any(AggregateError),
+    });
+    const aggregate = (error as { cause: AggregateError }).cause;
+    expect(aggregate.errors).toHaveLength(1);
+    expect((aggregate.errors[0] as Error).message).toContain(bad.classId);
+    const readShifts = () =>
+      scope.db
+        .select({ id: shift.id, classId: shift.courseId })
+        .from(shift)
+        .where(inArray(shift.courseId, [good.classId, bad.classId]));
+    const first = await readShifts();
+    expect(first).toEqual([{ id: expect.any(String), classId: good.classId }]);
+    await scope.db
+      .update(schedule)
+      .set({ rrule: broken!.rrule })
+      .where(eq(schedule.id, broken!.id));
+    await classService.publishAllClasses();
+    const retried = await readShifts();
+    expect(retried).toHaveLength(2);
+    expect(retried).toEqual(
+      expect.arrayContaining([
+        ...first,
+        { id: expect.any(String), classId: bad.classId },
+      ]),
+    );
+  });
+
+  it("skips a draft deleted after batch selection but still rejects direct publication", async () => {
+    const { classId } = await createTermAndClass();
+    await raceWithWrite(
+      async (tx) => {
+        await tx.delete(course).where(eq(course.id, classId));
+      },
+      () => classService.publishAllClasses(),
+    );
+    await expect(classService.publishClass(classId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("returns the winning shift ID when a concurrent insert commits", async () => {
+    const { classId } = await createTermAndClass();
+    const [slot] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, classId));
+    const shiftService = scope.container.resolve("shiftService");
+    const input = {
+      scheduleId: slot!.id,
+      date: Temporal.PlainDate.from("2026-07-15"),
+      startAt: Temporal.Instant.from("2026-07-15T17:00:00Z"),
+      endAt: Temporal.Instant.from("2026-07-15T18:00:00Z"),
+    };
+    const [winner, second] = await raceWithWrite(
+      (tx) => shiftService.createShift(input, tx),
+      () => shiftService.createShift(input),
+    );
+    expect(second).toBe(winner);
+    expect(
+      await scope.db
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.courseId, classId)),
+    ).toEqual([{ id: winner }]);
+  });
+
+  it("reuses a canceled occurrence on conflict and rejects direct duplicate inserts", async () => {
+    const { classId } = await createTermAndClass();
+    const [slot] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, classId));
+    const existing = {
+      courseId: classId,
+      scheduleId: slot!.id,
+      date: "2026-07-15",
+      startAt: Temporal.Instant.from("2026-07-15T18:00:00Z"),
+      endAt: Temporal.Instant.from("2026-07-15T19:00:00Z"),
+      canceled: true,
+    };
+    const [saved] = await scope.db.insert(shift).values(existing).returning();
+    await expect(scope.db.insert(shift).values(existing)).rejects.toMatchObject(
+      { cause: { code: "23505", constraint_name: "uq_shift_schedule_date" } },
+    );
+    await classService.publishClass(classId);
+    const id = await scope.container.resolve("shiftService").createShift({
+      ...existing,
+      date: Temporal.PlainDate.from(existing.date),
+    });
+    expect(id).toBe(saved!.id);
+    expect(
+      await scope.db.select().from(shift).where(eq(shift.courseId, classId)),
+    ).toEqual([saved]);
+  });
+
+  it("takes the final shift lock before locking dependent tables", async () => {
+    // The reconciliation fixture already holds this lock from dropping the
+    // unique index. Check the initial migration statement in a clean transaction.
+    await scope.db.transaction(async (tx) => {
+      await tx.execute(sql.raw(occurrenceMigration[0]!));
+      const locks = await tx.execute(sql`
+        SELECT relation::regclass::text AS name, mode FROM pg_locks
+        WHERE pid = pg_backend_pid() AND granted
+          AND relation IN ('shift'::regclass, 'shift_attendance'::regclass,
+                           'coverage_request'::regclass, 'notification'::regclass)
+      `);
+      expect([...locks]).toEqual([
+        { name: "shift", mode: "AccessExclusiveLock" },
+      ]);
+    });
+  });
+
+  it("reconciles attendance, active coverage and notification references before indexing", async () => {
+    const { classId } = await createTermAndClass();
+    await classService.publishClass(classId);
+    const [original] = await scope.db
+      .select()
+      .from(shift)
+      .where(eq(shift.courseId, classId));
+    // With equal activity the live shift must win even against a lower ID.
+    const duplicateId = "00000000-0000-4000-8000-000000000001";
+    const competingId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const historyId = randomUUID();
+    const otherUserId = randomUUID();
+    const thirdUserId = randomUUID();
+    createdUserIds.push(otherUserId, thirdUserId);
+
+    // Simulate the previous schema transactionally so a failed migration or
+    // assertion rolls back the fixture and restores the unique index.
+    await scope.db.transaction(async (tx) => {
+      await tx.execute(sql`DROP INDEX uq_shift_schedule_date`);
+      await tx.execute(sql`CREATE INDEX idx_shift_slot ON shift (schedule_id)`);
+      await tx.insert(shift).values([
+        { ...original!, id: duplicateId, canceled: true },
+        { ...original!, id: competingId, canceled: true },
+        { ...original!, id: historyId },
+      ]);
+      await tx.insert(user).values([
+        {
+          id: otherUserId,
+          name: "Other",
+          lastName: "Volunteer",
+          email: `${otherUserId}@test.com`,
+          role: "volunteer",
+        },
+        {
+          id: thirdUserId,
+          name: "Third",
+          lastName: "Volunteer",
+          email: `${thirdUserId}@test.com`,
+          role: "volunteer",
+        },
+      ]);
+      await tx
+        .insert(volunteer)
+        .values([{ userId: otherUserId }, { userId: thirdUserId }]);
+      const checkedInAt = Temporal.Instant.from("2026-07-15T17:00:00Z");
+      await tx.insert(shiftAttendance).values([
+        { shiftId: original!.id, userId: volunteerId, status: "absent" },
+        { shiftId: historyId, userId: otherUserId, status: "present" },
+        {
+          shiftId: duplicateId,
+          userId: volunteerId,
+          status: "present",
+          checkedInAt,
+          minutesWorked: 60,
+        },
+      ]);
+      await tx.insert(coverageRequest).values([
+        {
+          shiftId: original!.id,
+          category: "other",
+          details: "Open",
+          status: "open",
+          requestingVolunteerUserId: volunteerId,
+        },
+        {
+          shiftId: duplicateId,
+          category: "other",
+          details: "Resolved earlier",
+          status: "resolved",
+          requestedAt: Temporal.Instant.from("2026-07-14T10:00:00Z"),
+          requestingVolunteerUserId: volunteerId,
+          coveredByVolunteerUserId: otherUserId,
+        },
+        {
+          shiftId: competingId,
+          category: "other",
+          details: "Resolved later",
+          status: "resolved",
+          requestedAt: Temporal.Instant.from("2026-07-14T11:00:00Z"),
+          requestingVolunteerUserId: volunteerId,
+          coveredByVolunteerUserId: thirdUserId,
+        },
+        {
+          shiftId: historyId,
+          category: "other",
+          details: "Previously withdrawn",
+          status: "withdrawn",
+          requestingVolunteerUserId: volunteerId,
+          version: 3,
+        },
+      ]);
+      const notifId = randomUUID();
+      await tx.insert(notification).values({
+        id: notifId,
+        userId: volunteerId,
+        type: "shift.reminder",
+        title: "Reminder",
+        body: "Shift soon",
+        sourceType: "shift",
+        sourceId: duplicateId,
+        linkUrl: `/schedule?shiftId=${duplicateId}`,
+      });
+      for (const statement of occurrenceMigration) {
+        await tx.execute(sql.raw(statement));
+      }
+      expect(
+        await tx.select().from(shift).where(eq(shift.courseId, classId)),
+      ).toEqual([original]);
+      const attendance = await tx
+        .select()
+        .from(shiftAttendance)
+        .where(eq(shiftAttendance.shiftId, original!.id));
+      expect(attendance).toHaveLength(2);
+      expect(attendance.find((a) => a.userId === otherUserId)?.status).toBe(
+        "present",
+      );
+      expect(attendance.find((a) => a.userId === volunteerId)).toMatchObject({
+        status: "present",
+        checkedInAt,
+        minutesWorked: 60,
+      });
+      const coverage = await tx
+        .select({
+          details: coverageRequest.details,
+          status: coverageRequest.status,
+          version: coverageRequest.version,
+          coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
+        })
+        .from(coverageRequest)
+        .where(eq(coverageRequest.shiftId, original!.id))
+        .orderBy(coverageRequest.version, coverageRequest.details);
+      expect(coverage).toEqual([
+        {
+          details: "Resolved earlier",
+          status: "resolved",
+          version: 1,
+          coveredByVolunteerUserId: otherUserId,
+        },
+        {
+          details: "Open",
+          status: "withdrawn",
+          version: 2,
+          coveredByVolunteerUserId: null,
+        },
+        {
+          details: "Resolved later",
+          status: "withdrawn",
+          version: 2,
+          coveredByVolunteerUserId: null,
+        },
+        {
+          details: "Previously withdrawn",
+          status: "withdrawn",
+          version: 3,
+          coveredByVolunteerUserId: null,
+        },
+      ]);
+      const [notice] = await tx
+        .select()
+        .from(notification)
+        .where(eq(notification.id, notifId));
+      expect(notice?.sourceId).toBe(original!.id);
+      expect(notice?.linkUrl).toBe(`/schedule?shiftId=${original!.id}`);
+    });
+  });
+
+  it("combines coverage and attendance onto a live shift even when a canceled duplicate has more activity", async () => {
+    const { classId } = await createTermAndClass();
+    await classService.publishClass(classId);
+    const [original] = await scope.db
+      .select()
+      .from(shift)
+      .where(eq(shift.courseId, classId));
+    const duplicateId = "00000000-0000-4000-8000-000000000002";
+    const otherUserId = randomUUID();
+    createdUserIds.push(otherUserId);
+
+    await scope.db.transaction(async (tx) => {
+      await tx.execute(sql`DROP INDEX uq_shift_schedule_date`);
+      await tx.execute(sql`CREATE INDEX idx_shift_slot ON shift (schedule_id)`);
+      await tx
+        .insert(shift)
+        .values({ ...original!, id: duplicateId, canceled: true });
+      await tx.insert(user).values({
+        id: otherUserId,
+        name: "Other",
+        lastName: "Volunteer",
+        email: `${otherUserId}@test.com`,
+        role: "volunteer",
+      });
+      await tx.insert(volunteer).values({ userId: otherUserId });
+      await tx.insert(shiftAttendance).values({
+        shiftId: duplicateId,
+        userId: volunteerId,
+        status: "present",
+        checkedInAt: Temporal.Instant.from("2026-07-15T17:00:00Z"),
+        minutesWorked: 60,
+      });
+      await tx.insert(coverageRequest).values([
+        {
+          shiftId: duplicateId,
+          category: "other",
+          details: "Open 1",
+          status: "open",
+          requestingVolunteerUserId: volunteerId,
+        },
+        {
+          shiftId: duplicateId,
+          category: "other",
+          details: "Open 2",
+          status: "open",
+          requestingVolunteerUserId: otherUserId,
+        },
+      ]);
+      for (const statement of occurrenceMigration) {
+        await tx.execute(sql.raw(statement));
+      }
+      expect(
+        await tx.select().from(shift).where(eq(shift.courseId, classId)),
+      ).toEqual([original]);
+      const combinedAttendance = await tx
+        .select({
+          userId: shiftAttendance.userId,
+          status: shiftAttendance.status,
+        })
+        .from(shiftAttendance)
+        .where(eq(shiftAttendance.shiftId, original!.id));
+      expect(combinedAttendance).toEqual([
+        { userId: volunteerId, status: "present" },
+      ]);
+      const combinedCoverage = await tx
+        .select({ shiftId: coverageRequest.shiftId })
+        .from(coverageRequest)
+        .where(eq(coverageRequest.shiftId, original!.id));
+      expect(combinedCoverage).toHaveLength(2);
+    });
+  });
 
   it("publishes only scheduled drafts in a mixed batch", async () => {
     const { termId, classId } = await createTermAndClass();

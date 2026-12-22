@@ -32,7 +32,7 @@ export default function CoveragePage() {
         coverageId={coverageId}
         setCoverageId={setCoverageId}
       >
-        <PageLayoutAside selectionKey={coverageId}>
+        <PageLayoutAside>
           <CoverageAside />
         </PageLayoutAside>
 

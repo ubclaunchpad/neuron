@@ -36,7 +36,7 @@ export default function SchedulePage() {
               <SchedulePageControls />
             </PageLayoutHeader>
 
-            <PageLayoutAside selectionKey={shiftId}>
+            <PageLayoutAside>
               <ShiftDetailsAside />
             </PageLayoutAside>
 

@@ -194,7 +194,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
         <ClassCategoriesNav />
       </PageLayoutHeader>
 
-      <PageLayoutAside selectionKey={classId}>
+      <PageLayoutAside>
         <Suspense fallback={<SkeletonAside />}>
           <ClassDetailsAside />
         </Suspense>

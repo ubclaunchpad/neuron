@@ -1,4 +1,5 @@
 "use client";
+import * as React from "react";
 
 import Link from "next/link";
 import { coveragePhase, coverageBadges } from "../detail-status";
@@ -6,15 +7,28 @@ import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
 import { ArrowRight } from "lucide-react";
 
 import {
-  AsideBody,
-  AsideContainer,
+  Aside,
   AsideHeader,
-  SkeletonAside,
-  AsideLoadError,
+  AsideControls,
+  AsideActions,
+  AsideControlGroup,
+  AsideClose,
+  AsideHeading,
+  AsideDivider,
+  AsideBody,
+  AsideError,
+  AsideSkeletonStatus,
+  AsideSkeletonHeading,
+  AsideSkeletonBody,
   isUnavailable,
   AsideNote,
   AsideNavigation,
   AsideSection,
+  AsideSectionHeader,
+  AsideSectionTitle,
+  AsideSectionCount,
+  AsideSectionActions,
+  AsideSectionContent,
 } from "@/components/aside";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +52,6 @@ export function CoverageAside() {
 
   const {
     data: request,
-    isLoading: isLoadingCoverage,
     error,
     isError,
     refetch,
@@ -50,135 +63,186 @@ export function CoverageAside() {
     },
   );
 
-  if (isUnavailable(error?.data?.code)) return <AsideLoadError />;
-  if (isError && !request)
-    return <AsideLoadError onRetry={() => void refetch()} />;
-
-  if (isLoadingCoverage || !request) {
-    return <SkeletonAside />;
-  }
-
-  const { shift, requestingVolunteer } = request;
-  const started = now.epochMilliseconds >= shift.startAt.epochMilliseconds;
-  const phase = coveragePhase(
-    request.status,
-    started,
-    !!shift.canceled,
-    !!request.coveringVolunteer,
-    request.requesterCheckedIn,
-  );
+  const unavailable = isUnavailable(error?.data?.code);
+  const failed = unavailable || (isError && !request);
+  const loading = !request && !failed;
+  const shift = request?.shift;
+  const started =
+    !!shift && now.epochMilliseconds >= shift.startAt.epochMilliseconds;
+  const phase =
+    request && shift
+      ? coveragePhase(
+          request.status,
+          started,
+          !!shift.canceled,
+          !!request.coveringVolunteer,
+          request.requesterCheckedIn,
+        )
+      : "open";
   const badge = coverageBadges[phase];
-  const hasDetails = "details" in request && request.details !== "";
-  const hasComments = "comments" in request && !!request.comments;
+  const hasDetails =
+    !!request && "details" in request && request.details !== "";
+  const hasComments = !!request && "comments" in request && !!request.comments;
 
   return (
-    <AsideContainer key={request.id}>
-      <AsideHeader
-        status={
-          <Badge variant="compact" color={badge.color}>
-            {badge.label}
-          </Badge>
-        }
-        summary={
-          shift.canceled && (
-            <p
-              role="status"
-              className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
-            >
-              Class cancelled
-            </p>
-          )
-        }
-        nav={
-          <AsideNavigation
-            ids={orderedIds}
-            selected={request.id}
-            onSelect={openAsideFor}
-            itemLabel="request"
-          />
-        }
-      >
-        <ShiftClassTitle course={shift.class} />
+    <Aside aria-busy={loading || undefined}>
+      <AsideHeader>
+        <AsideControls>
+          {loading ? (
+            <AsideSkeletonStatus />
+          ) : (
+            !failed &&
+            request && (
+              <Badge variant="compact" color={badge.color}>
+                {badge.label}
+              </Badge>
+            )
+          )}
+          <AsideActions>
+            <AsideControlGroup>
+              <AsideNavigation
+                ids={orderedIds}
+                selected={selectedCoverageId ?? ""}
+                onSelect={openAsideFor}
+                itemLabel="request"
+              />
+            </AsideControlGroup>
+            <AsideClose />
+          </AsideActions>
+        </AsideControls>
+        <AsideHeading key={`heading-${selectedCoverageId}`}>
+          {loading ? (
+            <AsideSkeletonHeading />
+          ) : (
+            !failed &&
+            request && (
+              <>
+                <ShiftClassTitle course={request.shift.class} />
+              </>
+            )
+          )}
+        </AsideHeading>
+        {!failed && request && (
+          <React.Fragment key={selectedCoverageId}>
+            {request.shift.canceled && (
+              <p
+                role="status"
+                className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
+              >
+                Class cancelled
+              </p>
+            )}
+          </React.Fragment>
+        )}
+        <AsideDivider />
       </AsideHeader>
-
-      <AsideBody>
-        <AsideSection
-          title="Shift details"
-          trailing={
-            <WithPermission permissions={{ permission: { shifts: ["view"] } }}>
-              <Button
-                variant="link-primary"
-                render={
-                  <Link
-                    href={{
-                      pathname: "/schedule",
-                      query: { date: shift.date, shiftId: shift.id },
-                    }}
-                  />
-                }
-              >
-                View shift <ArrowRight aria-hidden />
-              </Button>
-            </WithPermission>
-          }
-        >
-          <ShiftFacts shift={shift} />
-        </AsideSection>
-        <AsideSection title="Coverage request">
-          <CoverageTimeline
-            request={{
-              ...request,
-              coveredByVolunteer: request.coveringVolunteer,
-            }}
-            phase={phase}
-            cancelled={shift.canceled}
-            reason={
-              <WithPermission
-                permissions={{ permission: { shifts: ["view-all"] } }}
-              >
-                <div className="mt-1 flex flex-col gap-5">
-                  {"category" in request && (
-                    <AsideNote
-                      label="Reason"
-                      text={CoverageRequestCategory.getName(request.category)}
-                    />
-                  )}
-                  {hasDetails && (
-                    <AsideNote label="Details" text={request.details} />
-                  )}
-                  {hasComments && (
-                    <AsideNote
-                      label="Additional comments"
-                      text={request.comments}
-                    />
-                  )}
-                </div>
-              </WithPermission>
-            }
-            action={
-              !shift.volunteers.some((v) => v.id === user?.id) && (
-                <WithPermission
-                  permissions={{ permission: { coverage: ["fill"] } }}
-                >
-                  <FillCoverageButton item={request} />
-                </WithPermission>
-              )
-            }
+      <AsideBody key={selectedCoverageId}>
+        {failed ? (
+          <AsideError
+            onRetry={unavailable ? undefined : () => void refetch()}
           />
-        </AsideSection>
-        <ShiftRoster
-          instructors={shift.instructors}
-          volunteers={shift.volunteers}
-          replacement={
-            request.status === "resolved" && request.coveringVolunteer
-              ? {
-                  original: requestingVolunteer,
-                  cover: request.coveringVolunteer,
-                }
-              : undefined
-          }
-        />
+        ) : !request ? (
+          <AsideSkeletonBody />
+        ) : (
+          <>
+            <AsideSection>
+              <AsideSectionHeader>
+                <AsideSectionTitle>Shift details</AsideSectionTitle>
+                <AsideSectionActions>
+                  {
+                    <WithPermission
+                      permissions={{ permission: { shifts: ["view"] } }}
+                    >
+                      <Button
+                        variant="link-primary"
+                        render={
+                          <Link
+                            href={{
+                              pathname: "/schedule",
+                              query: {
+                                date: request.shift.date,
+                                shiftId: request.shift.id,
+                              },
+                            }}
+                          />
+                        }
+                      >
+                        View shift <ArrowRight aria-hidden />
+                      </Button>
+                    </WithPermission>
+                  }
+                </AsideSectionActions>
+              </AsideSectionHeader>
+              <AsideSectionContent>
+                <ShiftFacts shift={request.shift} />
+              </AsideSectionContent>
+            </AsideSection>
+            <AsideSection>
+              <AsideSectionHeader>
+                <AsideSectionTitle>Coverage request</AsideSectionTitle>
+              </AsideSectionHeader>
+              <AsideSectionContent>
+                <CoverageTimeline
+                  request={{
+                    ...request,
+                    coveredByVolunteer: request.coveringVolunteer,
+                  }}
+                  phase={phase}
+                  cancelled={request.shift.canceled}
+                  reason={
+                    <WithPermission
+                      permissions={{ permission: { shifts: ["view-all"] } }}
+                    >
+                      <div className="mt-1 flex flex-col gap-5">
+                        {"category" in request && (
+                          <AsideNote
+                            label="Reason"
+                            text={CoverageRequestCategory.getName(
+                              request.category,
+                            )}
+                          />
+                        )}
+                        {hasDetails && (
+                          <AsideNote label="Details" text={request.details} />
+                        )}
+                        {hasComments && (
+                          <AsideNote
+                            label="Additional comments"
+                            text={request.comments}
+                          />
+                        )}
+                      </div>
+                    </WithPermission>
+                  }
+                  action={
+                    !request.shift.volunteers.some(
+                      (v) => v.id === user?.id,
+                    ) && (
+                      <WithPermission
+                        permissions={{ permission: { coverage: ["fill"] } }}
+                      >
+                        <FillCoverageButton item={request} />
+                      </WithPermission>
+                    )
+                  }
+                />
+              </AsideSectionContent>
+            </AsideSection>
+            <ShiftRoster
+              instructors={request.shift.instructors}
+              volunteers={request.shift.volunteers}
+              replacement={
+                request.status === "resolved" && request.coveringVolunteer
+                  ? {
+                      original: request.requestingVolunteer,
+                      cover: request.coveringVolunteer,
+                    }
+                  : undefined
+              }
+            />
+          </>
+        )}
       </AsideBody>
-    </AsideContainer>
+    </Aside>
   );
 }

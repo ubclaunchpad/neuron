@@ -31,13 +31,7 @@ export type CoverageToTake = Pick<
 
 // Own the dialog outside the row/aside so a refresh cannot silently unmount it.
 export const TakeShiftModal = NiceModal.create(
-  ({
-    item,
-    returnFocus,
-  }: {
-    item: CoverageToTake;
-    returnFocus: () => HTMLElement | null;
-  }) => {
+  ({ item }: { item: CoverageToTake }) => {
     const modal = useModal();
     const dismissed = useRef(false);
     const [available, setAvailable] = useState(false);
@@ -108,7 +102,7 @@ export const TakeShiftModal = NiceModal.create(
           if (!open) modal.remove();
         }}
       >
-        <AlertDialogContent finalFocus={returnFocus}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cover this shift?</AlertDialogTitle>
             <AlertDialogDescription>

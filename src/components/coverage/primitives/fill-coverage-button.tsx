@@ -26,15 +26,7 @@ export function FillCoverageButton({
     <Button
       variant="outline"
       className={className}
-      onClick={(event) => {
-        const trigger = event.currentTarget;
-        const aside = trigger.closest<HTMLElement>('[data-slot="page-aside"]');
-        void NiceModal.show(TakeShiftModal, {
-          item,
-          returnFocus: () =>
-            trigger.isConnected ? trigger : aside?.isConnected ? aside : null,
-        });
-      }}
+      onClick={() => void NiceModal.show(TakeShiftModal, { item })}
     >
       <Plus aria-hidden />
       Cover

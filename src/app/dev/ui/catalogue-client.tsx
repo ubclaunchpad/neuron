@@ -91,7 +91,9 @@ import {
   TypographySmall,
 } from "@/components/ui/typography";
 import {
-  AsideContainer,
+  Aside,
+  AsideHeading,
+  AsideDivider,
   AsideHeader,
   AsideTitle,
   AsideDescription,
@@ -831,19 +833,22 @@ export function CatalogueClient() {
               <Button variant="outline">Hover for tooltip</Button>
             </SimpleTooltip>
           </div>
-          <AsideContainer>
-            <AsideHeader hideClose>
-              <AsideTitle>Aside preview</AsideTitle>
-              <AsideDescription>
-                Section titles inherit the display typography.
-              </AsideDescription>
+          <Aside>
+            <AsideHeader>
+              <AsideHeading>
+                <AsideTitle>Aside preview</AsideTitle>
+                <AsideDescription>
+                  Section titles inherit the display typography.
+                </AsideDescription>
+              </AsideHeading>
+              <AsideDivider />
             </AsideHeader>
             <AsideBody>
               <TypographyReg>
                 Schedule details and supporting actions.
               </TypographyReg>
             </AsideBody>
-          </AsideContainer>
+          </Aside>
         </CardContent>
       </Card>
       <section

@@ -51,10 +51,7 @@ export function PublishClassButton({
             size="responsive-sm"
             pending={isPending && !published}
             disabled={published}
-            onClick={(event) => {
-              event.currentTarget
-                .closest<HTMLElement>('[data-slot="page-aside"]')
-                ?.focus({ preventScroll: true });
+            onClick={() => {
               publishClass({ classId });
             }}
           >

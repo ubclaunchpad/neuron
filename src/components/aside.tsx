@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserList, type UserListItem } from "@/components/users/user-list";
 import { cn } from "@/lib/utils";
-import { usePageAside } from "./page-layout";
+import { DetailPanelClose } from "./ui/detail-panel";
 
 // The header stays pinned. Only the body scrolls, so the divider follows
 // the scroll position without tracking layout measurements.
@@ -17,7 +17,7 @@ const AsideContext = React.createContext<{
   setIsScrolled: (value: boolean) => void;
 } | null>(null);
 
-export function AsideContainer({
+export function Aside({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
@@ -47,50 +47,23 @@ export function AsideNavigation({
   onSelect: (id: string) => void;
   itemLabel?: string;
 }) {
-  // The panel survives keyed detail changes and loading skeletons.
-  const nav = React.useRef<HTMLButtonElement>(null);
-  React.useLayoutEffect(() => {
-    const panel = nav.current?.closest<HTMLElement>('[data-slot="page-aside"]');
-    if (!panel?.dataset.navTarget) return;
-    const direction = panel.dataset.navTarget;
-    delete panel.dataset.navTarget;
-    if (document.activeElement !== panel) return;
-    const target =
-      panel.querySelector<HTMLButtonElement>(
-        `[data-aside-nav="${direction}"]:not(:disabled)`,
-      ) ??
-      panel.querySelector<HTMLButtonElement>(
-        "[data-aside-nav]:not(:disabled)",
-      ) ??
-      panel.querySelector<HTMLButtonElement>('[data-slot="aside-close"]');
-    target?.focus({ preventScroll: true });
-  }, [selected]);
   const index = ids.indexOf(selected);
-  if (index < 0) return null;
   return (
     <>
       {[-1, 1].map((offset) => {
-        const id = ids[index + offset];
+        const id = index < 0 ? undefined : ids[index + offset];
         const label =
           `${offset < 0 ? "Previous" : "Next"} ${itemLabel}`.trimEnd();
         return (
           <SimpleTooltip key={offset} content={label}>
             <Button
-              ref={offset === -1 ? nav : undefined}
               data-aside-nav={offset}
               aria-label={label}
               variant="ghost-muted"
               size="icon-sm"
               disabled={!id}
-              onClick={(event) => {
+              onClick={() => {
                 if (!id) return;
-                const panel = event.currentTarget.closest<HTMLElement>(
-                  '[data-slot="page-aside"]',
-                );
-                if (panel) {
-                  panel.dataset.navTarget = String(offset);
-                  panel.focus({ preventScroll: true });
-                }
                 onSelect(id);
               }}
             >
@@ -107,57 +80,34 @@ export function isUnavailable(code?: string) {
   return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
 }
 
-export function AsideLoadError({ onRetry }: { onRetry?: () => void }) {
+export function AsideError({ onRetry }: { onRetry?: () => void }) {
   return (
-    <AsideContainer>
-      <div className="flex justify-end px-4 pt-4">
-        <AsideClose />
-      </div>
-      <div
-        role="status"
-        className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 py-4 text-center text-sm"
-      >
-        <h2 className="font-display font-semibold">
-          {onRetry
-            ? "Couldn’t load details"
-            : "This item is no longer available"}
-        </h2>
-        <p className="text-muted-foreground">
-          {onRetry
-            ? "Check your connection and try again."
-            : "It may have been removed or your access may have changed."}
-        </p>
-        {onRetry && (
-          <Button variant="outline" onClick={onRetry}>
-            Try again
-          </Button>
-        )}
-      </div>
-    </AsideContainer>
+    <div
+      role="status"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-6 py-4 text-center text-sm"
+    >
+      <h2 className="font-display font-semibold">
+        {onRetry ? "Couldn’t load details" : "This item is no longer available"}
+      </h2>
+      <p className="text-muted-foreground">
+        {onRetry
+          ? "Check your connection and try again."
+          : "It may have been removed or your access may have changed."}
+      </p>
+      {onRetry && (
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
   );
 }
 
 export function AsideHeader({
-  status,
-  tools,
-  summary,
-  nav,
-  children,
-  hideClose,
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  /** A status badge, shown at the leading edge of the toolbar. */
-  status?: React.ReactNode;
-  tools?: React.ReactNode;
-  summary?: React.ReactNode;
-  /** Previous/next controls, shown beside the close button. */
-  nav?: React.ReactNode;
-  hideClose?: boolean;
-}) {
+}: React.ComponentProps<"div">) {
   const isScrolled = React.useContext(AsideContext)?.isScrolled ?? false;
-  const showToolbar = !hideClose || [status, nav, tools].some(Boolean);
-
   return (
     <div
       data-slot="aside-header"
@@ -168,39 +118,88 @@ export function AsideHeader({
         className,
       )}
       {...props}
-    >
-      {showToolbar && (
-        <div
-          data-slot="aside-toolbar"
-          className="flex min-h-8 shrink-0 flex-wrap items-center gap-2"
-        >
-          {status}
-          <div className="-mr-2 ml-auto flex items-center gap-0.5">
-            {/* Tools and nav may render nothing for this viewer; the divider
-                belongs to their group so it disappears with them. */}
-            <div className="hidden items-center gap-0.5 has-[button,a,[role=button]]:flex">
-              {tools}
-              {nav}
-              {!hideClose && (
-                <span aria-hidden className="mx-1.5 h-4 w-px bg-border" />
-              )}
-            </div>
-            {!hideClose && <AsideClose />}
-          </div>
-        </div>
+    />
+  );
+}
+
+export function AsideControls({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-toolbar"
+      className={cn(
+        "flex min-h-8 shrink-0 flex-wrap items-center gap-2",
+        className,
       )}
-      <div data-slot="aside-heading" className="flex shrink-0 flex-col gap-1">
-        {children}
-      </div>
-      {summary}
-      <div
-        aria-hidden
-        className={cn(
-          "mt-1 h-px shrink-0 bg-border transition-[margin] duration-200",
-          isScrolled && "-mx-6",
-        )}
-      />
+      {...props}
+    />
+  );
+}
+
+export function AsideActions({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-actions"
+      className={cn("-mr-2 ml-auto flex items-center gap-0.5", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideControlGroup({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-control-group"
+      className={cn(
+        "hidden items-center gap-0.5 has-[button,a,[role=button]]:flex",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span aria-hidden className="mx-1.5 h-4 w-px bg-border" />
     </div>
+  );
+}
+
+export function AsideHeading({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-heading"
+      className={cn("flex shrink-0 flex-col gap-1", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideDivider({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  const isScrolled = React.useContext(AsideContext)?.isScrolled ?? false;
+  return (
+    <div
+      aria-hidden
+      data-slot="aside-divider"
+      className={cn(
+        "mt-1 h-px shrink-0 bg-border transition-[margin] duration-200",
+        isScrolled && "-mx-6",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -233,18 +232,15 @@ export function AsideDescription({
   );
 }
 
-function AsideClose() {
-  const { setOpen } = usePageAside();
+export function AsideClose() {
   return (
-    <Button
+    <DetailPanelClose
+      render={<Button variant="ghost-muted" size="icon-sm" />}
       data-slot="aside-close"
-      variant="ghost-muted"
-      size="icon-sm"
       aria-label="Close aside"
-      onClick={() => setOpen(false)}
     >
       <X />
-    </Button>
+    </DetailPanelClose>
   );
 }
 
@@ -257,6 +253,9 @@ export function AsideBody({
 
   return (
     <div
+      ref={(node) => {
+        if (node) asideContext?.setIsScrolled(node.scrollTop > 0);
+      }}
       data-slot="aside-body"
       className={cn(
         "flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto overscroll-contain px-6 pt-4 pb-8 text-sm",
@@ -271,41 +270,84 @@ export function AsideBody({
   );
 }
 
-/** A body section: a quiet heading, then its content. */
 export function AsideSection({
-  title,
-  count,
-  trailing,
   className,
-  children,
   ...props
-}: Omit<React.HTMLAttributes<HTMLElement>, "title"> & {
-  title?: React.ReactNode;
-  count?: number;
-  /** A small control aligned with the heading, such as Share. */
-  trailing?: React.ReactNode;
-}) {
+}: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="aside-section"
       className={cn("flex flex-col gap-2", className)}
       {...props}
-    >
-      {title && (
-        <div className="flex items-center gap-2">
-          <h3 className="font-display font-semibold text-muted-foreground">
-            {title}
-          </h3>
-          {!!count && (
-            <span className="text-muted-foreground tabular-nums">{count}</span>
-          )}
-          {trailing && (
-            <div className="ml-auto flex items-center">{trailing}</div>
-          )}
-        </div>
+    />
+  );
+}
+
+export function AsideSectionHeader({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-header"
+      className={cn("flex items-center gap-2", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionTitle({
+  className,
+  ...props
+}: React.ComponentProps<"h3">) {
+  return (
+    <h3
+      data-slot="aside-section-title"
+      className={cn(
+        "font-display font-semibold text-muted-foreground",
+        className,
       )}
-      <div className="flex flex-col gap-3">{children}</div>
-    </section>
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionCount({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="aside-section-count"
+      className={cn("text-muted-foreground tabular-nums", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionActions({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-actions"
+      className={cn("ml-auto flex items-center", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionContent({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-content"
+      className={cn("flex flex-col gap-3", className)}
+      {...props}
+    />
   );
 }
 
@@ -447,27 +489,55 @@ export function AsideClampedText({
   );
 }
 
+export function AsideSkeletonStatus() {
+  return <Skeleton className="h-5 w-20" />;
+}
+
+export function AsideSkeletonHeading() {
+  return (
+    <>
+      <Skeleton className="h-7 w-3/5" />
+      <Skeleton className="h-5 w-1/3" />
+    </>
+  );
+}
+
+export function AsideSkeletonBody() {
+  return (
+    <>
+      {[3, 2].map((rows, section) => (
+        <div key={section} className="flex flex-col gap-3" aria-hidden>
+          <Skeleton className="h-4 w-16" />
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="h-4 w-30 shrink-0" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function SkeletonAside() {
   return (
-    <AsideContainer aria-busy>
-      <AsideHeader status={<Skeleton className="h-5 w-20" />}>
-        <Skeleton className="h-7 w-3/5" />
-        <Skeleton className="h-5 w-1/3" />
+    <Aside aria-busy>
+      <AsideHeader>
+        <AsideControls>
+          <AsideSkeletonStatus />
+          <AsideActions>
+            <AsideClose />
+          </AsideActions>
+        </AsideControls>
+        <AsideHeading>
+          <AsideSkeletonHeading />
+        </AsideHeading>
+        <AsideDivider />
       </AsideHeader>
-
       <AsideBody>
-        {[3, 2].map((rows, section) => (
-          <div key={section} className="flex flex-col gap-3" aria-hidden>
-            <Skeleton className="h-4 w-16" />
-            {Array.from({ length: rows }, (_, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <Skeleton className="h-4 w-30 shrink-0" />
-                <Skeleton className="h-4 w-1/2" />
-              </div>
-            ))}
-          </div>
-        ))}
+        <AsideSkeletonBody />
       </AsideBody>
-    </AsideContainer>
+    </Aside>
   );
 }

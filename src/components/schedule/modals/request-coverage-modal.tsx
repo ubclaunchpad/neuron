@@ -1,4 +1,5 @@
 "use client";
+
 import { toast } from "sonner";
 import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 

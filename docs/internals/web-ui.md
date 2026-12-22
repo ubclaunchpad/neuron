@@ -51,6 +51,10 @@ The schedule item row is the reference.
 - [shift-item.tsx](../../src/components/schedule/shift-item.tsx) composes the
   slots and owns only domain state, permissions, and callbacks.
 
+Prefer composition through named child slots over props that accept entire UI
+sections such as `controls`, `heading`, or `summary`. Let callers express order
+and optional content in JSX; keep state and behavior in the owning component.
+
 Build new UI the same way. Compose or extend a shared component instead of
 copying its markup and classes; when call sites repeat a pattern or treatment,
 promote it into a variant or slot in `src/components/ui`.
@@ -70,6 +74,9 @@ promote it into a variant or slot in `src/components/ui`.
   a second modal; avoid new `NiceModal` wrappers unless global imperative
   triggering is required). Use `Tooltip`/`SimpleTooltip` instead of native
   `title` tooltips.
+- **Focus**: let Base UI manage focus containment, dismissal, and restoration.
+  Keep navigation mounted while detail content loads or changes; key only
+  record-specific content.
 
 ## Enforcement
 

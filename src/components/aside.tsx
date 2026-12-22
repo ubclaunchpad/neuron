@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserList, type UserListItem } from "@/components/users/user-list";
 import { cn } from "@/lib/utils";
-import { usePageAside } from "./page-layout";
+import { DetailPanelClose, useDetailPanel } from "./ui/detail-panel";
 
 // The header stays pinned. Only the body scrolls, so the divider follows
 // the scroll position without tracking layout measurements.
@@ -47,24 +47,12 @@ export function AsideNavigation({
   onSelect: (id: string) => void;
   itemLabel?: string;
 }) {
-  // The panel survives keyed detail changes and loading skeletons.
-  const nav = React.useRef<HTMLButtonElement>(null);
+  const detail = useDetailPanel();
+  const previous = React.useRef<HTMLButtonElement>(null);
+  const next = React.useRef<HTMLButtonElement>(null);
   React.useLayoutEffect(() => {
-    const panel = nav.current?.closest<HTMLElement>('[data-slot="page-aside"]');
-    if (!panel?.dataset.navTarget) return;
-    const direction = panel.dataset.navTarget;
-    delete panel.dataset.navTarget;
-    if (document.activeElement !== panel) return;
-    const target =
-      panel.querySelector<HTMLButtonElement>(
-        `[data-aside-nav="${direction}"]:not(:disabled)`,
-      ) ??
-      panel.querySelector<HTMLButtonElement>(
-        "[data-aside-nav]:not(:disabled)",
-      ) ??
-      panel.querySelector<HTMLButtonElement>('[data-slot="aside-close"]');
-    target?.focus({ preventScroll: true });
-  }, [selected]);
+    detail?.restoreNavigation(previous.current, next.current);
+  }, [selected, detail]);
   const index = ids.indexOf(selected);
   if (index < 0) return null;
   return (
@@ -76,20 +64,16 @@ export function AsideNavigation({
         return (
           <SimpleTooltip key={offset} content={label}>
             <Button
-              ref={offset === -1 ? nav : undefined}
+              ref={offset === -1 ? previous : next}
               data-aside-nav={offset}
               aria-label={label}
               variant="ghost-muted"
               size="icon-sm"
               disabled={!id}
-              onClick={(event) => {
+              onClick={() => {
                 if (!id) return;
-                const panel = event.currentTarget.closest<HTMLElement>(
-                  '[data-slot="page-aside"]',
-                );
-                if (panel) {
-                  panel.dataset.navTarget = String(offset);
-                  panel.focus({ preventScroll: true });
+                if (detail) {
+                  detail.beginNavigation(offset);
                 }
                 onSelect(id);
               }}
@@ -234,17 +218,14 @@ export function AsideDescription({
 }
 
 function AsideClose() {
-  const { setOpen } = usePageAside();
   return (
-    <Button
+    <DetailPanelClose
+      render={<Button variant="ghost-muted" size="icon-sm" />}
       data-slot="aside-close"
-      variant="ghost-muted"
-      size="icon-sm"
       aria-label="Close aside"
-      onClick={() => setOpen(false)}
     >
       <X />
-    </Button>
+    </DetailPanelClose>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDetailPanel } from "@/components/ui/detail-panel";
 import NiceModal from "@ebay/nice-modal-react";
 import { Ban, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import type { SingleShift } from "@/models/shift";
 import { CancelShiftModal } from "./modals/cancel-shift-modal";
 
 export function CancelShiftButton({ shift }: { shift: SingleShift }) {
+  const detail = useDetailPanel();
   const editing = shift.canceled;
   const label = editing ? "Edit cancellation reason" : "Cancel shift";
   return (
@@ -18,7 +20,12 @@ export function CancelShiftButton({ shift }: { shift: SingleShift }) {
           variant={editing ? "ghost-muted" : "ghost-destructive"}
           size={editing ? "icon-xs" : "icon-sm"}
           aria-label={label}
-          onClick={() => NiceModal.show(CancelShiftModal, { shift })}
+          onClick={(event) =>
+            NiceModal.show(CancelShiftModal, {
+              shift,
+              returnFocus: detail?.returnFocusFor(event.currentTarget),
+            })
+          }
         >
           {editing ? <SquarePen aria-hidden /> : <Ban aria-hidden />}
         </Button>

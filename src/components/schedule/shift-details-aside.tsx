@@ -1,5 +1,6 @@
 "use client";
 
+import { useDetailPanel } from "@/components/ui/detail-panel";
 import Link from "next/link";
 import {
   coveragePhase,
@@ -114,6 +115,7 @@ function ShiftDetail({
     | SingleShiftWithPersonalContext
     | SingleShiftWithRosterContext;
 }) {
+  const detail = useDetailPanel();
   const { shifts, openAsideFor } = useSchedulePage();
   const { user } = useAuth();
   const now = useCurrentTime(10000);
@@ -270,8 +272,11 @@ function ShiftDetail({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() =>
-                    NiceModal.show(RequestCoverageModal, { shift: personal })
+                  onClick={(event) =>
+                    NiceModal.show(RequestCoverageModal, {
+                      shift: personal,
+                      returnFocus: detail?.returnFocusFor(event.currentTarget),
+                    })
                   }
                 >
                   Request coverage

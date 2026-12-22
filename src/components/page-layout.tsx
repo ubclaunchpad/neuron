@@ -3,6 +3,7 @@
 import { ChevronLeft } from "lucide-react";
 import * as React from "react";
 
+import { DetailPanel } from "@/components/ui/detail-panel";
 import { Button } from "@/components/ui/button";
 import { TypographyPageTitle } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
@@ -217,6 +218,7 @@ function PageLayoutHeaderTitle({
   return (
     <TypographyPageTitle
       data-slot="page-header-title"
+      tabIndex={-1}
       truncate
       className={className}
       {...props}
@@ -262,211 +264,25 @@ function PageLayoutContent({
 }
 
 function PageLayoutAside({
-  className,
-  style,
-  side = "right",
   ariaLabel = "Page aside",
   selectionKey,
-  children,
   ...props
-}: React.ComponentProps<"aside"> & {
-  side?: "right" | "left";
+}: Omit<React.ComponentProps<typeof DetailPanel>, "open" | "onOpenChange"> & {
   ariaLabel?: string;
   selectionKey?: string | null;
 }) {
   const { isOpen, setOpen } = usePageLayout();
-  const panel = React.useRef<HTMLElement>(null);
-  const trigger = React.useRef<HTMLElement | null>(null);
-  const triggerFallback = React.useRef<HTMLElement | null>(null);
-  const focusedElement = React.useRef<HTMLElement | null>(null);
-  const [fullScreen, setFullScreen] = React.useState(false);
-  React.useLayoutEffect(() => {
-    const aside = panel.current;
-    if (!isOpen || !aside) return;
-    const observer = new ResizeObserver(() =>
-      setFullScreen(aside.offsetWidth >= document.documentElement.clientWidth),
-    );
-    observer.observe(aside);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, [isOpen]);
-  React.useLayoutEffect(() => {
-    if (!isOpen || !fullScreen || !panel.current) return;
-    // Keep body-level portals available to menus and dialogs inside the panel.
-    const hidden: HTMLElement[] = [];
-    let child: HTMLElement = panel.current;
-    while (child.parentElement && child.parentElement !== document.body) {
-      for (const sibling of child.parentElement.children) {
-        if (
-          sibling !== child &&
-          sibling instanceof HTMLElement &&
-          !sibling.inert
-        ) {
-          hidden.push(sibling);
-          sibling.setAttribute("inert", "");
-        }
-      }
-      child = child.parentElement;
-    }
-    return () => {
-      for (const el of hidden) el.removeAttribute("inert");
-    };
-  }, [isOpen, fullScreen]);
-  React.useLayoutEffect(() => {
-    const active = document.activeElement;
-    const aside = panel.current;
-    if (!isOpen || !aside || aside.contains(active)) return;
-    // Resizing the page must not move focus out of a nested modal.
-    if (
-      active instanceof Element &&
-      active.closest('[role="dialog"], [role="alertdialog"]')
-    )
-      return;
-    triggerFallback.current = document.querySelector<HTMLElement>(
-      '[data-slot="page-main"]',
-    );
-    delete aside.dataset.navTarget;
-    if (active instanceof HTMLElement && active !== document.body)
-      trigger.current = active;
-    aside.focus({ preventScroll: true });
-  }, [isOpen, selectionKey, fullScreen]);
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const aside = panel.current;
-    return () => {
-      if (aside) delete aside.dataset.navTarget;
-      if (
-        document.activeElement === document.body ||
-        aside?.contains(document.activeElement)
-      ) {
-        const target = trigger.current?.isConnected
-          ? trigger.current
-          : triggerFallback.current;
-        target?.focus({ preventScroll: true });
-      }
-      trigger.current = null;
-      triggerFallback.current = null;
-    };
-  }, [isOpen]);
-
-  React.useEffect(() => {
-    if (!isOpen) return;
-    // Actions and portalled dialogs can remove the focused control. Repair focus
-    // only when it was lost to body, leaving deliberate focus changes alone.
-    const observer = new MutationObserver(() => {
-      if (
-        focusedElement.current &&
-        (!focusedElement.current.isConnected ||
-          focusedElement.current.matches(":disabled, [data-disabled]")) &&
-        document.activeElement === document.body
-      ) {
-        panel.current?.focus({ preventScroll: true });
-      }
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["disabled", "data-disabled"],
-    });
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Element &&
-        !panel.current?.contains(event.target) &&
-        !event.target.closest('[role="dialog"], [role="alertdialog"]')
-      )
-        focusedElement.current = null;
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("pointerdown", handlePointerDown);
-      focusedElement.current = null;
-    };
-  }, [isOpen]);
-
-  const closedTransform =
-    side === "right" ? "translate-x-full" : "-translate-x-full";
-
   return (
-    <aside
-      ref={panel}
-      tabIndex={-1}
-      onFocusCapture={(event) => {
-        focusedElement.current = event.target;
-      }}
-      onBlurCapture={(event) => {
-        if (
-          event.relatedTarget instanceof HTMLElement &&
-          event.relatedTarget !== document.body &&
-          !event.currentTarget.contains(event.relatedTarget) &&
-          !event.relatedTarget.closest('[role="dialog"], [role="alertdialog"]')
-        ) {
-          focusedElement.current = null;
-        }
-      }}
-      onKeyDown={(event) => {
-        // Portalled menus/dialogs manage their own keyboard interaction.
-        if (
-          fullScreen &&
-          event.key === "Tab" &&
-          !event.defaultPrevented &&
-          event.currentTarget.contains(event.target as Node)
-        ) {
-          const controls = [
-            ...event.currentTarget.querySelectorAll<HTMLElement>(
-              "a[href],button,input,select,textarea,[tabindex]",
-            ),
-          ].filter(
-            (el) =>
-              el.tabIndex >= 0 &&
-              !el.matches(":disabled") &&
-              !el.closest("[inert]") &&
-              el.getClientRects().length > 0,
-          );
-          const first = controls[0];
-          const last = controls.at(-1);
-          const active = document.activeElement;
-          if (
-            !first ||
-            (event.shiftKey
-              ? active === first || active === event.currentTarget
-              : active === last)
-          ) {
-            event.preventDefault();
-            (event.shiftKey ? last : first)?.focus();
-          }
-        }
-        if (
-          event.key === "Escape" &&
-          !event.defaultPrevented &&
-          event.currentTarget.contains(event.target as Node)
-        ) {
-          event.stopPropagation();
-          setOpen(false);
-        }
-      }}
-      role={fullScreen ? "dialog" : "complementary"}
-      aria-modal={fullScreen || undefined}
-      aria-hidden={!isOpen}
-      inert={!isOpen}
+    <DetailPanel
+      open={isOpen}
+      onOpenChange={setOpen}
       aria-label={ariaLabel}
-      data-slot="page-aside"
-      data-state={isOpen ? "open" : "closed"}
-      style={{ width: "min(var(--aside-w), 100dvw)", ...style }}
-      className={cn(
-        "fixed top-0 z-40 h-dvh border-0 bg-background shadow-lg outline-none",
-        side === "right" ? "right-0 border-l" : "left-0 border-r",
-        closedTransform,
-        "data-[state=open]:translate-x-0 transition-transform duration-200 will-change-transform",
-        className,
-      )}
+      selectionKey={selectionKey}
+      fallbackFocus={() =>
+        document.querySelector<HTMLElement>('[data-slot="page-header-title"]')
+      }
       {...props}
-    >
-      <div className="flex h-full flex-col">
-        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-      </div>
-    </aside>
+    />
   );
 }
 

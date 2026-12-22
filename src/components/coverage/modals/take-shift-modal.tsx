@@ -35,7 +35,7 @@ export const TakeShiftModal = NiceModal.create(
     returnFocus,
   }: {
     item: CoverageToTake;
-    returnFocus: () => HTMLElement | null;
+    returnFocus: (committed?: boolean) => HTMLElement | null;
   }) => {
     const modal = useModal();
     const dismissed = useRef(false);
@@ -107,7 +107,7 @@ export const TakeShiftModal = NiceModal.create(
           if (!open) modal.remove();
         }}
       >
-        <AlertDialogContent finalFocus={returnFocus}>
+        <AlertDialogContent finalFocus={() => returnFocus(dismissed.current)}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               Are you sure you want to take this shift?

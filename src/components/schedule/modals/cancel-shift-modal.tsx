@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -106,12 +108,20 @@ function CancelShiftForm({
 }
 
 export const CancelShiftModal = NiceModal.create(
-  ({ shift }: { shift: SingleShift }) => {
+  ({
+    shift,
+    returnFocus,
+  }: {
+    shift: SingleShift;
+    returnFocus?: (committed?: boolean) => HTMLElement | null;
+  }) => {
     const modal = useModal();
+    const committed = useRef(false);
 
     const refresh = useRefreshShiftDetails();
     const editing = shift.canceled;
     const onSuccess = async () => {
+      committed.current = true;
       toast.success(
         editing ? "Cancellation reason updated" : "Shift cancelled",
       );
@@ -143,7 +153,9 @@ export const CancelShiftModal = NiceModal.create(
           if (!open) modal.remove();
         }}
       >
-        <DialogContent>
+        <DialogContent
+          finalFocus={() => returnFocus?.(committed.current) ?? true}
+        >
           <DialogHeader>
             <DialogTitle>
               {editing

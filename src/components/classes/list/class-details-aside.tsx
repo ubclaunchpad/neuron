@@ -1,5 +1,6 @@
 "use client";
 
+import { useDetailPanel } from "@/components/ui/detail-panel";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -219,19 +220,18 @@ function ClassTools({
   const canPublish = usePermission({ permission: { classes: ["create"] } });
   const [menuOpen, setMenuOpen] = useState(false);
   const deleteTrigger = useRef<HTMLButtonElement>(null);
+  const detail = useDetailPanel();
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const [justPublished, setJustPublished] = useState(false);
   useEffect(() => {
     if (!justPublished || menuOpen) return;
     const timer = setTimeout(() => {
       if (document.activeElement === moreTrigger.current)
-        moreTrigger.current
-          ?.closest<HTMLElement>('[data-slot="page-aside"]')
-          ?.focus({ preventScroll: true });
+        detail?.panel.current?.focus({ preventScroll: true });
       setJustPublished(false);
     }, 1100);
     return () => clearTimeout(timer);
-  }, [justPublished, menuOpen]);
+  }, [justPublished, menuOpen, detail]);
   const [deleting, setDeleting] = useState(false);
   const remove = useDeleteClass();
   const edit = (
@@ -349,7 +349,11 @@ function ClassTools({
           }}
         >
           <AlertDialogContent
-            finalFocus={() => deleteTrigger.current ?? moreTrigger.current}
+            finalFocus={() =>
+              remove.isSuccess
+                ? (detail?.returnToPageOnClose() ?? true)
+                : (deleteTrigger.current ?? moreTrigger.current)
+            }
           >
             <AlertDialogHeader>
               <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
@@ -365,7 +369,15 @@ function ClassTools({
                 variant="destructive"
                 pending={remove.isPending}
                 onClick={() =>
-                  remove.mutate({ classId: id }, { onSuccess: onDelete })
+                  remove.mutate(
+                    { classId: id },
+                    {
+                      onSuccess: () => {
+                        detail?.returnToPageOnClose();
+                        onDelete();
+                      },
+                    },
+                  )
                 }
               >
                 Delete class

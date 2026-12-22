@@ -1,5 +1,6 @@
 "use client";
 
+import { useDetailPanel } from "@/components/ui/detail-panel";
 import type * as React from "react";
 import NiceModal from "@ebay/nice-modal-react";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ export function FillCoverageButton({
   variant?: React.ComponentProps<typeof Button>["variant"];
   children?: React.ReactNode;
 }) {
+  const detail = useDetailPanel();
   if (
     item.status !== CoverageStatus.open ||
     item.shift.canceled ||
@@ -32,11 +34,11 @@ export function FillCoverageButton({
       className={className}
       onClick={(event) => {
         const trigger = event.currentTarget;
-        const aside = trigger.closest<HTMLElement>('[data-slot="page-aside"]');
         void NiceModal.show(TakeShiftModal, {
           item,
-          returnFocus: () =>
-            trigger.isConnected ? trigger : aside?.isConnected ? aside : null,
+          returnFocus:
+            detail?.returnFocusFor(trigger) ??
+            (() => (trigger.isConnected ? trigger : null)),
         });
       }}
     >

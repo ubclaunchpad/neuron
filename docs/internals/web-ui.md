@@ -100,3 +100,23 @@ and Neuron has no compiler coverage test.
 [VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
 uses `"use no memo"` with an explained `incompatible-library` suppression
 because TanStack Virtual's mutable methods must be read on each render.
+
+## Detail panels
+
+[DetailPanel](../../src/components/ui/detail-panel.tsx) owns the edge surface and
+Base UI Dialog composition. It has no backdrop. Desktop is non-modal and keeps
+outside presses and focus changes from dismissing the panel. Modality follows
+its measured width so configurable panels become modal exactly when full-screen.
+The ResizeObserver serves only that geometry decision; Base UI owns keyboard
+containment, outside interaction, Escape ordering, inertness and focus recovery.
+Existing Sheet consumers keep their overlay and sizing defaults.
+
+[PageLayout](../../src/components/page-layout.tsx) owns page sizing and reflow.
+Record navigation and successful mutations still choose application-specific
+focus destinations through the panel context and Base UI focus callbacks.
+Use the surviving Close control after a mutation that removes its trigger.
+After deleting the selected record, both the confirmation and the panel return
+to the page heading. Returning a non-tabbable container to Base UI can focus its
+first tabbable descendant, which may itself disappear during the refresh.
+
+See the [browser regression procedure](../testing/detail-panels.md).

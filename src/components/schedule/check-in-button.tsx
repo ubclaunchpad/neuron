@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { shiftTiming } from "./detail-status";
 import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
 
-import { Clock4Icon } from "lucide-react";
+import { CheckCircle2Icon, Clock4Icon } from "lucide-react";
 import { type ComponentProps } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
@@ -34,7 +34,7 @@ function countdown(ms: number) {
 export function CheckInButton({
   shift,
   size,
-  variant = "outline-primary",
+  variant = "default",
   className,
 }: {
   shift: ListShiftWithPersonalStatus;
@@ -58,11 +58,7 @@ export function CheckInButton({
   if (status) {
     const { color, label } = attendanceBadges[status];
     return (
-      <Badge
-        variant="colored-outline"
-        color={color}
-        className={cn("z-10", className)}
-      >
+      <Badge variant="compact" color={color} className={cn("z-10", className)}>
         {label}
       </Badge>
     );
@@ -71,9 +67,9 @@ export function CheckInButton({
   if (-elapsed > TWELVE_HOURS_MS) return null;
   if (untilOpen > 0) {
     return (
-      <Badge className={className}>
+      <Badge variant="compact" color="muted" className={className}>
         <Clock4Icon aria-hidden />
-        <span>Check in: {countdown(untilOpen)}</span>
+        <span>Check-in opens in {countdown(untilOpen)}</span>
       </Badge>
     );
   }
@@ -106,8 +102,8 @@ export function CheckInAction({
       pending={isPending}
       onClick={() => checkIn({ shiftId })}
     >
-      <Clock4Icon aria-hidden />
-      {size === "sm" ? "Check in" : "Check In"}
+      <CheckCircle2Icon aria-hidden />
+      {isPending ? "Checking in…" : "Check in"}
     </Button>
   );
 }

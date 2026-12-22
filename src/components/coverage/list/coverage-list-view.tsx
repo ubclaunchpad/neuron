@@ -1,6 +1,7 @@
 "use client";
 
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
+import { ListErrorState } from "@/components/ui/list-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { CoverageItem } from "./components/coverage-item";
@@ -13,6 +14,8 @@ export function CoverageListView() {
     dayGroups,
     handleScroll,
     isLoading,
+    isError,
+    retry,
     isFetchingNextPage,
     hasNextPage,
   } = useCoveragePage();
@@ -20,18 +23,22 @@ export function CoverageListView() {
   return (
     <ScrollArea onScroll={handleScroll} className="h-full w-full">
       <div className="px-(--page-gutter) py-4">
-        <DayGroupedList
-          groups={dayGroups}
-          isLoading={isLoading}
-          isFetchingNextPage={isFetchingNextPage}
-          hasNextPage={hasNextPage}
-          showMonthOnChange
-          renderSkeleton={() => <CoverageItemSkeleton />}
-          emptyMessage="No coverage requests found."
-          renderItem={(item) => (
-            <CoverageItem key={item.id} coverageRequest={item} now={now} />
-          )}
-        />
+        {isError ? (
+          <ListErrorState onRetry={retry} />
+        ) : (
+          <DayGroupedList
+            groups={dayGroups}
+            isLoading={isLoading}
+            isFetchingNextPage={isFetchingNextPage}
+            hasNextPage={hasNextPage}
+            showMonthOnChange
+            renderSkeleton={() => <CoverageItemSkeleton />}
+            emptyMessage="No coverage requests found."
+            renderItem={(item) => (
+              <CoverageItem key={item.id} coverageRequest={item} now={now} />
+            )}
+          />
+        )}
       </div>
     </ScrollArea>
   );

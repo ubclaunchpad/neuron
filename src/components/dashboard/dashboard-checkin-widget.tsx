@@ -3,13 +3,22 @@
 import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
+import { CheckInAction } from "@/components/schedule/check-in-button";
+import {
+  attendanceMessage,
+  shiftTiming,
+} from "@/components/schedule/detail-status";
+import { WithPermission } from "@/components/utils/with-permission";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { ListErrorState } from "@/components/ui/list-state";
+import Link from "next/link";
 import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { AttendanceStatus } from "@/models/interfaces";
-import { ChevronRight, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
@@ -37,45 +46,69 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 }
 
 function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const { mutate: checkIn, isPending } = useCheckInMutation();
-
-  const hasCheckedIn =
-    shift.attendance?.status === AttendanceStatus.present ||
-    shift.attendance?.status === AttendanceStatus.late ||
-    shift.attendance?.status === AttendanceStatus.excused;
-  const timeRange = formatTimeRange(shift.startAt, shift.endAt);
-
-  if (hasCheckedIn) {
-    return (
-      <div className="h-full min-h-40 bg-success/10 rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
-        <div className="size-10 rounded-full bg-success/20 flex items-center justify-center">
-          <Clock className="size-5 text-success" />
-        </div>
-        <p className="font-semibold text-success">Checked In!</p>
-        <p className="text-xs text-muted-foreground truncate max-w-full">
-          {shift.className} • {timeRange}
-        </p>
-      </div>
-    );
-  }
-
+  const now = useCurrentTime(10000);
+  const timing = shiftTiming(shift.startAt, shift.endAt, now);
+  const message = attendanceMessage(
+    shift.startAt,
+    timing,
+    shift.attendance,
+    shift.coverageRequest?.status === "open",
+  );
   return (
-    <button
-      type="button"
-      className="h-full min-h-40 w-full bg-primary rounded-xl flex items-center justify-between px-6 py-5 text-primary-foreground hover:cursor-pointer hover:bg-primary/90 transition-colors group disabled:opacity-70 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      onClick={() => checkIn({ shiftId: shift.id })}
-      disabled={isPending}
-    >
-      <div className="text-left">
-        <p className="font-display text-xl font-semibold tracking-tight">
-          Check In
-        </p>
-        <p className="text-sm text-primary-foreground/80 mt-1 truncate max-w-55">
-          {shift.className} • {timeRange}
-        </p>
-      </div>
-      <ChevronRight className="size-6 shrink-0 opacity-80 group-hover:translate-x-1 transition-transform" />
-    </button>
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>Shift check-in</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex min-w-0 flex-col gap-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Badge
+              variant="compact"
+              color={
+                message?.tone === "success"
+                  ? "success"
+                  : message?.tone === "warning"
+                    ? "warning"
+                    : "info"
+              }
+            >
+              {shift.attendance
+                ? "Checked in"
+                : timing.canCheckIn
+                  ? "Check-in open"
+                  : "Check-in closed"}
+            </Badge>
+            <Button
+              variant="link-primary"
+              render={<Link href={`/schedule?shiftId=${shift.id}&view=list`} />}
+            >
+              View shift
+            </Button>
+          </div>
+          <p className="font-medium [overflow-wrap:anywhere]">
+            {shift.className}
+          </p>
+          <p className="text-muted-foreground">
+            {formatTimeRange(shift.startAt, shift.endAt)}
+          </p>
+          {message && (
+            <div role="status" className="border-l-2 border-primary pl-3">
+              <p className="font-medium">{message.heading}</p>
+              <p className="text-muted-foreground">{message.detail}</p>
+            </div>
+          )}
+          {!shift.attendance && timing.canCheckIn && (
+            <div className="flex justify-end">
+              <WithPermission
+                permissions={{ permission: { shifts: ["check-in"] } }}
+              >
+                <CheckInAction shiftId={shift.id} />
+              </WithPermission>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -89,14 +122,14 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   }
 
   return (
-    <div className="min-h-40 bg-muted rounded-xl flex flex-col justify-center items-center gap-3 px-6 py-16">
+    <div className="min-h-40 rounded-xl border bg-card flex flex-col justify-center items-center gap-3 p-4 text-center">
       <p className="text-sm font-medium text-muted-foreground">Next check-in</p>
       <div className="flex items-baseline gap-4 flex-wrap">
         <CountdownUnit value={days} label="days" />
         <CountdownUnit value={hours} label="hours" />
         <CountdownUnit value={minutes} label="minutes" />
       </div>
-      <p className="text-xs text-muted-foreground truncate">
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {shift.className} • {formatDateTime(shift.startAt)}
       </p>
     </div>
@@ -135,9 +168,13 @@ export function DashboardCheckInWidget() {
     return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
   }
 
+  if (query.isError) {
+    return <ListErrorState onRetry={() => void query.refetch()} />;
+  }
+
   if (!relevantShift) {
     return (
-      <div className="h-full min-h-40 bg-muted rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
+      <div className="h-full min-h-40 border bg-card rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
         <Clock className="size-7 text-muted-foreground/40" />
         <p className="text-sm text-muted-foreground">
           No upcoming shifts today

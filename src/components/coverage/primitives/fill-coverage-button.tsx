@@ -13,7 +13,7 @@ export function FillCoverageButton({
   item,
   className,
   variant = "default",
-  children = "Take Shift",
+  children = "Take shift",
 }: {
   item: CoverageToTake;
   className?: string;

@@ -1,44 +1,35 @@
 "use client";
 
-import { AlertDialog } from "@/components/primitives/alert-dialog";
-import { Button } from "@/components/primitives/button";
+import { Plus } from "lucide-react";
+import NiceModal from "@ebay/nice-modal-react";
+import { Button } from "@/components/ui/button";
 import { CoverageStatus } from "@/models/api/coverage";
-import type { CoverageListItem } from "@/components/coverage/list/coverage-page-context";
-import { clientApi } from "@/trpc/client";
+import {
+  TakeShiftModal,
+  type CoverageToTake,
+} from "../modals/take-shift-modal";
 
 export function FillCoverageButton({
   item,
   className,
 }: {
-  item: CoverageListItem;
+  item: CoverageToTake;
   className?: string;
 }) {
-  const apiUtils = clientApi.useUtils();
-  const { mutate: fillCoverageRequest, isPending } =
-    clientApi.coverage.fillCoverageRequest.useMutation({
-      onSuccess: () => {
-        void apiUtils.coverage.invalidate();
-      },
-    });
-
-  if (item.status !== CoverageStatus.open) {
+  if (
+    item.status !== CoverageStatus.open ||
+    item.shift.canceled ||
+    item.requesterCheckedIn
+  )
     return null;
-  }
-
   return (
-    <AlertDialog
-      alertTitle="Take this shift?"
-      alertDescription="You will be assigned to cover this shift. The requesting volunteer will be notified."
-      alertActionContent="Yes, take shift"
-      onAccept={() =>
-        fillCoverageRequest({
-          coverageRequestId: item.id,
-        })
-      }
+    <Button
+      variant="outline"
+      className={className}
+      onClick={() => void NiceModal.show(TakeShiftModal, { item })}
     >
-      <Button variant="default" className={className} pending={isPending}>
-        Take Shift
-      </Button>
-    </AlertDialog>
+      <Plus aria-hidden />
+      Cover
+    </Button>
   );
 }

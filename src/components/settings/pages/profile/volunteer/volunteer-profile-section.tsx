@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 
 export function VolunteerProfileSection({ isPending }: { isPending: boolean }) {
   const {
@@ -27,26 +27,39 @@ export function VolunteerProfileSection({ isPending }: { isPending: boolean }) {
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="grid gap-4">
-        <FormInputField
-          name="preferredName"
-          control={control}
-          label="Preferred Name"
-        />
+      <CardContent>
+        <div className="grid gap-4">
+          <FormInputField
+            name="preferredName"
+            autoComplete="nickname"
+            control={control}
+            label="Preferred Name"
+          />
 
-        <FormInputField name="pronouns" control={control} label="Pronouns" />
+          <FormInputField name="pronouns" control={control} label="Pronouns" />
 
-        <div className="grid grid-cols-2 gap-4">
-          <FormInputField name="city" control={control} label="City" />
-          <FormInputField name="province" control={control} label="Province" />
-        </div>
+          <div className="grid grid-cols-2 gap-4">
+            <FormInputField
+              name="city"
+              autoComplete="address-level2"
+              control={control}
+              label="City"
+            />
+            <FormInputField
+              name="province"
+              autoComplete="address-level1"
+              control={control}
+              label="Province"
+            />
+          </div>
 
-        <FormTextareaField name="bio" control={control} label="Bio" />
+          <FormTextareaField name="bio" control={control} label="Bio" />
 
-        <div className="flex justify-end">
-          <Button type="submit" pending={isPending}>
-            Save Changes
-          </Button>
+          <div className="flex justify-end">
+            <Button type="submit" pending={isPending}>
+              Save Changes
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

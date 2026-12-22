@@ -1,7 +1,9 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, ChevronLeft } from "lucide-react";
+import { CircleX, CheckCircle2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryState, parseAsString } from "nuqs";
@@ -15,7 +17,6 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { FormInputField } from "@/components/form/FormInput";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 const PasswordResetSchema = z
   .object({
@@ -41,9 +42,6 @@ export default function PasswordResetForm() {
   const router = useRouter();
   const [token] = useQueryState("token", parseAsString);
   const [errorParam] = useQueryState("error", parseAsString);
-  const tokenError = errorParam
-    ? "Invalid or expired token. Please try resetting your password again."
-    : null;
 
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -62,6 +60,11 @@ export default function PasswordResetForm() {
     },
   });
 
+  const tokenError =
+    errorParam || !token || errors.root?.type === "reset-link"
+      ? "This reset link is invalid or has expired."
+      : null;
+
   const onSubmit = async (data: PasswordResetSchemaType) => {
     const { error } = await authClient.resetPassword({
       token: token ?? undefined,
@@ -70,8 +73,11 @@ export default function PasswordResetForm() {
 
     if (error) {
       setError("root", {
-        type: "custom",
-        message: getBetterAuthErrorMessage(error?.code),
+        type:
+          error.code === "INVALID_TOKEN" || error.code === "TOKEN_EXPIRED"
+            ? "reset-link"
+            : "custom",
+        message: getBetterAuthErrorMessage(error.code),
       });
       return;
     }
@@ -81,38 +87,55 @@ export default function PasswordResetForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-3xl space-y-8 p-8"
+      title={tokenError ? "Reset link unavailable" : "Set your new password"}
+      description={
+        tokenError
+          ? "Request a new link to reset your password."
+          : "Choose a secure password for your account."
+      }
+      primaryAction={
+        tokenError ? (
+          <Button
+            className="w-full"
+            render={<Link href="/auth/forgot-password" />}
+          >
+            Request a new reset link
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            disabled={!!successMessage}
+            pending={isSubmitting}
+            className="w-full"
+          >
+            {isSubmitting ? "Resetting…" : "Reset Password"}
+          </Button>
+        )
+      }
+      footer={
+        <Button variant="link" render={<Link href="/auth/login" />}>
+          <ArrowLeft aria-hidden />
+          Back to login
+        </Button>
+      }
     >
-      <div className="space-y-2">
-        <h1 className="text-2xl font-display font-medium leading-none text-primary">
-          Set your new password
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Choose a secure password for your account.
-        </p>
-      </div>
-
       {/* Token error from query param */}
       {tokenError && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn’t reset your password</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>{tokenError}</AlertDescription>
         </Alert>
       )}
-
       {/* Root error from submit */}
       {errors.root?.message && !tokenError && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn’t reset your password</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-
       {/* Success */}
       {successMessage && (
         <Alert variant="success" role="status" aria-live="polite">
@@ -121,54 +144,29 @@ export default function PasswordResetForm() {
           <AlertDescription>{successMessage}</AlertDescription>
         </Alert>
       )}
+      {!tokenError && (
+        <>
+          <FormInputField
+            control={control}
+            type="password"
+            name="password"
+            label="Create password (at least 8 characters)"
+            autoComplete="new-password"
+            placeholder="•••••••••••••"
+            disabled={!!successMessage}
+          />
 
-      <div className="space-y-5">
-        <FormInputField
-          control={control}
-          type="password"
-          name="password"
-          label="Create password (at least 8 characters)"
-          autoComplete="new-password"
-          placeholder="•••••••••••••"
-          disabled={!!tokenError}
-          className="gap-1"
-        />
-
-        <FormInputField
-          control={control}
-          type="password"
-          name="confirmPassword"
-          label="Confirm password"
-          autoComplete="new-password"
-          placeholder="•••••••••••••"
-          disabled={!!tokenError}
-          className="gap-1"
-        />
-      </div>
-
-      <div className="space-y-5">
-        <Button
-          type="submit"
-          disabled={!!tokenError || isSubmitting}
-          className="w-full"
-        >
-          {isSubmitting ? (
-            <>
-              <Spinner /> Resetting...
-            </>
-          ) : (
-            "Reset Password"
-          )}
-        </Button>
-        <p className="text-center text-foreground">
-          <Button asChild variant="link" className="p-0">
-            <Link href="/auth/login">
-              <ChevronLeft className="me-1 h-4 w-4" />
-              <strong>Back to login</strong>
-            </Link>
-          </Button>
-        </p>
-      </div>
-    </form>
+          <FormInputField
+            control={control}
+            type="password"
+            name="confirmPassword"
+            label="Confirm password"
+            autoComplete="new-password"
+            placeholder="•••••••••••••"
+            disabled={!!successMessage}
+          />
+        </>
+      )}
+    </AuthForm>
   );
 }

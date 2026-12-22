@@ -1,10 +1,13 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { ListFilter } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -29,26 +32,30 @@ export function NotificationFilterMenu({
 }: NotificationFilterMenuProps) {
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          tooltip="Filter"
-          startIcon={<ListFilter />}
-        ></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>Filter</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {(["all", "unread", "archived"] as const).map((f) => (
-          <DropdownMenuCheckboxItem
-            key={f}
-            checked={filter === f}
-            onCheckedChange={() => onFilterChange(f)}
+      <SimpleTooltip content={"Filter"}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-sm"
+            aria-label="Filter notifications"
           >
-            {filterLabels[f]}
-          </DropdownMenuCheckboxItem>
-        ))}
+            <ListFilter />
+          </Button>
+        </DropdownMenuTrigger>
+      </SimpleTooltip>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuRadioGroup
+          value={filter}
+          onValueChange={(value) => onFilterChange(value as Filter)}
+        >
+          <DropdownMenuLabel>Filter</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {(["all", "unread", "archived"] as const).map((f) => (
+            <DropdownMenuRadioItem key={f} value={f}>
+              {filterLabels[f]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

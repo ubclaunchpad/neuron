@@ -9,6 +9,7 @@ type SliderProps = Omit<
   defaultValue?: number[];
   onValueChange?: (value: number[]) => void;
   onValueCommitted?: (value: number[]) => void;
+  getAriaLabel?: SliderPrimitive.Thumb.Props["getAriaLabel"];
 };
 
 function Slider({
@@ -19,6 +20,7 @@ function Slider({
   max = 100,
   onValueChange,
   onValueCommitted,
+  getAriaLabel,
   ...props
 }: SliderProps) {
   const _values = Array.isArray(value)
@@ -57,6 +59,7 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
+            getAriaLabel={getAriaLabel}
             className="relative block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden active:ring-4 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}

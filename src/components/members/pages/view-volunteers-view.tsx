@@ -1,6 +1,6 @@
-import { Avatar } from "@/components/primitives/avatar";
-import { Button as PrimitivesButton } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { UserAvatar } from "@/components/ui/avatar";
+
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -61,41 +61,49 @@ function ExportAvailabilityButton() {
     {
       enabled: false,
       refetchOnWindowFocus: false,
+      // handleExport reports failures itself; skip the global error toast.
+      meta: { suppressToast: true },
     },
   );
 
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      const result = await exportQuery.refetch();
+      // Without throwOnError a failed fetch resolves with no data and would
+      // be reported as an empty export.
+      const result = await exportQuery.refetch({ throwOnError: true });
       const volunteers = result.data ?? [];
 
       if (volunteers.length === 0) {
-        toast.info("No volunteer data to export.");
+        toast.info(
+          query.trim()
+            ? "No volunteers match your search."
+            : "No volunteers to export yet.",
+        );
         return;
       }
 
       const csv = buildVolunteerAvailabilityCsv(volunteers);
       const date = new Date().toISOString().split("T")[0];
       triggerCsvDownload(csv, `volunteers-availability-${date}.csv`);
-      toast.success("Volunteer availability exported to CSV.");
+      toast.success("Availability exported.");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to export CSV.");
+      toast.error("Couldn't export availability. Try again.");
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <PrimitivesButton
+    <Button
       variant="outline"
       onClick={() => void handleExport()}
       pending={isExporting}
-      startIcon={<DownloadIcon />}
     >
+      <DownloadIcon />
       Export as CSV
-    </PrimitivesButton>
+    </Button>
   );
 }
 
@@ -171,7 +179,7 @@ export function ViewVolunteerListItem({
     { userId: initialUser.id },
     {
       initialData: initialUser as User,
-      initialDataUpdatedAt: Date.now(),
+      // React Query timestamps initial data when the query is created.
       placeholderData: (prev) => prev,
     },
   );
@@ -192,11 +200,7 @@ export function ViewVolunteerListItem({
   return (
     <ListItem
       leadingContent={
-        <Avatar
-          src={avatarSrc}
-          fallbackText={user.name}
-          className="size-10.5"
-        />
+        <UserAvatar src={avatarSrc} fallbackText={user.name} size="lg" />
       }
       mainContent={
         <>
@@ -212,21 +216,22 @@ export function ViewVolunteerListItem({
       }
       endContent={
         <>
-          <StatusBadge
-            status={user.status}
-            className="not-xs:hidden self-center"
-          />
+          <StatusBadge status={user.status} className="self-center" />
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" aria-label="Open menu" size="icon-sm">
+              <Button
+                variant="outline"
+                aria-label={`Actions for ${user.name} ${user.lastName}`}
+                size="icon-sm"
+              >
                 <MoreHorizontalIcon />
               </Button>
             </DropdownMenuTrigger>
 
             <DropdownMenuContent className="w-60" align="end">
-              <DropdownMenuLabel>User Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
+                <DropdownMenuLabel>User Actions</DropdownMenuLabel>
                 <DropdownMenuItem
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {

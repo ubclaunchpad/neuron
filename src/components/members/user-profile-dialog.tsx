@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate } from "@/lib/date-format";
 import { useImageUrl } from "@/lib/build-image-url";
 import { Role } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
@@ -43,13 +44,7 @@ export const UserProfileDialog = NiceModal.create(
 
     if (!user) return null;
 
-    const joinedDate =
-      user.createdAt &&
-      new Date(user.createdAt).toLocaleDateString(undefined, {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
+    const joinedDate = user.createdAt && formatDate(user.createdAt);
 
     return (
       <Dialog
@@ -65,10 +60,10 @@ export const UserProfileDialog = NiceModal.create(
           </DialogHeader>
 
           <div className="flex flex-col items-center gap-3">
-            <Avatar
+            <UserAvatar
               src={avatarSrc}
               fallbackText={`${user.name} ${user.lastName}`}
-              className="size-22"
+              size="xl"
             />
 
             <div className="space-y-1 text-center">

@@ -1,43 +1,47 @@
 "use client";
 
-import { authClient } from "@/lib/auth/client";
-
 import { Button } from "@/components/ui/button";
+import {
+  StatusPage,
+  StatusPageActions,
+  StatusPageDescription,
+  StatusPageHeader,
+  StatusPageMedia,
+  StatusPageTitle,
+} from "@/components/ui/status-page";
+import { authClient } from "@/lib/auth/client";
 import UnverifiedGraphic from "@public/assets/graphics/unverified-graphic.svg";
-import LogOutIcon from "@public/assets/icons/log-out.svg";
+import { LogOut } from "lucide-react";
 
 export default function UnverifiedPage() {
   return (
-    <main className="grid min-h-dvh w-full place-items-center overflow-hidden bg-background p-6">
-      <div className="flex max-w-3xl flex-col items-center gap-6">
-        <UnverifiedGraphic
-          className="h-auto w-56 sm:w-64 md:w-72"
-          aria-hidden="true"
-        />
+    <StatusPage>
+      <StatusPageMedia>
+        <UnverifiedGraphic aria-hidden="true" />
+      </StatusPageMedia>
 
-        <div className="flex flex-col items-center gap-2 text-center">
-          <h3 className="text-lg font-display font-bold text-primary">
-            Your account is waiting for admin verification
-          </h3>
+      <StatusPageHeader>
+        <StatusPageTitle>
+          Your account is waiting for admin verification
+        </StatusPageTitle>
 
-          <p className="text-foreground/90">
-            We’ll email you once your account is approved.
-            <br />
-            Please reach out to{" "}
-            <Button asChild variant="link" className="p-0">
-              <a href="mailto:bwp@gmail.com">
-                <strong>bwp@gmail.com</strong>
-              </a>
-            </Button>{" "}
-            if you have any questions.
-          </p>
-        </div>
+        <StatusPageDescription>
+          We’ll email you once your account is approved.
+          <br />
+          Please reach out to{" "}
+          <Button variant="link" render={<a href="mailto:bwp@gmail.com" />}>
+            <strong>bwp@gmail.com</strong>
+          </Button>{" "}
+          if you have any questions.
+        </StatusPageDescription>
+      </StatusPageHeader>
 
+      <StatusPageActions>
         <Button onClick={() => authClient.signOut()}>
-          <LogOutIcon className="h-4 w-4" />
+          <LogOut />
           <span>Log Out</span>
         </Button>
-      </div>
-    </main>
+      </StatusPageActions>
+    </StatusPage>
   );
 }

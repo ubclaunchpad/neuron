@@ -1,12 +1,23 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-function Empty({ className, ...props }: React.ComponentProps<"div">) {
+function Empty({
+  className,
+  size = "default",
+  variant = "default",
+  ...props
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm";
+  variant?: "default" | "dashed";
+}) {
   return (
     <div
       data-slot="empty"
+      data-variant={variant}
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border-dashed p-6 text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-center text-balance",
+        variant === "dashed" && "border border-dashed",
+        size === "sm" ? "gap-2 p-3" : "gap-4 p-6",
         className,
       )}
       {...props}

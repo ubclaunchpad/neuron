@@ -13,7 +13,6 @@ import {
 import { Suspense } from "react";
 import { CoveragePageProvider } from "@/components/coverage/list/coverage-page-context";
 import { CoverageAside } from "@/components/coverage/list/coverage-aside";
-import { SkeletonAside } from "@/components/ui/skeleton";
 import { parseAsString, useQueryState } from "nuqs";
 
 export default function CoveragePage() {
@@ -26,7 +25,7 @@ export default function CoveragePage() {
     <PageLayout
       open={!!coverageId}
       onOpenChange={(open) => {
-        if (!open) setCoverageId(null);
+        if (!open) void setCoverageId(null);
       }}
     >
       <CoveragePageProvider
@@ -41,10 +40,12 @@ export default function CoveragePage() {
           <PageLayoutHeaderContent>
             <PageLayoutHeaderTitle>Coverage Requests</PageLayoutHeaderTitle>
           </PageLayoutHeaderContent>
-          <CoverageFilters />
+          <div className="px-(--page-gutter) pb-4">
+            <CoverageFilters />
+          </div>
         </PageLayoutHeader>
 
-        <PageLayoutContent className="px-6">
+        <PageLayoutContent>
           <CoverageListView />
         </PageLayoutContent>
       </CoveragePageProvider>

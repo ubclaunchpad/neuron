@@ -6,15 +6,17 @@ import { cn } from "@/lib/utils";
 
 import { Separator } from "@/components/ui/separator";
 
+// Base UI inserts focus guards around open pickers. Count only slotted controls
+// when joining borders so those hidden siblings cannot change the group edges.
 const buttonGroupVariants = cva(
-  "flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*]:focus-visible:relative [&>*]:focus-visible:z-10 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-md [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1 has-[>[data-slot=button-group]]:has-[>[data-slot=button-group-separator]]:gap-3",
+  "flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>[data-slot]]:focus-visible:relative [&>[data-slot]]:focus-visible:z-10 [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1 has-[>[data-slot=button-group]]:has-[>[data-slot=button-group-separator]]:gap-3",
   {
     variants: {
       orientation: {
         horizontal:
-          "[&>*:not(:first-child)]:rounded-l-none [&>*:not(:first-child)]:border-l-0 [&>*:not(:last-child)]:rounded-r-none",
+          "[&>:nth-child(n+2_of_[data-slot])]:rounded-l-none [&>:nth-child(n+2_of_[data-slot])]:border-l-0 [&>[data-slot]:not(:nth-last-child(1_of_[data-slot]))]:rounded-r-none",
         vertical:
-          "flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none",
+          "flex-col [&>:nth-child(n+2_of_[data-slot])]:rounded-t-none [&>:nth-child(n+2_of_[data-slot])]:border-t-0 [&>[data-slot]:not(:nth-last-child(1_of_[data-slot]))]:rounded-b-none",
       },
     },
     defaultVariants: {

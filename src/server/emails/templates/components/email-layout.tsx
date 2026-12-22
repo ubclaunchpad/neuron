@@ -34,7 +34,7 @@ const tailwindConfig = {
       },
       fontFamily: {
         body: [
-          "Roboto",
+          "Inter",
           "system-ui",
           "-apple-system",
           "Segoe UI",
@@ -44,7 +44,7 @@ const tailwindConfig = {
         ],
         display: [
           "Montserrat",
-          "Roboto",
+          "Inter",
           "system-ui",
           "-apple-system",
           "Segoe UI",

@@ -9,8 +9,8 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { forceLogout } from "@/lib/auth/logout";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { Button } from "@/components/primitives/button";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Card,
   CardAction,
@@ -72,7 +72,7 @@ export function SecuritySettingsContent() {
     },
     onSuccess: () => {
       reset();
-      toast.success("Password changed successfully.");
+      toast.success("Password changed.");
     },
   });
 
@@ -80,7 +80,7 @@ export function SecuritySettingsContent() {
     useMutation({
       mutationFn: () => authClient.revokeOtherSessions(),
       onSuccess: () => {
-        toast.success("All other sessions have been revoked.");
+        toast.success("Logged out of your other sessions.");
       },
     });
 
@@ -94,35 +94,38 @@ export function SecuritySettingsContent() {
               Update your password to keep your account secure.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
-            <FormInputField
-              control={control}
-              type="password"
-              name="currentPassword"
-              placeholder="•••••••••••••"
-              label="Current Password"
-            />
-            <FormInputField
-              control={control}
-              type="password"
-              name="newPassword"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              label="New Password (at least 8 characters)"
-            />
-            <FormInputField
-              control={control}
-              type="password"
-              name="confirmPassword"
-              autoComplete="new-password"
-              placeholder="•••••••••••••"
-              label="Confirm New Password"
-            />
+          <CardContent>
+            <div className="grid gap-4">
+              <FormInputField
+                control={control}
+                type="password"
+                name="currentPassword"
+                autoComplete="current-password"
+                placeholder="•••••••••••••"
+                label="Current Password"
+              />
+              <FormInputField
+                control={control}
+                type="password"
+                name="newPassword"
+                autoComplete="new-password"
+                placeholder="•••••••••••••"
+                label="New Password (at least 8 characters)"
+              />
+              <FormInputField
+                control={control}
+                type="password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                placeholder="•••••••••••••"
+                label="Confirm New Password"
+              />
 
-            <div className="flex justify-end">
-              <Button type="submit" pending={isSubmitting}>
-                Update Password
-              </Button>
+              <div className="flex justify-end">
+                <Button type="submit" pending={isSubmitting}>
+                  Update Password
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -135,11 +138,8 @@ export function SecuritySettingsContent() {
             Sign out of your account on this device.
           </CardDescription>
           <CardAction>
-            <Button
-              variant="outline"
-              onClick={forceLogout}
-              startIcon={<LogOut />}
-            >
+            <Button variant="outline" onClick={forceLogout}>
+              <LogOut />
               Log Out
             </Button>
           </CardAction>

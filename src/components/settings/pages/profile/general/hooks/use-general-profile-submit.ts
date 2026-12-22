@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
 import { useImageUpload } from "@/hooks/use-image-upload";
 import type { GeneralProfileSchemaType } from "../schema";
 import type { Session } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/trpc/error-message";
 
 type GeneralProfileFormApi = {
   setValue: (
@@ -39,14 +40,6 @@ function getImageKeyFromValue(image: string | null | undefined): string | null {
   return parts[parts.length - 1] ?? image;
 }
 
-function buildProfileUpdateSuccessMessage(requestedEmail?: string): string {
-  if (!requestedEmail) {
-    return "Your profile has been updated.";
-  }
-
-  return `Your profile has been updated. A confirmation link was sent to your current email address. After you confirm the change, we will send a verification email to ${requestedEmail}.`;
-}
-
 async function requestEmailChangeIfNeeded({
   requestedEmail,
   currentSessionEmail,
@@ -63,9 +56,7 @@ async function requestEmailChangeIfNeeded({
   });
 
   if (!changeEmailResult) {
-    throw new Error(
-      "Profile updated, but email change could not be started. Please try again.",
-    );
+    throw new Error("The email change couldn't be started. Try again.");
   }
   if (changeEmailResult.error) {
     throw new Error(getBetterAuthErrorMessage(changeEmailResult.error.code));
@@ -78,6 +69,8 @@ export function useGeneralProfileSubmit() {
   const { uploadImage } = useImageUpload();
 
   const mutation = useMutation({
+    // onError below shows the toast; skip the global one.
+    meta: { suppressToast: true },
     mutationFn: async (data: GeneralProfileSchemaType) => {
       const requestedEmail = getRequestedEmail(data);
       const currentSessionEmail = getCurrentSessionEmail(session);
@@ -95,7 +88,7 @@ export function useGeneralProfileSubmit() {
       });
 
       if (!updateResult) {
-        throw new Error("Failed to update profile. Please try again.");
+        throw new Error("Couldn't save your profile. Try again.");
       }
 
       if (updateResult.error) {
@@ -110,27 +103,26 @@ export function useGeneralProfileSubmit() {
           currentSessionEmail,
         });
       } catch (error) {
-        emailChangeErrorMessage =
-          error instanceof Error
-            ? error.message
-            : "Failed to start email change request.";
+        emailChangeErrorMessage = getUserFacingErrorMessage(error);
       }
       await refetchSession();
       if (emailChangeErrorMessage) {
-        toast.warning(
-          `Everything except your email was updated. ${emailChangeErrorMessage}`,
-        );
+        toast.warning("Profile saved, but your email wasn't changed.", {
+          description: emailChangeErrorMessage,
+        });
         return { didRequestEmailChange: false };
       }
 
-      toast.success(
-        buildProfileUpdateSuccessMessage(
-          didRequestEmailChange ? requestedEmail : undefined,
-        ),
-        didRequestEmailChange
-          ? { duration: 30000, dismissible: true }
-          : undefined,
-      );
+      if (didRequestEmailChange) {
+        // Long-lived: the user needs this to know where to look for the link.
+        toast.success("Profile saved. Confirm your email change.", {
+          description: `We sent a link to your current email. Once you confirm, we'll send a verification link to ${requestedEmail}.`,
+          duration: 30000,
+          dismissible: true,
+        });
+      } else {
+        toast.success("Profile saved.");
+      }
 
       return {
         didRequestEmailChange,
@@ -139,7 +131,7 @@ export function useGeneralProfileSubmit() {
       } satisfies SubmitResult;
     },
     onError: (error: Error) => {
-      toast.error(error.message);
+      toast.error(getUserFacingErrorMessage(error));
     },
   });
 
@@ -147,16 +139,10 @@ export function useGeneralProfileSubmit() {
     null,
   );
 
-  useEffect(() => {
-    const currentSessionEmail = session?.user?.email?.trim();
-    if (
-      pendingEmailChange &&
-      currentSessionEmail &&
-      pendingEmailChange === currentSessionEmail
-    ) {
-      setPendingEmailChange(null);
-    }
-  }, [pendingEmailChange, session?.user?.email]);
+  const currentSessionEmail = session?.user?.email?.trim();
+  if (pendingEmailChange && pendingEmailChange === currentSessionEmail) {
+    setPendingEmailChange(null);
+  }
 
   return {
     onSubmit: async (

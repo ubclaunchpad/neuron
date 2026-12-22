@@ -1,16 +1,19 @@
+import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate } from "@/lib/constants";
+import { formatDate } from "@/server/lib/temporal";
+
+import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type {
   CancelShiftInput,
-  CreateShiftInput,
   GetShiftsInput,
   ShiftIdInput,
 } from "@/models/api/shift";
-import { AttendanceStatus, Role } from "@/models/interfaces";
+import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildShift,
+  coverageStatusPriority,
   getListShift,
   getListShiftWithPersonalStatus,
   getListShiftWithRosterStatus,
@@ -29,7 +32,6 @@ import {
 import { buildUser } from "@/models/user";
 import { buildVolunteer } from "@/models/volunteer";
 import { type Drizzle, type Transaction } from "@/server/db";
-import { getViewColumns } from "@/server/db/extensions/get-view-columns";
 import { course, type CourseDB } from "@/server/db/schema/course";
 import {
   instructorToSchedule,
@@ -50,9 +52,21 @@ import {
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { INotificationEventService } from "@/server/services/notificationEventService";
-import type { IJobService } from "@/server/services/jobService";
 import { term } from "@/server/db/schema/course";
-import { and, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  getViewSelectedFields,
+  gte,
+  inArray,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+
+import { requesterAttendanceQuery } from "./coverageQueries";
 
 type ShiftRow = {
   shift: ShiftDB;
@@ -70,29 +84,12 @@ type SingleShiftView =
   | SingleShiftWithPersonalContext
   | SingleShiftWithRosterContext;
 
-const coverageStatusPriority = {
-  [CoverageStatus.open]: 0,
-  [CoverageStatus.resolved]: 1,
-  [CoverageStatus.withdrawn]: 2,
-} as const;
-
-export type CreatedShiftOccurrence = {
-  id: string;
+export interface CreateShiftParams {
   scheduleId: string;
-  date: string;
-  startAt: Date;
-  endAt: Date;
-};
-
-export type CreateShiftOccurrencesInput = {
-  courseId: string;
-  scheduleId: string;
-  occurrences: readonly {
-    date: string;
-    startAt: string;
-    endAt: string;
-  }[];
-};
+  date: Temporal.PlainDate;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
+}
 
 export interface IShiftService {
   checkIn(
@@ -107,17 +104,15 @@ export interface IShiftService {
   }>;
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
-  createShift(input: CreateShiftInput, tx?: Transaction): Promise<string>;
-  createShifts(
-    input: CreateShiftOccurrencesInput,
-    tx?: Transaction,
-  ): Promise<CreatedShiftOccurrence[]>;
-  scheduleShiftNotifications(
-    shifts: readonly Pick<CreatedShiftOccurrence, "id" | "startAt" | "endAt">[],
-  ): void;
+  createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
-  cancelShift(input: CancelShiftInput): Promise<void>;
-  assertValidShift(volunteerId: string, shiftId: string): Promise<void>;
+  updateCancellationReason(input: CancelShiftInput): Promise<void>;
+  cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
+  assertValidShift(
+    volunteerId: string,
+    shiftId: string,
+    tx?: Transaction,
+  ): Promise<void>;
 }
 
 function sortCoverageRequestsByStatus(
@@ -133,23 +128,19 @@ export class ShiftService implements IShiftService {
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
   private readonly notificationEventService: INotificationEventService;
-  private readonly jobService: IJobService;
 
   constructor({
     db,
     currentSessionService,
     notificationEventService,
-    jobService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
     notificationEventService: INotificationEventService;
-    jobService: IJobService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
     this.notificationEventService = notificationEventService;
-    this.jobService = jobService;
   }
 
   private async getViewer(
@@ -180,31 +171,55 @@ export class ShiftService implements IShiftService {
     userId: string,
   ): SQL<unknown> | undefined {
     return or(
-      sql`EXISTS (
-        SELECT 1 FROM ${volunteerToSchedule}
-        WHERE ${volunteerToSchedule.scheduleId} = ${shift.scheduleId}
-        AND ${volunteerToSchedule.volunteerUserId} = ${userId}
-      )`,
-      sql`EXISTS (
-        SELECT 1 FROM ${coverageRequest}
-        WHERE ${coverageRequest.shiftId} = ${shift.id}
-        AND ${coverageRequest.requestingVolunteerUserId} = ${userId}
-      )`,
-      sql`EXISTS (
-        SELECT 1 FROM ${coverageRequest}
-        WHERE ${coverageRequest.shiftId} = ${shift.id}
-        AND ${coverageRequest.coveredByVolunteerUserId} = ${userId}
-        AND ${coverageRequest.status} = ${CoverageStatus.resolved}
-      )`,
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(volunteerToSchedule)
+          .where(
+            and(
+              eq(volunteerToSchedule.scheduleId, shift.scheduleId),
+              eq(volunteerToSchedule.volunteerUserId, userId),
+            ),
+          ),
+      ),
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(coverageRequest)
+          .where(
+            and(
+              eq(coverageRequest.shiftId, shift.id),
+              eq(coverageRequest.requestingVolunteerUserId, userId),
+            ),
+          ),
+      ),
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(coverageRequest)
+          .where(
+            and(
+              eq(coverageRequest.shiftId, shift.id),
+              eq(coverageRequest.coveredByVolunteerUserId, userId),
+              eq(coverageRequest.status, CoverageStatus.resolved),
+            ),
+          ),
+      ),
     );
   }
 
   private buildInstructorVisibilityCondition(userId: string): SQL<unknown> {
-    return sql`EXISTS (
-      SELECT 1 FROM ${instructorToSchedule}
-      WHERE ${instructorToSchedule.scheduleId} = ${shift.scheduleId}
-      AND ${instructorToSchedule.instructorUserId} = ${userId}
-    )`;
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(instructorToSchedule)
+        .where(
+          and(
+            eq(instructorToSchedule.scheduleId, shift.scheduleId),
+            eq(instructorToSchedule.instructorUserId, userId),
+          ),
+        ),
+    );
   }
 
   private async hydrateShiftRows(rows: ShiftRow[]): Promise<Shift[]> {
@@ -227,7 +242,7 @@ export class ShiftService implements IShiftService {
     const volunteerAssignments = await this.db
       .select({
         scheduleId: volunteerToSchedule.scheduleId,
-        volunteer: getViewColumns(volunteerUserView),
+        volunteer: getViewSelectedFields(volunteerUserView),
       })
       .from(volunteerToSchedule)
       .innerJoin(
@@ -265,7 +280,7 @@ export class ShiftService implements IShiftService {
     const instructorRecords = await this.db
       .select({
         scheduleId: instructorToSchedule.scheduleId,
-        instructor: getViewColumns(instructorUserView),
+        instructor: getViewSelectedFields(instructorUserView),
       })
       .from(instructorToSchedule)
       .innerJoin(
@@ -318,7 +333,7 @@ export class ShiftService implements IShiftService {
     if (missingVolunteerIds.length > 0) {
       const extraVolunteerRows = await this.db
         .select({
-          volunteer: getViewColumns(volunteerUserView),
+          volunteer: getViewSelectedFields(volunteerUserView),
         })
         .from(volunteerUserView)
         .where(inArray(volunteerUserView.id, missingVolunteerIds));
@@ -336,7 +351,7 @@ export class ShiftService implements IShiftService {
         shiftId: string;
         volunteerUserId: string;
         status: (typeof attendanceRecords)[number]["status"];
-        checkedInAt: Date | null;
+        checkedInAt: Temporal.Instant | null;
         minutesWorked: number | null;
       }
     >();
@@ -373,6 +388,9 @@ export class ShiftService implements IShiftService {
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
         status: record.status,
+        requesterCheckedIn: !!attendanceByShiftUser.get(
+          `${record.shiftId}:${record.requestingVolunteerUserId}`,
+        )?.checkedInAt,
         category: record.category,
         details: record.details,
         comments: record.comments,
@@ -502,81 +520,117 @@ export class ShiftService implements IShiftService {
       permission: { shifts: ["override-check-in"] },
     });
 
-    const [shiftModel] = await this.loadShiftModels(eq(shift.id, shiftId));
+    return this.db.transaction(async (tx) => {
+      // Serialize with coverage changes and the no-checkin fan-out snapshot.
+      const [shiftRow] = await tx
+        .select({
+          startAt: shift.startAt,
+          endAt: shift.endAt,
+          scheduleId: shift.scheduleId,
+          canceled: shift.canceled,
+        })
+        .from(shift)
+        .innerJoin(course, eq(shift.courseId, course.id))
+        .innerJoin(term, eq(course.termId, term.id))
+        .where(
+          and(
+            eq(shift.id, shiftId),
+            this.canSeeUnpublishedTerms()
+              ? undefined
+              : eq(term.published, true),
+          ),
+        )
+        .for("no key update", { of: shift });
 
-    if (!shiftModel) {
-      throw new NeuronError(
-        `Shift with id ${shiftId} was not found`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    const rosterVolunteer = shiftModel.volunteers.find(
-      (volunteer) => volunteer.id === volunteerId,
-    );
-
-    if (!rosterVolunteer) {
-      throw new NeuronError(
-        "Volunteer is not assigned to this shift",
-        NeuronErrorCodes.FORBIDDEN,
-      );
-    }
-
-    const now = new Date();
-    const checkInTime = now.getTime();
-    const shiftStart = shiftModel.startAt.getTime();
-    const fifteenMinutes = 15 * 60 * 1000;
-    const thirtyMinutes = 30 * 60 * 1000;
-
-    const earliestOnTime = shiftStart - fifteenMinutes;
-    const latestOnTime = shiftStart + fifteenMinutes;
-    const latestLate = shiftStart + thirtyMinutes;
-
-    let attendanceStatus: AttendanceStatus;
-
-    if (checkInTime >= earliestOnTime && checkInTime <= latestOnTime) {
-      attendanceStatus = AttendanceStatus.present;
-    } else if (checkInTime > latestOnTime && checkInTime <= latestLate) {
-      attendanceStatus = AttendanceStatus.late;
-    } else {
-      if (!hasOverride) {
+      if (!shiftRow) {
         throw new NeuronError(
-          "Check-in is not allowed at this time",
+          `Shift with id ${shiftId} was not found`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      if (shiftRow.canceled)
+        throw new NeuronError(
+          "Cannot check in to a cancelled shift",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      const roster = await getEffectiveShiftVolunteers(
+        tx,
+        shiftRow.scheduleId,
+        shiftId,
+        { activeOnly: false },
+      );
+      if (!roster.some(({ userId }) => userId === volunteerId)) {
+        throw new NeuronError(
+          "Volunteer is not assigned to this shift",
           NeuronErrorCodes.FORBIDDEN,
         );
       }
 
-      attendanceStatus = AttendanceStatus.excused;
-    }
+      const now = Temporal.Now.instant();
+      const earliestOnTime = shiftRow.startAt.subtract({
+        minutes: CHECK_IN.early,
+      });
+      const latestOnTime = shiftRow.startAt.add({
+        minutes: CHECK_IN.lateAfter,
+      });
+      const latestLate = shiftRow.startAt.add({ minutes: CHECK_IN.close });
 
-    const [attendance] = await this.db
-      .insert(shiftAttendance)
-      .values({
-        shiftId: shiftId,
-        userId: volunteerId,
-        status: attendanceStatus,
-        checkedInAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [shiftAttendance.shiftId, shiftAttendance.userId],
-        set: {
+      const active = Temporal.Instant.compare(now, shiftRow.endAt) < 0;
+      let attendanceStatus: AttendanceStatus;
+
+      if (
+        active &&
+        Temporal.Instant.compare(now, earliestOnTime) >= 0 &&
+        Temporal.Instant.compare(now, latestOnTime) <= 0
+      ) {
+        attendanceStatus = AttendanceStatus.present;
+      } else if (
+        active &&
+        Temporal.Instant.compare(now, latestOnTime) > 0 &&
+        Temporal.Instant.compare(now, latestLate) <= 0
+      ) {
+        attendanceStatus = AttendanceStatus.late;
+      } else {
+        if (!hasOverride) {
+          throw new NeuronError(
+            "Check-in is not allowed at this time",
+            NeuronErrorCodes.FORBIDDEN,
+          );
+        }
+
+        attendanceStatus = AttendanceStatus.excused;
+      }
+
+      const [attendance] = await tx
+        .insert(shiftAttendance)
+        .values({
+          shiftId: shiftId,
+          userId: volunteerId,
           status: attendanceStatus,
           checkedInAt: now,
-        },
-      })
-      .returning({
-        status: shiftAttendance.status,
-        checkedInAt: shiftAttendance.checkedInAt,
-        minutesWorked: shiftAttendance.minutesWorked,
-      });
+        })
+        .onConflictDoUpdate({
+          target: [shiftAttendance.shiftId, shiftAttendance.userId],
+          set: {
+            status: attendanceStatus,
+            checkedInAt: now,
+          },
+        })
+        .returning({
+          status: shiftAttendance.status,
+          checkedInAt: shiftAttendance.checkedInAt,
+          minutesWorked: shiftAttendance.minutesWorked,
+        });
 
-    return {
-      shiftId,
-      volunteerUserId: volunteerId,
-      status: attendance?.status ?? attendanceStatus,
-      checkedInAt: attendance?.checkedInAt ?? now,
-      minutesWorked: attendance?.minutesWorked ?? undefined,
-    };
+      return {
+        shiftId,
+        volunteerUserId: volunteerId,
+        status: attendance?.status ?? attendanceStatus,
+        checkedInAt: attendance?.checkedInAt ?? now,
+        minutesWorked: attendance?.minutesWorked ?? undefined,
+      };
+    });
   }
 
   async listWindow(input: GetShiftsInput): Promise<{
@@ -589,14 +643,14 @@ export class ShiftService implements IShiftService {
     const {
       cursor: normalizedCursor,
       windowStart,
-      windowEnd,
+      windowEndExclusive,
       prevCursor,
       nextCursor,
     } = this.resolveMonthWindow(cursor);
 
     const conditions: (SQL<unknown> | undefined)[] = [
       gte(shift.startAt, windowStart),
-      lte(shift.startAt, windowEnd),
+      lt(shift.startAt, windowEndExclusive),
     ];
 
     if (courseId) {
@@ -685,6 +739,13 @@ export class ShiftService implements IShiftService {
       if (canViewAll) {
         return getSingleShiftWithRosterContext(shiftModel);
       }
+      if (
+        !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
+        !shiftModel.instructors.some((i) => i.id === viewer.id)
+      ) {
+        shiftModel.cancelReason = undefined;
+        shiftModel.cancelledByUser = undefined;
+      }
       if (canCheckIn) {
         return getSingleShiftWithPersonalContext(shiftModel, viewer.id);
       }
@@ -698,77 +759,12 @@ export class ShiftService implements IShiftService {
     return this.loadShiftModels(inArray(shift.id, shiftIds));
   }
 
-  scheduleShiftNotifications(
-    shifts: readonly Pick<CreatedShiftOccurrence, "id" | "startAt" | "endAt">[],
-  ): void {
-    const now = new Date();
-    for (const created of shifts) {
-      // Schedule shift reminder (1 hour before start)
-      const reminderAt = new Date(created.startAt.getTime() - 60 * 60 * 1000);
-      if (reminderAt > now) {
-        void this.jobService.run(
-          "jobs.check-shift-notifications",
-          { shiftId: created.id, checkType: "reminder" },
-          { startAfter: reminderAt },
-        );
-      }
-
-      // Schedule no-checkin check (at shift end)
-      if (created.endAt > now) {
-        void this.jobService.run(
-          "jobs.check-shift-notifications",
-          { shiftId: created.id, checkType: "no-checkin" },
-          { startAfter: created.endAt },
-        );
-      }
-    }
-  }
-
-  async createShifts(
-    input: CreateShiftOccurrencesInput,
-    tx?: Transaction,
-  ): Promise<CreatedShiftOccurrence[]> {
-    if (input.occurrences.length === 0) return [];
-
-    const executor = tx ?? this.db;
-    const inserted = await executor
-      .insert(shift)
-      .values(
-        input.occurrences.map((occurrence) => ({
-          courseId: input.courseId,
-          scheduleId: input.scheduleId,
-          date: occurrence.date,
-          startAt: new Date(occurrence.startAt),
-          endAt: new Date(occurrence.endAt),
-        })),
-      )
-      .onConflictDoNothing({
-        target: [shift.scheduleId, shift.date],
-      })
-      .returning({
-        id: shift.id,
-        scheduleId: shift.scheduleId,
-        date: shift.date,
-        startAt: shift.startAt,
-        endAt: shift.endAt,
-      });
-
-    // When called outside a transaction, schedule notifications immediately.
-    // Transactional callers should call scheduleShiftNotifications after commit.
-    if (!tx && inserted.length > 0) {
-      this.scheduleShiftNotifications(inserted);
-    }
-
-    return inserted;
-  }
-
   async createShift(
-    input: CreateShiftInput,
+    input: CreateShiftParams,
     tx?: Transaction,
   ): Promise<string> {
-    const transaction = tx ?? this.db;
-
-    const scheduleRow = await transaction.query.schedule.findFirst({
+    const executor = tx ?? this.db;
+    const scheduleRow = await executor.query.schedule.findFirst({
       where: eq(schedule.id, input.scheduleId),
       columns: {
         id: true,
@@ -783,137 +779,171 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const startAt = new Date(input.startAt);
-    const endAt = new Date(input.endAt);
-
-    const [inserted] = await transaction
+    const date = input.date.toString();
+    const [row] = await executor
       .insert(shift)
       .values({
         courseId: scheduleRow.courseId,
         scheduleId: input.scheduleId,
-        date: input.date,
-        startAt,
-        endAt,
+        date,
+        startAt: input.startAt,
+        endAt: input.endAt,
       })
-      .onConflictDoNothing({
-        target: [shift.scheduleId, shift.date],
-      })
-      .returning({
-        id: shift.id,
-        startAt: shift.startAt,
-        endAt: shift.endAt,
-      });
+      .onConflictDoNothing({ target: [shift.scheduleId, shift.date] })
+      .returning({ id: shift.id });
+    if (row) return row.id;
 
-    if (inserted) {
-      this.scheduleShiftNotifications([inserted]);
-      return inserted.id;
-    }
-
-    const [existing] = await transaction
-      .select({ id: shift.id })
-      .from(shift)
-      .where(
-        and(eq(shift.scheduleId, input.scheduleId), eq(shift.date, input.date)),
-      )
-      .limit(1);
-
+    // A concurrent insert may only become visible in the next statement.
+    // Reuse its ID without overwriting cancellations or other shift changes.
+    const existing = await executor.query.shift.findFirst({
+      columns: { id: true },
+      where: and(eq(shift.scheduleId, input.scheduleId), eq(shift.date, date)),
+    });
     if (!existing) {
       throw new NeuronError(
-        "Failed to create or locate shift occurrence",
+        "Shift was deleted during creation.",
         NeuronErrorCodes.INTERNAL_SERVER_ERROR,
       );
     }
-
     return existing.id;
   }
 
   async deleteShift(input: ShiftIdInput): Promise<void> {
-    const [deletedRow] = await this.db
-      .delete(shift)
-      .where(eq(shift.id, input.shiftId))
-      .returning({ id: shift.id });
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.id, input.shiftId))
+        .for("update");
 
-    if (!deletedRow) {
-      throw new NeuronError(
-        `Shift with id ${input.shiftId} was not found`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+      if (!existing) {
+        throw new NeuronError(
+          `Shift with id ${input.shiftId} was not found`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      await tx.delete(shift).where(eq(shift.id, input.shiftId));
+    });
   }
 
-  async cancelShift({
-    shiftId,
-    cancelReason,
-  }: CancelShiftInput): Promise<void> {
-    const [shiftRow] = await this.db
-      .select({
-        id: shift.id,
-        startAt: shift.startAt,
-        canceled: shift.canceled,
-        courseName: course.name,
-      })
-      .from(shift)
-      .innerJoin(course, eq(course.id, shift.courseId))
-      .where(eq(shift.id, shiftId))
-      .limit(1);
-
-    if (!shiftRow) {
-      throw new NeuronError(
-        `Shift with id ${shiftId} was not found`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    if (shiftRow.startAt <= new Date()) {
-      throw new NeuronError(
-        "Cannot cancel a shift that has already started",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
-
-    if (shiftRow.canceled) {
-      return;
-    }
-
-    const currentUserId = this.currentSessionService.getUserId();
-
+  async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {
     const [updated] = await this.db
       .update(shift)
-      .set({
-        canceled: true,
-        cancelledByUserId: currentUserId ?? null,
-        canceledAt: new Date(),
-        cancelReason,
-      })
-      .where(eq(shift.id, shiftId))
+      .set({ cancelReason: cancelReason.trim() || null })
+      .where(and(eq(shift.id, shiftId), eq(shift.canceled, true)))
       .returning({ id: shift.id });
 
     if (!updated) {
       throw new NeuronError(
-        `Failed to cancel shift with id ${shiftId}`,
+        "Only cancelled shifts can have a cancellation reason.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
-
-    const currentUser = this.currentSessionService.getUser();
-    void this.notificationEventService.notifyShiftCancelled({
-      shiftId,
-      className: shiftRow.courseName,
-      shiftDate: formatDate(shiftRow.startAt),
-      cancelReason,
-      cancelledByUserId: currentUserId,
-      cancelledByName: currentUser
-        ? `${currentUser.name} ${currentUser.lastName}`
-        : "System",
-    });
   }
 
-  async assertValidShift(volunteerId: string, shiftId: string): Promise<void> {
-    const [shiftRow] = await this.db
+  async cancelShift(
+    { shiftId, cancelReason }: CancelShiftInput,
+    outerTx?: Transaction,
+  ): Promise<void> {
+    const run = async (tx: Transaction) => {
+      const [shiftRow] = await tx
+        .select({
+          id: shift.id,
+          courseId: shift.courseId,
+          startAt: shift.startAt,
+          canceled: shift.canceled,
+        })
+        .from(shift)
+        .where(eq(shift.id, shiftId))
+        .for("update");
+
+      if (!shiftRow) {
+        throw new NeuronError(
+          `Shift with id ${shiftId} was not found`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      if (shiftRow.canceled) {
+        return;
+      }
+
+      const now = Temporal.Now.instant();
+      if (Temporal.Instant.compare(shiftRow.startAt, now) <= 0) {
+        throw new NeuronError(
+          "Cannot cancel a shift that has already started",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      const [courseRow] = await tx
+        .select({ name: course.name })
+        .from(course)
+        .where(eq(course.id, shiftRow.courseId))
+        .limit(1);
+
+      if (!courseRow) {
+        throw new NeuronError(
+          `Course with id ${shiftRow.courseId} was not found`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
+      const currentUserId = this.currentSessionService.getUserId();
+
+      const [updated] = await tx
+        .update(shift)
+        .set({
+          canceled: true,
+          cancelledByUserId: currentUserId ?? null,
+          canceledAt: now,
+          cancelReason: cancelReason.trim() || null,
+        })
+        .where(eq(shift.id, shiftId))
+        .returning({ id: shift.id });
+
+      if (!updated) {
+        throw new NeuronError(
+          "Couldn't cancel the shift. Try again.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      const currentUser = this.currentSessionService.getUser();
+      await this.notificationEventService.notifyShiftCancelled(
+        {
+          shiftId,
+          className: courseRow.name,
+          shiftDate: formatDate(shiftRow.startAt),
+          cancelReason: cancelReason.trim(),
+          cancelledByUserId: currentUserId,
+          cancelledByName: currentUser
+            ? `${currentUser.name} ${currentUser.lastName}`
+            : "System",
+        },
+        tx,
+      );
+    };
+
+    if (outerTx) {
+      await run(outerTx);
+    } else {
+      await this.db.transaction(run);
+    }
+  }
+
+  async assertValidShift(
+    volunteerId: string,
+    shiftId: string,
+    tx?: Transaction,
+  ): Promise<void> {
+    const db = tx ?? this.db;
+    const query = db
       .select({
         shiftId: shift.id,
         startAt: shift.startAt,
-        volunteerId: volunteerToSchedule.volunteerUserId,
+        canceled: shift.canceled,
       })
       .from(shift)
       .innerJoin(
@@ -927,6 +957,7 @@ export class ShiftService implements IShiftService {
         ),
       )
       .limit(1);
+    const [shiftRow] = await (tx ? query.for("update", { of: shift }) : query);
 
     if (!shiftRow) {
       throw new NeuronError(
@@ -935,26 +966,54 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    if (shiftRow.startAt <= new Date()) {
+    if (
+      Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
+    ) {
       throw new NeuronError(
         "Coverage request can not be created for a past shift.",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
-  }
 
-  private formatCursor(date: Date): string {
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth() + 1;
-    return `${year.toString().padStart(4, "0")}-${month
-      .toString()
-      .padStart(2, "0")}`;
+    if (shiftRow.canceled) {
+      throw new NeuronError(
+        "Cannot create a coverage request for a canceled shift.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    const [checkedIn] = await requesterAttendanceQuery(
+      db,
+      shiftId,
+      volunteerId,
+    ).limit(1);
+    if (checkedIn)
+      throw new NeuronError(
+        "You already checked in to this shift.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    const [replacement] = await db
+      .select({ id: coverageRequest.id })
+      .from(coverageRequest)
+      .where(
+        and(
+          eq(coverageRequest.shiftId, shiftId),
+          eq(coverageRequest.status, CoverageStatus.resolved),
+          eq(coverageRequest.coveredByVolunteerUserId, volunteerId),
+        ),
+      )
+      .limit(1);
+    if (replacement)
+      throw new NeuronError(
+        "You cannot request coverage for a shift you took.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
   }
 
   private resolveMonthWindow(cursor: string): {
     cursor: string;
-    windowStart: Date;
-    windowEnd: Date;
+    windowStart: Temporal.Instant;
+    windowEndExclusive: Temporal.Instant;
     prevCursor: string;
     nextCursor: string;
   } {
@@ -966,26 +1025,24 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const normalizedCursor = `${year.toString().padStart(4, "0")}-${month
-      .toString()
-      .padStart(2, "0")}`;
-
-    const windowStart = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-    const windowEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-
-    const prevMonth = new Date(Date.UTC(year, month - 1, 1));
-    prevMonth.setUTCMonth(prevMonth.getUTCMonth() - 1);
-    const nextMonth = new Date(Date.UTC(year, month - 1, 1));
-    nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+    const yearMonth = Temporal.PlainYearMonth.from({
+      year: Number(match[1]),
+      month: Number(match[2]),
+    });
+    const nextMonth = yearMonth.add({ months: 1 });
 
     return {
-      cursor: normalizedCursor,
-      windowStart,
-      windowEnd,
-      prevCursor: this.formatCursor(prevMonth),
-      nextCursor: this.formatCursor(nextMonth),
+      cursor: yearMonth.toString(),
+      windowStart: yearMonth
+        .toPlainDate({ day: 1 })
+        .toZonedDateTime("UTC")
+        .toInstant(),
+      windowEndExclusive: nextMonth
+        .toPlainDate({ day: 1 })
+        .toZonedDateTime("UTC")
+        .toInstant(),
+      prevCursor: yearMonth.subtract({ months: 1 }).toString(),
+      nextCursor: nextMonth.toString(),
     };
   }
 }

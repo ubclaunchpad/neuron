@@ -1,42 +1,37 @@
 "use client";
 
-import * as React from "react";
+import type * as React from "react";
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+import { getEntityAccentColor } from "@/lib/entity-accent";
 import { cn } from "@/lib/utils";
-import { createPrng } from "@/utils/prngUtils";
-
-export const backgroundColors = [
-  "#00acc1",
-  "#1e88e5",
-  "#5e35b1",
-  "#7cb342",
-  "#8e24aa",
-  "#039be5",
-  "#43a047",
-  "#00897b",
-  "#3949ab",
-  "#c0ca33",
-  "#d81b60",
-  "#e53935",
-  "#f4511e",
-  "#fb8c00",
-  "#fdd835",
-  "#ffb300",
-];
 
 function Avatar({
   className,
-  size,
+  size = "default",
+  shape = "rounded",
   ...props
 }: AvatarPrimitive.Root.Props & {
-  size?: "default" | "sm" | "lg";
+  size?: "default" | "sm" | "md" | "lg" | "xl" | "2xl" | "full";
+  shape?: "circle" | "rounded" | "lg";
 }) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
       data-size={size}
       className={cn(
-        "group/avatar relative flex shrink-0 overflow-hidden select-none data-[size=default]:size-8 data-[size=lg]:size-10 data-[size=sm]:size-6",
+        "group/avatar relative flex aspect-square shrink-0 overflow-hidden select-none [container-type:inline-size]",
+        {
+          sm: "size-6",
+          default: "size-8",
+          md: "size-10",
+          lg: "size-10.5",
+          xl: "size-22",
+          "2xl": "size-35",
+          full: "w-full h-auto",
+        }[size],
+        { circle: "rounded-full", rounded: "rounded-md", lg: "rounded-lg" }[
+          shape
+        ],
         className,
       )}
       {...props}
@@ -59,17 +54,15 @@ function AvatarFallback({
   children,
   ...props
 }: AvatarPrimitive.Fallback.Props & { children?: string }) {
-  const bgColor = React.useMemo(() => {
-    const prng = createPrng(children);
-    return prng.shuffle(backgroundColors)[0]!;
-  }, [children]);
+  const bgColor = getEntityAccentColor(children);
 
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       style={{ "--avatar-bg": bgColor } as React.CSSProperties}
       className={cn(
-        "flex size-full items-center justify-center bg-(--avatar-bg) text-md text-primary-foreground group-data-[size=sm]/avatar:text-xs",
+        "flex size-full items-center justify-center bg-(--avatar-bg) text-sm leading-none font-medium text-primary-foreground",
+        "group-data-[size=sm]/avatar:text-xs group-data-[size=md]/avatar:text-base group-data-[size=lg]/avatar:text-lg group-data-[size=xl]/avatar:text-3xl group-data-[size=2xl]/avatar:text-5xl group-data-[size=full]/avatar:text-[50cqw]",
         className,
       )}
       {...props}
@@ -132,3 +125,21 @@ export {
   AvatarGroupCount,
   AvatarBadge,
 };
+
+/** Image and deterministic initials for user and class identities. */
+export function UserAvatar({
+  src,
+  fallbackText,
+  className,
+  ...props
+}: React.ComponentProps<typeof Avatar> & {
+  src?: string | null;
+  fallbackText: string;
+}) {
+  return (
+    <Avatar className={cn("pointer-events-none", className)} {...props}>
+      <AvatarImage src={src ?? undefined} alt={fallbackText} />
+      <AvatarFallback>{fallbackText.slice(0, 2).toUpperCase()}</AvatarFallback>
+    </Avatar>
+  );
+}

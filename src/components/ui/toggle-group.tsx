@@ -14,10 +14,11 @@ const toggleGroupVariants = cva(
     variants: {
       variant: {
         default: "",
+        "ghost-muted": "",
         outline: "",
         tab: "rounded-lg bg-muted text-muted-foreground gap-1",
       },
-      size: { default: "", sm: "", lg: "" },
+      size: { default: "", sm: "", lg: "", icon: "", "icon-sm": "" },
     },
     compoundVariants: [
       { variant: "tab", size: "default", className: "p-1" },
@@ -31,9 +32,22 @@ const toggleGroupItemVariants = cva(
   "w-auto min-w-0 shrink-0 focus:z-10 focus-visible:z-10",
   {
     variants: {
-      variant: { default: "", outline: "", tab: "" },
-      size: { default: "px-3", sm: "h-7 px-2.5", lg: "px-3" },
+      variant: { default: "", "ghost-muted": "", outline: "", tab: "" },
+      size: {
+        default: "px-3",
+        sm: "h-8 px-2.5",
+        lg: "px-3",
+        icon: "size-9 p-0",
+        "icon-sm": "size-8 p-0",
+      },
     },
+    compoundVariants: [
+      {
+        variant: "tab",
+        size: "sm",
+        className: "h-7 min-w-7 px-2.5 has-[>svg:only-child]:px-1.5",
+      },
+    ],
     defaultVariants: { variant: "default", size: "default" },
   },
 );
@@ -150,17 +164,17 @@ function ToggleGroupItem({
   return (
     <TogglePrimitive
       data-slot="toggle-group-item"
-      data-variant={context.variant || variant}
-      data-size={context.size || size}
+      data-variant={context.variant ?? variant}
+      data-size={context.size ?? size}
       data-spacing={context.spacing}
       className={cn(
         toggleVariants({
-          variant: context.variant || variant,
-          size: context.size || size,
+          variant: context.variant ?? variant,
+          size: context.size ?? size,
         }),
         toggleGroupItemVariants({
-          variant: context.variant || variant,
-          size: context.size || size,
+          variant: context.variant ?? variant,
+          size: context.size ?? size,
         }),
         "data-[spacing=0]:not-data-[variant=tab]:rounded-none data-[spacing=0]:not-data-[variant=tab]:shadow-none data-[spacing=0]:not-data-[variant=tab]:first:rounded-l-md data-[spacing=0]:not-data-[variant=tab]:last:rounded-r-md data-[spacing=0]:data-[variant=outline]:border-l-0 data-[spacing=0]:data-[variant=outline]:first:border-l",
         className,

@@ -1,5 +1,5 @@
 {
-  "id": "c91beb17-4842-4570-bd66-5cbf3ccaf43a",
+  "id": "aac785c6-4915-4fe3-ad2b-89abadf89bb4",
   "prevId": "912223b0-c5dd-4889-9f94-bf066af68068",
   "version": "7",
   "dialect": "postgresql",
@@ -349,21 +349,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "session_token_index": {
-          "name": "session_token_index",
-          "columns": [
-            {
-              "expression": "token",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -440,21 +425,6 @@
         }
       },
       "indexes": {
-        "verification_identifier_index": {
-          "name": "verification_identifier_index",
-          "columns": [
-            {
-              "expression": "identifier",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "verification_identifier_value_index": {
           "name": "verification_identifier_value_index",
           "columns": [
@@ -1011,21 +981,6 @@
         }
       },
       "indexes": {
-        "instructor_to_schedule_instructor_user_id_index": {
-          "name": "instructor_to_schedule_instructor_user_id_index",
-          "columns": [
-            {
-              "expression": "instructor_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "instructor_to_schedule_schedule_id_index": {
           "name": "instructor_to_schedule_schedule_id_index",
           "columns": [
@@ -1197,21 +1152,6 @@
         }
       },
       "indexes": {
-        "volunteer_to_schedule_volunteer_user_id_index": {
-          "name": "volunteer_to_schedule_volunteer_user_id_index",
-          "columns": [
-            {
-              "expression": "volunteer_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "volunteer_to_schedule_schedule_id_index": {
           "name": "volunteer_to_schedule_schedule_id_index",
           "columns": [
@@ -1539,21 +1479,6 @@
           "method": "btree",
           "with": {}
         },
-        "shift_schedule_id_index": {
-          "name": "shift_schedule_id_index",
-          "columns": [
-            {
-              "expression": "schedule_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "idx_shift_date": {
           "name": "idx_shift_date",
           "columns": [
@@ -1603,27 +1528,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "uq_shift_schedule_date": {
-          "name": "uq_shift_schedule_date",
-          "columns": [
-            {
-              "expression": "schedule_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1916,21 +1820,6 @@
         }
       },
       "indexes": {
-        "idx_user_email": {
-          "name": "idx_user_email",
-          "columns": [
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "idx_user_role": {
           "name": "idx_user_role",
           "columns": [
@@ -2415,21 +2304,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_notification_pref_user": {
-          "name": "idx_notification_pref_user",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

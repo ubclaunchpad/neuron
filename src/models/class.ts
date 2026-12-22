@@ -21,8 +21,8 @@ export type Class = {
   lowerLevel: number | null;
   upperLevel: number | null;
   schedules: Schedule[];
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant;
 };
 
 export function buildClass(

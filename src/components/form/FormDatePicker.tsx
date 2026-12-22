@@ -1,5 +1,4 @@
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
-import { XIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import type {
   Control,
@@ -7,12 +6,9 @@ import type {
   FieldPath,
   FieldValues,
 } from "react-hook-form";
-import { Button } from "../ui/button";
-import { ButtonGroup } from "../ui/button-group";
 import { DateInput } from "../ui/date-input";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout } from "./FormLayout";
-import { cn } from "@/lib/utils";
 
 export interface FormDateInputProps extends Omit<
   React.ComponentProps<typeof DateInput>,
@@ -21,42 +17,43 @@ export interface FormDateInputProps extends Omit<
   value: string | null | undefined;
   onChange: (value: string | null) => void;
   clearable?: boolean;
+  /**
+   * The date an empty field stands for (e.g. the term's start). Picking it
+   * stores no value, so the field keeps following that date if it changes.
+   */
+  fallbackDate?: string;
 }
 
 function FormDateInput({
   value,
   onChange,
   clearable,
-  className,
+  fallbackDate,
+  calendarProps,
   ...props
 }: FormDateInputProps) {
-  const input = (
-    <DateInput
-      value={isoDateToJSDate(value)}
-      onChange={(date) => onChange(jsDateToIsoDate(date))}
-      className={cn("flex-1", className)}
-      {...props}
-    />
-  );
-
-  if (!clearable) {
-    return input;
-  }
+  const selected = isoDateToJSDate(value);
 
   return (
-    <ButtonGroup className="w-full">
-      {input}
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-lg"
-        aria-label="Clear date"
-        className="shrink-0"
-        onClick={() => onChange(null)}
-      >
-        <XIcon />
-      </Button>
-    </ButtonGroup>
+    <DateInput
+      value={selected}
+      // Open on the chosen date, or the date an empty field stands for,
+      // rather than today's month.
+      calendarProps={{
+        defaultMonth: selected ?? isoDateToJSDate(fallbackDate),
+        ...calendarProps,
+      }}
+      onChange={(date) => {
+        const next = jsDateToIsoDate(date);
+        onChange(
+          (!next && clearable) || (fallbackDate && next === fallbackDate)
+            ? null
+            : next,
+        );
+      }}
+      onClear={clearable ? () => onChange(null) : undefined}
+      {...props}
+    />
   );
 }
 
@@ -73,6 +70,7 @@ export interface FormDateInputFieldProps<
   hideErrors?: boolean;
   placeholder?: string;
   clearable?: boolean;
+  fallbackDate?: string;
   className?: string;
 }
 
@@ -88,6 +86,7 @@ function FormDateInputField<
   required,
   hideErrors,
   clearable,
+  fallbackDate,
   ...inputProps
 }: FormDateInputFieldProps<TFieldValues, TName, TTransformedValues>) {
   return (
@@ -101,6 +100,7 @@ function FormDateInputField<
         >
           <FormDateInput
             clearable={clearable}
+            fallbackDate={fallbackDate}
             value={value}
             onChange={onChange}
             {...inputProps}

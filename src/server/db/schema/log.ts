@@ -1,14 +1,8 @@
 import { course } from "@/server/db/schema/course";
 import { volunteer } from "@/server/db/schema/user";
-import { relations } from "drizzle-orm";
-import {
-  bigserial,
-  index,
-  pgTable,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { instant } from "../custom-types";
+import { relations, sql } from "drizzle-orm";
+import { bigserial, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 
 export const log = pgTable(
   "log",
@@ -24,9 +18,9 @@ export const log = pgTable(
     courseId: uuid("course_id").references(() => course.id, {
       onDelete: "set null",
     }),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: instant("created_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`),
   },
   (table) => [
     index("idx_logs_volunteer").on(table.volunteerUserId),

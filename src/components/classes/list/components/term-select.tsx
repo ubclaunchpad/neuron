@@ -1,11 +1,13 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
 
 import { TermFormDialog } from "@/components/classes/list/content/term-form/term-form-dialog";
-import { Button } from "@/components/primitives/button";
-import { Tooltip } from "@/components/primitives/tooltip";
+import { Button } from "@/components/ui/button";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,11 +16,11 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isoDateToJSDate } from "@/lib/temporal-conversions";
+import { formatDateRange } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
-import { formatDateRange } from "@/utils/dateUtils";
 import NiceModal from "@ebay/nice-modal-react";
-import { Check, ChevronDown, Edit, Plus } from "lucide-react";
+import { Check, ChevronDown, SquarePen, Plus } from "lucide-react";
 import { useClassesPage } from "../class-list-view";
 import { useEffect } from "react";
 
@@ -29,7 +31,8 @@ export function TermSelect({
   disableIfSingle?: boolean;
   className?: string;
 }) {
-  const { selectedTermId, setSelectedTermId } = useClassesPage();
+  const { selectedTermId, setSelectedTermId, setSelectedClassId } =
+    useClassesPage();
   const {
     data: terms,
     isPending: isLoadingTerms,
@@ -59,12 +62,12 @@ export function TermSelect({
 
   return (
     <DropdownMenu>
-      <Tooltip
+      <SimpleTooltip
         content={
           selectedTerm
             ? formatDateRange(
-                isoDateToJSDate(selectedTerm.startDate)!,
-                isoDateToJSDate(selectedTerm.endDate)!,
+                Temporal.PlainDate.from(selectedTerm.startDate),
+                Temporal.PlainDate.from(selectedTerm.endDate),
               )
             : "Select a term"
         }
@@ -75,25 +78,25 @@ export function TermSelect({
           <DropdownMenuTrigger asChild disabled={isDisabled}>
             <Button
               variant="outline"
-              endIcon=<ChevronDown className="ml-2" />
-              className="min-w-45 max-w-80 h-9 shrink justify-between gap-2"
+              className="min-w-45 max-w-80 shrink justify-between"
             >
               <span className="truncate text-left">
                 {selectedTerm?.name ?? "Select term"}
               </span>
+              <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
         </span>
-      </Tooltip>
+      </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-80">
         {terms.map((t) => {
           const isSelected = t.id === selectedTermId;
           return (
             <div key={t.id} className="flex gap-0.5 items-center-safe">
-              <Tooltip
+              <SimpleTooltip
                 content={formatDateRange(
-                  isoDateToJSDate(t.startDate)!,
-                  isoDateToJSDate(t.endDate)!,
+                  Temporal.PlainDate.from(t.startDate),
+                  Temporal.PlainDate.from(t.endDate),
                 )}
                 side="left"
                 sideOffset={6}
@@ -112,24 +115,30 @@ export function TermSelect({
                     </WithPermission>
                   )}
                 </DropdownMenuItem>
-              </Tooltip>
+              </SimpleTooltip>
               <WithPermission
                 permissions={{ permission: { terms: ["create"] } }}
               >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  tooltip="Edit Term"
-                  startIcon={<Edit />}
-                  onClick={() => {
-                    NiceModal.show(TermFormDialog, {
-                      editingId: t.id,
-                      onCreated: setSelectedTermId,
-                    });
-                  }}
-                ></Button>
+                <SimpleTooltip content={"Edit Term"}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0"
+                    aria-label={`Edit ${t.name}`}
+                    onClick={() => {
+                      void NiceModal.show(TermFormDialog, {
+                        editingId: t.id,
+                        onCreated: setSelectedTermId,
+                        onDeleted: isSelected
+                          ? () => setSelectedClassId(null)
+                          : undefined,
+                      });
+                    }}
+                  >
+                    <SquarePen />
+                  </Button>
+                </SimpleTooltip>
               </WithPermission>
             </div>
           );

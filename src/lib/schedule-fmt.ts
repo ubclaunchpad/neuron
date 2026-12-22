@@ -27,7 +27,7 @@ export function formatTimeRange(
   const endTime = typeof end === "string" ? timeToJSDate(end)! : end;
 
   if (startTime.getTime() === endTime.getTime()) {
-    return format(start, "h:mm a", { locale });
+    return format(startTime, "h:mm a", { locale });
   }
 
   let startPattern = "h";
@@ -214,7 +214,7 @@ export function weekdayLabel(
 function nthToOrdinal(
   nth: number,
   locale?: DateFnsLocale,
-  lastLabel: string = "last",
+  lastLabel = "last",
 ): string {
   if (nth === -1) return lastLabel;
   const dummyDate = new Date(2021, 0, nth);
@@ -335,7 +335,7 @@ function formatDatesRecurrence(
   }
 
   const compressed = formatCompressedDateList(recurrence.extraDates, {
-    ...(compressedDateOptions || {}),
+    ...(compressedDateOptions ?? {}),
     locale,
   });
 

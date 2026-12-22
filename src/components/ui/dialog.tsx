@@ -11,7 +11,6 @@ import {
   renderFromAsChild,
   type AsChildProps,
 } from "@/lib/base-ui-compat";
-import { TypographyTitle } from "./typography";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -63,7 +62,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-backdrop duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className,
       )}
       {...props}
@@ -74,20 +73,21 @@ function DialogOverlay({
 function DialogContent({
   className,
   contentClassName,
+  padding = "default",
   children,
-  showCloseButton,
-  hideCloseButton = false,
+  showCloseButton = true,
   asChild = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   contentClassName?: string;
+  padding?: "default" | "none";
   showCloseButton?: boolean;
-  hideCloseButton?: boolean;
   asChild?: boolean;
 }) {
-  const shouldShowCloseButton = showCloseButton ?? !hideCloseButton;
+  // The scroll padding keeps scrolled-into-view controls clear of a sticky footer
   const innerClassName = cn(
-    "relative grid max-h-[calc(100dvh-2rem)] w-full gap-4 overflow-y-auto rounded-xl p-4 hide-scrollbar",
+    "relative grid max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-xl hide-scrollbar has-data-[slot=dialog-footer]:scroll-pb-20",
+    padding === "none" ? "gap-0 p-0" : "gap-6 p-4",
     contentClassName,
   );
   const content =
@@ -117,7 +117,7 @@ function DialogContent({
         {...props}
       >
         {content}
-        {shouldShowCloseButton && (
+        {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
             render={
@@ -159,7 +159,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "sticky -bottom-4 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-[color-mix(in_srgb,var(--muted)_50%,white)] p-4 sm:flex-row sm:justify-end",
+        "sticky -bottom-4 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] p-4 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}
@@ -182,10 +182,13 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn(
+        "font-display text-lg font-semibold leading-snug tracking-tight",
+        className,
+      )}
       {...props}
     >
-      <TypographyTitle>{children}</TypographyTitle>
+      {children}
     </DialogPrimitive.Title>
   );
 }

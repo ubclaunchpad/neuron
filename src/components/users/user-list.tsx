@@ -1,11 +1,10 @@
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 
 export type UserListItem = {
   id: string;
   fullName: string;
   email?: string | null;
   image?: string | null;
-  subtitle?: string | null;
 };
 
 export function UserList({
@@ -16,35 +15,52 @@ export function UserList({
   emptyLabel?: string;
 }) {
   if (!users.length) {
-    return <span>{emptyLabel}</span>;
+    return (
+      // Matches the height of an avatar row so labels stay centred.
+      <span className="flex h-10 items-center font-normal text-muted-foreground">
+        {emptyLabel}
+      </span>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-3">
       {users.map((user) => (
-        <div key={user.id} className="inline-flex items-start gap-2">
-          <Avatar
-            className="rounded-lg size-10"
-            src={user.image}
-            fallbackText={user.fullName}
-          />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium leading-none mb-0.5">
-              {user.fullName}
-            </div>
-            {user.email && (
-              <div className="truncate text-xs text-muted-foreground">
-                {user.email}
-              </div>
-            )}
-            {user.subtitle && (
-              <div className="truncate text-xs text-muted-foreground">
-                {user.subtitle}
-              </div>
-            )}
-          </div>
-        </div>
+        <UserRow key={user.id} user={user} />
       ))}
-    </div>
+    </ul>
+  );
+}
+
+export function UserRow({
+  user,
+  nameBadge,
+  trailing,
+}: {
+  user: UserListItem;
+  nameBadge?: React.ReactNode;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-3">
+      <UserAvatar
+        size="md"
+        shape="lg"
+        src={user.image}
+        fallbackText={user.fullName}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm leading-5 font-medium">
+          <span className="truncate">{user.fullName}</span>
+          {nameBadge}
+        </div>
+        {user.email && (
+          <div className="truncate text-xs font-normal text-muted-foreground">
+            {user.email}
+          </div>
+        )}
+      </div>
+      {trailing}
+    </li>
   );
 }

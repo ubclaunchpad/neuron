@@ -94,14 +94,8 @@ export const useFileDropzone = (
 
   const validateFile = useCallback(
     (file: File | FileMetadata): string | null => {
-      if (file instanceof File) {
-        if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`;
-        }
-      } else {
-        if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`;
-        }
+      if (file.size > maxSize) {
+        return tooLargeMessage(file.name, maxSize, accept);
       }
 
       if (accept !== "*") {
@@ -121,7 +115,9 @@ export const useFileDropzone = (
         });
 
         if (!isAccepted) {
-          return `File "${file instanceof File ? file.name : file.name}" is not an accepted file type.`;
+          return acceptsOnlyImages(accept)
+            ? "Choose an image file."
+            : `${file.name} isn't a supported file type.`;
         }
       }
 
@@ -217,8 +213,8 @@ export const useFileDropzone = (
         if (file.size > maxSize) {
           errors.push(
             multiple
-              ? `Some files exceed the maximum size of ${formatBytes(maxSize)}.`
-              : `File exceeds the maximum size of ${formatBytes(maxSize)}.`,
+              ? `Some files are too large. Each must be under ${formatBytes(maxSize)}.`
+              : tooLargeMessage(file.name, maxSize, accept),
           );
           continue;
         }
@@ -268,6 +264,7 @@ export const useFileDropzone = (
       maxFiles,
       multiple,
       maxSize,
+      accept,
       validateFile,
       createPreview,
       generateUniqueId,
@@ -280,8 +277,7 @@ export const useFileDropzone = (
     setState((prev) => {
       const fileToRemove = prev.files.find((file) => file.id === id);
       if (
-        fileToRemove &&
-        fileToRemove.preview &&
+        fileToRemove?.preview &&
         fileToRemove.file instanceof File &&
         fileToRemove.file.type.startsWith("image/")
       ) {
@@ -372,8 +368,8 @@ export const useFileDropzone = (
         ...props,
         type: "file" as const,
         onChange: handleFileChange,
-        accept: props.accept || accept,
-        multiple: props.multiple !== undefined ? props.multiple : multiple,
+        accept: props.accept ?? accept,
+        multiple: props.multiple ?? multiple,
         ref: inputRef,
       };
     },
@@ -398,6 +394,12 @@ export const useFileDropzone = (
   ];
 };
 
+// Validation messages surface as toasts, so they name what the user can pick.
+const acceptsOnlyImages = (accept: string) => accept.trim() === "image/*";
+
+const tooLargeMessage = (fileName: string, maxSize: number, accept: string) =>
+  `${fileName} is too large. Choose ${acceptsOnlyImages(accept) ? "an image" : "a file"} under ${formatBytes(maxSize)}.`;
+
 // Helper function to format bytes to human-readable format
 export const formatBytes = (bytes: number, decimals = 2): string => {
   if (bytes === 0) return "0 Bytes";
@@ -408,5 +410,5 @@ export const formatBytes = (bytes: number, decimals = 2): string => {
 
   const i = Math.floor(Math.log(bytes) / Math.log(k));
 
-  return Number.parseFloat((bytes / k ** i).toFixed(dm)) + sizes[i]!;
+  return `${Number.parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]!}`;
 };

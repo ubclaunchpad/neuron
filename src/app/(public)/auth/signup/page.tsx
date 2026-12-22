@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthForm } from "../auth-form";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -10,9 +12,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/primitives/button";
-import { Field } from "@/components/ui/field";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CircleX, CheckCircle2 } from "lucide-react";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Spinner } from "@/components/ui/spinner";
@@ -106,6 +107,10 @@ export default function SignupForm() {
         password: string;
         lastName: string;
       }) => {
+        // @better-auth-extended/app-invite@0.2.2 ships .d.ts files that reference
+        // a removed better-auth export, so the plugin's client API resolves to
+        // `any`. Remove these disables once the plugin's types are fixed upstream.
+        /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
         const { error } = await authClient.acceptInvitation({
           invitationId: payload.invitationId,
           name: payload.name,
@@ -118,6 +123,7 @@ export default function SignupForm() {
         if (error) {
           throw new Error(getBetterAuthErrorMessage(error?.code));
         }
+        /* eslint-enable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
       },
       onSuccess: () => {
         setSuccessMessage(
@@ -168,7 +174,7 @@ export default function SignupForm() {
   const onSubmit = async (data: SignupSchemaType) => {
     if (isInviteFlow) {
       await acceptInviteMutation({
-        invitationId: invitationId!,
+        invitationId: invitationId,
         name: data.firstName,
         lastName: data.lastName,
         password: data.password,
@@ -187,29 +193,39 @@ export default function SignupForm() {
   };
 
   return (
-    <form
+    <AuthForm
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="w-full max-w-3xl space-y-8 p-8"
+      title="Welcome!"
+      description="Create your account to get started with Neuron."
+      primaryAction={
+        <Button
+          type="submit"
+          pending={isCreatingAccount}
+          disabled={
+            isInviteFlow && (isLoadingInvitation || isFailedToLoadInvite)
+          }
+          className="w-full"
+        >
+          {isInviteFlow ? "Accept Invitation" : "Create an Account"}
+        </Button>
+      }
+      footer={
+        <>
+          Already have an account?{" "}
+          <Button variant="link-emphasis" render={<Link href="/auth/login" />}>
+            Log In
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-2">
-        <h1 className="text-2xl font-display font-medium leading-none text-primary">
-          Welcome!
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Create your account to get started with Neuron.
-        </p>
-      </div>
-
       {/* Root error */}
       {errors.root?.message && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Couldn't create account</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-
       {/* Success Message */}
       {successMessage && (
         <Alert variant="success" role="status" aria-live="polite">
@@ -218,7 +234,6 @@ export default function SignupForm() {
           <AlertDescription>{successMessage}</AlertDescription>
         </Alert>
       )}
-
       {isLoadingInvitation && (
         <Alert role="status" aria-live="polite">
           <Spinner />
@@ -228,15 +243,12 @@ export default function SignupForm() {
           </AlertDescription>
         </Alert>
       )}
-
       {!!invitationId && !isInviteFlow && (
-        <Alert variant="destructive" role="alert" aria-live="assertive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Invalid invitation</AlertTitle>
+        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+          <CircleX />
           <AlertDescription>The invitation link is invalid.</AlertDescription>
         </Alert>
       )}
-
       {isInviteFlow && !!invitation && (
         <Alert role="status" aria-live="polite">
           <CheckCircle2 />
@@ -246,80 +258,48 @@ export default function SignupForm() {
           </AlertDescription>
         </Alert>
       )}
-
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-3">
-          <FormInputField
-            control={control}
-            name="firstName"
-            placeholder="John"
-            label="First name"
-            className="gap-1"
-          />
-
-          <FormInputField
-            control={control}
-            name="lastName"
-            placeholder="Doe"
-            label="Last name"
-            className="gap-1"
-          />
-        </div>
-
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-4">
         <FormInputField
           control={control}
-          type="email"
-          name="email"
-          placeholder="john.doe@example.com"
-          label="Email"
-          readOnly={isInviteFlow}
-          className="gap-1"
+          name="firstName"
+          autoComplete="given-name"
+          placeholder="John"
+          label="First name"
         />
 
         <FormInputField
           control={control}
-          type="password"
-          name="password"
-          autoComplete="new-password"
-          placeholder="•••••••••••••"
-          label="Create password (at least 8 characters)"
-          className="gap-1"
-        />
-
-        <FormInputField
-          control={control}
-          type="password"
-          name="confirmPassword"
-          autoComplete="new-password"
-          placeholder="•••••••••••••"
-          label="Confirm password"
-          className="gap-1"
+          name="lastName"
+          autoComplete="family-name"
+          placeholder="Doe"
+          label="Last name"
         />
       </div>
-
-      <div className="space-y-5">
-        <Field orientation="horizontal">
-          <Button
-            type="submit"
-            pending={isCreatingAccount}
-            disabled={
-              isInviteFlow && (isLoadingInvitation || isFailedToLoadInvite)
-            }
-            className="w-full"
-          >
-            {isInviteFlow ? "Accept Invitation" : "Create an Account"}
-          </Button>
-        </Field>
-
-        <p className="text-center text-foreground">
-          Already have an account?{" "}
-          <Button asChild variant="link" className="p-0">
-            <Link href="/auth/login">
-              <strong>Log In</strong>
-            </Link>
-          </Button>
-        </p>
-      </div>
-    </form>
+      <FormInputField
+        control={control}
+        type="email"
+        name="email"
+        autoComplete="username"
+        placeholder="john.doe@example.com"
+        label="Email"
+        readOnly={isInviteFlow}
+      />
+      <FormInputField
+        control={control}
+        type="password"
+        name="password"
+        autoComplete="new-password"
+        placeholder="•••••••••••••"
+        label="Create password (at least 8 characters)"
+      />
+      <FormInputField
+        control={control}
+        type="password"
+        name="confirmPassword"
+        autoComplete="new-password"
+        placeholder="•••••••••••••"
+        label="Confirm password"
+      />
+    </AuthForm>
   );
 }

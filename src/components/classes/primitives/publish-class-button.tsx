@@ -1,36 +1,64 @@
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { toast } from "sonner";
+import { useRefreshClassQueries } from "../use-refresh-class-queries";
+import { DisabledPublishButton } from "./disabled-publish-button";
 import { clientApi } from "@/trpc/client";
-import ClassIcon from "@public/assets/icons/nav/classes.svg";
-import { Button } from "../../primitives/button";
+import { CircleCheck, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { WithPermission } from "../../utils/with-permission";
 
 export function PublishClassButton({
-  className,
   classId,
+  published,
+  hasSchedules,
   onSuccess,
-  ...props
-}: Omit<React.ComponentProps<typeof Button>, "children"> & {
+}: {
   classId: string;
-  onSuccess?: () => void | Promise<void>;
+  published: boolean;
+  hasSchedules: boolean;
+  onSuccess: () => void;
 }) {
-  const apiUtils = clientApi.useUtils();
+  const label = published ? "Published" : "Publish";
+  const content = (
+    <>
+      {published ? <CircleCheck /> : <Send />}
+      <span className="sr-only @sm:not-sr-only">{label}</span>
+    </>
+  );
+  const refresh = useRefreshClassQueries();
+  const utils = clientApi.useUtils();
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
-      onSuccess: (_, { classId }) => {
-        void apiUtils.class.byId.invalidate({ classId });
-        onSuccess?.();
+      onSuccess: () => {
+        utils.class.byId.setData({ classId }, (prev) =>
+          prev ? { ...prev, published: true } : prev,
+        );
+        onSuccess();
+        toast.success("Class published.");
+        void refresh();
       },
     });
 
   return (
     <WithPermission permissions={{ permission: { classes: ["create"] } }}>
-      <Button
-        onClick={() => publishClass({ classId })}
-        startIcon={<ClassIcon className="scale-90" />}
-        pending={isPending}
-        {...props}
-      >
-        Publish
-      </Button>
+      {!hasSchedules && !published ? (
+        <DisabledPublishButton size="responsive-sm">
+          {content}
+        </DisabledPublishButton>
+      ) : (
+        <SimpleTooltip content={label}>
+          <Button
+            size="responsive-sm"
+            pending={isPending && !published}
+            disabled={published}
+            onClick={() => {
+              publishClass({ classId });
+            }}
+          >
+            {content}
+          </Button>
+        </SimpleTooltip>
+      )}
     </WithPermission>
   );
 }

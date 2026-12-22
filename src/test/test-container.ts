@@ -107,12 +107,15 @@ export function createTestContainer(
     coverageService: asClass<ICoverageService>(CoverageService).scoped(),
 
     // Notification services (mocked)
-    notificationService:
-      asClass<INotificationService>(MockNotificationService).singleton(),
-    preferenceService:
-      asClass<IPreferenceService>(MockPreferenceService).singleton(),
-    notificationEventService:
-      asClass<INotificationEventService>(MockNotificationEventService).singleton(),
+    notificationService: asClass<INotificationService>(
+      MockNotificationService,
+    ).singleton(),
+    preferenceService: asClass<IPreferenceService>(
+      MockPreferenceService,
+    ).singleton(),
+    notificationEventService: asClass<INotificationEventService>(
+      MockNotificationEventService,
+    ).singleton(),
   });
 
   return container;

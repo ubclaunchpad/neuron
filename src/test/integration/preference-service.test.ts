@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { randomUUID } from "crypto";
 import { asClass } from "awilix";
 import { user, notificationPreference } from "@/server/db/schema";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   PreferenceService,
   type IPreferenceService,
@@ -26,8 +26,7 @@ describe("PreferenceService", () => {
       preferenceService:
         asClass<IPreferenceService>(PreferenceService).scoped(),
     });
-    preferenceService =
-      scope.resolve<IPreferenceService>("preferenceService");
+    preferenceService = scope.resolve<IPreferenceService>("preferenceService");
 
     userId = randomUUID();
     await scope.db.insert(user).values({
@@ -49,9 +48,7 @@ describe("PreferenceService", () => {
       await scope.db
         .delete(notificationPreference)
         .where(inArray(notificationPreference.userId, createdUserIds));
-      await scope.db
-        .delete(user)
-        .where(inArray(user.id, createdUserIds));
+      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
       createdUserIds.length = 0;
     }
     scope.dispose();
@@ -59,7 +56,10 @@ describe("PreferenceService", () => {
 
   describe("getEffectivePreferences", () => {
     it("should return registry defaults when no overrides exist", async () => {
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
 
       expect(prefs.length).toBeGreaterThan(0);
 
@@ -87,7 +87,10 @@ describe("PreferenceService", () => {
         enabled: false,
       });
 
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
 
       const shiftEmail = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
@@ -104,7 +107,10 @@ describe("PreferenceService", () => {
     });
 
     it("should include preferences for all registered notification types", async () => {
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
 
       const types = new Set(prefs.map((p) => p.type));
       expect(types.has("shift.cancelled")).toBe(true);
@@ -123,7 +129,10 @@ describe("PreferenceService", () => {
         enabled: false,
       });
 
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       const pref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );
@@ -131,13 +140,25 @@ describe("PreferenceService", () => {
       expect(pref!.isOverride).toBe(true);
     });
 
-    it("should update an existing preference override (upsert)", async () => {
+    it("should update an existing preference override (upsert) and advance updatedAt", async () => {
       await preferenceService.setPreference({
         userId,
         type: "shift.cancelled",
         channel: "email",
         enabled: false,
       });
+
+      const staleUpdatedAt = Temporal.Instant.from("2020-01-01T00:00:00.000Z");
+      await scope.db
+        .update(notificationPreference)
+        .set({ updatedAt: staleUpdatedAt })
+        .where(
+          and(
+            eq(notificationPreference.userId, userId),
+            eq(notificationPreference.type, "shift.cancelled"),
+            eq(notificationPreference.channel, "email"),
+          ),
+        );
 
       await preferenceService.setPreference({
         userId,
@@ -146,12 +167,30 @@ describe("PreferenceService", () => {
         enabled: true,
       });
 
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       const pref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );
       expect(pref!.enabled).toBe(true);
       expect(pref!.isOverride).toBe(true);
+
+      const [row] = await scope.db
+        .select({ updatedAt: notificationPreference.updatedAt })
+        .from(notificationPreference)
+        .where(
+          and(
+            eq(notificationPreference.userId, userId),
+            eq(notificationPreference.type, "shift.cancelled"),
+            eq(notificationPreference.channel, "email"),
+          ),
+        );
+      expect(row).toBeDefined();
+      expect(
+        Temporal.Instant.compare(row!.updatedAt, staleUpdatedAt),
+      ).toBeGreaterThan(0);
     });
 
     it("should set preferences independently per channel", async () => {
@@ -168,7 +207,10 @@ describe("PreferenceService", () => {
         enabled: false,
       });
 
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       const emailPref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );
@@ -192,7 +234,10 @@ describe("PreferenceService", () => {
       });
 
       // Verify it's overridden
-      let prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      let prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       let pref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );
@@ -207,7 +252,10 @@ describe("PreferenceService", () => {
       });
 
       // Should revert to registry default (true)
-      prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       pref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );
@@ -223,7 +271,10 @@ describe("PreferenceService", () => {
         channel: "email",
       });
 
-      const prefs = await preferenceService.getEffectivePreferences(userId, "volunteer");
+      const prefs = await preferenceService.getEffectivePreferences(
+        userId,
+        "volunteer",
+      );
       const pref = prefs.find(
         (p) => p.type === "shift.cancelled" && p.channel === "email",
       );

@@ -1,7 +1,9 @@
 "use client";
 
+import { SimpleTooltip } from "@/components/ui/tooltip";
+
 import { Archive, Check, MoreHorizontal } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,27 +40,30 @@ export function NotificationActionsMenu({
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          tooltip="More actions"
-          startIcon={<MoreHorizontal />}
-        ></Button>
-      </DropdownMenuTrigger>
+      <SimpleTooltip content={"More actions"}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-sm"
+            aria-label="Notification actions"
+          >
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+      </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuItem
           disabled={markAllAsRead.isPending || isArchivedView || !hasUnread}
           onSelect={() => markAllAsRead.mutate()}
         >
-          <Check className="mr-2 size-4" />
+          <Check />
           Mark all as read
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={archiveAll.isPending || isArchivedView || !hasItems}
           onSelect={() => archiveAll.mutate()}
         >
-          <Archive className="mr-2 size-4" />
+          <Archive />
           Archive all
         </DropdownMenuItem>
       </DropdownMenuContent>

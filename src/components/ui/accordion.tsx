@@ -32,12 +32,15 @@ function Accordion({
   collapsible: _collapsible,
   ...props
 }: AccordionBaseProps & AccordionSelectionProps) {
+  // An empty single value means "all closed" and must stay controlled.
   const normalizedValue =
     type === "multiple"
       ? (value as string[] | undefined)
-      : value
-        ? [value as string]
-        : undefined;
+      : value === undefined
+        ? undefined
+        : value
+          ? [value as string]
+          : [];
   const normalizedDefaultValue =
     type === "multiple"
       ? (defaultValue as string[] | undefined)
@@ -81,14 +84,23 @@ function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
 function AccordionTrigger({
   className,
   children,
+  variant = "default",
   ...props
-}: AccordionPrimitive.Trigger.Props) {
+}: AccordionPrimitive.Trigger.Props & {
+  /** `section`: a form-section heading, so no link-style underline.
+   * `muted`: a quiet heading for tucked-away sections like a danger zone. */
+  variant?: "default" | "section" | "muted";
+}) {
   return (
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "group/accordion-trigger flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-all outline-none hover:underline focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+          "group/accordion-trigger flex flex-1 items-start justify-between gap-4 rounded-md text-left text-sm font-medium transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+          // Directly inside a FieldGroup the group gap supplies the spacing.
+          "py-4 [[data-slot=field-group]>[data-slot=accordion]_&]:py-0",
+          variant === "default" && "hover:underline",
+          variant === "muted" && "text-muted-foreground hover:text-foreground",
           className,
         )}
         {...props}

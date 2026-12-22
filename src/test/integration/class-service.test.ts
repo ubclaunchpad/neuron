@@ -1,43 +1,33 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { readFileSync } from "fs";
-import path from "path";
-import { Temporal } from "@js-temporal/polyfill";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { eq, inArray, sql } from "drizzle-orm";
-import { env } from "@/env";
-import * as schema from "@/server/db/schema";
+import { readFileSync } from "node:fs";
+import { MigrationsFolder } from "@/server/db/migration-config";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
-  coverageRequest,
-  notification,
-  shift,
-  shiftAttendance,
   user,
   volunteer,
   term,
   course,
+  schedule,
+  shift,
+  shiftAttendance,
+  coverageRequest,
+  notification,
 } from "@/server/db/schema";
-import { AttendanceStatus } from "@/models/interfaces";
-import { CoverageRequestCategory, CoverageStatus } from "@/models/api/coverage";
+import { eq, inArray, sql } from "drizzle-orm";
+import { env } from "@/env";
+import type { IClassService } from "@/server/services/entity/classService";
+import type { ITermService } from "@/server/services/entity/termService";
+import { JobService, type IJobService } from "@/server/services/jobService";
 import {
-  ClassService,
-  type IClassService,
-} from "@/server/services/entity/classService";
-import {
-  ShiftService,
-  type IShiftService,
-} from "@/server/services/entity/shiftService";
-import {
-  TermService,
-  type ITermService,
-} from "@/server/services/entity/termService";
-import { UserService } from "@/server/services/entity/userService";
-import { VolunteerService } from "@/server/services/entity/volunteerService";
-import { MockCurrentSessionService } from "../mocks/mock-current-session-service";
-import { MockImageService } from "../mocks/mock-image-service";
-import { MockJobService } from "../mocks/mock-job-service";
-import { MockNotificationEventService } from "../mocks/mock-notification-services";
+  DELETE_IMAGE_JOB_NAME,
+  deleteImageJob,
+} from "@/server/jobs/definitions/delete-image.job";
+import { NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME } from "@/server/jobs/definitions/notify-schedule-assignment.job";
+import { jobsByName } from "@/server/jobs/registry";
+import type { MockImageService } from "../mocks/mock-image-service";
+import type { MockJobService } from "../mocks/mock-job-service";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -47,6 +37,8 @@ describe("ClassService", () => {
   let scope: ITestServiceScope;
   let termService: ITermService;
   let classService: IClassService;
+  let mockImageService: MockImageService;
+  let mockJobService: MockJobService;
 
   let createdUserIds: string[] = [];
   let createdTermIds: string[] = [];
@@ -60,6 +52,8 @@ describe("ClassService", () => {
     scope.mockSession.setAsAdmin();
     termService = scope.resolve<ITermService>("termService");
     classService = scope.resolve<IClassService>("classService");
+    mockImageService = scope.resolve<MockImageService>("imageService");
+    mockJobService = scope.resolve<MockJobService>("jobService");
   });
 
   beforeEach(async () => {
@@ -96,6 +90,7 @@ describe("ClassService", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     if (createdClassIds.length > 0) {
       await scope.db.delete(course).where(inArray(course.id, createdClassIds));
       createdClassIds = [];
@@ -111,7 +106,10 @@ describe("ClassService", () => {
     scope.dispose();
   });
 
-  async function createTermAndClass(opts?: { publishTerm?: boolean }) {
+  async function createTermAndClass(opts?: {
+    publishTerm?: boolean;
+    image?: string;
+  }) {
     const termId = await termService.createTerm({
       name: `Test Term ${randomUUID()}`,
       startDate: "2026-06-01",
@@ -127,6 +125,7 @@ describe("ClassService", () => {
     const classId = await classService.createClass({
       termId,
       name: `Test Class ${randomUUID()}`,
+      image: opts?.image,
       lowerLevel: 1,
       upperLevel: 2,
       category: "literacy",
@@ -148,6 +147,373 @@ describe("ClassService", () => {
 
     return { termId, classId };
   }
+
+  it("limits holiday exclusions and cancellations to one schedule", async () => {
+    scope.mockSession.setAsAdmin({ id: instructorId });
+    const termId = await termService.createTerm({
+      name: randomUUID(),
+      startDate: "2099-01-01",
+      endDate: "2099-01-31",
+      holidays: [{ startsOn: "2099-01-19", endsOn: "2099-01-19" }],
+    });
+    createdTermIds.push(termId);
+    const first = { from: "2099-01-04", to: "2099-01-05" };
+    const classId = await classService.createClass({
+      termId,
+      name: randomUUID(),
+      category: "literacy",
+      schedules: [10, 14].map((hour) => ({
+        localStartTime: Temporal.PlainTime.from({ hour }),
+        localEndTime: Temporal.PlainTime.from({ hour: hour + 1 }),
+        volunteerUserIds: [],
+        instructorUserIds: [instructorId],
+        preferredVolunteerCount: 1,
+        rule: { type: "weekly", weekday: "MO", interval: 1 },
+        holidays: hour === 10 ? [first] : [],
+      })),
+    });
+    createdClassIds.push(classId);
+    await classService.publishClass(classId);
+    const { schedules } = await classService.getClass(classId);
+    const morning = schedules.find((s) => s.holidays?.length)!;
+    expect(morning.holidays).toEqual([first]);
+    const update = (holidays: (typeof first)[]) =>
+      classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: morning.id,
+            holidays,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+    await update([{ from: "2099-01-12", to: "2099-01-12" }]);
+    await update([]);
+    const rows = await scope.db
+      .select({
+        date: shift.date,
+        canceled: shift.canceled,
+        schedule: shift.scheduleId,
+      })
+      .from(shift)
+      .where(eq(shift.courseId, classId))
+      .orderBy(shift.date);
+    expect(
+      rows
+        .filter((r) => r.schedule === morning.id)
+        .map((r) => [r.date, r.canceled]),
+    ).toEqual([
+      ["2099-01-12", true],
+      ["2099-01-26", false],
+    ]);
+    expect(
+      rows
+        .filter((r) => r.schedule !== morning.id)
+        .map((r) => [r.date, r.canceled]),
+    ).toEqual([
+      ["2099-01-05", false],
+      ["2099-01-12", false],
+      ["2099-01-26", false],
+    ]);
+    expect(
+      (await classService.getClass(classId)).schedules.find(
+        (s) => s.id === morning.id,
+      )?.holidays,
+    ).toEqual([]);
+  });
+
+  async function createUnscheduledClass(termId: string) {
+    const classId = await classService.createClass({
+      termId,
+      name: "Unscheduled class",
+      category: "Literacy",
+      schedules: [],
+    });
+    createdClassIds.push(classId);
+
+    return classId;
+  }
+
+  it("publishes explicit boundary dates once and applies both holiday calendars", async () => {
+    const termId = await termService.createTerm({
+      name: randomUUID(),
+      startDate: "2027-01-04",
+      endDate: "2027-04-30",
+      holidays: [{ startsOn: "2027-02-01", endsOn: "2027-02-02" }],
+    });
+    createdTermIds.push(termId);
+    const common = {
+      localStartTime: Temporal.PlainTime.from("19:00"),
+      localEndTime: Temporal.PlainTime.from("20:30"),
+      volunteerUserIds: [],
+      instructorUserIds: [instructorId],
+      preferredVolunteerCount: 1,
+    };
+    const classId = await classService.createClass({
+      termId,
+      name: randomUUID(),
+      category: "literacy",
+      schedules: [
+        { ...common, rule: { type: "single", extraDates: ["2027-01-04"] } },
+        {
+          ...common,
+          effectiveStart: "2027-01-05",
+          effectiveEnd: "2027-04-29",
+          holidays: [{ from: "2027-02-03", to: "2027-02-04" }],
+          rule: {
+            type: "single",
+            extraDates: [
+              "2027-01-04",
+              "2027-01-05",
+              "2027-01-05",
+              "2027-02-02",
+              "2027-02-03",
+              "2027-04-29",
+              "2027-04-30",
+            ],
+          },
+        },
+        { ...common, rule: { type: "single", extraDates: ["2027-04-30"] } },
+      ],
+    });
+    createdClassIds.push(classId);
+    await classService.publishClass(classId);
+    await classService.publishClass(classId);
+    const rows = await scope.db
+      .select()
+      .from(shift)
+      .where(eq(shift.courseId, classId))
+      .orderBy(shift.date);
+    expect(rows.map((row) => row.date)).toEqual([
+      "2027-01-04",
+      "2027-01-05",
+      "2027-04-29",
+      "2027-04-30",
+    ]);
+    for (const row of rows) {
+      expect(
+        row.startAt
+          .toZonedDateTimeISO(NEURON_TIMEZONE)
+          .toPlainDateTime()
+          .toString(),
+      ).toBe(`${row.date}T19:00:00`);
+      expect(row.endAt.since(row.startAt).total("minutes")).toBe(90);
+    }
+  });
+
+  it("reports a partial batch failure and retries only the failed draft", async () => {
+    const good = await createTermAndClass();
+    const bad = await createTermAndClass();
+    const [broken] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, bad.classId));
+    await scope.db
+      .update(schedule)
+      .set({ rrule: "invalid" })
+      .where(eq(schedule.id, broken!.id));
+    await expect(classService.publishAllClasses()).rejects.toMatchObject({
+      message: "Failed to publish 1 of 2 classes.",
+      cause: expect.any(AggregateError),
+    });
+    const readShifts = () =>
+      scope.db
+        .select({ id: shift.id, classId: shift.courseId })
+        .from(shift)
+        .where(inArray(shift.courseId, [good.classId, bad.classId]));
+    const first = await readShifts();
+    expect(first).toEqual([{ id: expect.any(String), classId: good.classId }]);
+    await scope.db
+      .update(schedule)
+      .set({ rrule: broken!.rrule })
+      .where(eq(schedule.id, broken!.id));
+    await classService.publishAllClasses();
+    const retried = await readShifts();
+    expect(retried).toHaveLength(2);
+    expect(retried).toEqual(
+      expect.arrayContaining([
+        ...first,
+        { id: expect.any(String), classId: bad.classId },
+      ]),
+    );
+  });
+
+  it("reuses a canceled occurrence on conflict and rejects direct duplicate inserts", async () => {
+    const { classId } = await createTermAndClass();
+    const [slot] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, classId));
+    const existing = {
+      courseId: classId,
+      scheduleId: slot!.id,
+      date: "2026-07-15",
+      startAt: Temporal.Instant.from("2026-07-15T18:00:00Z"),
+      endAt: Temporal.Instant.from("2026-07-15T19:00:00Z"),
+      canceled: true,
+    };
+    const [saved] = await scope.db.insert(shift).values(existing).returning();
+    await expect(scope.db.insert(shift).values(existing)).rejects.toMatchObject(
+      { cause: { code: "23505", constraint_name: "uq_shift_schedule_date" } },
+    );
+    await classService.publishClass(classId);
+    const id = await scope.container.resolve("shiftService").createShift({
+      ...existing,
+      date: Temporal.PlainDate.from(existing.date),
+    });
+    expect(id).toBe(saved!.id);
+    expect(
+      await scope.db.select().from(shift).where(eq(shift.courseId, classId)),
+    ).toEqual([saved]);
+  });
+
+  it("reconciles attendance, active coverage and notification references before indexing", async () => {
+    const { classId } = await createTermAndClass();
+    await classService.publishClass(classId);
+    const [original] = await scope.db
+      .select()
+      .from(shift)
+      .where(eq(shift.courseId, classId));
+    const duplicateId = randomUUID();
+    const otherUserId = randomUUID();
+    createdUserIds.push(otherUserId);
+    const migration = readFileSync(
+      `${MigrationsFolder}/0014_add_unique_shift_occurrence.sql`,
+      "utf8",
+    );
+
+    // Simulate the previous schema transactionally so a failed migration or
+    // assertion rolls back the fixture and restores the unique index.
+    await scope.db.transaction(async (tx) => {
+      await tx.execute(sql`DROP INDEX uq_shift_schedule_date`);
+      await tx.execute(sql`CREATE INDEX idx_shift_slot ON shift (schedule_id)`);
+      await tx.insert(shift).values({ ...original!, id: duplicateId });
+      await tx.insert(user).values({
+        id: otherUserId,
+        name: "Other",
+        lastName: "Volunteer",
+        email: `${otherUserId}@test.com`,
+        role: "volunteer",
+      });
+      await tx.insert(volunteer).values({ userId: otherUserId });
+      const checkedInAt = Temporal.Instant.from("2026-07-15T17:00:00Z");
+      await tx.insert(shiftAttendance).values([
+        { shiftId: original!.id, userId: volunteerId, status: "absent" },
+        { shiftId: original!.id, userId: otherUserId, status: "present" },
+        {
+          shiftId: duplicateId,
+          userId: volunteerId,
+          status: "present",
+          checkedInAt,
+          minutesWorked: 60,
+        },
+      ]);
+      await tx.insert(coverageRequest).values([
+        {
+          shiftId: original!.id,
+          category: "other",
+          details: "Open",
+          status: "open",
+          requestingVolunteerUserId: volunteerId,
+        },
+        {
+          shiftId: duplicateId,
+          category: "other",
+          details: "Resolved",
+          status: "resolved",
+          requestingVolunteerUserId: volunteerId,
+          coveredByVolunteerUserId: otherUserId,
+        },
+      ]);
+      const notifId = randomUUID();
+      await tx.insert(notification).values({
+        id: notifId,
+        userId: volunteerId,
+        type: "shift.reminder",
+        title: "Reminder",
+        body: "Shift soon",
+        sourceType: "shift",
+        sourceId: duplicateId,
+        linkUrl: `/schedule?shiftId=${duplicateId}`,
+      });
+      for (const statement of migration.split("--> statement-breakpoint")) {
+        await tx.execute(sql.raw(statement));
+      }
+      expect(
+        await tx.select().from(shift).where(eq(shift.courseId, classId)),
+      ).toEqual([original]);
+      const attendance = await tx
+        .select()
+        .from(shiftAttendance)
+        .where(eq(shiftAttendance.shiftId, original!.id));
+      expect(attendance).toHaveLength(2);
+      expect(attendance.find((a) => a.userId === volunteerId)).toMatchObject({
+        status: "present",
+        checkedInAt,
+        minutesWorked: 60,
+      });
+      const coverage = await tx
+        .select({
+          status: coverageRequest.status,
+          version: coverageRequest.version,
+        })
+        .from(coverageRequest)
+        .where(eq(coverageRequest.shiftId, original!.id))
+        .orderBy(coverageRequest.version);
+      expect(coverage).toEqual([
+        { status: "resolved", version: 1 },
+        { status: "withdrawn", version: 2 },
+      ]);
+      const [notice] = await tx
+        .select()
+        .from(notification)
+        .where(eq(notification.id, notifId));
+      expect(notice?.sourceId).toBe(original!.id);
+      expect(notice?.linkUrl).toBe(`/schedule?shiftId=${original!.id}`);
+    });
+  });
+
+  it("publishes only scheduled drafts in a mixed batch", async () => {
+    const { termId, classId } = await createTermAndClass();
+    const draftId = await createUnscheduledClass(termId);
+    await classService.publishAllClasses();
+    const shifts = await scope.db
+      .select({ classId: schedule.courseId })
+      .from(shift)
+      .innerJoin(schedule, eq(schedule.id, shift.scheduleId))
+      .where(inArray(schedule.courseId, [classId, draftId]));
+    expect(shifts).toEqual([{ classId }]);
+    const rows = await scope.db
+      .select({ id: course.id, published: course.published })
+      .from(course)
+      .where(eq(course.termId, termId));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: classId, published: true },
+        { id: draftId, published: false },
+      ]),
+    );
+  });
+
+  it("rejects publishing a class without schedules and keeps it a draft", async () => {
+    const { termId } = await createTermAndClass();
+    const classId = await createUnscheduledClass(termId);
+    await expect(classService.publishClass(classId)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Add at least one schedule before publishing this class.",
+    });
+    const [saved] = await scope.db
+      .select({ published: course.published })
+      .from(course)
+      .where(eq(course.id, classId));
+    expect(saved?.published).toBe(false);
+  });
 
   describe("class creation", () => {
     it("should allow creating a non-exercise class without levels", async () => {
@@ -173,6 +539,186 @@ describe("ClassService", () => {
       expect(result.id).toBe(classId);
       expect(result.lowerLevel).toBeNull();
       expect(result.upperLevel).toBeNull();
+    });
+
+    it.each([
+      ["09:00", "End time must be after start time."],
+      ["09:30:30", "Start and end times must be whole minutes."],
+    ])("rejects a schedule ending at %s", async (localEndTime, message) => {
+      const termId = await termService.createTerm({
+        name: `Test Term ${randomUUID()}`,
+        startDate: "2026-06-01",
+        endDate: "2026-08-31",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+
+      await expect(
+        classService.createClass({
+          termId,
+          name: `Zero-Length Class ${randomUUID()}`,
+          lowerLevel: null,
+          upperLevel: null,
+          category: "Literacy",
+          schedules: [
+            {
+              localStartTime: Temporal.PlainTime.from("09:00"),
+              localEndTime: Temporal.PlainTime.from(localEndTime),
+              volunteerUserIds: [],
+              preferredVolunteerCount: 1,
+              instructorUserIds: [],
+              rule: { type: "single", extraDates: ["2026-06-10"] },
+            },
+          ],
+        }),
+      ).rejects.toThrow(message);
+    });
+
+    it.each([
+      ["an end before its start", "2026-07-15", "2026-07-01"],
+      ["a start after the term ends", "2026-09-15", undefined],
+    ])(
+      "rejects a schedule with %s",
+      async (_case, effectiveStart, effectiveEnd) => {
+        const termId = await termService.createTerm({
+          name: `Test Term ${randomUUID()}`,
+          startDate: "2026-06-01",
+          endDate: "2026-08-31",
+          holidays: [],
+        });
+        createdTermIds.push(termId);
+
+        await expect(
+          classService.createClass({
+            termId,
+            name: `Inverted Range Class ${randomUUID()}`,
+            lowerLevel: null,
+            upperLevel: null,
+            category: "Literacy",
+            schedules: [
+              {
+                localStartTime: Temporal.PlainTime.from("09:00"),
+                localEndTime: Temporal.PlainTime.from("10:00"),
+                volunteerUserIds: [],
+                preferredVolunteerCount: 1,
+                instructorUserIds: [],
+                effectiveStart,
+                effectiveEnd,
+                rule: { type: "weekly", weekday: "MO", interval: 1 },
+              },
+            ],
+          }),
+        ).rejects.toThrow(
+          "A schedule's end date can't be before its start date.",
+        );
+      },
+    );
+
+    it("does not queue assignment changes for an unpublished class", async () => {
+      const { classId } = await createTermAndClass();
+      const classData = await classService.getClass(classId);
+      const scheduleId = classData.schedules[0]!.id;
+
+      await classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [volunteerId],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+
+      expect(
+        mockJobService.calls.filter(
+          (call) => call.jobName === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        ),
+      ).toHaveLength(0);
+    });
+
+    it("records only newly inserted schedule assignments", async () => {
+      const { classId } = await createTermAndClass({ publishTerm: true });
+      const classData = await classService.getClass(classId);
+      const scheduleId = classData.schedules[0]!.id;
+      const addedVolunteerId = randomUUID();
+      createdUserIds.push(addedVolunteerId);
+
+      await scope.db.insert(user).values({
+        id: addedVolunteerId,
+        name: "Vol",
+        lastName: "Two",
+        email: `vol-${randomUUID()}@test.com`,
+        role: "volunteer",
+        status: "active",
+        emailVerified: true,
+      });
+      await scope.db.insert(volunteer).values({ userId: addedVolunteerId });
+      await classService.publishClass(classId);
+
+      const update = {
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [addedVolunteerId],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      };
+
+      await classService.updateClass(update);
+
+      const queued = () =>
+        mockJobService.calls.filter(
+          (call) => call.jobName === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        );
+      expect(queued()).toHaveLength(1);
+      expect(queued()[0]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "added",
+      });
+
+      await classService.updateClass(update);
+      expect(queued()).toHaveLength(1);
+
+      await classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [addedVolunteerId],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
+      });
+      expect(queued()).toHaveLength(2);
+      expect(queued()[1]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "removed",
+      });
+
+      await classService.updateClass(update);
+      expect(queued()).toHaveLength(3);
+      expect(queued()[2]?.data).toMatchObject({
+        scheduleId,
+        volunteerUserId: addedVolunteerId,
+        change: "added",
+      });
     });
   });
 
@@ -256,560 +802,529 @@ describe("ClassService", () => {
     });
   });
 
-  describe("idempotent and concurrent publication", () => {
-    it("produces exactly one shift per occurrence and schedules jobs once on repeated publish", async () => {
+  describe("schedule updates and empty array guards", () => {
+    it("preserves each schedule's own rule when updating multiple schedules in reverse order", async () => {
       const termId = await termService.createTerm({
-        name: `Retry Term ${randomUUID()}`,
-        startDate: "2027-06-01",
-        endDate: "2027-08-31",
+        name: `Multi Schedule Term ${randomUUID()}`,
+        startDate: "2026-06-01",
+        endDate: "2026-08-31",
         holidays: [],
       });
       createdTermIds.push(termId);
-      await termService.publishTerm(termId);
 
       const classId = await classService.createClass({
         termId,
-        name: `Retry Class ${randomUUID()}`,
+        name: `Multi Schedule Class ${randomUUID()}`,
         lowerLevel: 1,
         upperLevel: 2,
         category: "literacy",
         schedules: [
           {
-            localStartTime: Temporal.PlainTime.from("10:00:00"),
-            localEndTime: Temporal.PlainTime.from("11:00:00"),
-            volunteerUserIds: [volunteerId],
+            localStartTime: Temporal.PlainTime.from("09:00:00"),
+            localEndTime: Temporal.PlainTime.from("10:00:00"),
+            volunteerUserIds: [],
             preferredVolunteerCount: 1,
-            instructorUserIds: [instructorId],
-            rule: {
-              type: "single",
-              extraDates: ["2027-07-15"],
-            },
+            instructorUserIds: [],
+            rule: { type: "weekly", weekday: "MO", interval: 1 },
           },
-        ],
-      });
-      createdClassIds.push(classId);
-
-      const mockJobService = scope.resolve<MockJobService>("jobService");
-
-      const first = await classService.publishClass(classId);
-      const shiftsAfterFirst = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      const jobCallsAfterFirst = mockJobService.calls.length;
-
-      const second = await classService.publishClass(classId);
-      const shiftsAfterSecond = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-
-      expect(first).toEqual({
-        classId,
-        status: "published",
-        createdShiftCount: 1,
-      });
-      expect(second).toEqual({
-        classId,
-        status: "already_published",
-        createdShiftCount: 0,
-      });
-      expect(shiftsAfterFirst).toHaveLength(1);
-      expect(shiftsAfterSecond).toHaveLength(1);
-      expect(shiftsAfterSecond[0]!.id).toBe(shiftsAfterFirst[0]!.id);
-      // 1 future shift schedules 2 jobs (reminder + no-checkin); retry schedules 0 more.
-      expect(jobCallsAfterFirst).toBe(2);
-      expect(mockJobService.calls.length).toBe(2);
-    });
-
-    it("marks a zero-schedule class as published and stays idempotent on retry", async () => {
-      const termId = await termService.createTerm({
-        name: `Zero Schedule Term ${randomUUID()}`,
-        startDate: "2027-01-04",
-        endDate: "2027-04-30",
-        holidays: [],
-      });
-      createdTermIds.push(termId);
-
-      const classId = await classService.createClass({
-        termId,
-        name: `Zero Schedule Class ${randomUUID()}`,
-        lowerLevel: null,
-        upperLevel: null,
-        category: "Literacy",
-        schedules: [],
-      });
-      createdClassIds.push(classId);
-
-      const first = await classService.publishClass(classId);
-      const second = await classService.publishClass(classId);
-      const cls = await classService.getClass(classId);
-
-      expect(first).toEqual({
-        classId,
-        status: "published",
-        createdShiftCount: 0,
-      });
-      expect(second).toEqual({
-        classId,
-        status: "already_published",
-        createdShiftCount: 0,
-      });
-      expect(cls.published).toBe(true);
-    });
-
-    it("serializes concurrent publishClass calls across separate DB connections without duplicating shifts", async () => {
-      const termId = await termService.createTerm({
-        name: `Concurrent Term ${randomUUID()}`,
-        startDate: "2027-01-04",
-        endDate: "2027-01-25",
-        holidays: [],
-      });
-      createdTermIds.push(termId);
-
-      const classId = await classService.createClass({
-        termId,
-        name: `Concurrent Weekly Class ${randomUUID()}`,
-        lowerLevel: 1,
-        upperLevel: 2,
-        category: "literacy",
-        schedules: [
           {
-            localStartTime: Temporal.PlainTime.from("10:00:00"),
-            localEndTime: Temporal.PlainTime.from("11:00:00"),
-            volunteerUserIds: [volunteerId],
-            preferredVolunteerCount: 1,
-            instructorUserIds: [instructorId],
-            rule: {
-              type: "weekly",
-              weekday: "MO",
-              interval: 1,
-            },
+            localStartTime: Temporal.PlainTime.from("14:00:00"),
+            localEndTime: Temporal.PlainTime.from("16:00:00"),
+            volunteerUserIds: [],
+            preferredVolunteerCount: 2,
+            instructorUserIds: [],
+            rule: { type: "weekly", weekday: "FR", interval: 1 },
           },
         ],
       });
       createdClassIds.push(classId);
 
-      // Use a multi-connection pool so concurrent transactions genuinely race in Postgres.
-      const poolConn = postgres(env.DATABASE_URL, {
-        max: 5,
-        onnotice: () => {},
+      const created = await classService.getClass(classId);
+      const monSchedule = created.schedules.find(
+        (s) => s.rule.type === "weekly" && s.rule.weekday === "MO",
+      )!;
+      const friSchedule = created.schedules.find(
+        (s) => s.rule.type === "weekly" && s.rule.weekday === "FR",
+      )!;
+
+      // Update in reversed order so array index != DB return order
+      await classService.updateClass({
+        id: classId,
+        addedSchedules: [],
+        deletedSchedules: [],
+        updatedSchedules: [
+          {
+            id: friSchedule.id,
+            preferredVolunteerCount: 3,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+          {
+            id: monSchedule.id,
+            preferredVolunteerCount: 4,
+            addedVolunteerUserIds: [],
+            removedVolunteerUserIds: [],
+            addedInstructorUserIds: [],
+            removedInstructorUserIds: [],
+          },
+        ],
       });
-      try {
-        const poolDb = drizzle(poolConn, { schema });
-        const sharedJobService = new MockJobService();
-        const makeConcurrentClassService = () => {
-          const mockSession = new MockCurrentSessionService();
-          mockSession.setAsAdmin();
-          const concurrentShiftService = new ShiftService({
-            db: poolDb,
-            currentSessionService: mockSession,
-            notificationEventService: new MockNotificationEventService(),
-            jobService: sharedJobService,
-          });
-          return new ClassService({
-            db: poolDb,
-            currentSessionService: mockSession,
-            userService: new UserService({
-              db: poolDb,
-              jobService: sharedJobService,
-            }),
-            volunteerService: new VolunteerService({ db: poolDb }),
-            termService: new TermService({
-              db: poolDb,
-              currentSessionService: mockSession,
-            }),
-            shiftService: concurrentShiftService,
-            imageService: new MockImageService(),
-          });
-        };
 
-        const outcomes = await Promise.all(
-          Array.from({ length: 5 }, () =>
-            makeConcurrentClassService().publishClass(classId),
-          ),
-        );
+      const updated = await classService.getClass(classId);
+      const updatedMon = updated.schedules.find(
+        (s) => s.id === monSchedule.id,
+      )!;
+      const updatedFri = updated.schedules.find(
+        (s) => s.id === friSchedule.id,
+      )!;
 
-        const publishedOutcomes = outcomes.filter(
-          (o) => o.status === "published",
-        );
-        const alreadyPublishedOutcomes = outcomes.filter(
-          (o) => o.status === "already_published",
-        );
+      expect(updatedMon.rule).toMatchObject({ type: "weekly", weekday: "MO" });
+      expect(updatedMon.durationMinutes).toBe(60);
+      expect(updatedMon.preferredVolunteerCount).toBe(4);
 
-        expect(publishedOutcomes).toHaveLength(1);
-        expect(publishedOutcomes[0]!.createdShiftCount).toBe(4);
-        expect(alreadyPublishedOutcomes).toHaveLength(4);
+      expect(updatedFri.rule).toMatchObject({ type: "weekly", weekday: "FR" });
+      expect(updatedFri.durationMinutes).toBe(120);
+      expect(updatedFri.preferredVolunteerCount).toBe(3);
+    });
 
-        const shifts = await scope.db
-          .select()
-          .from(shift)
-          .where(eq(shift.courseId, classId));
-        expect(shifts.map((s) => s.date).sort()).toEqual([
-          "2027-01-04",
-          "2027-01-11",
-          "2027-01-18",
-          "2027-01-25",
-        ]);
-        // 4 future shifts * 2 jobs (reminder + no-checkin) scheduled only once
-        expect(sharedJobService.calls).toHaveLength(8);
-      } finally {
-        await poolConn.end();
-      }
+    it("returns an empty array for getClasses([])", async () => {
+      await expect(classService.getClasses([])).resolves.toEqual([]);
     });
   });
 
-  describe("single-date schedule boundaries and blackouts", () => {
-    it("preserves a sole explicit date matching term startDate (2027-01-04)", async () => {
-      const termId = await termService.createTerm({
-        name: `Boundary Start Term ${randomUUID()}`,
-        startDate: "2027-01-04",
-        endDate: "2027-04-30",
-        holidays: [],
-      });
-      createdTermIds.push(termId);
+  describe("transactional image cleanup", () => {
+    it("preserves the previous image when later published-class recurrence validation fails", async () => {
+      const oldImageKey = `old-${randomUUID()}.webp`;
+      const newImageKey = `new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
 
-      const classId = await classService.createClass({
-        termId,
-        name: `Start Boundary Class ${randomUUID()}`,
-        lowerLevel: 1,
-        upperLevel: 2,
-        category: "literacy",
-        schedules: [
-          {
-            localStartTime: Temporal.PlainTime.from("10:00:00"),
-            localEndTime: Temporal.PlainTime.from("11:00:00"),
-            volunteerUserIds: [volunteerId],
-            preferredVolunteerCount: 1,
-            instructorUserIds: [instructorId],
-            rule: {
-              type: "single",
-              extraDates: ["2027-01-04"],
-            },
-          },
-        ],
-      });
-      createdClassIds.push(classId);
-
-      const result = await classService.publishClass(classId);
-      const shifts = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-
-      expect(result.createdShiftCount).toBe(1);
-      expect(shifts.map((s) => s.date)).toEqual(["2027-01-04"]);
-    });
-
-    it("preserves explicit start/end boundary dates while honoring term holidays", async () => {
-      const termId = await termService.createTerm({
-        name: `Boundary Blackout Term ${randomUUID()}`,
-        startDate: "2027-01-04",
-        endDate: "2027-04-30",
-        holidays: [{ startsOn: "2027-01-04", endsOn: "2027-01-04" }],
-      });
-      createdTermIds.push(termId);
-
-      const classId = await classService.createClass({
-        termId,
-        name: `Boundary Blackout Class ${randomUUID()}`,
-        lowerLevel: 1,
-        upperLevel: 2,
-        category: "literacy",
-        schedules: [
-          {
-            localStartTime: Temporal.PlainTime.from("10:00:00"),
-            localEndTime: Temporal.PlainTime.from("11:00:00"),
-            volunteerUserIds: [volunteerId],
-            preferredVolunteerCount: 1,
-            instructorUserIds: [instructorId],
-            rule: {
-              type: "single",
-              extraDates: ["2027-01-04", "2027-04-30"],
-            },
-          },
-        ],
-      });
-      createdClassIds.push(classId);
-
-      const result = await classService.publishClass(classId);
-      const shifts = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-
-      expect(result.createdShiftCount).toBe(1);
-      expect(shifts.map((s) => s.date)).toEqual(["2027-04-30"]);
-    });
-  });
-
-  describe("occurrence uniqueness and duplicate reconciliation", () => {
-    it("enforces Postgres unique constraint on (schedule_id, date) and keeps createShift idempotent", async () => {
-      const { classId } = await createTermAndClass({ publishTerm: true });
+      const { classId } = await createTermAndClass({ image: oldImageKey });
       await classService.publishClass(classId);
 
-      const [existingShift] = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      expect(existingShift).toBeDefined();
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
 
-      // Direct insert violating uq_shift_schedule_date must fail with Postgres 23505.
       await expect(
-        scope.db.insert(shift).values({
-          courseId: existingShift!.courseId,
-          scheduleId: existingShift!.scheduleId,
-          date: existingShift!.date,
-          startAt: existingShift!.startAt,
-          endAt: existingShift!.endAt,
+        classService.updateClass({
+          id: classId,
+          image: newImageKey,
+          addedSchedules: [
+            {
+              localStartTime: Temporal.PlainTime.from("12:00:00"),
+              localEndTime: Temporal.PlainTime.from("13:00:00"),
+              volunteerUserIds: [volunteerId],
+              preferredVolunteerCount: 1,
+              instructorUserIds: [instructorId],
+              rule: {
+                type: "single",
+                extraDates: ["2026-07-20"],
+              },
+            },
+          ],
+          updatedSchedules: [],
+          deletedSchedules: [],
         }),
-      ).rejects.toSatisfy((err: unknown) => {
-        const pgErr = err as { code?: string; cause?: { code?: string } };
-        return pgErr.code === "23505" || pgErr.cause?.code === "23505";
-      });
+      ).rejects.toThrow("Schedules recurrances can not be changed");
 
-      // ShiftService.createShift handles duplicate occurrence idempotently.
-      const shiftService = scope.resolve<IShiftService>("shiftService");
-      const returnedId = await shiftService.createShift({
-        scheduleId: existingShift!.scheduleId,
-        date: existingShift!.date,
-        startAt: existingShift!.startAt.toISOString(),
-        endAt: existingShift!.endAt.toISOString(),
-      });
-      expect(returnedId).toBe(existingShift!.id);
+      const updatedClass = await classService.getClass(classId);
+      expect(updatedClass.image).toBe(oldImageKey);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+      expect(mockJobService.calls).toHaveLength(0);
     });
 
-    it("reconciles pre-existing duplicate shifts without losing attendance, coverage, or notifications", async () => {
-      const volunteer2Id = randomUUID();
-      await scope.db.insert(user).values({
-        id: volunteer2Id,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol2-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-      createdUserIds.push(volunteer2Id);
-      await scope.db.insert(volunteer).values({ userId: volunteer2Id });
+    it("preserves the previous image when later schedule role validation fails and rolls back", async () => {
+      const oldImageKey = `old-${randomUUID()}.webp`;
+      const newImageKey = `new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
 
-      const { classId } = await createTermAndClass({ publishTerm: true });
-      await classService.publishClass(classId);
+      const { classId } = await createTermAndClass({ image: oldImageKey });
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
 
-      const [baseShift] = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      expect(baseShift).toBeDefined();
+      await expect(
+        classService.updateClass({
+          id: classId,
+          image: newImageKey,
+          addedSchedules: [
+            {
+              localStartTime: Temporal.PlainTime.from("12:00:00"),
+              localEndTime: Temporal.PlainTime.from("13:00:00"),
+              volunteerUserIds: [instructorId],
+              preferredVolunteerCount: 1,
+              instructorUserIds: [instructorId],
+              rule: {
+                type: "single",
+                extraDates: ["2026-07-20"],
+              },
+            },
+          ],
+          updatedSchedules: [],
+          deletedSchedules: [],
+        }),
+      ).rejects.toThrow("All assigned volunteers must have the volunteer role");
 
-      const dupShiftId1 = randomUUID();
-      const dupShiftId2 = randomUUID();
-      const notifId = randomUUID();
-      const migrationSql = readFileSync(
-        path.resolve(
-          process.cwd(),
-          "src/server/db/migrations/0011_add_unique_shift_occurrence.sql",
-        ),
-        "utf8",
-      );
-      const statements = migrationSql
-        .split("--> statement-breakpoint")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      try {
-        // Temporarily drop the unique index to simulate legacy duplicate shift rows.
-        await scope.db.execute(
-          sql`DROP INDEX IF EXISTS "uq_shift_schedule_date"`,
-        );
-
-        await scope.db.insert(shift).values([
-          {
-            id: dupShiftId1,
-            courseId: baseShift!.courseId,
-            scheduleId: baseShift!.scheduleId,
-            date: baseShift!.date,
-            startAt: baseShift!.startAt,
-            endAt: baseShift!.endAt,
-          },
-          {
-            id: dupShiftId2,
-            courseId: baseShift!.courseId,
-            scheduleId: baseShift!.scheduleId,
-            date: baseShift!.date,
-            startAt: baseShift!.startAt,
-            endAt: baseShift!.endAt,
-          },
-        ]);
-
-        // Attendance on both baseShift (volunteer 1) and dupShiftId1 (volunteer 1 + volunteer 2).
-        await scope.db.insert(shiftAttendance).values([
-          {
-            shiftId: baseShift!.id,
-            userId: volunteerId,
-            status: AttendanceStatus.present,
-            checkedInAt: new Date("2026-07-15T16:55:00Z"),
-          },
-          {
-            shiftId: dupShiftId1,
-            userId: volunteerId,
-            status: AttendanceStatus.late,
-            checkedInAt: new Date("2026-07-15T17:10:00Z"),
-          },
-          {
-            shiftId: dupShiftId1,
-            userId: volunteer2Id,
-            status: AttendanceStatus.present,
-            checkedInAt: new Date("2026-07-15T16:58:00Z"),
-          },
-        ]);
-
-        // Conflicting active coverage requests for volunteerId: open on baseShift, resolved on dupShiftId2.
-        await scope.db.insert(coverageRequest).values([
-          {
-            shiftId: baseShift!.id,
-            category: CoverageRequestCategory.other,
-            details: "Open request on base shift",
-            status: CoverageStatus.open,
-            requestingVolunteerUserId: volunteerId,
-          },
-          {
-            shiftId: dupShiftId2,
-            category: CoverageRequestCategory.other,
-            details: "Resolved request on duplicate shift",
-            status: CoverageStatus.resolved,
-            requestingVolunteerUserId: volunteerId,
-            coveredByVolunteerUserId: volunteer2Id,
-          },
-        ]);
-
-        // Shift-sourced notification pointing to dupShiftId2.
-        await scope.db.insert(notification).values({
-          id: notifId,
-          userId: volunteerId,
-          type: "shift.reminder",
-          title: "Reminder",
-          body: "Shift soon",
-          sourceType: "shift",
-          sourceId: dupShiftId2,
-        });
-
-        // Execute the exact migration statements.
-        for (const stmt of statements) {
-          await scope.db.execute(sql.raw(stmt));
-        }
-
-        const remainingShifts = await scope.db
-          .select()
-          .from(shift)
-          .where(eq(shift.scheduleId, baseShift!.scheduleId));
-        expect(remainingShifts).toHaveLength(1);
-        const survivingShiftId = remainingShifts[0]!.id;
-
-        const mergedAttendance = await scope.db
-          .select()
-          .from(shiftAttendance)
-          .where(eq(shiftAttendance.shiftId, survivingShiftId));
-        expect(mergedAttendance.map((a) => a.userId).sort()).toEqual(
-          [volunteerId, volunteer2Id].sort(),
-        );
-
-        const mergedCoverage = await scope.db
-          .select()
-          .from(coverageRequest)
-          .where(eq(coverageRequest.shiftId, survivingShiftId));
-        expect(mergedCoverage).toHaveLength(2);
-        expect(
-          mergedCoverage.filter((c) => c.status === CoverageStatus.resolved),
-        ).toHaveLength(1);
-        expect(
-          mergedCoverage.filter((c) => c.status === CoverageStatus.withdrawn),
-        ).toHaveLength(1);
-
-        const [repointedNotif] = await scope.db
-          .select()
-          .from(notification)
-          .where(eq(notification.id, notifId));
-        expect(repointedNotif?.sourceId).toBe(survivingShiftId);
-      } finally {
-        await scope.db.delete(notification).where(eq(notification.id, notifId));
-        await scope.db
-          .delete(shift)
-          .where(inArray(shift.id, [dupShiftId1, dupShiftId2]));
-        await scope.db.execute(
-          sql`CREATE UNIQUE INDEX IF NOT EXISTS "uq_shift_schedule_date" ON "shift" USING btree ("schedule_id","date")`,
-        );
-      }
+      const updatedClass = await classService.getClass(classId);
+      expect(updatedClass.image).toBe(oldImageKey);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+      expect(mockJobService.calls).toHaveLength(0);
     });
-  });
 
-  describe("bulk publication (publishAllClasses)", () => {
-    it("exposes per-class outcomes on partial failure and supports clean retry", async () => {
-      const { classId: classA } = await createTermAndClass({
-        publishTerm: true,
+    it("never schedules deletion for same-key, omitted, undefined, or initial-attach updates", async () => {
+      const imageKey = `keep-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(imageKey);
+
+      const { classId } = await createTermAndClass();
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
+      const startSpy = vi.spyOn(mockJobService, "start");
+
+      // Non-image update should not bootstrap jobService
+      await classService.updateClass({
+        id: classId,
+        name: "Name Only Update",
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
       });
-      const { classId: classB } = await createTermAndClass({
-        publishTerm: true,
+      expect(startSpy).not.toHaveBeenCalled();
+
+      // Attaching initial image (null -> key) should not schedule deletion
+      await classService.updateClass({
+        id: classId,
+        image: imageKey,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
       });
-      const { classId: classC } = await createTermAndClass({
-        publishTerm: true,
+
+      // Same-key and explicit undefined updates should not schedule deletion
+      await classService.updateClass({
+        id: classId,
+        name: "Renamed Class",
+        image: imageKey,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
+      });
+      await classService.updateClass({
+        id: classId,
+        image: undefined,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
       });
 
-      const originalPublish = classService.publishClass.bind(classService);
-      const publishSpy = vi
-        .spyOn(classService, "publishClass")
-        .mockImplementation(async (id: string) => {
-          if (id === classB) {
-            throw new Error("Simulated transient failure");
-          }
-          return originalPublish(id);
-        });
+      const updatedClass = await classService.getClass(classId);
+      expect(updatedClass.name).toBe("Renamed Class");
+      expect(updatedClass.image).toBe(imageKey);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(mockImageService.storedImages.has(imageKey)).toBe(true);
+      expect(mockJobService.calls).toHaveLength(0);
+    });
 
-      const firstBulk = await classService.publishAllClasses();
-      publishSpy.mockRestore();
+    it("enqueues transactional cleanup on replacement and null-clear, and deletes when job runs", async () => {
+      const oldImageKey = `old-${randomUUID()}.webp`;
+      const newImageKey = `new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
 
-      expect(firstBulk.total).toBe(3);
-      expect(firstBulk.publishedCount).toBe(2);
-      expect(firstBulk.alreadyPublishedCount).toBe(0);
-      expect(firstBulk.failedCount).toBe(1);
-      expect(firstBulk.results).toEqual(
-        expect.arrayContaining([
-          { classId: classA, status: "published", createdShiftCount: 1 },
-          {
-            classId: classB,
-            status: "failed",
-            error: "Simulated transient failure",
-          },
-          { classId: classC, status: "published", createdShiftCount: 1 },
-        ]),
-      );
+      const { classId } = await createTermAndClass({ image: oldImageKey });
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
 
-      // Healthy classes are published; failed class stays unpublished with 0 shifts.
-      expect((await classService.getClass(classA)).published).toBe(true);
-      expect((await classService.getClass(classB)).published).toBe(false);
-      expect((await classService.getClass(classC)).published).toBe(true);
-      expect(
-        await scope.db.select().from(shift).where(eq(shift.courseId, classB)),
-      ).toHaveLength(0);
+      await classService.updateClass({
+        id: classId,
+        image: newImageKey,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
+      });
 
-      // Retrying publishAllClasses publishes only the previously failed class.
-      const retryBulk = await classService.publishAllClasses();
-      expect(retryBulk.total).toBe(1);
-      expect(retryBulk.publishedCount).toBe(1);
-      expect(retryBulk.failedCount).toBe(0);
-      expect(retryBulk.results).toEqual([
-        { classId: classB, status: "published", createdShiftCount: 1 },
+      expect((await classService.getClass(classId)).image).toBe(newImageKey);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(mockJobService.calls).toEqual([
+        {
+          jobName: DELETE_IMAGE_JOB_NAME,
+          data: { imageKey: oldImageKey },
+          options: { transaction: expect.anything() },
+        },
       ]);
 
-      // All three classes have exactly 1 shift each.
-      for (const id of [classA, classB, classC]) {
-        const rows = await scope.db
-          .select()
-          .from(shift)
-          .where(eq(shift.courseId, id));
-        expect(rows).toHaveLength(1);
+      await deleteImageJob.handler(
+        { imageKey: oldImageKey },
+        { container: scope.container, cradle: scope.container.cradle },
+      );
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(false);
+      expect(mockImageService.storedImages.has(newImageKey)).toBe(true);
+
+      // Clearing to null schedules deletion of newImageKey
+      await classService.updateClass({
+        id: classId,
+        image: null,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
+      });
+      const [dbRow] = await scope.db
+        .select({ image: course.image })
+        .from(course)
+        .where(eq(course.id, classId));
+      expect(dbRow?.image).toBeNull();
+      expect(mockJobService.calls[1]).toEqual({
+        jobName: DELETE_IMAGE_JOB_NAME,
+        data: { imageKey: newImageKey },
+        options: { transaction: expect.anything() },
+      });
+
+      await deleteImageJob.handler(
+        { imageKey: newImageKey },
+        { container: scope.container, cradle: scope.container.cradle },
+      );
+      expect(mockImageService.storedImages.has(newImageKey)).toBe(false);
+    });
+
+    it("preserves exact object keys with leading or trailing whitespace during lookup and deletion", async () => {
+      const spacedImageKey = `spaced-${randomUUID()}.webp `;
+      mockImageService.simulateUpload(spacedImageKey);
+
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
+      await deleteImageJob.handler(
+        { imageKey: spacedImageKey },
+        { container: scope.container, cradle: scope.container.cradle },
+      );
+
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(spacedImageKey);
+      expect(mockImageService.storedImages.has(spacedImageKey)).toBe(false);
+    });
+
+    it("skips deletion in cleanup job when image key is still referenced by a class or user", async () => {
+      const courseImageKey = `shared-course-${randomUUID()}.webp`;
+      const userImageKey = `shared-user-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(courseImageKey);
+      mockImageService.simulateUpload(userImageKey);
+
+      await createTermAndClass({ image: courseImageKey });
+      await scope.db
+        .update(user)
+        .set({ image: userImageKey })
+        .where(eq(user.id, volunteerId));
+
+      const deleteSpy = vi.spyOn(mockImageService, "deleteImage");
+
+      await deleteImageJob.handler(
+        { imageKey: courseImageKey },
+        { container: scope.container, cradle: scope.container.cradle },
+      );
+      await deleteImageJob.handler(
+        { imageKey: userImageKey },
+        { container: scope.container, cradle: scope.container.cradle },
+      );
+
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(mockImageService.storedImages.has(courseImageKey)).toBe(true);
+      expect(mockImageService.storedImages.has(userImageKey)).toBe(true);
+    });
+
+    it("enqueues cleanup on deleteClass only when an image exists and rolls back on enqueue failure", async () => {
+      const imageKey = `deleted-class-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(imageKey);
+
+      const { classId: classWithImage } = await createTermAndClass({
+        image: imageKey,
+      });
+      const { classId: classWithoutImage } = await createTermAndClass();
+
+      await classService.deleteClass(classWithoutImage);
+      createdClassIds = createdClassIds.filter(
+        (id) => id !== classWithoutImage,
+      );
+      expect(mockJobService.calls).toHaveLength(0);
+
+      // Failed enqueue rolls back the deletion
+      vi.spyOn(mockJobService, "run").mockRejectedValueOnce(
+        new Error("pg-boss enqueue failed"),
+      );
+      await expect(classService.deleteClass(classWithImage)).rejects.toThrow(
+        "pg-boss enqueue failed",
+      );
+      expect((await classService.getClass(classWithImage)).image).toBe(
+        imageKey,
+      );
+
+      await classService.deleteClass(classWithImage);
+      createdClassIds = createdClassIds.filter((id) => id !== classWithImage);
+      expect(mockJobService.calls).toEqual([
+        {
+          jobName: DELETE_IMAGE_JOB_NAME,
+          data: { imageKey },
+          options: { transaction: expect.anything() },
+        },
+      ]);
+    });
+
+    it("rolls back updateClass if transactional cleanup enqueue fails", async () => {
+      const oldImageKey = `enqueue-fail-old-${randomUUID()}.webp`;
+      const newImageKey = `enqueue-fail-new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
+
+      const { classId } = await createTermAndClass({ image: oldImageKey });
+      vi.spyOn(mockJobService, "run").mockRejectedValueOnce(
+        new Error("pg-boss enqueue failed"),
+      );
+
+      await expect(
+        classService.updateClass({
+          id: classId,
+          image: newImageKey,
+          addedSchedules: [],
+          updatedSchedules: [],
+          deletedSchedules: [],
+        }),
+      ).rejects.toThrow("pg-boss enqueue failed");
+
+      expect((await classService.getClass(classId)).image).toBe(oldImageKey);
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+    });
+
+    it("propagates storage failures from the retryable job and recovers on retry", async () => {
+      const oldImageKey = `retry-old-${randomUUID()}.webp`;
+      const newImageKey = `retry-new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
+
+      const { classId } = await createTermAndClass({ image: oldImageKey });
+      await classService.updateClass({
+        id: classId,
+        image: newImageKey,
+        addedSchedules: [],
+        updatedSchedules: [],
+        deletedSchedules: [],
+      });
+
+      const registeredJob = jobsByName.get(DELETE_IMAGE_JOB_NAME);
+      expect(registeredJob?.retryOpts?.retryLimit).toBeGreaterThan(0);
+      expect(registeredJob?.retryOpts?.retryBackoff).toBe(true);
+
+      const deleteSpy = vi
+        .spyOn(mockImageService, "deleteImage")
+        .mockRejectedValueOnce(new Error("MinIO temporarily unavailable"));
+
+      await expect(
+        deleteImageJob.handler(
+          { imageKey: oldImageKey },
+          { container: scope.container, cradle: scope.container.cradle },
+        ),
+      ).rejects.toThrow("MinIO temporarily unavailable");
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+
+      await expect(
+        deleteImageJob.handler(
+          { imageKey: oldImageKey },
+          { container: scope.container, cradle: scope.container.cradle },
+        ),
+      ).resolves.toBeUndefined();
+      expect(deleteSpy).toHaveBeenCalledTimes(2);
+      expect(mockImageService.storedImages.has(oldImageKey)).toBe(false);
+      expect(mockImageService.storedImages.has(newImageKey)).toBe(true);
+    });
+
+    it("executes superseded image deletion end-to-end through real pg-boss after commit and suppresses on rollback", async () => {
+      const e2eScope = scope.container.createScope();
+      const realJobService = new JobService({
+        container: e2eScope,
+        env: { ...env, NODE_ENV: "development" as const },
+      });
+      e2eScope.register({
+        jobService: asValue<IJobService>(realJobService),
+      });
+      const realClassService = e2eScope.resolve<IClassService>("classService");
+
+      const oldImageKey = `e2e-old-${randomUUID()}.webp`;
+      const newImageKey = `e2e-new-${randomUUID()}.webp`;
+      mockImageService.simulateUpload(oldImageKey);
+      mockImageService.simulateUpload(newImageKey);
+
+      try {
+        await realJobService.start();
+        const { classId } = await createTermAndClass({ image: oldImageKey });
+
+        // Validation failure rolls back both DB and any cleanup job
+        await expect(
+          realClassService.updateClass({
+            id: classId,
+            image: newImageKey,
+            addedSchedules: [
+              {
+                localStartTime: Temporal.PlainTime.from("12:00:00"),
+                localEndTime: Temporal.PlainTime.from("13:00:00"),
+                volunteerUserIds: [instructorId],
+                preferredVolunteerCount: 1,
+                instructorUserIds: [instructorId],
+                rule: { type: "single", extraDates: ["2026-07-20"] },
+              },
+            ],
+            updatedSchedules: [],
+            deletedSchedules: [],
+          }),
+        ).rejects.toThrow(
+          "All assigned volunteers must have the volunteer role",
+        );
+
+        const [pendingAfterRollback] = await scope.db.execute<{
+          count: number;
+        }>(
+          sql`SELECT count(*)::int AS count FROM pgboss.job WHERE name = ${DELETE_IMAGE_JOB_NAME} AND data->>'imageKey' = ${oldImageKey}`,
+        );
+        expect(pendingAfterRollback?.count).toBe(0);
+        expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+
+        // Enqueueing inside a transaction that then aborts rolls back the inserted pg-boss job
+        await expect(
+          scope.db.transaction(async (tx) => {
+            await realJobService.run(
+              DELETE_IMAGE_JOB_NAME,
+              { imageKey: oldImageKey },
+              { transaction: tx },
+            );
+            throw new Error("abort after enqueue");
+          }),
+        ).rejects.toThrow("abort after enqueue");
+
+        const [pendingAfterAbortedEnqueue] = await scope.db.execute<{
+          count: number;
+        }>(
+          sql`SELECT count(*)::int AS count FROM pgboss.job WHERE name = ${DELETE_IMAGE_JOB_NAME} AND data->>'imageKey' = ${oldImageKey}`,
+        );
+        expect(pendingAfterAbortedEnqueue?.count).toBe(0);
+        expect(mockImageService.storedImages.has(oldImageKey)).toBe(true);
+
+        // Committed replacement delivers job to pg-boss worker and deletes oldImageKey
+        await realClassService.updateClass({
+          id: classId,
+          image: newImageKey,
+          addedSchedules: [],
+          updatedSchedules: [],
+          deletedSchedules: [],
+        });
+
+        const deadline = Date.now() + 10_000;
+        while (
+          mockImageService.storedImages.has(oldImageKey) &&
+          Date.now() < deadline
+        ) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+
+        expect(mockImageService.storedImages.has(oldImageKey)).toBe(false);
+        expect(mockImageService.storedImages.has(newImageKey)).toBe(true);
+      } finally {
+        await realJobService.stop().catch(() => undefined);
+        await e2eScope.dispose().catch(() => undefined);
+        await scope.db.execute(sql`DROP SCHEMA IF EXISTS pgboss CASCADE`);
       }
     });
   });

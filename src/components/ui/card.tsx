@@ -7,7 +7,12 @@ import { cn } from "@/lib/utils";
 const cardVariants = cva(
   "flex flex-col gap-6 rounded-xl border bg-card text-card-foreground shadow-sm",
   {
-    variants: { size: { default: "py-6", sm: "py-4" } },
+    variants: {
+      size: { default: "py-6", sm: "py-4" },
+      interactive: {
+        true: "has-[button[data-overlay]:hover]:bg-secondary/90 has-[button[data-overlay]:focus-visible]:ring-2 has-[button[data-overlay]:focus-visible]:ring-ring/50",
+      },
+    },
     defaultVariants: { size: "default" },
   },
 );
@@ -15,6 +20,7 @@ const cardVariants = cva(
 function Card({
   className,
   size = "default",
+  interactive,
   asChild = false,
   children,
   render,
@@ -25,7 +31,7 @@ function Card({
   const defaultProps = {
     "data-slot": "card",
     "data-size": size,
-    className: cn("group/card", cardVariants({ size }), className),
+    className: cn("group/card", cardVariants({ size, interactive }), className),
     children: asChild ? undefined : children,
   };
 
@@ -42,7 +48,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6 group-data-[size=sm]/card:px-4 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6 group-data-[size=sm]/card:[.border-b]:pb-4",
+        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1 px-6 group-data-[size=sm]/card:px-4 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6 group-data-[size=sm]/card:[.border-b]:pb-4",
         className,
       )}
       {...props}
@@ -54,7 +60,10 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("leading-none font-semibold", className)}
+      className={cn(
+        "font-display text-base font-semibold leading-snug tracking-tight",
+        className,
+      )}
       {...props}
     />
   );

@@ -1,75 +1,142 @@
 "use client";
 
-import { AlertDialog } from "@/components/primitives/alert-dialog";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldSeparator,
+  FieldTitle,
+} from "@/components/ui/field";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import { WithPermission } from "@/components/utils/with-permission";
 import { clientApi } from "@/trpc/client";
-import { useTermForm } from "../term-form-provider";
 import { useModal } from "@ebay/nice-modal-react";
 import { Trash2 } from "lucide-react";
 import type { Term } from "@/models/term";
+import { getMutationKey } from "@trpc/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { refreshTermQueries, useTermForm } from "../term-form-provider";
 
 export function TermDangerZone({
   termId,
   termData,
+  onDeleted,
 }: {
   termId: string;
   termData: Term;
+  onDeleted?: () => Promise<unknown>;
 }) {
   const modal = useModal();
   const apiUtils = clientApi.useUtils();
+  const queryClient = useQueryClient();
 
   const { mutate: deleteTerm, isPending: isDeleting } =
     clientApi.term.delete.useMutation({
       onSuccess: async () => {
-        await apiUtils.term.all.invalidate();
-        await modal.hide();
+        // Unmount first: a still-mounted dialog would refetch the deleted
+        // term and fail with "not found".
+        modal.remove();
+        toast.success("Term deleted.");
+        // Its classes are gone too; let the page close any open class first
+        // so the refresh doesn't refetch it and report "not found".
+        await onDeleted?.();
+        await refreshTermQueries(apiUtils, queryClient);
       },
     });
+  const { submitting } = useTermForm();
+  const isUnpublishing =
+    useIsMutating({ mutationKey: getMutationKey(clientApi.term.unpublish) }) >
+    0;
+
+  const [confirming, setConfirming] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<"cancel" | "delete" | null>(null);
+
+  // Move focus to Cancel when entering confirmation so double-Enter never
+  // deletes by accident, and return to Delete on cancel.
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+    if (target === "cancel") cancelRef.current?.focus();
+    else deleteRef.current?.focus();
+  }, [confirming]);
 
   return (
     <WithPermission permissions={{ permission: { terms: ["delete"] } }}>
-      <Accordion type="single" collapsible className="-mt-4">
+      {/* Owns its divider so it disappears with the row when hidden. */}
+      <FieldSeparator />
+      {/* Collapsed by default so delete is never one stray click away. */}
+      <Accordion
+        type="single"
+        collapsible
+        onValueChange={(value) => {
+          if (!value) setConfirming(false);
+        }}
+      >
         <AccordionItem value="danger-zone">
-          <AccordionTrigger className="text-muted-foreground hover:no-underline">
-            Danger Zone
-          </AccordionTrigger>
+          <AccordionTrigger variant="muted">Danger zone</AccordionTrigger>
           <AccordionContent>
-            <Alert
-              variant="destructive"
-              className="flex items-center justify-between"
-            >
-              <div>
-                <AlertTitle>Delete this term</AlertTitle>
-                <AlertDescription className="text-xs text-muted-foreground">
-                  This action cannot be undone.
-                </AlertDescription>
-              </div>
-              <AlertDialog
-                alertTitle="Delete this term?"
-                alertDescription={`This will permanently delete "${termData.name}" and all associated classes, schedules, and shifts. This action cannot be undone.`}
-                alertActionContent="Delete"
-                alertActionProps={{ variant: "destructive" }}
-                alertActionAsOverride={false}
-                onAccept={() => deleteTerm({ termId })}
-              >
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  pending={isDeleting}
-                  startIcon={<Trash2 />}
-                >
-                  Delete
-                </Button>
-              </AlertDialog>
-            </Alert>
+            <div className="pt-5">
+              <Field orientation="horizontal">
+                <FieldContent className="flex-1">
+                  <FieldTitle>Delete term</FieldTitle>
+                  <FieldDescription>
+                    Deletes &ldquo;{termData.name}&rdquo; and all of its
+                    classes, schedules, and shifts. This can&apos;t be undone.
+                  </FieldDescription>
+                </FieldContent>
+                {confirming ? (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      pending={isDeleting}
+                      disabled={submitting || isUnpublishing}
+                      onClick={() => deleteTerm({ termId })}
+                    >
+                      Confirm delete
+                    </Button>
+                    <Button
+                      ref={cancelRef}
+                      variant="ghost"
+                      size="sm"
+                      disabled={isDeleting}
+                      onClick={() => {
+                        pendingFocusRef.current = "delete";
+                        setConfirming(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    ref={deleteRef}
+                    variant="destructive-outline"
+                    size="sm"
+                    disabled={submitting || isUnpublishing}
+                    onClick={() => {
+                      pendingFocusRef.current = "cancel";
+                      setConfirming(true);
+                    }}
+                  >
+                    <Trash2 />
+                    Delete
+                  </Button>
+                )}
+              </Field>
+            </div>
           </AccordionContent>
         </AccordionItem>
       </Accordion>

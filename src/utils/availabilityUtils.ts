@@ -148,9 +148,11 @@ export function formatAvailabilityByDay(
 
     if (ranges.length > 0) {
       hasAnyAvailability = true;
-      dayStrings.push(`${dayLabels[day] ?? `Day ${day + 1}` } ${ranges.join("; ")}`);
+      dayStrings.push(
+        `${dayLabels[day] ?? `Day ${day + 1}`} ${ranges.join("; ")}`,
+      );
     } else {
-      dayStrings.push(`${dayLabels[day] ?? `Day ${day + 1}` } None`);
+      dayStrings.push(`${dayLabels[day] ?? `Day ${day + 1}`} None`);
     }
   }
 

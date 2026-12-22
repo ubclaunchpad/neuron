@@ -1,121 +1,91 @@
 "use client";
 
-import { ListLoadingState, ListStateWrapper } from "@/components/members/list";
-import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
+import { CalendarView } from "@/components/fullcalendar";
+import { useScheduleListScroll } from "@/components/schedule/hooks/use-schedule-list-scroll";
+import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
+import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
-import { TypographyTitle } from "@/components/ui/typography";
-import { cn } from "@/lib/utils";
-import type { ListShift } from "@/models/shift";
-import {
-  compareAsc,
-  endOfMonth,
-  format,
-  isSameMonth,
-  isToday,
-  startOfMonth,
-} from "date-fns";
-import { useMemo } from "react";
-import { useSchedulePage } from "../../../components/schedule/schedule-page-context";
-import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
+import {
+  DayGroupedList,
+  type DayGroup,
+} from "@/components/ui/day-grouped-list";
+import { Temporal } from "@/lib/temporal";
+import type { ListShift } from "@/models/shift";
+import type { PluginInput } from "@fullcalendar/react";
+import { useMemo } from "react";
 
-type StatusFilter = "all" | "mine" | "requested" | "needs";
-
-type DayGroup = { date: Date; shifts: ListShift[] };
-
-function toDate(value: Date | string) {
-  return value instanceof Date ? value : new Date(value);
-}
-
-function groupByDay(shifts: ListShift[]): DayGroup[] {
-  const groups = new Map<string, DayGroup>();
+function groupByDay(shifts: ListShift[]): DayGroup<ListShift>[] {
+  const tz = Temporal.Now.timeZoneId();
+  const groups = new Map<
+    string,
+    { date: Temporal.PlainDate; items: ListShift[] }
+  >();
 
   shifts.forEach((shift) => {
-    const start = toDate(shift.startAt);
-    const key = format(start, "yyyy-MM-dd");
-    const group = groups.get(key) ?? { date: start, shifts: [] };
-    group.shifts.push(shift);
+    const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
+    const key = start.toString();
+    const group = groups.get(key) ?? { date: start, items: [] };
+    group.items.push(shift);
     groups.set(key, group);
   });
 
-  return Array.from(groups.values()).sort((a, b) => compareAsc(a.date, b.date));
+  return Array.from(groups.values()).sort((a, b) =>
+    Temporal.PlainDate.compare(a.date, b.date),
+  );
 }
 
-export function ScheduleListView({ className }: { className?: string }) {
-  const statusFilter: StatusFilter = "all";
-  const { selectedDate } = useSchedulePage();
+export function ScheduleListView() {
+  const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
+  const { syncCalendarDate } = useScheduleNavigation();
 
-  const rangeStart = useMemo(() => startOfMonth(selectedDate), [selectedDate]);
-  const rangeEnd = useMemo(() => endOfMonth(rangeStart), [rangeStart]);
-
-  const { shifts: rawShifts, query } = useShiftRange({
-    start: rangeStart,
-    end: rangeEnd,
-    enabled: true,
-  });
-
-  const filteredShifts = useMemo(() => {
-    return [...rawShifts].sort((a, b) =>
-      compareAsc(toDate(a.startAt), toDate(b.startAt)),
-    );
-  }, [rawShifts, statusFilter]);
-
-  const monthShifts = useMemo(
-    () =>
-      filteredShifts.filter((shift) =>
-        isSameMonth(toDate(shift.startAt), rangeStart),
-      ),
-    [filteredShifts, rangeStart],
+  const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
+  const dates = useMemo(
+    () => dayGroups.map((group) => group.date),
+    [dayGroups],
   );
-
-  const dayGroups = useMemo(() => groupByDay(monthShifts), [monthShifts]);
+  const rootRef = useScheduleListScroll(dates);
 
   return (
-    <div className="w-full px-10">
-      <div className={cn("mx-auto max-w-3xl py-4", className)}>
-        <div className="space-y-4 pb-18">
-          {query.isLoading && (
-            <SkeletonListGroup
-              containerClassName="space-y-3"
-              titleContainerClassName="pt-3 pb-2"
-              titleClassName="h-6 w-31"
-              itemContainerClassName="flex flex-col gap-3 px-5"
-              itemRenderer={() => <ShiftItemSkeleton />}
+    <div ref={rootRef} className="w-full px-(--page-gutter)">
+      <div className="mx-auto max-w-3xl pt-4 pb-22">
+        <DayGroupedList
+          groups={dayGroups}
+          isLoading={isLoadingShifts}
+          renderSkeleton={() => <ShiftItemSkeleton />}
+          emptyMessage="No shifts found."
+          getSectionProps={(date) => ({
+            "data-schedule-date": date.toString(),
+          })}
+          renderItem={(shift) => (
+            <ShiftItem
+              key={shift.id}
+              shift={shift}
+              onOpen={(shiftId) => {
+                openAsideFor(shiftId);
+                syncCalendarDate(
+                  shift.startAt
+                    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+                    .toPlainDate(),
+                  { history: "replace", scroll: false },
+                );
+              }}
             />
           )}
-
-          {!query.isLoading && dayGroups.length === 0 && (
-            <ListStateWrapper>No shifts found.</ListStateWrapper>
-          )}
-
-          {dayGroups.map((group) => {
-            const groupIsToday = isToday(group.date);
-            return (
-              <section key={group.date.toISOString()} className="space-y-3">
-                <div className="pt-3 pb-2">
-                  <TypographyTitle
-                    className={cn("text-md", groupIsToday && "text-primary")}
-                  >
-                    {format(group.date, "EEE d")}
-                    {groupIsToday && " | Today"}
-                  </TypographyTitle>
-                </div>
-                <div className="flex flex-col gap-3 px-5">
-                  {group.shifts.map((shift) => (
-                    <ShiftItem key={shift.id} shift={shift} />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-
-          {!query.isLoading && dayGroups.length > 0 && (
-            <ListStateWrapper>No more results</ListStateWrapper>
-          )}
-        </div>
+        />
       </div>
     </div>
   );
 }
 
-export default ScheduleListView;
+export const scheduleListPlugin: PluginInput = {
+  name: "schedule-list",
+  views: {
+    [CalendarView.List]: {
+      duration: { months: 1 },
+      className:
+        "flex-1 min-h-0 h-full overflow-y-auto [scrollbar-gutter:stable_both-edges]",
+      content: () => <ScheduleListView />,
+    },
+  },
+};

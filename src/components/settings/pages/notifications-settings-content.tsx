@@ -75,7 +75,7 @@ export function NotificationsSettingsContent() {
           receive in-app notifications.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4">
+      <CardContent>
         <div className="divide-y">
           {emailPrefs.map((pref) => {
             const key = `${pref.type}:${pref.channel}`;

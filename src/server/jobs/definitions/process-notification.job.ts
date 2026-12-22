@@ -20,12 +20,8 @@ export const processNotificationJob: RegisteredJob<ProcessNotificationPayload> =
     },
     handler: async (payload, { cradle }) => {
       await cradle.notificationService.processNotification({
-        type: payload.type,
-        audience: payload.audience,
-        context: payload.context,
-        actorId: payload.actorId,
-        idempotencyKey: payload.idempotencyKey,
-        excludeUserIds: payload.excludeUserIds,
+        ...payload,
+        validateDelivery: true,
       });
     },
   };

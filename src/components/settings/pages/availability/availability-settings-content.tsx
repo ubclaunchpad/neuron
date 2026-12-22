@@ -17,17 +17,15 @@ const EMPTY_AVAILABILITY = "0".repeat(AVAILABILITY_SLOTS);
 
 export function AvailabilitySettingsContent() {
   const { user } = useAuth();
-  
+
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  const { data: volunteer } = clientApi.volunteer.byId.useQuery(
-    { userId: user!.id },
-    { enabled: !!user },
-  );
+  const { data: volunteer } = clientApi.volunteer.me.useQuery(undefined, {
+    enabled: !!user,
+  });
 
-  const { onSubmit, isPending } = useAvailabilitySubmit(
-    user?.id ?? "",
-    () => setHasUnsavedChanges(false),
+  const { onSubmit, isPending } = useAvailabilitySubmit(() =>
+    setHasUnsavedChanges(false),
   );
 
   if (!user || !volunteer) {
@@ -45,7 +43,9 @@ export function AvailabilitySettingsContent() {
   };
 
   return (
-    <WithPermission permissions={{ permission: { "volunteer-profile": ["update"] } }}>
+    <WithPermission
+      permissions={{ permission: { "volunteer-profile": ["update"] } }}
+    >
       <AvailabilityFormProvider initial={initial} onSubmit={onSubmit}>
         <AvailabilitySection
           isPending={isPending}

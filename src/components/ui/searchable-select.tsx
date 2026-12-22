@@ -1,5 +1,6 @@
 import { ChevronDownIcon } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import type React from "react";
+import { useMemo, useState } from "react";
 import { Button } from "./button";
 import {
   Command,
@@ -106,10 +107,10 @@ export function SearchableSelect<
           disabled={disabled}
           aria-invalid={ariaInvalidBool}
           aria-labelledby={id}
-          className="justify-between"
+          className="justify-between text-base sm:text-sm"
         >
           {selectedItem ? selectedItem.label : placeholder}
-          <ChevronDownIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          <ChevronDownIcon className="opacity-50" />
         </Button>
       </PopoverTrigger>
 

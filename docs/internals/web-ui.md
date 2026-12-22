@@ -100,3 +100,24 @@ and Neuron has no compiler coverage test.
 [VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
 uses `"use no memo"` with an explained `incompatible-library` suppression
 because TanStack Virtual's mutable methods must be read on each render.
+
+## Responsive lists and actions
+
+[ScheduleItemRow](../../src/components/ui/schedule-item-row.tsx) uses its own
+container width to stack time and content in narrow cards, including dashboard
+columns and space left beside an open aside. Keep action groups outside the row's
+open-details overlay so keyboard and pointer actions stay independent.
+[DayGroupedList](../../src/components/ui/day-grouped-list.tsx) relies on its
+page's gutter; do not add a second inset around its rows.
+
+[Button](../../src/components/ui/button.tsx) and
+[Toggle](../../src/components/ui/toggle.tsx) own minimum touch target sizing for
+coarse pointers. Prefer these shared sizes over feature-specific mobile rules.
+[Table](../../src/components/ui/table.tsx) owns a focusable horizontal scroll
+region for tables wider than their container.
+
+Dashboard check-in composes the same
+[check-in action](../../src/components/schedule/check-in-button.tsx) and
+[attendance guidance](../../src/components/schedule/detail-status.ts) as schedule
+details. Keep eligibility, mutations and cross-view refreshes in their existing
+owners when changing this presentation.

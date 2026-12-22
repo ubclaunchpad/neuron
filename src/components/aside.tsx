@@ -17,7 +17,7 @@ const AsideContext = React.createContext<{
   setIsScrolled: (value: boolean) => void;
 } | null>(null);
 
-export function AsideContainer({
+export function Aside({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
@@ -80,7 +80,7 @@ export function isUnavailable(code?: string) {
   return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
 }
 
-function AsideErrorContent({ onRetry }: { onRetry?: () => void }) {
+export function AsideError({ onRetry }: { onRetry?: () => void }) {
   return (
     <div
       role="status"
@@ -104,26 +104,10 @@ function AsideErrorContent({ onRetry }: { onRetry?: () => void }) {
 }
 
 export function AsideHeader({
-  status,
-  tools,
-  summary,
-  nav,
-  children,
-  hideClose,
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  /** A status badge, shown at the leading edge of the toolbar. */
-  status?: React.ReactNode;
-  tools?: React.ReactNode;
-  summary?: React.ReactNode;
-  /** Previous/next controls, shown beside the close button. */
-  nav?: React.ReactNode;
-  hideClose?: boolean;
-}) {
+}: React.ComponentProps<"div">) {
   const isScrolled = React.useContext(AsideContext)?.isScrolled ?? false;
-  const showToolbar = !hideClose || [status, nav, tools].some(Boolean);
-
   return (
     <div
       data-slot="aside-header"
@@ -134,39 +118,88 @@ export function AsideHeader({
         className,
       )}
       {...props}
-    >
-      {showToolbar && (
-        <div
-          data-slot="aside-toolbar"
-          className="flex min-h-8 shrink-0 flex-wrap items-center gap-2"
-        >
-          {status}
-          <div className="-mr-2 ml-auto flex items-center gap-0.5">
-            {/* Tools and nav may render nothing for this viewer; the divider
-                belongs to their group so it disappears with them. */}
-            <div className="hidden items-center gap-0.5 has-[button,a,[role=button]]:flex">
-              {tools}
-              {nav}
-              {!hideClose && (
-                <span aria-hidden className="mx-1.5 h-4 w-px bg-border" />
-              )}
-            </div>
-            {!hideClose && <AsideClose />}
-          </div>
-        </div>
+    />
+  );
+}
+
+export function AsideControls({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-toolbar"
+      className={cn(
+        "flex min-h-8 shrink-0 flex-wrap items-center gap-2",
+        className,
       )}
-      <div data-slot="aside-heading" className="flex shrink-0 flex-col gap-1">
-        {children}
-      </div>
-      {summary}
-      <div
-        aria-hidden
-        className={cn(
-          "mt-1 h-px shrink-0 bg-border transition-[margin] duration-200",
-          isScrolled && "-mx-6",
-        )}
-      />
+      {...props}
+    />
+  );
+}
+
+export function AsideActions({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-actions"
+      className={cn("-mr-2 ml-auto flex items-center gap-0.5", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideControlGroup({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-control-group"
+      className={cn(
+        "hidden items-center gap-0.5 has-[button,a,[role=button]]:flex",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span aria-hidden className="mx-1.5 h-4 w-px bg-border" />
     </div>
+  );
+}
+
+export function AsideHeading({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-heading"
+      className={cn("flex shrink-0 flex-col gap-1", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideDivider({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  const isScrolled = React.useContext(AsideContext)?.isScrolled ?? false;
+  return (
+    <div
+      aria-hidden
+      data-slot="aside-divider"
+      className={cn(
+        "mt-1 h-px shrink-0 bg-border transition-[margin] duration-200",
+        isScrolled && "-mx-6",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -199,7 +232,7 @@ export function AsideDescription({
   );
 }
 
-function AsideClose() {
+export function AsideClose() {
   return (
     <DetailPanelClose
       render={<Button variant="ghost-muted" size="icon-sm" />}
@@ -237,41 +270,84 @@ export function AsideBody({
   );
 }
 
-/** A body section: a quiet heading, then its content. */
 export function AsideSection({
-  title,
-  count,
-  trailing,
   className,
-  children,
   ...props
-}: Omit<React.HTMLAttributes<HTMLElement>, "title"> & {
-  title?: React.ReactNode;
-  count?: number;
-  /** A small control aligned with the heading, such as Share. */
-  trailing?: React.ReactNode;
-}) {
+}: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="aside-section"
       className={cn("flex flex-col gap-2", className)}
       {...props}
-    >
-      {title && (
-        <div className="flex items-center gap-2">
-          <h3 className="font-display font-semibold text-muted-foreground">
-            {title}
-          </h3>
-          {!!count && (
-            <span className="text-muted-foreground tabular-nums">{count}</span>
-          )}
-          {trailing && (
-            <div className="ml-auto flex items-center">{trailing}</div>
-          )}
-        </div>
+    />
+  );
+}
+
+export function AsideSectionHeader({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-header"
+      className={cn("flex items-center gap-2", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionTitle({
+  className,
+  ...props
+}: React.ComponentProps<"h3">) {
+  return (
+    <h3
+      data-slot="aside-section-title"
+      className={cn(
+        "font-display font-semibold text-muted-foreground",
+        className,
       )}
-      <div className="flex flex-col gap-3">{children}</div>
-    </section>
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionCount({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="aside-section-count"
+      className={cn("text-muted-foreground tabular-nums", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionActions({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-actions"
+      className={cn("ml-auto flex items-center", className)}
+      {...props}
+    />
+  );
+}
+
+export function AsideSectionContent({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="aside-section-content"
+      className={cn("flex flex-col gap-3", className)}
+      {...props}
+    />
   );
 }
 
@@ -413,77 +489,55 @@ export function AsideClampedText({
   );
 }
 
-/** Header and navigation keep their DOM identity while only record content changes. */
-export function AsidePanel({
-  loading = false,
-  error = false,
-  onRetry,
-  contentKey,
-  heading,
-  children,
-  tools,
-  summary,
-  status,
-  nav,
-}: Pick<
-  React.ComponentProps<typeof AsideHeader>,
-  "tools" | "summary" | "status" | "nav"
-> & {
-  loading?: boolean;
-  error?: boolean;
-  onRetry?: () => void;
-  contentKey?: string | null;
-  heading?: React.ReactNode;
-  children?: React.ReactNode;
-}) {
+export function AsideSkeletonStatus() {
+  return <Skeleton className="h-5 w-20" />;
+}
+
+export function AsideSkeletonHeading() {
   return (
-    <AsideContainer aria-busy={loading || undefined}>
-      <AsideHeader
-        nav={nav}
-        tools={
-          !loading &&
-          !error && <React.Fragment key={contentKey}>{tools}</React.Fragment>
-        }
-        summary={
-          !loading &&
-          !error && <React.Fragment key={contentKey}>{summary}</React.Fragment>
-        }
-        status={loading ? <Skeleton className="h-5 w-20" /> : !error && status}
-      >
-        {loading ? (
-          <>
-            <Skeleton className="h-7 w-3/5" />
-            <Skeleton className="h-5 w-1/3" />
-          </>
-        ) : (
-          !error && <React.Fragment key={contentKey}>{heading}</React.Fragment>
-        )}
-      </AsideHeader>
-      <AsideBody key={contentKey}>
-        {error ? (
-          <AsideErrorContent onRetry={onRetry} />
-        ) : loading ? (
-          <>
-            {[3, 2].map((rows, section) => (
-              <div key={section} className="flex flex-col gap-3" aria-hidden>
-                <Skeleton className="h-4 w-16" />
-                {Array.from({ length: rows }, (_, i) => (
-                  <div key={i} className="flex items-center gap-4">
-                    <Skeleton className="h-4 w-30 shrink-0" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </>
-        ) : (
-          children
-        )}
-      </AsideBody>
-    </AsideContainer>
+    <>
+      <Skeleton className="h-7 w-3/5" />
+      <Skeleton className="h-5 w-1/3" />
+    </>
+  );
+}
+
+export function AsideSkeletonBody() {
+  return (
+    <>
+      {[3, 2].map((rows, section) => (
+        <div key={section} className="flex flex-col gap-3" aria-hidden>
+          <Skeleton className="h-4 w-16" />
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex items-center gap-4">
+              <Skeleton className="h-4 w-30 shrink-0" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
   );
 }
 
 export function SkeletonAside() {
-  return <AsidePanel loading />;
+  return (
+    <Aside aria-busy>
+      <AsideHeader>
+        <AsideControls>
+          <AsideSkeletonStatus />
+          <AsideActions>
+            <AsideClose />
+          </AsideActions>
+        </AsideControls>
+        <AsideHeading>
+          <AsideSkeletonHeading />
+        </AsideHeading>
+        <AsideDivider />
+      </AsideHeader>
+      <AsideBody>
+        <AsideSkeletonBody />
+      </AsideBody>
+    </Aside>
+  );
 }

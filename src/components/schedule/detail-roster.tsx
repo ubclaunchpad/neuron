@@ -12,6 +12,11 @@ import {
   AsideTitle,
   AsideDescription,
   AsideSection,
+  AsideSectionHeader,
+  AsideSectionTitle,
+  AsideSectionCount,
+  AsideSectionActions,
+  AsideSectionContent,
   AsideFacts,
   AsideFact,
 } from "@/components/aside";
@@ -175,50 +180,65 @@ export function ShiftRoster({
   );
   return (
     <div className="flex flex-col gap-5">
-      <AsideSection title="Instructors" count={instructors.length}>
-        <UserList
-          users={instructors.map(item)}
-          emptyLabel="No instructors assigned"
-        />
-      </AsideSection>
-      <AsideSection
-        title="Volunteers"
-        count={current.length + (replacement ? 1 : 0)}
-        trailing={control}
-      >
-        {replacement && (
-          <ReplacementRoster
-            cover={item(replacement.cover)}
-            original={item(replacement.original)}
+      <AsideSection>
+        <AsideSectionHeader>
+          <AsideSectionTitle>Instructors</AsideSectionTitle>
+          {!!instructors.length && (
+            <AsideSectionCount>{instructors.length}</AsideSectionCount>
+          )}
+        </AsideSectionHeader>
+        <AsideSectionContent>
+          <UserList
+            users={instructors.map(item)}
+            emptyLabel="No instructors assigned"
           />
-        )}
-        {!current.length && !replacement && (
-          <p className="text-muted-foreground">No volunteers assigned</p>
-        )}
-        {current.length > 0 && (
-          <ul className="flex flex-col gap-3">
-            {current.map((v) => {
-              const status =
-                v.attendance?.status ??
-                (finished && "attendance" in v ? "absent" : null);
-              return v.coveringFor ? (
-                <li key={v.id}>
-                  <ReplacementRoster
-                    cover={item(v)}
-                    original={item(v.coveringFor)}
-                    attendance={status}
+        </AsideSectionContent>
+      </AsideSection>
+      <AsideSection>
+        <AsideSectionHeader>
+          <AsideSectionTitle>Volunteers</AsideSectionTitle>
+          {!!(current.length + (replacement ? 1 : 0)) && (
+            <AsideSectionCount>
+              {current.length + (replacement ? 1 : 0)}
+            </AsideSectionCount>
+          )}
+          <AsideSectionActions>{control}</AsideSectionActions>
+        </AsideSectionHeader>
+        <AsideSectionContent>
+          {replacement && (
+            <ReplacementRoster
+              cover={item(replacement.cover)}
+              original={item(replacement.original)}
+            />
+          )}
+          {!current.length && !replacement && (
+            <p className="text-muted-foreground">No volunteers assigned</p>
+          )}
+          {current.length > 0 && (
+            <ul className="flex flex-col gap-3">
+              {current.map((v) => {
+                const status =
+                  v.attendance?.status ??
+                  (finished && "attendance" in v ? "absent" : null);
+                return v.coveringFor ? (
+                  <li key={v.id}>
+                    <ReplacementRoster
+                      cover={item(v)}
+                      original={item(v.coveringFor)}
+                      attendance={status}
+                    />
+                  </li>
+                ) : (
+                  <UserRow
+                    key={v.id}
+                    user={item(v)}
+                    nameBadge={status && <AttendanceBadge status={status} />}
                   />
-                </li>
-              ) : (
-                <UserRow
-                  key={v.id}
-                  user={item(v)}
-                  nameBadge={status && <AttendanceBadge status={status} />}
-                />
-              );
-            })}
-          </ul>
-        )}
+                );
+              })}
+            </ul>
+          )}
+        </AsideSectionContent>
       </AsideSection>
     </div>
   );

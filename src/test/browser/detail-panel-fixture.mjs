@@ -78,6 +78,14 @@ export function installDetailPanelFixture(mode, delay = 700) {
       if (controls.some((control) => !control))
         throw new Error("Navigation is missing");
       return () => {
+        for (const slot of ["aside-heading", "aside-body"]) {
+          if (
+            globalThis.document.querySelectorAll(`[data-slot="${slot}"]`)
+              .length !== 1
+          ) {
+            throw new Error(`Expected one ${slot} after navigation`);
+          }
+        }
         selectors.forEach((selector, index) => {
           if (
             !controls[index].isConnected ||

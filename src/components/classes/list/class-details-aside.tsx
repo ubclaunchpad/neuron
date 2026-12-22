@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -31,10 +32,27 @@ import {
   AsideDescription,
   AsideFact,
   AsideFacts,
-  AsidePanel,
+  Aside,
+  AsideHeader,
+  AsideControls,
+  AsideActions,
+  AsideControlGroup,
+  AsideClose,
+  AsideHeading,
+  AsideDivider,
+  AsideBody,
+  AsideError,
+  AsideSkeletonStatus,
+  AsideSkeletonHeading,
+  AsideSkeletonBody,
   isUnavailable,
   AsidePeople,
   AsideSection,
+  AsideSectionHeader,
+  AsideSectionTitle,
+  AsideSectionCount,
+  AsideSectionActions,
+  AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
 import { useClassesPage } from "@/components/classes/list/class-list-view";
@@ -90,117 +108,166 @@ export function ClassDetailsAside() {
     }));
   }, [classData?.schedules]);
 
-  const navigation = (
-    <AsideNavigation
-      ids={orderedIds}
-      selected={selectedClassId ?? ""}
-      onSelect={openAsideFor}
-      itemLabel="class"
-    />
-  );
-  if (isUnavailable(error?.data?.code) || (isError && !classData))
-    return (
-      <AsidePanel
-        nav={navigation}
-        contentKey={selectedClassId}
-        error
-        onRetry={
-          isUnavailable(error?.data?.code) ? undefined : () => void refetch()
-        }
-      />
-    );
-  if (!classData)
-    return <AsidePanel nav={navigation} contentKey={selectedClassId} loading />;
-
+  const unavailable = isUnavailable(error?.data?.code);
+  const failed = unavailable || (isError && !classData);
+  const loading = !classData && !failed;
   const levels =
-    classData.lowerLevel == null || classData.upperLevel == null
+    classData?.lowerLevel == null || classData.upperLevel == null
       ? null
       : classData.lowerLevel === classData.upperLevel
         ? String(classData.lowerLevel)
         : `${classData.lowerLevel}–${classData.upperLevel}`;
 
   return (
-    <AsidePanel
-      contentKey={classData.id}
-      tools={
-        <ClassTools
-          id={classData.id}
-          name={classData.name}
-          published={classData.published}
-          hasSchedules={scheduleViews.length > 0}
-          onDelete={closeAside}
-        />
-      }
-      nav={navigation}
-      status={
-        <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-          <Badge
-            variant="compact"
-            color={classData.published ? "success" : "muted"}
-          >
-            {classData.published ? "Published" : "Draft"}
-          </Badge>
-        </WithPermission>
-      }
-      heading={
-        <>
-          <AsideTitle>{classData.name}</AsideTitle>
-          <AsideDescription>
-            {[classData.category, classData.subcategory]
-              .filter(Boolean)
-              .join(" · ")}
-          </AsideDescription>
-        </>
-      }
-    >
-      <AsideFacts>
-        {levels && <AsideFact label="Level">{levels}</AsideFact>}
-        <AsideLocationFact
-          location={classData.location}
-          locationType={classData.locationType}
-        />
-      </AsideFacts>
-      <AsideSection title="About">
-        <AsideClampedText text={classData.description} />
-      </AsideSection>
-      <AsideSection title="Schedule" count={scheduleViews.length}>
-        {!scheduleViews.length && (
-          <p className="text-muted-foreground">No schedules yet</p>
-        )}
-        {scheduleViews.length > 0 && (
-          <ul className="flex flex-col gap-5">
-            {scheduleViews.map(
-              ({ id, time, dates, frequency, instructors, volunteers }) => (
-                <li key={id} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-4 leading-5">
-                    <h4 className="font-display font-semibold">{dates}</h4>
-                    <span className="shrink-0 text-muted-foreground">
-                      {[frequency, time].filter(Boolean).join(" · ")}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-5">
-                    <AsidePeople
-                      label="Instructors"
-                      users={instructors}
-                      emptyLabel="No instructors assigned"
+    <Aside aria-busy={loading || undefined}>
+      <AsideHeader>
+        <AsideControls>
+          {loading ? (
+            <AsideSkeletonStatus />
+          ) : (
+            !failed &&
+            classData && (
+              <WithPermission
+                permissions={{ permission: { classes: ["update"] } }}
+              >
+                <Badge
+                  variant="compact"
+                  color={classData.published ? "success" : "muted"}
+                >
+                  {classData.published ? "Published" : "Draft"}
+                </Badge>
+              </WithPermission>
+            )
+          )}
+          <AsideActions>
+            <AsideControlGroup>
+              {!failed && classData && (
+                <React.Fragment key={selectedClassId}>
+                  {
+                    <ClassTools
+                      id={classData.id}
+                      name={classData.name}
+                      published={classData.published}
+                      hasSchedules={scheduleViews.length > 0}
+                      onDelete={closeAside}
                     />
-                    <WithPermission
-                      permissions={{ permission: { classes: ["update"] } }}
-                    >
-                      <AsidePeople
-                        label="Volunteers"
-                        users={volunteers}
-                        emptyLabel="No volunteers assigned"
-                      />
-                    </WithPermission>
-                  </div>
-                </li>
-              ),
-            )}
-          </ul>
+                  }
+                </React.Fragment>
+              )}
+              <AsideNavigation
+                ids={orderedIds}
+                selected={selectedClassId ?? ""}
+                onSelect={openAsideFor}
+                itemLabel="class"
+              />
+            </AsideControlGroup>
+            <AsideClose />
+          </AsideActions>
+        </AsideControls>
+        <AsideHeading key={`heading-${selectedClassId}`}>
+          {loading ? (
+            <AsideSkeletonHeading />
+          ) : (
+            !failed &&
+            classData && (
+              <>
+                <AsideTitle>{classData.name}</AsideTitle>
+                <AsideDescription>
+                  {[classData.category, classData.subcategory]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </AsideDescription>
+              </>
+            )
+          )}
+        </AsideHeading>
+
+        <AsideDivider />
+      </AsideHeader>
+      <AsideBody key={selectedClassId}>
+        {failed ? (
+          <AsideError
+            onRetry={unavailable ? undefined : () => void refetch()}
+          />
+        ) : !classData ? (
+          <AsideSkeletonBody />
+        ) : (
+          <>
+            <AsideFacts>
+              {levels && <AsideFact label="Level">{levels}</AsideFact>}
+              <AsideLocationFact
+                location={classData.location}
+                locationType={classData.locationType}
+              />
+            </AsideFacts>
+            <AsideSection>
+              <AsideSectionHeader>
+                <AsideSectionTitle>About</AsideSectionTitle>
+              </AsideSectionHeader>
+              <AsideSectionContent>
+                <AsideClampedText text={classData.description} />
+              </AsideSectionContent>
+            </AsideSection>
+            <AsideSection>
+              <AsideSectionHeader>
+                <AsideSectionTitle>Schedule</AsideSectionTitle>
+                {!!scheduleViews.length && (
+                  <AsideSectionCount>{scheduleViews.length}</AsideSectionCount>
+                )}
+              </AsideSectionHeader>
+              <AsideSectionContent>
+                {!scheduleViews.length && (
+                  <p className="text-muted-foreground">No schedules yet</p>
+                )}
+                {scheduleViews.length > 0 && (
+                  <ul className="flex flex-col gap-5">
+                    {scheduleViews.map(
+                      ({
+                        id,
+                        time,
+                        dates,
+                        frequency,
+                        instructors,
+                        volunteers,
+                      }) => (
+                        <li key={id} className="flex flex-col gap-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-4 leading-5">
+                            <h4 className="font-display font-semibold">
+                              {dates}
+                            </h4>
+                            <span className="shrink-0 text-muted-foreground">
+                              {[frequency, time].filter(Boolean).join(" · ")}
+                            </span>
+                          </div>
+                          <div className="flex flex-col gap-5">
+                            <AsidePeople
+                              label="Instructors"
+                              users={instructors}
+                              emptyLabel="No instructors assigned"
+                            />
+                            <WithPermission
+                              permissions={{
+                                permission: { classes: ["update"] },
+                              }}
+                            >
+                              <AsidePeople
+                                label="Volunteers"
+                                users={volunteers}
+                                emptyLabel="No volunteers assigned"
+                              />
+                            </WithPermission>
+                          </div>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                )}
+              </AsideSectionContent>
+            </AsideSection>
+          </>
         )}
-      </AsideSection>
-    </AsidePanel>
+      </AsideBody>
+    </Aside>
   );
 }
 

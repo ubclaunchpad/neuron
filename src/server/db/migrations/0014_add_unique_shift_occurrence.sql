@@ -6,12 +6,17 @@ LOCK TABLE shift IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE shift_attendance, coverage_request, notification IN SHARE ROW EXCLUSIVE MODE;
 --> statement-breakpoint
 -- Include the survivor itself so conflicts can be ranked across the whole group.
--- Prefer the shift with the most attendance and active coverage, then a live shift.
+-- Prefer a live shift with recorded check-ins, then the most attendance and
+-- active coverage, then a live shift.
 CREATE TEMP TABLE shift_dedup ON COMMIT DROP AS
 SELECT s.id AS shift_id,
        first_value(s.id) OVER (
          PARTITION BY s.schedule_id, s.date
          ORDER BY (
+           CASE WHEN s.canceled THEN 0
+                ELSE (SELECT count(*) FROM shift_attendance a WHERE a.shift_id = s.id AND a.checked_in_at IS NOT NULL)
+           END
+         ) DESC, (
            (SELECT count(*) FROM shift_attendance a WHERE a.shift_id = s.id)
            + (SELECT count(*) FROM coverage_request c WHERE c.shift_id = s.id AND c.status <> 'withdrawn')
          ) DESC, s.canceled, s.id
@@ -44,7 +49,8 @@ WITH ranked AS (
   FROM coverage_request c JOIN shift_dedup d USING (shift_id)
   WHERE c.status <> 'withdrawn'
 )
-UPDATE coverage_request c SET status = 'withdrawn', version = version + 1
+UPDATE coverage_request c
+SET status = 'withdrawn', covered_by_volunteer_user_id = NULL, version = version + 1
 FROM ranked r WHERE c.id = r.id AND r.priority > 1;
 --> statement-breakpoint
 UPDATE coverage_request c SET shift_id = d.survivor

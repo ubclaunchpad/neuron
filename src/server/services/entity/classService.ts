@@ -42,7 +42,7 @@ import {
   volunteerToSchedule,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { rejectionReasons, toMap, uniqueDefined } from "@/utils/arrayUtils";
+import { toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
 import {
@@ -514,7 +514,15 @@ export class ClassService implements IClassService {
     const outcomes = await Promise.allSettled(
       courseIds.map(({ id }) => this.publishDraft(id, "bulk")),
     );
-    const failures = rejectionReasons(outcomes);
+    const failures = outcomes.flatMap((outcome, index) =>
+      outcome.status === "rejected"
+        ? [
+            new Error(`Failed to publish class ${courseIds[index]!.id}`, {
+              cause: outcome.reason,
+            }),
+          ]
+        : [],
+    );
     if (failures.length > 0) {
       throw new NeuronError(
         `Failed to publish ${failures.length} of ${courseIds.length} classes.`,

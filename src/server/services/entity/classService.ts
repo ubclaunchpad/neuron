@@ -438,6 +438,8 @@ export class ClassService implements IClassService {
         .where(eq(course.id, classId))
         .for("update");
       if (!publication) {
+        // A draft selected for the batch may be deleted before we lock it.
+        if (mode === "bulk") return;
         throw new NeuronError(
           `Could not find Class with id ${classId}`,
           NeuronErrorCodes.NOT_FOUND,

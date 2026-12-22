@@ -16,6 +16,10 @@ import {
   notification,
 } from "@/server/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { Transaction } from "@/server/db";
+import * as schema from "@/server/db/schema";
 import { env } from "@/env";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
@@ -32,6 +36,43 @@ import {
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
+
+const occurrenceMigration = readFileSync(
+  `${MigrationsFolder}/0014_add_unique_shift_occurrence.sql`,
+  "utf8",
+).split("--> statement-breakpoint");
+
+// The test pool has one connection. Hold an uncommitted write on a second
+// connection until Postgres confirms the service is waiting on it.
+async function raceWithWrite<T>(
+  write: (tx: Transaction) => Promise<T>,
+  run: () => Promise<T>,
+) {
+  const connection = postgres(env.DATABASE_URL, { max: 1 });
+  try {
+    const { first, pending } = await drizzle(connection, {
+      schema,
+    }).transaction(async (tx) => {
+      const first = await write(tx);
+      const pending = Promise.allSettled([run()]);
+      await vi.waitFor(async () => {
+        const [row] = await tx.execute<{ blocked: boolean }>(
+          sql`SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked`,
+        );
+        expect(row?.blocked).toBe(true);
+      });
+      return { first, pending };
+    });
+    const [second] = await pending;
+    if (second.status === "rejected") throw second.reason;
+    return [first, second.value] as const;
+  } finally {
+    await connection.end();
+  }
+}
 
 describe("ClassService", () => {
   let scope: ITestServiceScope;
@@ -344,6 +385,45 @@ describe("ClassService", () => {
     );
   });
 
+  it("skips a draft deleted after batch selection but still rejects direct publication", async () => {
+    const { classId } = await createTermAndClass();
+    await raceWithWrite(
+      async (tx) => {
+        await tx.delete(course).where(eq(course.id, classId));
+      },
+      () => classService.publishAllClasses(),
+    );
+    await expect(classService.publishClass(classId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("returns the winning shift ID when a concurrent insert commits", async () => {
+    const { classId } = await createTermAndClass();
+    const [slot] = await scope.db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.courseId, classId));
+    const shiftService = scope.container.resolve("shiftService");
+    const input = {
+      scheduleId: slot!.id,
+      date: Temporal.PlainDate.from("2026-07-15"),
+      startAt: Temporal.Instant.from("2026-07-15T17:00:00Z"),
+      endAt: Temporal.Instant.from("2026-07-15T18:00:00Z"),
+    };
+    const [winner, second] = await raceWithWrite(
+      (tx) => shiftService.createShift(input, tx),
+      () => shiftService.createShift(input),
+    );
+    expect(second).toBe(winner);
+    expect(
+      await scope.db
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.courseId, classId)),
+    ).toEqual([{ id: winner }]);
+  });
+
   it("reuses a canceled occurrence on conflict and rejects direct duplicate inserts", async () => {
     const { classId } = await createTermAndClass();
     const [slot] = await scope.db
@@ -373,6 +453,23 @@ describe("ClassService", () => {
     ).toEqual([saved]);
   });
 
+  it("takes the final shift lock before locking dependent tables", async () => {
+    // The reconciliation fixture already holds this lock from dropping the
+    // unique index. Check the initial migration statement in a clean transaction.
+    await scope.db.transaction(async (tx) => {
+      await tx.execute(sql.raw(occurrenceMigration[0]!));
+      const locks = await tx.execute(sql`
+        SELECT relation::regclass::text AS name, mode FROM pg_locks
+        WHERE pid = pg_backend_pid() AND granted
+          AND relation IN ('shift'::regclass, 'shift_attendance'::regclass,
+                           'coverage_request'::regclass, 'notification'::regclass)
+      `);
+      expect([...locks]).toEqual([
+        { name: "shift", mode: "AccessExclusiveLock" },
+      ]);
+    });
+  });
+
   it("reconciles attendance, active coverage and notification references before indexing", async () => {
     const { classId } = await createTermAndClass();
     await classService.publishClass(classId);
@@ -380,20 +477,21 @@ describe("ClassService", () => {
       .select()
       .from(shift)
       .where(eq(shift.courseId, classId));
-    const duplicateId = randomUUID();
+    // With equal activity the live shift must win even against a lower ID.
+    const duplicateId = "00000000-0000-4000-8000-000000000001";
+    const historyId = randomUUID();
     const otherUserId = randomUUID();
     createdUserIds.push(otherUserId);
-    const migration = readFileSync(
-      `${MigrationsFolder}/0014_add_unique_shift_occurrence.sql`,
-      "utf8",
-    );
 
     // Simulate the previous schema transactionally so a failed migration or
     // assertion rolls back the fixture and restores the unique index.
     await scope.db.transaction(async (tx) => {
       await tx.execute(sql`DROP INDEX uq_shift_schedule_date`);
       await tx.execute(sql`CREATE INDEX idx_shift_slot ON shift (schedule_id)`);
-      await tx.insert(shift).values({ ...original!, id: duplicateId });
+      await tx.insert(shift).values([
+        { ...original!, id: duplicateId, canceled: true },
+        { ...original!, id: historyId },
+      ]);
       await tx.insert(user).values({
         id: otherUserId,
         name: "Other",
@@ -405,7 +503,7 @@ describe("ClassService", () => {
       const checkedInAt = Temporal.Instant.from("2026-07-15T17:00:00Z");
       await tx.insert(shiftAttendance).values([
         { shiftId: original!.id, userId: volunteerId, status: "absent" },
-        { shiftId: original!.id, userId: otherUserId, status: "present" },
+        { shiftId: historyId, userId: otherUserId, status: "present" },
         {
           shiftId: duplicateId,
           userId: volunteerId,
@@ -430,6 +528,14 @@ describe("ClassService", () => {
           requestingVolunteerUserId: volunteerId,
           coveredByVolunteerUserId: otherUserId,
         },
+        {
+          shiftId: historyId,
+          category: "other",
+          details: "Previously withdrawn",
+          status: "withdrawn",
+          requestingVolunteerUserId: volunteerId,
+          version: 3,
+        },
       ]);
       const notifId = randomUUID();
       await tx.insert(notification).values({
@@ -442,7 +548,7 @@ describe("ClassService", () => {
         sourceId: duplicateId,
         linkUrl: `/schedule?shiftId=${duplicateId}`,
       });
-      for (const statement of migration.split("--> statement-breakpoint")) {
+      for (const statement of occurrenceMigration) {
         await tx.execute(sql.raw(statement));
       }
       expect(
@@ -453,6 +559,9 @@ describe("ClassService", () => {
         .from(shiftAttendance)
         .where(eq(shiftAttendance.shiftId, original!.id));
       expect(attendance).toHaveLength(2);
+      expect(attendance.find((a) => a.userId === otherUserId)?.status).toBe(
+        "present",
+      );
       expect(attendance.find((a) => a.userId === volunteerId)).toMatchObject({
         status: "present",
         checkedInAt,
@@ -469,6 +578,7 @@ describe("ClassService", () => {
       expect(coverage).toEqual([
         { status: "resolved", version: 1 },
         { status: "withdrawn", version: 2 },
+        { status: "withdrawn", version: 3 },
       ]);
       const [notice] = await tx
         .select()

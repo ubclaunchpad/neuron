@@ -2573,7 +2573,7 @@ describe("durable transactional domain events", () => {
       const nearEnd = nearStart.add({ hours: 1 });
       const nearShiftId = await shiftService.createShift({
         scheduleId,
-        date: nearStart.toZonedDateTimeISO("UTC").toPlainDate(),
+        date: nearStart.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate(),
         startAt: nearStart,
         endAt: nearEnd,
       });

@@ -1,6 +1,9 @@
--- Drizzle runs the migration in one transaction. Keep writers from adding
--- duplicates or dependent rows between reconciliation and index creation.
-LOCK TABLE shift, shift_attendance, coverage_request, notification IN SHARE ROW EXCLUSIVE MODE;
+-- DROP INDEX needs ACCESS EXCLUSIVE on shift. Take it first so an in-flight
+-- shift transaction can finish its writes before we lock dependent tables.
+-- Upgrading the lock at the end can deadlock with that transaction.
+LOCK TABLE shift IN ACCESS EXCLUSIVE MODE;
+--> statement-breakpoint
+LOCK TABLE shift_attendance, coverage_request, notification IN SHARE ROW EXCLUSIVE MODE;
 --> statement-breakpoint
 -- Include the survivor itself so conflicts can be ranked across the whole group.
 -- Prefer the shift with the most attendance and active coverage, then a live shift.
@@ -57,4 +60,4 @@ DELETE FROM shift s USING shift_dedup d WHERE s.id = d.shift_id AND d.shift_id <
 --> statement-breakpoint
 CREATE UNIQUE INDEX "uq_shift_schedule_date" ON "shift" USING btree ("schedule_id","date");
 --> statement-breakpoint
-DROP INDEX "idx_shift_slot";
+DROP INDEX IF EXISTS "idx_shift_slot";

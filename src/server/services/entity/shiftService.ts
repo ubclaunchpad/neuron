@@ -1,5 +1,6 @@
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatDate } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
@@ -12,6 +13,7 @@ import type {
 } from "@/models/api/shift";
 import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
+  buildAttendanceAlerts,
   buildShift,
   coverageStatusPriority,
   getListShift,
@@ -20,6 +22,7 @@ import {
   getSingleShift,
   getSingleShiftWithPersonalContext,
   getSingleShiftWithRosterContext,
+  type AttendanceAlert,
   type ListShift,
   type ListShiftWithPersonalStatus,
   type ListShiftWithRosterStatus,
@@ -61,6 +64,7 @@ import {
   gte,
   inArray,
   lt,
+  lte,
   or,
   sql,
   type SQL,
@@ -102,6 +106,7 @@ export interface IShiftService {
     nextCursor: string;
     prevCursor: string;
   }>;
+  listAttendanceAlerts(now?: Temporal.Instant): Promise<AttendanceAlert[]>;
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
@@ -708,6 +713,24 @@ export class ShiftService implements IShiftService {
       nextCursor,
       prevCursor,
     };
+  }
+
+  async listAttendanceAlerts(
+    now: Temporal.Instant = Temporal.Now.instant(),
+  ): Promise<AttendanceAlert[]> {
+    const todayStart = now.toZonedDateTimeISO(NEURON_TIMEZONE).startOfDay();
+    const dayStart = todayStart.toInstant();
+    const dayEndExclusive = todayStart.add({ days: 1 }).toInstant();
+
+    const shiftModels = await this.loadShiftModels(
+      eq(term.published, true),
+      eq(shift.canceled, false),
+      gte(shift.startAt, dayStart),
+      lt(shift.startAt, dayEndExclusive),
+      lte(shift.startAt, now),
+    );
+
+    return buildAttendanceAlerts(shiftModels, now);
   }
 
   async getShiftById(

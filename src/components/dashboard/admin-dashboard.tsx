@@ -46,22 +46,21 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SkeletonList, SkeletonListGroup } from "@/components/ui/skeleton";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { usePermission } from "@/hooks/use-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { UserStatus } from "@/models/interfaces";
-import type { ListShift } from "@/models/shift";
+import type { AttendanceAlert, ListShift } from "@/models/shift";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
 import {
-  buildAttendanceAlerts,
   formatElapsed,
   hasCheckedIn,
   isRosterShift,
   shiftPriority,
-  type AttendanceAlert,
 } from "./admin-dashboard-utils";
 
 const dateOptions = { timeZone: NEURON_TIMEZONE };
@@ -72,6 +71,7 @@ type ActiveAside =
 
 function MissingCheckInsCard({
   items,
+  now,
   isLoading,
   isError,
   onRetry,
@@ -79,6 +79,7 @@ function MissingCheckInsCard({
   onSelectShift,
 }: {
   items: AttendanceAlert[];
+  now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -109,72 +110,72 @@ function MissingCheckInsCard({
             </ListEmptyState>
           ) : (
             <div className="flex flex-col gap-0.5">
-              {items.map(
-                ({
-                  shift,
-                  volunteer,
-                  kind,
-                  elapsedMinutes,
-                  finished,
-                  closed,
-                  endedMinutesAgo,
-                  lateMinutes,
-                }) => {
-                  const fullName = `${volunteer.name} ${volunteer.lastName}`;
-                  const secondaryTime =
-                    kind === "late"
-                      ? lateMinutes != null
-                        ? `${formatElapsed(lateMinutes)} late`
-                        : "Late"
-                      : finished
-                        ? `Ended ${formatElapsed(endedMinutesAgo ?? 0)} ago`
-                        : `${formatElapsed(elapsedMinutes)} ago`;
+              {items.map((alert) => {
+                const { shiftId, className, startAt, endAt, volunteer, kind } =
+                  alert;
+                const fullName = `${volunteer.name} ${volunteer.lastName}`;
+                const timing = shiftTiming(startAt, endAt, now);
+                // Let returned alerts advance live across close/end boundaries
+                // between 60s server refetches.
+                const status =
+                  kind === "late"
+                    ? "late"
+                    : timing.finished
+                      ? "missed-shift"
+                      : timing.closed
+                        ? "missed-check-in"
+                        : alert.status;
+                const secondaryTime =
+                  kind === "late"
+                    ? alert.checkedInAt
+                      ? `${formatElapsed(Math.floor((alert.checkedInAt.epochMilliseconds - startAt.epochMilliseconds) / 60_000))} late`
+                      : "Late"
+                    : status === "missed-shift"
+                      ? `Ended ${formatElapsed(Math.floor((now.epochMilliseconds - endAt.epochMilliseconds) / 60_000))} ago`
+                      : `${formatElapsed(Math.floor(timing.elapsed / 60_000))} ago`;
 
-                  return (
-                    <ScheduleItemRow
-                      key={`${shift.id}-${volunteer.id}`}
-                      selected={selectedShiftId === shift.id}
-                      onOpen={() => onSelectShift(shift.id)}
-                      openLabel={`Review ${fullName} for ${shift.className}`}
-                    >
-                      <ScheduleItemRowBody>
-                        <ScheduleItemRowAccent seed={shift.className} />
-                        <ScheduleItemRowTime
-                          primary={formatTime(shift.startAt, dateOptions)}
-                          secondary={secondaryTime}
-                        />
-                        <ScheduleItemRowContent>
-                          <ScheduleItemRowTitle>
-                            {fullName}
-                          </ScheduleItemRowTitle>
-                          <ScheduleItemRowDescription>
-                            {shift.className}
-                          </ScheduleItemRowDescription>
-                        </ScheduleItemRowContent>
-                      </ScheduleItemRowBody>
-                      <ScheduleItemRowActions>
-                        {kind === "late" ? (
-                          <Badge variant="compact" color="warning">
-                            Checked in late
-                          </Badge>
-                        ) : finished ? (
-                          <Badge variant="compact" color="error">
-                            Missed shift
-                          </Badge>
-                        ) : closed ? (
-                          <Badge variant="compact" color="error">
-                            Missed check-in
-                          </Badge>
-                        ) : null}
-                        <ChevronRight
-                          aria-hidden
-                          className="size-4 text-muted-foreground"
-                        />
-                      </ScheduleItemRowActions>
-                    </ScheduleItemRow>
-                  );
-                },
-              )}
+                return (
+                  <ScheduleItemRow
+                    key={`${shiftId}-${volunteer.id}`}
+                    selected={selectedShiftId === shiftId}
+                    onOpen={() => onSelectShift(shiftId)}
+                    openLabel={`Review ${fullName} for ${className}`}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed={className} />
+                      <ScheduleItemRowTime
+                        primary={formatTime(startAt, dateOptions)}
+                        secondary={secondaryTime}
+                      />
+                      <ScheduleItemRowContent>
+                        <ScheduleItemRowTitle>{fullName}</ScheduleItemRowTitle>
+                        <ScheduleItemRowDescription>
+                          {className}
+                        </ScheduleItemRowDescription>
+                      </ScheduleItemRowContent>
+                    </ScheduleItemRowBody>
+                    <ScheduleItemRowActions>
+                      {status === "late" ? (
+                        <Badge variant="compact" color="warning">
+                          Checked in late
+                        </Badge>
+                      ) : status === "missed-shift" ? (
+                        <Badge variant="compact" color="error">
+                          Missed shift
+                        </Badge>
+                      ) : status === "missed-check-in" ? (
+                        <Badge variant="compact" color="error">
+                          Missed check-in
+                        </Badge>
+                      ) : null}
+                      <ChevronRight
+                        aria-hidden
+                        className="size-4 text-muted-foreground"
+                      />
+                    </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+                );
+              })}
             </div>
           )}
         </ScrollArea>
@@ -596,6 +597,9 @@ function PendingVerificationCard() {
 export function AdminDashboard() {
   const [activeAside, setActiveAside] = useState<ActiveAside | null>(null);
   const now = useCurrentTime();
+  const canViewAllShifts = usePermission({
+    permission: { shifts: ["view-all"] },
+  });
 
   const todayZdt = now.toZonedDateTimeISO(NEURON_TIMEZONE);
   const today = todayZdt.toPlainDate();
@@ -618,9 +622,17 @@ export function AdminDashboard() {
     return a.startAt.epochMilliseconds - b.startAt.epochMilliseconds;
   });
 
-  const attendanceAlerts = buildAttendanceAlerts(shifts, now);
+  const attendanceAlertsQuery = clientApi.shift.attendanceAlerts.useQuery(
+    undefined,
+    {
+      enabled: canViewAllShifts,
+      meta: { suppressToast: true },
+      refetchInterval: 60_000,
+    },
+  );
+  const attendanceAlerts = attendanceAlertsQuery.data ?? [];
   const alertShiftIds = Array.from(
-    new Set(attendanceAlerts.map((alert) => alert.shift.id)),
+    new Set(attendanceAlerts.map((alert) => alert.shiftId)),
   );
 
   const coverageQuery = clientApi.coverage.list.useInfiniteQuery(
@@ -685,20 +697,25 @@ export function AdminDashboard() {
     >
       <DashboardGrid>
         <div className="flex min-h-0 min-w-0 flex-col gap-4">
-          <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
-            <MissingCheckInsCard
-              items={attendanceAlerts}
-              isLoading={shiftsQuery.isLoading}
-              isError={shiftsQuery.isError}
-              onRetry={() => void shiftsQuery.refetch()}
-              selectedShiftId={
-                activeAside?.kind === "shift" ? activeAside.id : null
-              }
-              onSelectShift={(id) =>
-                setActiveAside({ kind: "shift", id, source: "missing" })
-              }
-            />
-          </div>
+          <WithPermission
+            permissions={{ permission: { shifts: ["view-all"] } }}
+          >
+            <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
+              <MissingCheckInsCard
+                items={attendanceAlerts}
+                now={now}
+                isLoading={attendanceAlertsQuery.isLoading}
+                isError={attendanceAlertsQuery.isError}
+                onRetry={() => void attendanceAlertsQuery.refetch()}
+                selectedShiftId={
+                  activeAside?.kind === "shift" ? activeAside.id : null
+                }
+                onSelectShift={(id) =>
+                  setActiveAside({ kind: "shift", id, source: "missing" })
+                }
+              />
+            </div>
+          </WithPermission>
           <div className="min-h-0 flex-1">
             <TodayClassesCard
               shifts={orderedToday}

@@ -642,7 +642,7 @@ describe("ClassService", () => {
     });
   });
 
-  it("prefers a live shift with recorded check-ins over a canceled duplicate with more coverage activity", async () => {
+  it("combines coverage and attendance onto a live shift even when a canceled duplicate has more activity", async () => {
     const { classId } = await createTermAndClass();
     await classService.publishClass(classId);
     const [original] = await scope.db
@@ -668,7 +668,7 @@ describe("ClassService", () => {
       });
       await tx.insert(volunteer).values({ userId: otherUserId });
       await tx.insert(shiftAttendance).values({
-        shiftId: original!.id,
+        shiftId: duplicateId,
         userId: volunteerId,
         status: "present",
         checkedInAt: Temporal.Instant.from("2026-07-15T17:00:00Z"),
@@ -696,11 +696,21 @@ describe("ClassService", () => {
       expect(
         await tx.select().from(shift).where(eq(shift.courseId, classId)),
       ).toEqual([original]);
-      const reparented = await tx
+      const combinedAttendance = await tx
+        .select({
+          userId: shiftAttendance.userId,
+          status: shiftAttendance.status,
+        })
+        .from(shiftAttendance)
+        .where(eq(shiftAttendance.shiftId, original!.id));
+      expect(combinedAttendance).toEqual([
+        { userId: volunteerId, status: "present" },
+      ]);
+      const combinedCoverage = await tx
         .select({ shiftId: coverageRequest.shiftId })
         .from(coverageRequest)
         .where(eq(coverageRequest.shiftId, original!.id));
-      expect(reparented).toHaveLength(2);
+      expect(combinedCoverage).toHaveLength(2);
     });
   });
 

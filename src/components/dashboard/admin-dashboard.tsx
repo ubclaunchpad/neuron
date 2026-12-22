@@ -4,14 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, X } from "lucide-react";
 import { toast } from "sonner";
-import {
-  PageLayout,
-  PageLayoutAside,
-  PageLayoutContent,
-  PageLayoutHeader,
-  PageLayoutHeaderContent,
-  PageLayoutHeaderTitle,
-} from "@/components/page-layout";
+import { DashboardGrid, DashboardLayout } from "./dashboard-layout";
 import { CoverageAsideById } from "@/components/coverage/list/coverage-aside";
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
 import {
@@ -649,113 +642,105 @@ export function AdminDashboard() {
   ) ?? []) as ListCoverageRequestBase[];
 
   return (
-    <PageLayout
-      open={!!activeAside}
-      onOpenChange={(open) => {
+    <DashboardLayout
+      asideOpen={!!activeAside}
+      onAsideOpenChange={(open) => {
         if (!open) setActiveAside(null);
       }}
+      asideAriaLabel={
+        activeAside?.kind === "coverage"
+          ? "Coverage request details"
+          : "Shift details"
+      }
+      aside={
+        <>
+          {activeAside?.kind === "shift" && (
+            <ShiftDetailsAsideById
+              shiftId={activeAside.id}
+              shiftIds={
+                activeAside.source === "missing"
+                  ? alertShiftIds
+                  : orderedToday.map((shift) => shift.id)
+              }
+              onSelectShift={(id) =>
+                setActiveAside({
+                  kind: "shift",
+                  id,
+                  source: activeAside.source,
+                })
+              }
+            />
+          )}
+          {activeAside?.kind === "coverage" && (
+            <CoverageAsideById
+              coverageId={activeAside.id}
+              orderedIds={coverageItems.map((request) => request.id)}
+              onSelectCoverage={(id) =>
+                setActiveAside({ kind: "coverage", id })
+              }
+            />
+          )}
+        </>
+      }
     >
-      <PageLayoutHeader>
-        <PageLayoutHeaderContent>
-          <PageLayoutHeaderTitle>Home</PageLayoutHeaderTitle>
-        </PageLayoutHeaderContent>
-      </PageLayoutHeader>
-
-      <PageLayoutContent>
-        <div className="@container/admin px-(--page-gutter) py-9">
-          <div className="grid min-w-0 grid-cols-1 gap-4 @min-[56rem]/admin:h-[calc(100dvh-var(--page-header-h)-4.5rem)] @min-[56rem]/admin:min-h-[38rem] @min-[56rem]/admin:grid-cols-2">
-            <div className="flex min-h-0 min-w-0 flex-col gap-4">
-              <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/admin:max-h-[45%]">
-                <MissingCheckInsCard
-                  items={attendanceAlerts}
-                  isLoading={shiftsQuery.isLoading}
-                  isError={shiftsQuery.isError}
-                  onRetry={() => void shiftsQuery.refetch()}
-                  selectedShiftId={
-                    activeAside?.kind === "shift" ? activeAside.id : null
-                  }
-                  onSelectShift={(id) =>
-                    setActiveAside({ kind: "shift", id, source: "missing" })
-                  }
-                />
-              </div>
-              <div className="min-h-0 flex-1">
-                <TodayClassesCard
-                  shifts={orderedToday}
-                  today={today}
-                  now={now}
-                  isLoading={shiftsQuery.isLoading}
-                  isError={shiftsQuery.isError}
-                  onRetry={() => void shiftsQuery.refetch()}
-                  selectedShiftId={
-                    activeAside?.kind === "shift" ? activeAside.id : null
-                  }
-                  onSelectShift={(id) =>
-                    setActiveAside({ kind: "shift", id, source: "today" })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="flex min-h-0 min-w-0 flex-col gap-4">
-              <div className="min-h-0 flex-1">
-                <OpenCoverageCard
-                  items={coverageItems}
-                  today={today}
-                  now={now}
-                  isLoading={coverageQuery.isLoading}
-                  isError={coverageQuery.isError}
-                  onRetry={() => void coverageQuery.refetch()}
-                  selectedCoverageId={
-                    activeAside?.kind === "coverage" ? activeAside.id : null
-                  }
-                  onSelectCoverage={(id) =>
-                    setActiveAside({ kind: "coverage", id })
-                  }
-                />
-              </div>
-              <WithPermission permissions={{ permission: { users: ["view"] } }}>
-                <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/admin:max-h-[45%]">
-                  <PendingVerificationCard />
-                </div>
-              </WithPermission>
-            </div>
+      <DashboardGrid>
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
+            <MissingCheckInsCard
+              items={attendanceAlerts}
+              isLoading={shiftsQuery.isLoading}
+              isError={shiftsQuery.isError}
+              onRetry={() => void shiftsQuery.refetch()}
+              selectedShiftId={
+                activeAside?.kind === "shift" ? activeAside.id : null
+              }
+              onSelectShift={(id) =>
+                setActiveAside({ kind: "shift", id, source: "missing" })
+              }
+            />
+          </div>
+          <div className="min-h-0 flex-1">
+            <TodayClassesCard
+              shifts={orderedToday}
+              today={today}
+              now={now}
+              isLoading={shiftsQuery.isLoading}
+              isError={shiftsQuery.isError}
+              onRetry={() => void shiftsQuery.refetch()}
+              selectedShiftId={
+                activeAside?.kind === "shift" ? activeAside.id : null
+              }
+              onSelectShift={(id) =>
+                setActiveAside({ kind: "shift", id, source: "today" })
+              }
+            />
           </div>
         </div>
-      </PageLayoutContent>
 
-      <PageLayoutAside
-        ariaLabel={
-          activeAside?.kind === "coverage"
-            ? "Coverage request details"
-            : "Shift details"
-        }
-      >
-        {activeAside?.kind === "shift" && (
-          <ShiftDetailsAsideById
-            shiftId={activeAside.id}
-            shiftIds={
-              activeAside.source === "missing"
-                ? alertShiftIds
-                : orderedToday.map((shift) => shift.id)
-            }
-            onSelectShift={(id) =>
-              setActiveAside({
-                kind: "shift",
-                id,
-                source: activeAside.source,
-              })
-            }
-          />
-        )}
-        {activeAside?.kind === "coverage" && (
-          <CoverageAsideById
-            coverageId={activeAside.id}
-            orderedIds={coverageItems.map((request) => request.id)}
-            onSelectCoverage={(id) => setActiveAside({ kind: "coverage", id })}
-          />
-        )}
-      </PageLayoutAside>
-    </PageLayout>
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <div className="min-h-0 flex-1">
+            <OpenCoverageCard
+              items={coverageItems}
+              today={today}
+              now={now}
+              isLoading={coverageQuery.isLoading}
+              isError={coverageQuery.isError}
+              onRetry={() => void coverageQuery.refetch()}
+              selectedCoverageId={
+                activeAside?.kind === "coverage" ? activeAside.id : null
+              }
+              onSelectCoverage={(id) =>
+                setActiveAside({ kind: "coverage", id })
+              }
+            />
+          </div>
+          <WithPermission permissions={{ permission: { users: ["view"] } }}>
+            <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
+              <PendingVerificationCard />
+            </div>
+          </WithPermission>
+        </div>
+      </DashboardGrid>
+    </DashboardLayout>
   );
 }

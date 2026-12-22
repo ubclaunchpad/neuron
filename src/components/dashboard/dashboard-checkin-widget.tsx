@@ -87,7 +87,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
           if (!unavailable) checkIn.mutate({ shiftId: shift.id });
         }}
         className={cn(
-          "relative flex min-h-48 w-full min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border p-5 text-center shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:p-6",
+          "relative flex min-h-48 w-full min-w-0 flex-col items-start justify-center gap-3 overflow-hidden rounded-xl border p-5 text-left shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:p-6",
           checkedIn
             ? "border-success/20 bg-success-surface text-success-foreground"
             : "border-primary bg-primary text-primary-foreground",
@@ -98,8 +98,8 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
       >
         <span
           className={cn(
-            "flex items-center justify-center gap-2 text-balance font-display text-xl leading-tight font-semibold tracking-tight",
-            checkedIn && "flex-col text-lg",
+            "flex gap-2 font-display text-xl leading-tight font-semibold tracking-tight",
+            checkedIn ? "flex-col items-start text-lg" : "items-center",
           )}
         >
           {checkIn.isPending ? (

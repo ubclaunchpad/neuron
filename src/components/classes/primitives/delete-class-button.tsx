@@ -1,8 +1,36 @@
+import { getQueryKey } from "@trpc/react-query";
 import { clientApi } from "@/trpc/client";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WithPermission } from "../../utils/with-permission";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+export function useDeleteClass() {
+  const utils = clientApi.useUtils();
+  const queryClient = useQueryClient();
+  return clientApi.class.delete.useMutation({
+    onSuccess: (_, { classId }) => {
+      toast.success("Class deleted");
+      const queryKey = getQueryKey(clientApi.class.byId, { classId }, "query");
+      // The aside's URL selection clears asynchronously. Keep its active query
+      // stable until it closes, and make future visits fetch fresh data.
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      void queryClient.invalidateQueries({
+        queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+      queryClient.removeQueries({ queryKey, exact: true, type: "inactive" });
+      void utils.class.list.invalidate();
+      void utils.class.forSelect.invalidate();
+      void utils.shift.invalidate();
+      void utils.coverage.invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
+    },
+  });
+}
 
 export function DeleteClassButton({
   className,
@@ -15,21 +43,7 @@ export function DeleteClassButton({
   classLabel: string;
   onSuccess?: () => void | Promise<void>;
 }) {
-  const apiUtils = clientApi.useUtils();
-  const { mutate: deleteClass, isPending } = clientApi.class.delete.useMutation(
-    {
-      onSuccess: (_, { classId }) => {
-        void onSuccess?.();
-        apiUtils.class.byId.setData({ classId }, undefined);
-        void apiUtils.class.byId.invalidate(
-          { classId },
-          { refetchType: "none" },
-        );
-        void apiUtils.class.list.invalidate();
-      },
-    },
-  );
-
+  const { mutate: deleteClass, isPending } = useDeleteClass();
   return (
     <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
       <ConfirmDialog
@@ -41,12 +55,17 @@ export function DeleteClassButton({
       >
         <Button
           {...props}
-          variant="destructive-outline"
+          variant={
+            props.size?.startsWith("icon")
+              ? "ghost-muted"
+              : "destructive-outline"
+          }
           className={className}
           pending={isPending}
           onClick={(event) => {
             props.onClick?.(event);
-            if (!event.defaultPrevented) deleteClass({ classId });
+            if (!event.defaultPrevented)
+              deleteClass({ classId }, { onSuccess: () => void onSuccess?.() });
           }}
         >
           <Trash2 />

@@ -62,6 +62,13 @@ export const shiftRouter = createTRPCRouter({
       const currentUser = ctx.currentSessionService.requireUser();
       return ctx.shiftService.getShiftById(input.shiftId, currentUser.id);
     }),
+  updateCancellationReason: authorizedProcedure({
+    permission: { shifts: ["cancel"] },
+  })
+    .input(CancelShiftInput)
+    .mutation(({ input, ctx }) =>
+      ctx.shiftService.updateCancellationReason(input),
+    ),
   cancel: authorizedProcedure({ permission: { shifts: ["cancel"] } })
     .input(CancelShiftInput)
     .mutation(({ input, ctx }) => ctx.shiftService.cancelShift(input)),

@@ -1,4 +1,5 @@
 "use client";
+import type { Temporal } from "@/lib/temporal";
 
 import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
@@ -18,7 +19,11 @@ import {
 } from "@/components/ui/schedule-item-row";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { CoverageStatus } from "@/models/api/coverage";
+import {
+  coveragePhase,
+  coverageBadges,
+} from "@/components/coverage/detail-status";
+import { Badge } from "@/components/ui/badge";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
@@ -30,14 +35,24 @@ import { useMemo } from "react";
 function DashboardCoverageItem({
   item,
   onOpen,
+  now,
 }: {
   item: ListCoverageRequestBase;
+  now: Temporal.Instant;
   onOpen: (item: ListCoverageRequestBase) => void;
 }) {
   const { user } = useAuth();
   const { startAt, endAt } = item.shift;
   const isMyRequest = user?.id === item.requestingVolunteer.id;
-  const isOpen = item.status === CoverageStatus.open;
+  const phase = coveragePhase(
+    item.status,
+    now.epochMilliseconds >= startAt.epochMilliseconds,
+    !!item.shift.canceled,
+    !!item.coveringVolunteer,
+    item.requesterCheckedIn,
+  );
+  const isOpen = phase === "open";
+  const badge = coverageBadges[phase];
 
   return (
     <ScheduleItemRow
@@ -72,6 +87,11 @@ function DashboardCoverageItem({
             <WithdrawCoverageButton item={item} />
           </WithPermission>
         )}
+        {!isOpen && (
+          <Badge variant="colored" color={badge.color}>
+            {badge.label}
+          </Badge>
+        )}
       </ScheduleItemRowActions>
     </ScheduleItemRow>
   );
@@ -89,6 +109,7 @@ export function DashboardCoverageShifts() {
       perPage: 8,
     },
     {
+      placeholderData: (previous) => previous,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     },
   );
@@ -126,6 +147,7 @@ export function DashboardCoverageShifts() {
               key={item.id}
               item={item}
               onOpen={handleOpen}
+              now={now}
             />
           )}
         />

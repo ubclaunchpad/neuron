@@ -1,6 +1,8 @@
 "use client";
+import { toast } from "sonner";
 
-import { useQueryClient } from "@tanstack/react-query";
+import type * as React from "react";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -11,22 +13,24 @@ import { XIcon } from "lucide-react";
 export function WithdrawCoverageButton({
   item,
   className,
+  variant = "destructive-outline",
 }: {
-  item: Pick<CoverageListItem, "id" | "status">;
+  item: Pick<CoverageListItem, "id" | "status"> & {
+    requesterCheckedIn?: boolean;
+  };
   className?: string;
+  variant?: React.ComponentProps<typeof Button>["variant"];
 }) {
-  const apiUtils = clientApi.useUtils();
-  const queryClient = useQueryClient();
+  const refresh = useRefreshShiftDetails();
   const { mutate: cancelCoverageRequest, isPending } =
     clientApi.coverage.cancelCoverageRequest.useMutation({
       onSuccess: () => {
-        void apiUtils.coverage.invalidate();
-        void apiUtils.shift.invalidate();
-        void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
+        toast.success("Request withdrawn");
+        void refresh();
       },
     });
 
-  if (item.status !== CoverageStatus.open) {
+  if (item.status !== CoverageStatus.open || item.requesterCheckedIn) {
     return null;
   }
 
@@ -39,7 +43,7 @@ export function WithdrawCoverageButton({
       confirmVariant="destructive"
     >
       <Button
-        variant="destructive-outline"
+        variant={variant}
         className={className}
         pending={isPending}
         onClick={() =>

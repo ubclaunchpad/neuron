@@ -115,6 +115,16 @@ describe("Authorization boundaries, active status enforcement, and session revoc
     return appRouter.createCaller(scope.container.cradle);
   }
 
+  it("denies cancellation note edits without shift cancellation permission", async () => {
+    scope.mockSession.setAsVolunteer({ id: randomUUID() });
+    await expect(
+      createCaller().shift.updateCancellationReason({
+        shiftId: randomUUID(),
+        cancelReason: "Weather",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   async function inviteUser(cookie: string, email: string, role: Role) {
     return callAuth("/invite-user", {
       cookie,

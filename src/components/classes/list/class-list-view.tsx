@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonAside } from "@/components/aside";
 import { Plus } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import {
@@ -28,17 +29,16 @@ import {
   PageLayoutHeaderContent,
   PageLayoutHeaderTitle,
 } from "@/components/page-layout";
-import { ClassList } from "./content/class-list";
+import { ClassList, groupClasses } from "./content/class-list";
 import { ClassListSkeleton } from "./class-list-skeleton";
 import Link from "next/link";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
-import { SkeletonAside } from "@/components/ui/skeleton";
 
-export type ClassesPageContextValue = {
+type ClassesPageContextValue = {
   selectedTermId: string | null;
+  orderedIds: string[];
   selectedClassId: string | null;
-  queryTerm: string;
   hasTerms: boolean;
   setSelectedClassId: (id: string | null) => Promise<URLSearchParams>;
   setSelectedTermId: (id: string) => void;
@@ -47,10 +47,10 @@ export type ClassesPageContextValue = {
   contentScrollRef: RefObject<HTMLElement | null>;
 };
 
-const Ctx = createContext<ClassesPageContextValue | null>(null);
+const ClassesPageContext = createContext<ClassesPageContextValue | null>(null);
 
 export function useClassesPage() {
-  const ctx = useContext(Ctx);
+  const ctx = useContext(ClassesPageContext);
   if (!ctx)
     throw new Error("useClassesPage must be used within the ClassesPage");
   return ctx;
@@ -83,7 +83,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   // to its term so the list shows the correct term's classes.
   const { data: linkedClass } = clientApi.class.byId.useQuery(
     { classId: classId ?? "" },
-    { enabled: !!classId },
+    { enabled: !!classId, meta: { suppressToast: true } },
   );
 
   const canCreateTerm = usePermission({ permission: { terms: ["create"] } });
@@ -145,11 +145,20 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   const isLoadingContent =
     isInitializing || (!!selectedTermId && isLoadingClassList);
 
+  const groups = useMemo(
+    () => groupClasses(classListData?.classes ?? []),
+    [classListData],
+  );
   const contextValue = useMemo(
     () => ({
+      orderedIds: groups
+        .flatMap((group) => [
+          ...group.classesWithoutSubCategory,
+          ...group.subcategories.flatMap((sub) => sub.items),
+        ])
+        .map((item) => item.id),
       selectedClassId: classId,
       selectedTermId,
-      queryTerm,
       hasTerms,
       setSelectedClassId: setClassId,
       setSelectedTermId: handleSelectTerm,
@@ -158,9 +167,9 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
       contentScrollRef,
     }),
     [
+      groups,
       classId,
       selectedTermId,
-      queryTerm,
       hasTerms,
       setClassId,
       handleSelectTerm,
@@ -171,7 +180,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   );
 
   return (
-    <Ctx.Provider value={contextValue}>
+    <ClassesPageContext.Provider value={contextValue}>
       <PageLayoutHeader>
         <PageLayoutHeaderContent>
           <PageLayoutHeaderTitle>Classes</PageLayoutHeaderTitle>
@@ -185,7 +194,7 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
         <ClassCategoriesNav />
       </PageLayoutHeader>
 
-      <PageLayoutAside>
+      <PageLayoutAside selectionKey={classId}>
         <Suspense fallback={<SkeletonAside />}>
           <ClassDetailsAside />
         </Suspense>
@@ -217,11 +226,11 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
             {!classListData?.classes?.length ? (
               <ClassesEmptyView />
             ) : (
-              <ClassList classes={classListData.classes} />
+              <ClassList groups={groups} />
             )}
           </Loader>
         </div>
       </PageLayoutContent>
-    </Ctx.Provider>
+    </ClassesPageContext.Provider>
   );
 }

@@ -87,7 +87,7 @@ export const notificationTypes = {
     channelDefaults: { email: true, in_app: true },
     title: (ctx) => `Shift Cancelled: ${ctx.className}`,
     body: (ctx) =>
-      `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled. Reason: ${asSentence(ctx.cancelReason)}`,
+      `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
     linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
     sourceType: "shift",
     sourceId: (ctx) => ctx.shiftId,

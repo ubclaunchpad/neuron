@@ -1,14 +1,3 @@
-import {
-  AsideBody,
-  AsideContainer,
-  AsideField,
-  AsideFieldContent,
-  AsideFieldLabel,
-  AsideHeader,
-  AsideSection,
-  AsideSectionContent,
-} from "@/components/aside";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import React from "react";
 
@@ -130,86 +119,10 @@ function UserListSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-function SkeletonAside() {
-  return (
-    <AsideContainer>
-      <AsideHeader>
-        <Skeleton className="h-5 w-2/5" />
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-7 w-3/5" />
-      </AsideHeader>
-
-      <Separator />
-
-      <AsideBody>
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
-        </AsideSection>
-
-        <AsideSection>
-          <AsideSectionContent>
-            <AsideField>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-              </AsideFieldContent>
-            </AsideField>
-            <AsideField inline={false}>
-              <AsideFieldLabel>
-                <Skeleton className="h-4 w-1/3" />
-              </AsideFieldLabel>
-              <AsideFieldContent>
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-3/4" />
-              </AsideFieldContent>
-            </AsideField>
-          </AsideSectionContent>
-        </AsideSection>
-
-        <Separator />
-
-        <div className="flex gap-2">
-          <Skeleton className="w-24 h-9" />
-          <Skeleton className="w-24 h-9" />
-        </div>
-      </AsideBody>
-    </AsideContainer>
-  );
-}
-
 export {
   FormFieldSkeleton,
   Skeleton,
   SkeletonList,
   SkeletonListGroup,
-  SkeletonAside,
   UserListSkeleton,
 };

@@ -831,8 +831,8 @@ export function CatalogueClient() {
               <Button variant="outline">Hover for tooltip</Button>
             </SimpleTooltip>
           </div>
-          <AsideContainer hideClose>
-            <AsideHeader>
+          <AsideContainer>
+            <AsideHeader hideClose>
               <AsideTitle>Aside preview</AsideTitle>
               <AsideDescription>
                 Section titles inherit the display typography.

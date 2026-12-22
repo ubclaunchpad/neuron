@@ -3,7 +3,7 @@
 import { AuthForm } from "../auth-form";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleX, CheckCircle2, ChevronLeft } from "lucide-react";
+import { CircleX, CheckCircle2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryState, parseAsString } from "nuqs";
@@ -117,7 +117,7 @@ export default function PasswordResetForm() {
       }
       footer={
         <Button variant="link" render={<Link href="/auth/login" />}>
-          <ChevronLeft />
+          <ArrowLeft aria-hidden />
           Back to login
         </Button>
       }

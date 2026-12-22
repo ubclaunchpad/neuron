@@ -37,7 +37,7 @@ type SchedulePageContextValue = {
   selectedShiftId: string | null;
   selectedShiftStartAt: Temporal.Instant | null;
   isLoadingSelectedShift: boolean;
-  openAsideFor: (shiftId: string) => void;
+  openAsideFor: (shiftId: string, options?: { followDate?: boolean }) => void;
 };
 
 export const SchedulePageContext =
@@ -87,7 +87,7 @@ export function SchedulePageProvider({
   const { data: shiftData, isPending: isSelectedShiftPending } =
     clientApi.shift.byId.useQuery(
       { shiftId: shiftId ?? "" },
-      { enabled: !!shiftId },
+      { enabled: !!shiftId, meta: { suppressToast: true } },
     );
 
   const lastNavigatedShiftIdRef = useRef<string | null>(null);
@@ -110,10 +110,8 @@ export function SchedulePageProvider({
   }, [shiftId, shiftData?.startAt, syncCalendarDate]);
 
   const openAsideFor = useCallback(
-    (id: string) => {
-      // An item already in view needs only the aside. Reserve date navigation
-      // for shift links opened from elsewhere or entered in the URL.
-      lastNavigatedShiftIdRef.current = id;
+    (id: string, { followDate = false } = {}) => {
+      lastNavigatedShiftIdRef.current = followDate ? null : id;
       void setShiftId(id);
     },
     [setShiftId],

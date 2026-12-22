@@ -2,8 +2,7 @@ import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { formatDate } from "@/server/lib/temporal";
 
-const CHECK_IN_ON_TIME_WINDOW = Temporal.Duration.from({ minutes: 15 });
-const CHECK_IN_LATE_WINDOW = Temporal.Duration.from({ minutes: 30 });
+import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type {
@@ -14,6 +13,7 @@ import type {
 import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildShift,
+  coverageStatusPriority,
   getListShift,
   getListShiftWithPersonalStatus,
   getListShiftWithRosterStatus,
@@ -66,6 +66,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 
+import { requesterAttendanceQuery } from "./coverageQueries";
+
 type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
@@ -81,12 +83,6 @@ type SingleShiftView =
   | SingleShift
   | SingleShiftWithPersonalContext
   | SingleShiftWithRosterContext;
-
-const coverageStatusPriority = {
-  [CoverageStatus.open]: 0,
-  [CoverageStatus.resolved]: 1,
-  [CoverageStatus.withdrawn]: 2,
-} as const;
 
 export interface CreateShiftParams {
   scheduleId: string;
@@ -110,6 +106,7 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   deleteShift(input: ShiftIdInput): Promise<void>;
+  updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
   assertValidShift(
     volunteerId: string,
@@ -391,6 +388,9 @@ export class ShiftService implements IShiftService {
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
         status: record.status,
+        requesterCheckedIn: !!attendanceByShiftUser.get(
+          `${record.shiftId}:${record.requestingVolunteerUserId}`,
+        )?.checkedInAt,
         category: record.category,
         details: record.details,
         comments: record.comments,
@@ -523,7 +523,12 @@ export class ShiftService implements IShiftService {
     return this.db.transaction(async (tx) => {
       // Serialize with coverage changes and the no-checkin fan-out snapshot.
       const [shiftRow] = await tx
-        .select({ startAt: shift.startAt, scheduleId: shift.scheduleId })
+        .select({
+          startAt: shift.startAt,
+          endAt: shift.endAt,
+          scheduleId: shift.scheduleId,
+          canceled: shift.canceled,
+        })
         .from(shift)
         .innerJoin(course, eq(shift.courseId, course.id))
         .innerJoin(term, eq(course.termId, term.id))
@@ -544,6 +549,11 @@ export class ShiftService implements IShiftService {
         );
       }
 
+      if (shiftRow.canceled)
+        throw new NeuronError(
+          "Cannot check in to a cancelled shift",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
       const roster = await getEffectiveShiftVolunteers(
         tx,
         shiftRow.scheduleId,
@@ -558,18 +568,25 @@ export class ShiftService implements IShiftService {
       }
 
       const now = Temporal.Now.instant();
-      const earliestOnTime = shiftRow.startAt.subtract(CHECK_IN_ON_TIME_WINDOW);
-      const latestOnTime = shiftRow.startAt.add(CHECK_IN_ON_TIME_WINDOW);
-      const latestLate = shiftRow.startAt.add(CHECK_IN_LATE_WINDOW);
+      const earliestOnTime = shiftRow.startAt.subtract({
+        minutes: CHECK_IN.early,
+      });
+      const latestOnTime = shiftRow.startAt.add({
+        minutes: CHECK_IN.lateAfter,
+      });
+      const latestLate = shiftRow.startAt.add({ minutes: CHECK_IN.close });
 
+      const active = Temporal.Instant.compare(now, shiftRow.endAt) < 0;
       let attendanceStatus: AttendanceStatus;
 
       if (
+        active &&
         Temporal.Instant.compare(now, earliestOnTime) >= 0 &&
         Temporal.Instant.compare(now, latestOnTime) <= 0
       ) {
         attendanceStatus = AttendanceStatus.present;
       } else if (
+        active &&
         Temporal.Instant.compare(now, latestOnTime) > 0 &&
         Temporal.Instant.compare(now, latestLate) <= 0
       ) {
@@ -722,6 +739,13 @@ export class ShiftService implements IShiftService {
       if (canViewAll) {
         return getSingleShiftWithRosterContext(shiftModel);
       }
+      if (
+        !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
+        !shiftModel.instructors.some((i) => i.id === viewer.id)
+      ) {
+        shiftModel.cancelReason = undefined;
+        shiftModel.cancelledByUser = undefined;
+      }
       if (canCheckIn) {
         return getSingleShiftWithPersonalContext(shiftModel, viewer.id);
       }
@@ -788,6 +812,21 @@ export class ShiftService implements IShiftService {
     });
   }
 
+  async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {
+    const [updated] = await this.db
+      .update(shift)
+      .set({ cancelReason: cancelReason.trim() || null })
+      .where(and(eq(shift.id, shiftId), eq(shift.canceled, true)))
+      .returning({ id: shift.id });
+
+    if (!updated) {
+      throw new NeuronError(
+        "Only cancelled shifts can have a cancellation reason.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+  }
+
   async cancelShift(
     { shiftId, cancelReason }: CancelShiftInput,
     outerTx?: Transaction,
@@ -844,7 +883,7 @@ export class ShiftService implements IShiftService {
           canceled: true,
           cancelledByUserId: currentUserId ?? null,
           canceledAt: now,
-          cancelReason,
+          cancelReason: cancelReason.trim() || null,
         })
         .where(eq(shift.id, shiftId))
         .returning({ id: shift.id });
@@ -862,7 +901,7 @@ export class ShiftService implements IShiftService {
           shiftId,
           className: courseRow.name,
           shiftDate: formatDate(shiftRow.startAt),
-          cancelReason,
+          cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser
             ? `${currentUser.name} ${currentUser.lastName}`
@@ -927,6 +966,33 @@ export class ShiftService implements IShiftService {
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
+
+    const [checkedIn] = await requesterAttendanceQuery(
+      db,
+      shiftId,
+      volunteerId,
+    ).limit(1);
+    if (checkedIn)
+      throw new NeuronError(
+        "You already checked in to this shift.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    const [replacement] = await db
+      .select({ id: coverageRequest.id })
+      .from(coverageRequest)
+      .where(
+        and(
+          eq(coverageRequest.shiftId, shiftId),
+          eq(coverageRequest.status, CoverageStatus.resolved),
+          eq(coverageRequest.coveredByVolunteerUserId, volunteerId),
+        ),
+      )
+      .limit(1);
+    if (replacement)
+      throw new NeuronError(
+        "You cannot request coverage for a shift you took.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
   }
 
   private resolveMonthWindow(cursor: string): {

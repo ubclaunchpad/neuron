@@ -16,7 +16,11 @@ import {
 } from "@/components/ui/schedule-item-row";
 import { WithPermission } from "@/components/utils/with-permission";
 import { formatShortDate } from "@/lib/date-format";
-import { CoverageStatus } from "@/models/api/coverage";
+import {
+  coveragePhase,
+  coverageBadges,
+} from "@/components/coverage/detail-status";
+import type { Temporal } from "@/lib/temporal";
 import { useAuth } from "@/providers/client-auth-provider";
 import {
   useCoveragePage,
@@ -25,8 +29,10 @@ import {
 
 export function CoverageItem({
   coverageRequest,
+  now,
 }: {
   coverageRequest: CoverageListItem;
+  now: Temporal.Instant;
 }) {
   const { user } = useAuth();
   const { openAsideFor, selectedCoverageId } = useCoveragePage();
@@ -34,13 +40,21 @@ export function CoverageItem({
   const isSelected = selectedCoverageId === coverageRequest.id;
 
   const isMyRequest = user?.id === coverageRequest.requestingVolunteer.id;
-  const isOpen = coverageRequest.status === CoverageStatus.open;
+  const phase = coveragePhase(
+    coverageRequest.status,
+    now.epochMilliseconds >= startAt.epochMilliseconds,
+    !!coverageRequest.shift.canceled,
+    !!coverageRequest.coveringVolunteer,
+    coverageRequest.requesterCheckedIn,
+  );
+  const isOpen = phase === "open";
+  const badge = coverageBadges[phase];
 
   return (
     <ScheduleItemRow
       selected={isSelected}
       openLabel={`Open coverage request for ${coverageRequest.shift.class.name}`}
-      onOpen={() => openAsideFor(coverageRequest)}
+      onOpen={() => openAsideFor(coverageRequest.id)}
     >
       <ScheduleItemRowBody>
         <ScheduleItemRowAccent seed={coverageRequest.shift.class.name} />
@@ -98,17 +112,8 @@ export function CoverageItem({
         )}
 
         {!isOpen && (
-          <Badge
-            variant="colored"
-            color={
-              coverageRequest.status === CoverageStatus.resolved
-                ? "success"
-                : "default"
-            }
-          >
-            {coverageRequest.status === CoverageStatus.resolved
-              ? "Fulfilled"
-              : "Withdrawn"}
+          <Badge variant="colored" color={badge.color}>
+            {badge.label}
           </Badge>
         )}
       </ScheduleItemRowActions>

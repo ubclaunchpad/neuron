@@ -2,12 +2,15 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useMemo,
-  useState,
   type PropsWithChildren,
 } from "react";
+import { useCoverageFilterParams } from "@/components/coverage/filters/hooks/use-coverage-filter-params";
+import { buildFilterInput } from "@/components/coverage/filters/utils";
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { clientApi } from "@/trpc/client";
+import { groupCoverageItemsByDay } from "./utils";
 import type {
   ListCoverageRequestBase,
   ListCoverageRequestWithReason,
@@ -17,21 +20,9 @@ export type CoverageListItem =
   | ListCoverageRequestBase
   | ListCoverageRequestWithReason;
 
-type CoveragePageContextValue = {
-  selectedCoverageId: string | null;
-  sortedItems: CoverageListItem[];
-  openAsideFor: (item: CoverageListItem) => void;
-  closeAside: () => void;
-  setSortedItems: (items: CoverageListItem[]) => void;
-  goToNext: () => void;
-  goToPrev: () => void;
-  hasNext: boolean;
-  hasPrev: boolean;
-};
-
-const CoveragePageContext = createContext<CoveragePageContextValue | null>(
-  null,
-);
+const CoveragePageContext = createContext<ReturnType<
+  typeof useCoveragePageValue
+> | null>(null);
 
 export function useCoveragePage() {
   const ctx = useContext(CoveragePageContext);
@@ -46,70 +37,47 @@ type CoveragePageProviderProps = PropsWithChildren<{
   setCoverageId: (id: string | null) => Promise<URLSearchParams>;
 }>;
 
-export function CoveragePageProvider({
+function useCoveragePageValue({
   coverageId,
   setCoverageId,
-  children,
 }: CoveragePageProviderProps) {
-  const [coverageRequests, setCoverageRequests] = useState<CoverageListItem[]>(
-    [],
+  const { tab, filters } = useCoverageFilterParams();
+  const filterInput = useMemo(
+    () => buildFilterInput(tab, filters),
+    [tab, filters],
   );
 
-  const openAsideFor = useCallback(
-    (item: CoverageListItem) => {
-      void setCoverageId(item.id);
-    },
-    [setCoverageId],
+  const infiniteQuery = clientApi.coverage.list.useInfiniteQuery(filterInput, {
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    placeholderData: (prev) => prev,
+  });
+
+  const handleScroll = useInfiniteScroll(infiniteQuery);
+
+  const items = useMemo(
+    () => infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [],
+    [infiniteQuery.data],
   );
 
-  const closeAside = useCallback(() => {
-    void setCoverageId(null);
-  }, [setCoverageId]);
+  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
 
-  const goToNext = useCallback(() => {
-    if (!coverageId) return;
-    const currentIndex = coverageRequests.findIndex(
-      (item) => item.id === coverageId,
-    );
-    if (currentIndex >= 0 && currentIndex < coverageRequests.length - 1) {
-      void setCoverageId(coverageRequests[currentIndex + 1]!.id);
-    }
-  }, [coverageRequests, coverageId, setCoverageId]);
+  return {
+    selectedCoverageId: coverageId,
+    openAsideFor: (id: string) => void setCoverageId(id),
+    orderedIds: items.map((item) => item.id),
+    dayGroups,
+    handleScroll,
+    isLoading: infiniteQuery.isLoading,
+    isFetchingNextPage: infiniteQuery.isFetchingNextPage,
+    hasNextPage: infiniteQuery.hasNextPage,
+  };
+}
 
-  const goToPrev = useCallback(() => {
-    if (!coverageId) return;
-    const currentIndex = coverageRequests.findIndex(
-      (item) => item.id === coverageId,
-    );
-    if (currentIndex > 0) {
-      void setCoverageId(coverageRequests[currentIndex - 1]!.id);
-    }
-  }, [coverageRequests, coverageId, setCoverageId]);
-
-  const currentIndex = useMemo(() => {
-    if (!coverageId) return -1;
-    return coverageRequests.findIndex((item) => item.id === coverageId);
-  }, [coverageRequests, coverageId]);
-
-  const hasNext =
-    currentIndex >= 0 && currentIndex < coverageRequests.length - 1;
-  const hasPrev = currentIndex > 0;
-
+export function CoveragePageProvider(props: CoveragePageProviderProps) {
+  const value = useCoveragePageValue(props);
   return (
-    <CoveragePageContext.Provider
-      value={{
-        selectedCoverageId: coverageId,
-        sortedItems: coverageRequests,
-        openAsideFor,
-        closeAside,
-        setSortedItems: setCoverageRequests,
-        goToNext,
-        goToPrev,
-        hasNext,
-        hasPrev,
-      }}
-    >
-      {children}
+    <CoveragePageContext.Provider value={value}>
+      {props.children}
     </CoveragePageContext.Provider>
   );
 }

@@ -35,7 +35,7 @@ export function NotificationFilterMenu({
       <SimpleTooltip content={"Filter"}>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-sm"
             aria-label="Filter notifications"
           >

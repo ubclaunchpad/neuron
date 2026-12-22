@@ -28,12 +28,16 @@ export function ShiftCancelledEmail({
         <strong className="text-foreground">{shiftDate}</strong> has been
         cancelled by {cancelledByName}.
       </Text>
-      <Section className="my-4 rounded-lg bg-muted p-4">
-        <Text className="m-0 text-sm font-medium text-foreground">Reason</Text>
-        <Text className="m-0 mt-1 text-sm text-muted-foreground">
-          {cancelReason}
-        </Text>
-      </Section>
+      {cancelReason.trim() && (
+        <Section className="my-4 rounded-lg bg-muted p-4">
+          <Text className="m-0 text-sm font-medium text-foreground">
+            Reason
+          </Text>
+          <Text className="m-0 mt-1 text-sm text-muted-foreground">
+            {cancelReason}
+          </Text>
+        </Section>
+      )}
     </EmailLayout>
   );
 }

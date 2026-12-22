@@ -26,15 +26,16 @@ const buttonVariants = cva(
           "not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground dark:not-data-disabled:hover:bg-accent/50",
         "ghost-muted":
           "text-muted-foreground not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground",
+        "ghost-destructive":
+          "text-destructive not-data-disabled:hover:bg-destructive/10 not-data-disabled:hover:text-destructive dark:not-data-disabled:hover:bg-destructive/20",
         "outline-primary":
           "border border-primary bg-background shadow-xs not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground",
         sidebar:
           "text-sidebar-foreground not-data-disabled:hover:bg-sidebar-accent",
-        link: "font-normal text-secondary-foreground underline-offset-4 hover:underline",
-        "link-emphasis":
-          "font-medium text-foreground underline-offset-4 hover:underline",
-        "link-muted":
-          "font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
+        link: "font-normal text-secondary-foreground",
+        "link-emphasis": "font-medium text-foreground",
+        "link-muted": "font-normal text-muted-foreground",
+        "link-primary": "font-medium text-primary",
       },
       size: {
         default: "h-9 px-3.5 py-2",
@@ -43,6 +44,7 @@ const buttonVariants = cva(
         icon: "size-9",
         "icon-xs": "size-7",
         "icon-sm": "size-8",
+        "responsive-sm": "size-8 gap-1.5 @sm:w-auto @sm:px-2.5",
         "icon-lg": "size-10",
       },
       pending: {
@@ -53,8 +55,13 @@ const buttonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["link", "link-emphasis", "link-muted"],
-        class: "h-fit px-0 py-0",
+        variant: ["link", "link-emphasis", "link-muted", "link-primary"],
+        class: [
+          "relative h-fit gap-1 px-0 py-0 [&>svg]:size-3.5",
+          "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-current after:opacity-0 after:transition-opacity",
+          "not-data-disabled:hover:after:opacity-100 focus-visible:after:opacity-100",
+          "not-data-disabled:hover:brightness-90 focus-visible:brightness-90 dark:not-data-disabled:hover:brightness-110 dark:focus-visible:brightness-110",
+        ],
       },
     ],
     defaultVariants: {

@@ -38,6 +38,8 @@ import {
   desc,
   and,
   eq,
+  exists,
+  not,
   getViewSelectedFields,
   gte,
   inArray,
@@ -52,6 +54,8 @@ import type { IShiftService } from "./shiftService";
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import type { ICurrentSessionService } from "../currentSessionService";
 import type { INotificationEventService } from "../notificationEventService";
+
+import { requesterAttendanceQuery } from "./coverageQueries";
 
 export interface ICoverageService {
   getCoverageRequestsForShift(shiftId: string): Promise<CoverageRequest[]>;
@@ -131,12 +135,23 @@ export class CoverageService implements ICoverageService {
     const { perPage, offset } = getPagination(input);
     const { status, from, to, courseIds, sortOrder } = input;
 
+    const requesterCheckedIn = exists(
+      requesterAttendanceQuery(
+        this.db,
+        shift.id,
+        coverageRequest.requestingVolunteerUserId,
+      ),
+    );
+    const unavailable = or(eq(shift.canceled, true), requesterCheckedIn)!;
+
     // Build WHERE conditions
     const whereConditions: SQL<unknown>[] = [];
 
     // Optional status filter
     if (status) {
       whereConditions.push(eq(coverageRequest.status, status));
+      if (status === CoverageStatus.open)
+        whereConditions.push(not(unavailable));
     }
 
     // Optional lower bound date filter
@@ -146,7 +161,15 @@ export class CoverageService implements ICoverageService {
 
     // Optional upper bound date filter
     if (to) {
-      whereConditions.push(lte(shift.startAt, to));
+      const before = lte(shift.startAt, to);
+      whereConditions.push(
+        input.includeUnavailableBeforeStart
+          ? or(
+              before,
+              and(eq(coverageRequest.status, CoverageStatus.open), unavailable),
+            )!
+          : before,
+      );
     }
 
     // Optional course filter
@@ -179,7 +202,7 @@ export class CoverageService implements ICoverageService {
           // Show open requests only if volunteer is NOT already assigned to the shift
           and(
             eq(coverageRequest.status, CoverageStatus.open),
-            eq(shift.canceled, false),
+            not(unavailable),
             // Not assigned via schedule
             notExists(
               this.db
@@ -219,8 +242,10 @@ export class CoverageService implements ICoverageService {
       .select({
         totalRecords: sql<number>`count(*) over()`.mapWith(Number),
         coverageRequest: coverageRequest,
+        requesterCheckedIn: requesterCheckedIn.mapWith(Boolean),
         shift: {
           id: shift.id,
+          canceled: shift.canceled,
           date: shift.date,
           startAt: shift.startAt,
           endAt: shift.endAt,
@@ -319,6 +344,7 @@ export class CoverageService implements ICoverageService {
 
       const embeddedShift: EmbeddedShift = {
         id: row.shift.id,
+        canceled: row.shift.canceled,
         date: row.shift.date,
         startAt: row.shift.startAt,
         endAt: row.shift.endAt,
@@ -342,6 +368,7 @@ export class CoverageService implements ICoverageService {
         embeddedShift,
         requestingVolunteer,
         coveringVolunteer,
+        row.requesterCheckedIn,
       );
 
       // Return admin view with reason fields, or base view for volunteers
@@ -377,7 +404,10 @@ export class CoverageService implements ICoverageService {
     if (!canViewAll) {
       const isRequester = request.requestingVolunteer.id === currentUser.id;
       const isCovering = request.coveringVolunteer?.id === currentUser.id;
-      const isOpen = request.status === CoverageStatus.open;
+      const isOpen =
+        request.status === CoverageStatus.open &&
+        !request.shift.canceled &&
+        !request.requesterCheckedIn;
 
       if (!isRequester && !isCovering && !isOpen) {
         throw new NeuronError(
@@ -514,6 +544,26 @@ export class CoverageService implements ICoverageService {
         );
       }
 
+      if (shiftRow?.canceled) {
+        throw new NeuronError(
+          "Cannot withdraw a request for a cancelled shift.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      const [attendance] = shiftRow
+        ? await requesterAttendanceQuery(
+            tx,
+            shiftRow.id,
+            requestingVolunteerUserId,
+          ).limit(1)
+        : [];
+      if (attendance)
+        throw new NeuronError(
+          "The requester has already checked in.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+
       if (request.status != CoverageStatus.open) {
         throw new NeuronError(
           "Coverage request is not open.",
@@ -609,6 +659,16 @@ export class CoverageService implements ICoverageService {
         );
       }
 
+      const [checkedIn] = await requesterAttendanceQuery(
+        tx,
+        shiftRow.id,
+        request.requestingVolunteerUserId,
+      ).limit(1);
+      if (checkedIn)
+        throw new NeuronError(
+          "The requester has already checked in.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
       const roster = await getEffectiveShiftVolunteers(
         tx,
         shiftRow.scheduleId,
@@ -798,6 +858,7 @@ export class CoverageService implements ICoverageService {
           date: s.date,
           startAt: s.startAt,
           endAt: s.endAt,
+          canceled: s.canceled,
           class: s.class,
           instructors: s.instructors,
           volunteers: s.volunteers.map((v) => getEmbeddedVolunteer(v)),
@@ -818,6 +879,13 @@ export class CoverageService implements ICoverageService {
       await this.volunteerService.getVolunteers(volunteerIds),
     );
 
+    const checkedInByRequest = new Map(
+      shiftModels.flatMap((s) =>
+        s.coverageRequests.map(
+          (r) => [r.id, r.requesterCheckedIn ?? false] as const,
+        ),
+      ),
+    );
     return requestDBs.map((req) =>
       buildCoverageRequest(
         req,
@@ -826,6 +894,7 @@ export class CoverageService implements ICoverageService {
         req.coveredByVolunteerUserId
           ? volunteers.get(req.coveredByVolunteerUserId)!
           : undefined,
+        checkedInByRequest.get(req.id) ?? false,
       ),
     );
   }

@@ -58,13 +58,20 @@ export function StarClassButton({
       },
     });
 
+  const isIcon = props.size === "icon" || props.size === "icon-sm";
   if (preferenceLoading || !preferenceData || !currentUser)
-    return <Skeleton className="h-9 w-24" />;
+    return (
+      <Skeleton
+        className={
+          props.size === "icon-sm" ? "size-8" : isIcon ? "size-9" : "h-9 w-24"
+        }
+      />
+    );
   return (
     <SimpleTooltip content="Mark this class as preferred">
       <Toggle
         {...props}
-        variant="outline"
+        variant={isIcon ? "ghost-muted" : "outline"}
         disabled={isPending || props.disabled}
         className={className}
         pressed={preferenceData.preferred}
@@ -75,7 +82,7 @@ export function StarClassButton({
             preferenceData.preferred ? "fill-primary stroke-primary" : undefined
           }
         />{" "}
-        Star
+        <span className={isIcon ? "sr-only" : undefined}>Star</span>
       </Toggle>
     </SimpleTooltip>
   );

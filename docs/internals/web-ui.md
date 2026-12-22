@@ -70,6 +70,9 @@ promote it into a variant or slot in `src/components/ui`.
   a second modal; avoid new `NiceModal` wrappers unless global imperative
   triggering is required). Use `Tooltip`/`SimpleTooltip` instead of native
   `title` tooltips.
+- **Focus**: let Base UI manage focus containment, dismissal, and restoration.
+  Keep navigation mounted while detail content loads or changes; key only
+  record-specific content.
 
 ## Enforcement
 
@@ -100,22 +103,3 @@ and Neuron has no compiler coverage test.
 [VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
 uses `"use no memo"` with an explained `incompatible-library` suppression
 because TanStack Virtual's mutable methods must be read on each render.
-
-## Detail panels
-
-[DetailPanel](../../src/components/ui/detail-panel.tsx) owns the edge surface and
-Base UI Dialog composition. It has no backdrop. Desktop is non-modal and keeps
-outside presses and focus changes from dismissing the panel. Modality follows
-its measured width so configurable panels become modal exactly when full-screen.
-The ResizeObserver serves only that geometry decision; Base UI owns keyboard
-containment, outside interaction, Escape ordering, inertness and focus recovery.
-Existing Sheet consumers keep their overlay and sizing defaults.
-
-[PageLayout](../../src/components/page-layout.tsx) owns page sizing and reflow.
-Base UI owns initial focus and focus restoration, including when a control or
-record disappears. Do not add custom focus destinations for those cases.
-[AsidePanel](../../src/components/aside.tsx) keeps its header, navigation and
-Close control mounted across selection, loading and error states. Only the
-record-specific content is keyed so its local state and scroll position reset.
-
-See the [browser regression procedure](../testing/detail-panels.md).

@@ -1,32 +1,11 @@
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
+import { CHECK_IN, shiftTiming } from "@/models/check-in";
+import { UserStatus } from "@/models/interfaces";
 import type { ShiftAttendanceSummary } from "@/models/shift";
-import { CHECK_IN } from "@/models/check-in";
 
-export function shiftTiming(
-  start: Temporal.Instant,
-  end: Temporal.Instant,
-  now: Temporal.Instant,
-) {
-  const elapsed = now.epochMilliseconds - start.epochMilliseconds;
-  const started = elapsed >= 0;
-  const finished = now.epochMilliseconds >= end.epochMilliseconds;
-  const soon = elapsed >= -60 * 60000 && !started;
-  const late = elapsed > CHECK_IN.lateAfter * 60000;
-  const closed = elapsed > CHECK_IN.close * 60000;
-  const untilOpen = -elapsed - CHECK_IN.early * 60000;
-  return {
-    end,
-    started,
-    finished,
-    soon,
-    late,
-    closed,
-    elapsed,
-    untilOpen,
-    canCheckIn: untilOpen <= 0 && !closed && !finished,
-  };
-}
+export { shiftTiming };
+
 export function attendanceMessage(
   start: Temporal.Instant,
   timing: ReturnType<typeof shiftTiming>,
@@ -101,11 +80,71 @@ export function attendanceMessage(
   } as const;
 }
 
-type RosterAttendanceVolunteer = {
+export type RosterAttendanceVolunteer = {
   id: string;
+  status?: UserStatus;
   coveringFor?: { id: string } | null;
   attendance?: ShiftAttendanceSummary | null;
 };
+
+export type RosterAttendanceSummary = {
+  activeCount: number;
+  expectedCount: number;
+  checkedInCount: number;
+  lateCount: number;
+  excusedCount: number;
+  missingCount: number;
+};
+
+export function summarizeRosterAttendance(
+  volunteers: readonly RosterAttendanceVolunteer[],
+): RosterAttendanceSummary {
+  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
+  let activeCount = 0;
+  let checkedInCount = 0;
+  let lateCount = 0;
+  let excusedCount = 0;
+  let missingCount = 0;
+
+  for (const volunteer of volunteers) {
+    if (replaced.has(volunteer.id)) continue;
+    const status = volunteer.attendance?.status;
+    // Deactivated volunteers cannot sign in or check in, so omit them unless
+    // they already have a recorded attendance entry.
+    if (volunteer.status && volunteer.status !== UserStatus.active && !status) {
+      continue;
+    }
+
+    activeCount += 1;
+    if (!status || status === "absent") {
+      missingCount += 1;
+    } else if (status === "excused") {
+      excusedCount += 1;
+    } else {
+      checkedInCount += 1;
+      if (status === "late") lateCount += 1;
+    }
+  }
+
+  return {
+    activeCount,
+    expectedCount: checkedInCount + missingCount,
+    checkedInCount,
+    lateCount,
+    excusedCount,
+    missingCount,
+  };
+}
+
+export function formatRosterAttendanceSummary(
+  summary: RosterAttendanceSummary,
+): string {
+  const base = `${summary.checkedInCount} of ${summary.expectedCount} checked in`;
+  if (summary.excusedCount > 0) {
+    return `${base} · ${summary.excusedCount} excused`;
+  }
+  return base;
+}
 
 export function rosterAttendanceMessage(
   timing: ReturnType<typeof shiftTiming>,
@@ -113,28 +152,13 @@ export function rosterAttendanceMessage(
 ) {
   if (!timing.started) return null;
 
-  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
-  const active = volunteers.filter((v) => !replaced.has(v.id));
-  if (active.length === 0) return null;
+  const summary = summarizeRosterAttendance(volunteers);
+  if (summary.activeCount === 0) return null;
 
-  let missingCount = 0;
-  let lateCount = 0;
-  let checkedInCount = 0;
-
-  for (const volunteer of active) {
-    const status = volunteer.attendance?.status;
-    if (!status || status === "absent") {
-      missingCount += 1;
-    } else {
-      checkedInCount += 1;
-      if (status === "late") lateCount += 1;
-    }
-  }
-
+  const { missingCount, lateCount } = summary;
   if (missingCount === 0 && lateCount === 0) return null;
 
-  const total = active.length;
-  const detail = `${checkedInCount} of ${total} checked in`;
+  const detail = formatRosterAttendanceSummary(summary);
   const pastWindow = timing.finished || timing.closed;
 
   if (missingCount > 0 && lateCount > 0) {

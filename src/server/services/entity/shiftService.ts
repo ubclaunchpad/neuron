@@ -63,6 +63,7 @@ import {
   eq,
   exists,
   getViewSelectedFields,
+  gt,
   gte,
   inArray,
   lt,
@@ -78,6 +79,7 @@ type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
   schedule: ScheduleDB;
+  termPublished: boolean;
 };
 
 type ListShiftView =
@@ -481,6 +483,7 @@ export class ShiftService implements IShiftService {
         instructors,
         Array.from(roster.values()),
         coverageForShift,
+        row.termPublished,
       );
     });
   }
@@ -506,6 +509,7 @@ export class ShiftService implements IShiftService {
         shift: shift,
         course: course,
         schedule: schedule,
+        termPublished: term.published,
       })
       .from(shift)
       .innerJoin(course, eq(shift.courseId, course.id))
@@ -727,7 +731,9 @@ export class ShiftService implements IShiftService {
     const shiftModels = await this.loadShiftModels(
       eq(term.published, true),
       eq(shift.canceled, false),
-      gte(shift.startAt, dayStart),
+      // Use endAt > dayStart so overnight shifts that started before midnight
+      // stay visible while still running or recently ended today.
+      gt(shift.endAt, dayStart),
       lt(shift.startAt, dayEndExclusive),
       lte(shift.startAt, now),
     );

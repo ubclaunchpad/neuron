@@ -120,7 +120,7 @@ export function PendingVerificationCard() {
         )}
       </CardHeader>
       <CardContent className="flex min-h-0 flex-col">
-        <ScrollArea scrollShadow className="-mr-3 -ml-1 min-h-0">
+        <ScrollArea scrollShadow className="min-h-0">
           {isLoading ? (
             <SkeletonList
               numItems={2}
@@ -133,18 +133,31 @@ export function PendingVerificationCard() {
               No accounts are waiting for verification
             </ListEmptyState>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {users.map((person) => (
-                <PendingVerificationRow
-                  key={person.id}
-                  user={person}
-                  isVerifying={pendingActions[person.id] === "verify"}
-                  isDenying={pendingActions[person.id] === "deny"}
-                  onVerify={verifyUser}
-                  onDeny={denyUser}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="flex flex-col gap-3">
+                {users.map((person) => (
+                  <PendingVerificationRow
+                    key={person.id}
+                    user={person}
+                    isVerifying={pendingActions[person.id] === "verify"}
+                    isDenying={pendingActions[person.id] === "deny"}
+                    onVerify={verifyUser}
+                    onDeny={denyUser}
+                  />
+                ))}
+              </ul>
+              {totalCount > users.length && (
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    variant="link-primary"
+                    render={<Link href="/members?active=verification" />}
+                  >
+                    View all {totalCount} requests
+                    <ChevronRight aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </ScrollArea>
       </CardContent>

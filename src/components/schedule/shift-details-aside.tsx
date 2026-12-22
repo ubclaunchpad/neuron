@@ -178,7 +178,7 @@ export function ShiftDetailsAsideById({
             personal?.attendance,
             requested,
           )
-        : roster && timing
+        : roster && timing && shift.termPublished
           ? rosterAttendanceMessage(timing, roster.volunteers)
           : null;
   const summaryStyle = summaryStyles[message?.tone ?? "info"];

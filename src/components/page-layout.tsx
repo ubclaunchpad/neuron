@@ -55,7 +55,8 @@ function PageLayout({
 
   const [isPageScrolled, setIsPageScrolled] = React.useState(false);
   // Default to the standard single-row header height (py-5 + text-xl + 1px border)
-  // so calc(100dvh - var(--page-header-h)) avoids a ~69px jump before ResizeObserver fires.
+  // so SSR/initial paint of calc(100dvh - var(--page-header-h)) avoids a vertical
+  // jump before hydration and useLayoutEffect measurement.
   const [headerHeight, setHeaderHeight] = React.useState(69);
 
   const setOpen = React.useCallback(

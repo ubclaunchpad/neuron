@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import {
   attendanceMessage,
+  formatRosterAttendanceSummary,
   rosterAttendanceMessage,
   shiftTiming,
+  summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
+import { UserStatus } from "@/models/interfaces";
 
 const start = Temporal.Instant.from("2026-05-19T17:00Z");
 const end = start.add({ hours: 1 });
@@ -220,6 +223,41 @@ describe("admin roster attendance summary", () => {
     ).toEqual({
       heading: "1 didn’t check in · 1 late",
       detail: "2 of 3 checked in",
+      tone: "error",
+    });
+  });
+
+  it("accounts for excused volunteers consistently and excludes deactivated volunteers without attendance", () => {
+    const volunteers = [
+      {
+        id: "v1",
+        status: UserStatus.active,
+        attendance: attendance("v1", "present"),
+      },
+      {
+        id: "v2",
+        status: UserStatus.active,
+        attendance: attendance("v2", "excused"),
+      },
+      { id: "v3", status: UserStatus.active, attendance: null },
+      { id: "v4", status: UserStatus.inactive, attendance: null },
+    ];
+
+    const summary = summarizeRosterAttendance(volunteers);
+    expect(summary).toEqual({
+      activeCount: 3,
+      expectedCount: 2,
+      checkedInCount: 1,
+      lateCount: 0,
+      excusedCount: 1,
+      missingCount: 1,
+    });
+    expect(formatRosterAttendanceSummary(summary)).toBe(
+      "1 of 2 checked in · 1 excused",
+    );
+    expect(rosterAttendanceMessage(at(3600), volunteers)).toEqual({
+      heading: "1 volunteer didn’t check in",
+      detail: "1 of 2 checked in · 1 excused",
       tone: "error",
     });
   });

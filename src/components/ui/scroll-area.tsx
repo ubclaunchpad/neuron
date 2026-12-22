@@ -27,7 +27,7 @@ function ScrollArea({
       className={cn(
         "relative flex flex-col overflow-hidden",
         scrollShadow &&
-          "pr-3 pl-1 before:pointer-events-none before:absolute before:-top-2.5 before:right-2 before:left-0 before:z-10 before:h-2.5 before:opacity-0 before:shadow-scroll-top before:transition-opacity before:duration-150 before:content-[''] data-[overflow-y-start]:before:opacity-100 after:pointer-events-none after:absolute after:right-2 after:-bottom-2.5 after:left-0 after:z-10 after:h-2.5 after:opacity-0 after:shadow-scroll-bottom after:transition-opacity after:duration-150 after:content-[''] data-[overflow-y-end]:after:opacity-100",
+          "-mr-3 -ml-1 pr-3 pl-1 before:pointer-events-none before:absolute before:-top-2.5 before:right-2 before:left-0 before:z-10 before:h-2.5 before:opacity-0 before:shadow-scroll-top before:transition-opacity before:duration-150 before:content-[''] data-[overflow-y-start]:before:opacity-100 after:pointer-events-none after:absolute after:right-2 after:-bottom-2.5 after:left-0 after:z-10 after:h-2.5 after:opacity-0 after:shadow-scroll-bottom after:transition-opacity after:duration-150 after:content-[''] data-[overflow-y-end]:after:opacity-100",
         className,
       )}
       {...props}

@@ -1,6 +1,13 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
-import { shift, user, volunteer, term, course } from "@/server/db/schema";
+import {
+  coverageRequest,
+  shift,
+  user,
+  volunteer,
+  term,
+  course,
+} from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import type { IShiftService } from "@/server/services/entity/shiftService";
 import type { IClassService } from "@/server/services/entity/classService";
@@ -197,6 +204,101 @@ describe("ShiftService", () => {
         userId: instructorId,
       });
       expect(result.shifts.some((s) => s.id === shiftId)).toBe(true);
+    });
+  });
+
+  describe("listAttendanceAlerts", () => {
+    // 2026-07-15 10:00 America/Vancouver (PDT = UTC-7) is 17:00Z.
+    const shiftStart = Temporal.Instant.from("2026-07-15T17:00:00Z");
+
+    it("excludes unpublished terms, cancelled shifts, and shifts not yet started", async () => {
+      await createPublishedClassInTerm({ publishTerm: false });
+
+      const unpublishedAlerts = await shiftService.listAttendanceAlerts(
+        shiftStart.add({ minutes: 20 }),
+      );
+      expect(unpublishedAlerts).toEqual([]);
+
+      const { shiftId } = await createPublishedClassInTerm({
+        publishTerm: true,
+      });
+
+      const beforeStart = await shiftService.listAttendanceAlerts(
+        shiftStart.subtract({ minutes: 5 }),
+      );
+      expect(beforeStart).toEqual([]);
+
+      await shiftService.cancelShift({ shiftId, cancelReason: "Weather" });
+      const afterCancel = await shiftService.listAttendanceAlerts(
+        shiftStart.add({ minutes: 20 }),
+      );
+      expect(afterCancel).toEqual([]);
+    });
+
+    it("excludes deactivated volunteers and alerts covering replacements instead of requesters", async () => {
+      const { shiftId } = await createPublishedClassInTerm({
+        publishTerm: true,
+      });
+
+      // Active assigned volunteer appears once past lateAfter (15m).
+      const activeAlerts = await shiftService.listAttendanceAlerts(
+        shiftStart.add({ minutes: 20 }),
+      );
+      expect(activeAlerts).toHaveLength(1);
+      expect(activeAlerts[0]).toMatchObject({
+        shiftId,
+        volunteer: { id: volunteerId },
+        status: "overdue",
+      });
+
+      // Deactivating the volunteer suppresses the missing check-in alert.
+      await scope.db
+        .update(user)
+        .set({ status: "inactive" })
+        .where(eq(user.id, volunteerId));
+
+      const inactiveAlerts = await shiftService.listAttendanceAlerts(
+        shiftStart.add({ minutes: 20 }),
+      );
+      expect(inactiveAlerts).toEqual([]);
+
+      // Re-activate original volunteer and swap in an active covering volunteer.
+      const replacementId = randomUUID();
+      await scope.db
+        .update(user)
+        .set({ status: "active" })
+        .where(eq(user.id, volunteerId));
+      await scope.db.insert(user).values({
+        id: replacementId,
+        name: "Cover",
+        lastName: "Volunteer",
+        email: `cover-${Date.now()}-${randomUUID()}@test.com`,
+        role: "volunteer",
+        status: "active",
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      createdUserIds.push(replacementId);
+      await scope.db.insert(volunteer).values({ userId: replacementId });
+      await scope.db.insert(coverageRequest).values({
+        shiftId,
+        requestingVolunteerUserId: volunteerId,
+        coveredByVolunteerUserId: replacementId,
+        status: "resolved",
+        category: "conflict",
+        details: "Covering shift",
+      });
+
+      const swappedAlerts = await shiftService.listAttendanceAlerts(
+        shiftStart.add({ minutes: 35 }),
+      );
+      expect(swappedAlerts).toHaveLength(1);
+      expect(swappedAlerts[0]).toMatchObject({
+        shiftId,
+        volunteer: { id: replacementId },
+        status: "missed-check-in",
+      });
     });
   });
 });

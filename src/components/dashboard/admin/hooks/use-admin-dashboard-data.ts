@@ -6,7 +6,7 @@ import { usePermission } from "@/hooks/use-permission";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { clientApi } from "@/trpc/client";
-import { shiftPriority } from "../utils";
+import { sortTodayShifts } from "../utils";
 
 export function useAdminDashboardData() {
   const now = useCurrentTime();
@@ -29,11 +29,12 @@ export function useAdminDashboardData() {
     enabled: true,
   });
 
-  const orderedToday = [...shifts].sort((a, b) => {
-    const priorityDiff = shiftPriority(a, now) - shiftPriority(b, now);
-    if (priorityDiff !== 0) return priorityDiff;
-    return a.startAt.epochMilliseconds - b.startAt.epochMilliseconds;
-  });
+  // Match Missing Check-ins by showing only published operational shifts on Home;
+  // draft terms remain editable on /schedule and /classes.
+  const orderedToday = sortTodayShifts(
+    shifts.filter((shift) => shift.termPublished),
+    now,
+  );
 
   const attendanceAlertsQuery = clientApi.attendance.alerts.useQuery(
     undefined,
@@ -48,23 +49,28 @@ export function useAdminDashboardData() {
     new Set(attendanceAlerts.map((alert) => alert.shiftId)),
   );
 
-  const coverageQuery = clientApi.coverage.list.useInfiniteQuery(
+  // Floor `from` to the minute so 30s clock ticks do not churn query keys.
+  const coverageFrom = now.round({
+    smallestUnit: "minute",
+    roundingMode: "floor",
+  });
+
+  const coverageQuery = clientApi.coverage.list.useQuery(
     {
       status: "open",
-      from: now,
+      from: coverageFrom,
       sortOrder: "asc",
       perPage: 10,
     },
     {
       meta: { suppressToast: true },
       placeholderData: (previous) => previous,
-      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     },
   );
 
-  const coverageItems = (coverageQuery.data?.pages.flatMap(
-    (page) => page.data,
-  ) ?? []) as ListCoverageRequestBase[];
+  const coverageItems: readonly ListCoverageRequestBase[] =
+    coverageQuery.data?.data ?? [];
+  const coverageTotal = coverageQuery.data?.total ?? coverageItems.length;
 
   return {
     now,
@@ -75,6 +81,7 @@ export function useAdminDashboardData() {
     alertShiftIds,
     attendanceAlertsQuery,
     coverageItems,
+    coverageTotal,
     coverageQuery,
   };
 }

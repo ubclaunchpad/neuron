@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
-import { Role, UserStatus } from "@/models/interfaces";
 import { buildAttendanceAlerts } from "@/models/attendance";
+import { Role, UserStatus } from "@/models/interfaces";
 import {
   type ListShiftWithRosterStatus,
   type Shift,
   type ShiftVolunteer,
 } from "@/models/shift";
-import { shiftPriority } from "@/components/dashboard/admin/utils";
+import { sortTodayShifts } from "@/components/dashboard/admin/utils";
 
 const base = Temporal.Instant.from("2026-12-22T18:00:00Z");
 
@@ -21,6 +21,7 @@ function makeListShift(
   return {
     date: "2026-12-22",
     canceled: false,
+    termPublished: true,
     status: "scheduled",
     className: "Test Class",
     classDescription: null,
@@ -34,6 +35,7 @@ function makeVolunteer(
   id: string,
   name: string,
   attendance?: ShiftVolunteer["attendance"],
+  status: UserStatus = UserStatus.active,
 ): ShiftVolunteer {
   return {
     id,
@@ -41,7 +43,7 @@ function makeVolunteer(
     lastName: "Tester",
     email: `${id}@example.org`,
     role: Role.volunteer,
-    status: UserStatus.active,
+    status,
     emailVerified: true,
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -68,6 +70,7 @@ function makeShiftModel(
   return {
     date: "2026-12-22",
     canceled: false,
+    termPublished: true,
     status: "scheduled",
     class: {
       id: `course-${overrides.id}`,
@@ -88,7 +91,7 @@ function makeShiftModel(
 }
 
 describe("admin dashboard helpers", () => {
-  it("orders today's shifts as in-progress, upcoming, complete, then cancelled", () => {
+  it("sorts today's shifts as in-progress, upcoming, complete, then cancelled, breaking ties by start time", () => {
     const now = base.add({ minutes: 30 });
     const shifts = [
       makeListShift({
@@ -103,7 +106,12 @@ describe("admin dashboard helpers", () => {
         endAt: base.subtract({ hours: 1 }),
       }),
       makeListShift({
-        id: "upcoming",
+        id: "upcoming-later",
+        startAt: base.add({ hours: 3 }),
+        endAt: base.add({ hours: 4 }),
+      }),
+      makeListShift({
+        id: "upcoming-sooner",
         startAt: base.add({ hours: 2 }),
         endAt: base.add({ hours: 3 }),
       }),
@@ -114,18 +122,16 @@ describe("admin dashboard helpers", () => {
       }),
     ];
 
-    const sorted = [...shifts].sort(
-      (a, b) => shiftPriority(a, now) - shiftPriority(b, now),
-    );
-    expect(sorted.map((s) => s.id)).toEqual([
+    expect(sortTodayShifts(shifts, now).map((s) => s.id)).toEqual([
       "active",
-      "upcoming",
+      "upcoming-sooner",
+      "upcoming-later",
       "complete",
       "cancelled",
     ]);
   });
 
-  it("builds and ranks attendance alerts while skipping cancelled, unstarted, grace-period, present, and excused entries", () => {
+  it("builds and ranks attendance alerts while skipping deactivated, cancelled, unstarted, grace-period, present, and excused entries", () => {
     const now = base.add({ minutes: 35 });
     const shifts: Shift[] = [
       makeShiftModel({
@@ -134,6 +140,7 @@ describe("admin dashboard helpers", () => {
         endAt: base,
         volunteers: [
           makeVolunteer("v-missed", "Mira", null),
+          makeVolunteer("v-inactive", "Ian", null, UserStatus.inactive),
           makeVolunteer("v-present", "Priya", {
             shiftId: "finished-missed",
             volunteerUserId: "v-present",
@@ -154,6 +161,12 @@ describe("admin dashboard helpers", () => {
         endAt: base.add({ hours: 1 }),
         volunteers: [
           makeVolunteer("v-closed", "Chloe", null),
+          makeVolunteer("v-absent", "Alex", {
+            shiftId: "active-closed",
+            volunteerUserId: "v-absent",
+            status: "absent",
+            checkedInAt: null,
+          }),
           makeVolunteer("v-late", "Liam", {
             shiftId: "active-closed",
             volunteerUserId: "v-late",
@@ -193,15 +206,51 @@ describe("admin dashboard helpers", () => {
     expect(
       alerts.map((a) => `${a.shiftId}:${a.volunteer.id}:${a.status}`),
     ).toEqual([
+      "active-closed:v-absent:missed-check-in",
       "active-closed:v-closed:missed-check-in",
       "active-overdue:v-overdue:overdue",
       "finished-missed:v-missed:missed-shift",
       "active-closed:v-late:late",
     ]);
-    expect(alerts[0]).toMatchObject({ kind: "missing", checkedInAt: null });
-    expect(alerts[3]).toMatchObject({
-      kind: "late",
+    expect(alerts[0]).toMatchObject({ checkedInAt: null });
+    expect(alerts[4]).toMatchObject({
       checkedInAt: base.add({ minutes: 18 }),
     });
+  });
+
+  it("enforces exact lateAfter, close, and endAt threshold boundaries", () => {
+    const s = makeShiftModel({
+      id: "boundary",
+      startAt: base,
+      endAt: base.add({ hours: 1 }),
+      volunteers: [makeVolunteer("v1", "Sam", null)],
+    });
+
+    // Exactly 15m after start is still within the on-time window.
+    expect(buildAttendanceAlerts([s], base.add({ minutes: 15 }))).toEqual([]);
+    expect(
+      buildAttendanceAlerts(
+        [s],
+        base.add({ minutes: 15, milliseconds: 1 }),
+      ).map((a) => a.status),
+    ).toEqual(["overdue"]);
+
+    // Exactly 30m after start is still overdue; +1ms crosses into missed-check-in.
+    expect(
+      buildAttendanceAlerts([s], base.add({ minutes: 30 })).map(
+        (a) => a.status,
+      ),
+    ).toEqual(["overdue"]);
+    expect(
+      buildAttendanceAlerts(
+        [s],
+        base.add({ minutes: 30, milliseconds: 1 }),
+      ).map((a) => a.status),
+    ).toEqual(["missed-check-in"]);
+
+    // Exactly at endAt transitions to missed-shift.
+    expect(
+      buildAttendanceAlerts([s], base.add({ hours: 1 })).map((a) => a.status),
+    ).toEqual(["missed-shift"]);
   });
 });

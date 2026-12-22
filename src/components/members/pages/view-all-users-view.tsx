@@ -86,12 +86,20 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        apiUtils.attendance.invalidate(),
+        apiUtils.shift.invalidate(),
+      ]);
     },
   });
   const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        apiUtils.attendance.invalidate(),
+        apiUtils.shift.invalidate(),
+      ]);
     },
   });
 

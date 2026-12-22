@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { shiftTiming } from "@/components/schedule/detail-status";
+import {
+  formatRosterAttendanceSummary,
+  shiftTiming,
+  summarizeRosterAttendance,
+} from "@/components/schedule/detail-status";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +30,7 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
-import { hasCheckedIn, isRosterShift } from "../utils";
+import { isRosterShift } from "../utils";
 
 const dateOptions = { timeZone: NEURON_TIMEZONE };
 
@@ -65,7 +69,7 @@ export function TodayClassesCard({
         </Link>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col">
-        <ScrollArea scrollShadow className="-mr-3 -ml-1 min-h-0 flex-1">
+        <ScrollArea scrollShadow className="min-h-0 flex-1">
           {isError ? (
             <ListErrorState onRetry={onRetry} />
           ) : (
@@ -79,19 +83,25 @@ export function TodayClassesCard({
               renderItem={(shift) => {
                 const state = shiftTiming(shift.startAt, shift.endAt, now);
                 const rosterShift = isRosterShift(shift) ? shift : null;
-                const rosterCount = rosterShift?.attendance.length ?? 0;
-                const checkedIn =
-                  rosterShift?.attendance.filter(hasCheckedIn).length ?? 0;
+                const summary = rosterShift
+                  ? summarizeRosterAttendance(
+                      rosterShift.attendance.map((entry) => ({
+                        id: entry.volunteer.id,
+                        status: entry.volunteer.status,
+                        attendance: entry.attendance,
+                      })),
+                    )
+                  : null;
                 const openCoverageCount =
                   rosterShift?.coverageRequests.filter(
                     (request) =>
                       request.status === "open" && !request.requesterCheckedIn,
                   ).length ?? 0;
 
-                const description = rosterShift
+                const description = summary
                   ? state.started
-                    ? `${checkedIn} of ${rosterCount} checked in`
-                    : `${rosterCount} ${rosterCount === 1 ? "volunteer" : "volunteers"} assigned`
+                    ? formatRosterAttendanceSummary(summary)
+                    : `${summary.activeCount} ${summary.activeCount === 1 ? "volunteer" : "volunteers"} assigned`
                   : (shift.classDescription ?? undefined);
 
                 return (

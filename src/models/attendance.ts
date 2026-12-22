@@ -1,10 +1,8 @@
 import type { Temporal } from "@/lib/temporal";
-import { CHECK_IN } from "./check-in";
-import { AttendanceStatus } from "./interfaces";
+import { shiftTiming } from "./check-in";
+import { AttendanceStatus, UserStatus } from "./interfaces";
 import type { Shift } from "./shift";
 import { getEmbeddedVolunteer, type EmbeddedVolunteer } from "./volunteer";
-
-export type AttendanceAlertKind = "missing" | "late";
 
 export type AttendanceAlertStatus =
   | "overdue"
@@ -18,7 +16,6 @@ export type AttendanceAlert = {
   startAt: Temporal.Instant;
   endAt: Temporal.Instant;
   volunteer: EmbeddedVolunteer;
-  kind: AttendanceAlertKind;
   status: AttendanceAlertStatus;
   checkedInAt: Temporal.Instant | null;
 };
@@ -43,18 +40,15 @@ export function buildAttendanceAlerts(
 
   for (const s of shifts) {
     if (s.canceled) continue;
-    const elapsedMs = now.epochMilliseconds - s.startAt.epochMilliseconds;
-    if (elapsedMs < 0) continue;
-
-    const finished = now.epochMilliseconds >= s.endAt.epochMilliseconds;
-    const late = elapsedMs > CHECK_IN.lateAfter * 60_000;
-    const closed = elapsedMs > CHECK_IN.close * 60_000;
+    const timing = shiftTiming(s.startAt, s.endAt, now);
+    if (!timing.started) continue;
 
     for (const volunteer of s.volunteers) {
       const status = volunteer.attendance?.status;
       if (
+        volunteer.status === UserStatus.active &&
         (!status || status === AttendanceStatus.absent) &&
-        (late || finished)
+        (timing.late || timing.finished)
       ) {
         alerts.push({
           shiftId: s.id,
@@ -62,10 +56,9 @@ export function buildAttendanceAlerts(
           startAt: s.startAt,
           endAt: s.endAt,
           volunteer: getEmbeddedVolunteer(volunteer),
-          kind: "missing",
-          status: finished
+          status: timing.finished
             ? "missed-shift"
-            : closed
+            : timing.closed
               ? "missed-check-in"
               : "overdue",
           checkedInAt: null,
@@ -77,7 +70,6 @@ export function buildAttendanceAlerts(
           startAt: s.startAt,
           endAt: s.endAt,
           volunteer: getEmbeddedVolunteer(volunteer),
-          kind: "late",
           status: "late",
           checkedInAt: volunteer.attendance?.checkedInAt ?? null,
         });

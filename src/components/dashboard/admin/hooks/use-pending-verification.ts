@@ -21,14 +21,13 @@ export function usePendingVerification() {
       return rest;
     });
 
-  const verificationQuery = clientApi.user.list.useInfiniteQuery(
+  const verificationQuery = clientApi.user.list.useQuery(
     {
       statusesToInclude: [UserStatus.unverified],
       perPage: 10,
     },
     {
       meta: { suppressToast: true },
-      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
       placeholderData: (prev) => prev,
     },
   );
@@ -37,9 +36,9 @@ export function usePendingVerification() {
     meta: { suppressToast: true },
   });
 
-  const users =
-    verificationQuery.data?.pages.flatMap((page) => page.data) ?? [];
-  const totalCount = countQuery.data ?? users.length;
+  const users = verificationQuery.data?.data ?? [];
+  const totalCount =
+    countQuery.data ?? verificationQuery.data?.total ?? users.length;
 
   const invalidateUsers = async (userId: string) => {
     await Promise.all([

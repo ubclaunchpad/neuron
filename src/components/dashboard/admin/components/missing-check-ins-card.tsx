@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { shiftTiming } from "@/components/schedule/detail-status";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -28,6 +27,7 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatElapsed, formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import type { AttendanceAlert } from "@/models/attendance";
+import { shiftTiming } from "@/models/check-in";
 
 const dateOptions = { timeZone: NEURON_TIMEZONE };
 
@@ -61,7 +61,7 @@ export function MissingCheckInsCard({
         )}
       </CardHeader>
       <CardContent className="flex min-h-0 flex-col">
-        <ScrollArea scrollShadow className="-mr-3 -ml-1 min-h-0">
+        <ScrollArea scrollShadow className="min-h-0">
           {isLoading ? (
             <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
           ) : isError ? (
@@ -73,14 +73,13 @@ export function MissingCheckInsCard({
           ) : (
             <div className="flex flex-col gap-0.5">
               {items.map((alert) => {
-                const { shiftId, className, startAt, endAt, volunteer, kind } =
-                  alert;
+                const { shiftId, className, startAt, endAt, volunteer } = alert;
                 const fullName = `${volunteer.name} ${volunteer.lastName}`;
                 const timing = shiftTiming(startAt, endAt, now);
                 // Let returned alerts advance live across close/end boundaries
                 // between 60s server refetches.
                 const status =
-                  kind === "late"
+                  alert.status === "late"
                     ? "late"
                     : timing.finished
                       ? "missed-shift"
@@ -88,7 +87,7 @@ export function MissingCheckInsCard({
                         ? "missed-check-in"
                         : alert.status;
                 const secondaryTime =
-                  kind === "late"
+                  status === "late"
                     ? alert.checkedInAt
                       ? `${formatElapsed(startAt, alert.checkedInAt)} late`
                       : "Late"

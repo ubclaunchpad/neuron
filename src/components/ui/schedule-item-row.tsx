@@ -26,7 +26,7 @@ function ScheduleItemRow({
       data-slot="schedule-item-row"
       data-selected={selected ? true : undefined}
       className={cn(
-        "group/schedule-row relative flex w-full min-w-0 flex-wrap items-center gap-4 rounded-md border bg-transparent px-4 py-3 text-sm shadow-xs transition-colors duration-100 outline-none sm:gap-8",
+        "@container/schedule-row group/schedule-row relative flex w-full min-w-0 flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-4 text-sm transition-colors duration-100 outline-none",
         onOpen &&
           "has-[button[data-slot=schedule-item-row-overlay]:hover]:bg-accent has-[button[data-slot=schedule-item-row-overlay]:focus-visible]:border-ring has-[button[data-slot=schedule-item-row-overlay]:focus-visible]:ring-[3px] has-[button[data-slot=schedule-item-row-overlay]:focus-visible]:ring-ring/50",
         selected && "border-primary ring-1 ring-primary",
@@ -57,7 +57,7 @@ function ScheduleItemRowBody({
     <div
       data-slot="schedule-item-row-body"
       className={cn(
-        "flex min-w-0 flex-1 basis-60 flex-row items-stretch gap-4",
+        "grid min-w-0 flex-1 basis-64 grid-cols-[0.25rem_minmax(0,1fr)] gap-x-3 gap-y-2 @min-[22rem]/schedule-row:flex @min-[22rem]/schedule-row:items-stretch",
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function ScheduleItemRowAccent({
       data-slot="schedule-item-row-accent"
       aria-hidden="true"
       style={{ backgroundColor: resolvedColor, ...style }}
-      className={cn("w-1.5 shrink-0 self-stretch rounded", className)}
+      className={cn("row-span-2 w-1 shrink-0 self-stretch rounded", className)}
       {...props}
     />
   );
@@ -124,7 +124,10 @@ function ScheduleItemRowTime({
   return (
     <div
       data-slot="schedule-item-row-time"
-      className={cn("flex min-w-max shrink-0 flex-col gap-1", className)}
+      className={cn(
+        "col-start-2 flex shrink-0 flex-row items-baseline gap-2 @min-[22rem]/schedule-row:flex-col @min-[22rem]/schedule-row:items-start @min-[22rem]/schedule-row:gap-1",
+        className,
+      )}
       {...props}
     >
       <TypographyRegBold>{primaryLabel}</TypographyRegBold>
@@ -145,7 +148,7 @@ function ScheduleItemRowColumns({
     <div
       data-slot="schedule-item-row-columns"
       className={cn(
-        "flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4",
+        "col-start-2 flex min-w-0 flex-1 flex-col gap-3 @min-[48rem]/schedule-row:flex-row @min-[48rem]/schedule-row:gap-4",
         className,
       )}
       {...props}
@@ -160,7 +163,10 @@ function ScheduleItemRowContent({
   return (
     <div
       data-slot="schedule-item-row-content"
-      className={cn("flex min-w-0 flex-1 flex-col gap-1", className)}
+      className={cn(
+        "col-start-2 flex min-w-0 flex-1 flex-col gap-1",
+        className,
+      )}
       {...props}
     />
   );
@@ -175,7 +181,7 @@ function ScheduleItemRowTitle({
     <div
       data-slot="schedule-item-row-title"
       className={cn(
-        "block w-full truncate leading-snug font-medium",
+        "line-clamp-2 w-full leading-snug font-medium [overflow-wrap:anywhere]",
         size === "lg" ? "text-base" : "text-sm",
         className,
       )}
@@ -208,7 +214,7 @@ function ScheduleItemRowActions({
     <div
       data-slot="schedule-item-row-actions"
       className={cn(
-        "relative z-10 ml-auto flex shrink-0 items-center justify-end gap-2",
+        "relative z-10 ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden",
         className,
       )}
       {...props}

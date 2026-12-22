@@ -304,6 +304,7 @@ function FilterBarTrigger({ className }: { className?: string }) {
     visibleChips,
     showChip,
     toggleExpanded,
+    expanded,
   } = useFilterBarContext();
   const [open, setOpen] = useState(false);
 
@@ -313,6 +314,7 @@ function FilterBarTrigger({ className }: { className?: string }) {
         variant="outline"
         size="sm"
         className={cn("gap-1.5", className)}
+        aria-expanded={expanded}
         onClick={toggleExpanded}
       >
         <ListFilter />
@@ -334,6 +336,7 @@ function FilterBarTrigger({ className }: { className?: string }) {
         variant="outline"
         size="sm"
         className={cn("gap-1.5", className)}
+        aria-expanded={expanded}
         onClick={toggleExpanded}
       >
         <ListFilter />

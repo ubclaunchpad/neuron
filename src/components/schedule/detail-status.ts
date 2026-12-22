@@ -100,3 +100,68 @@ export function attendanceMessage(
     tone: late ? "warning" : "info",
   } as const;
 }
+
+type RosterAttendanceVolunteer = {
+  id: string;
+  coveringFor?: { id: string } | null;
+  attendance?: ShiftAttendanceSummary | null;
+};
+
+export function rosterAttendanceMessage(
+  timing: ReturnType<typeof shiftTiming>,
+  volunteers: readonly RosterAttendanceVolunteer[],
+) {
+  if (!timing.started) return null;
+
+  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
+  const active = volunteers.filter((v) => !replaced.has(v.id));
+  if (active.length === 0) return null;
+
+  let missingCount = 0;
+  let lateCount = 0;
+  let checkedInCount = 0;
+
+  for (const volunteer of active) {
+    const status = volunteer.attendance?.status;
+    if (!status || status === "absent") {
+      missingCount += 1;
+    } else {
+      checkedInCount += 1;
+      if (status === "late") lateCount += 1;
+    }
+  }
+
+  if (missingCount === 0 && lateCount === 0) return null;
+
+  const total = active.length;
+  const detail = `${checkedInCount} of ${total} checked in`;
+  const pastWindow = timing.finished || timing.closed;
+
+  if (missingCount > 0 && lateCount > 0) {
+    return {
+      heading: pastWindow
+        ? `${missingCount} didn’t check in · ${lateCount} late`
+        : `${missingCount} not checked in · ${lateCount} late`,
+      detail,
+      tone: pastWindow ? "error" : "warning",
+    } as const;
+  }
+
+  if (missingCount > 0) {
+    const noun = missingCount === 1 ? "volunteer" : "volunteers";
+    return {
+      heading: pastWindow
+        ? `${missingCount} ${noun} didn’t check in`
+        : `${missingCount} ${noun} not checked in`,
+      detail,
+      tone: pastWindow ? "error" : timing.late ? "warning" : "info",
+    } as const;
+  }
+
+  const noun = lateCount === 1 ? "volunteer" : "volunteers";
+  return {
+    heading: `${lateCount} ${noun} checked in late`,
+    detail,
+    tone: "warning",
+  } as const;
+}

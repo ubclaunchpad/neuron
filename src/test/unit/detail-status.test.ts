@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import {
   attendanceMessage,
+  rosterAttendanceMessage,
   shiftTiming,
 } from "@/components/schedule/detail-status";
 
@@ -133,4 +134,93 @@ describe("coverage request lifecycle", () => {
       expect(coveragePhase(status, started, cancelled)).toBe(expected);
     },
   );
+});
+
+describe("admin roster attendance summary", () => {
+  const attendance = (
+    volunteerUserId: string,
+    status: "present" | "late" | "absent" | "excused",
+  ) => ({
+    shiftId: "s",
+    volunteerUserId,
+    status,
+    checkedInAt: start,
+  });
+
+  it("stays silent before the shift starts or when all active volunteers are on time", () => {
+    expect(
+      rosterAttendanceMessage(at(-300), [{ id: "v1", attendance: null }]),
+    ).toBeNull();
+    expect(
+      rosterAttendanceMessage(at(3600), [
+        { id: "v1", attendance: attendance("v1", "present") },
+        { id: "v2", attendance: attendance("v2", "excused") },
+      ]),
+    ).toBeNull();
+  });
+
+  it("ignores volunteers who were replaced by a covering volunteer", () => {
+    expect(
+      rosterAttendanceMessage(at(3600), [
+        { id: "orig", attendance: null },
+        {
+          id: "cover",
+          coveringFor: { id: "orig" },
+          attendance: attendance("cover", "present"),
+        },
+      ]),
+    ).toBeNull();
+  });
+
+  it("escalates missing check-ins from info to warning to error across the shift", () => {
+    const volunteers = [
+      { id: "v1", attendance: attendance("v1", "present") },
+      { id: "v2", attendance: null },
+    ];
+    expect(rosterAttendanceMessage(at(300), volunteers)).toEqual({
+      heading: "1 volunteer not checked in",
+      detail: "1 of 2 checked in",
+      tone: "info",
+    });
+    expect(rosterAttendanceMessage(at(1200), volunteers)).toEqual({
+      heading: "1 volunteer not checked in",
+      detail: "1 of 2 checked in",
+      tone: "warning",
+    });
+    expect(rosterAttendanceMessage(at(1801), volunteers)).toEqual({
+      heading: "1 volunteer didn’t check in",
+      detail: "1 of 2 checked in",
+      tone: "error",
+    });
+    expect(rosterAttendanceMessage(at(3600), volunteers)).toEqual({
+      heading: "1 volunteer didn’t check in",
+      detail: "1 of 2 checked in",
+      tone: "error",
+    });
+  });
+
+  it("summarizes late check-ins alone and combined with missing check-ins", () => {
+    expect(
+      rosterAttendanceMessage(at(3600), [
+        { id: "v1", attendance: attendance("v1", "present") },
+        { id: "v2", attendance: attendance("v2", "late") },
+      ]),
+    ).toEqual({
+      heading: "1 volunteer checked in late",
+      detail: "2 of 2 checked in",
+      tone: "warning",
+    });
+
+    expect(
+      rosterAttendanceMessage(at(3600), [
+        { id: "v1", attendance: attendance("v1", "present") },
+        { id: "v2", attendance: attendance("v2", "late") },
+        { id: "v3", attendance: null },
+      ]),
+    ).toEqual({
+      heading: "1 didn’t check in · 1 late",
+      detail: "2 of 3 checked in",
+      tone: "error",
+    });
+  });
 });

@@ -20,6 +20,7 @@ import { Hammer } from "lucide-react";
 import { DashboardUpcomingShifts } from "@/components/dashboard/dashboard-upcoming-shifts";
 import { DashboardCoverageShifts } from "@/components/dashboard/dashboard-coverage-shifts";
 import { DashboardCheckInWidget } from "@/components/dashboard/dashboard-checkin-widget";
+import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
 
 function VolunteerDashboard() {
   return (
@@ -39,6 +40,8 @@ function VolunteerDashboard() {
 
 export default function HomePage() {
   const { user } = useAuth();
+
+  if (user?.role === Role.admin) return <AdminDashboard />;
 
   return (
     <PageLayout>

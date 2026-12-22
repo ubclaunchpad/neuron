@@ -3,14 +3,12 @@
 import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckInAction } from "@/components/schedule/check-in-button";
+import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
 import {
   attendanceMessage,
   shiftTiming,
 } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ListErrorState } from "@/components/ui/list-state";
 import Link from "next/link";
@@ -18,7 +16,8 @@ import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { Clock } from "lucide-react";
+import { ArrowRight, Check, Clock, LoaderCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
@@ -47,68 +46,130 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 
 function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   const now = useCurrentTime(10000);
+  const checkIn = useCheckInMutation();
+  // Only a confirmed server response can move the tile to its success state.
+  // Keep that response while the related queries refresh.
+  const attendance = shift.attendance ?? checkIn.data;
+  const checkedIn = !!attendance && attendance.status !== "absent";
   const timing = shiftTiming(shift.startAt, shift.endAt, now);
   const message = attendanceMessage(
     shift.startAt,
     timing,
-    shift.attendance,
+    attendance,
     shift.coverageRequest?.status === "open",
   );
+  const unavailable = checkedIn || checkIn.isPending || !timing.canCheckIn;
+  const title = checkedIn
+    ? "Checked in"
+    : checkIn.isPending
+      ? "Checking in…"
+      : !timing.canCheckIn
+        ? "Check-in closed"
+        : checkIn.isError
+          ? "Try again"
+          : "Check in";
+
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Shift check-in</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="flex min-w-0 flex-col gap-3 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge
-              variant="compact"
-              color={
-                message?.tone === "success"
-                  ? "success"
-                  : message?.tone === "warning"
-                    ? "warning"
-                    : "info"
-              }
-            >
-              {shift.attendance
-                ? "Checked in"
-                : timing.canCheckIn
-                  ? "Check-in open"
-                  : "Check-in closed"}
-            </Badge>
-            <Button
-              variant="link-primary"
-              render={<Link href={`/schedule?shiftId=${shift.id}&view=list`} />}
-            >
-              View shift
-            </Button>
-          </div>
-          <p className="font-medium [overflow-wrap:anywhere]">
-            {shift.className}
-          </p>
-          <p className="text-muted-foreground">
-            {formatTimeRange(shift.startAt, shift.endAt)}
-          </p>
-          {message && (
-            <div role="status" className="border-l-2 border-primary pl-3">
-              <p className="font-medium">{message.heading}</p>
-              <p className="text-muted-foreground">{message.detail}</p>
-            </div>
+    <div className="flex min-w-0 flex-col gap-2">
+      {/* This custom surface is the entire action. Keep the same focusable
+          element after success rather than replacing the focused button. */}
+      <button
+        type="button"
+        data-slot="dashboard-check-in"
+        data-state={
+          checkedIn ? "checked-in" : checkIn.isPending ? "pending" : "ready"
+        }
+        aria-disabled={unavailable}
+        aria-busy={checkIn.isPending || undefined}
+        aria-label={`${title} · ${shift.className}`}
+        onClick={() => {
+          if (!unavailable) checkIn.mutate({ shiftId: shift.id });
+        }}
+        className={cn(
+          "group/check-in relative flex min-h-52 w-full min-w-0 flex-col justify-between gap-6 overflow-hidden rounded-xl border p-5 text-left shadow-sm outline-none transition-[background-color,border-color,color,box-shadow] duration-500 focus-visible:ring-3 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none sm:p-6",
+          checkedIn
+            ? "border-success/20 bg-success-surface text-success-foreground"
+            : "border-primary bg-primary text-primary-foreground",
+          !unavailable &&
+            "cursor-pointer hover:bg-primary/95 hover:shadow-md active:shadow-none",
+          checkIn.isPending && "cursor-wait",
+        )}
+      >
+        <span className="relative flex w-full min-w-0 items-start justify-between gap-4">
+          <span className="flex min-w-0 flex-col gap-3">
+            <span className="text-xs font-medium opacity-80">
+              {checkedIn ? "You’re all set" : "Your shift check-in"}
+            </span>
+            <span className="font-display text-2xl leading-tight font-semibold tracking-tight">
+              {title}
+            </span>
+            <span className="flex min-w-0 flex-col gap-1 text-sm">
+              <span className="font-medium [overflow-wrap:anywhere]">
+                {shift.className}
+              </span>
+              <span className="opacity-80">
+                {formatTimeRange(shift.startAt, shift.endAt)}
+              </span>
+            </span>
+          </span>
+          <span
+            aria-hidden
+            className={cn(
+              "mt-1 flex size-12 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-500 motion-reduce:transition-none",
+              checkedIn
+                ? "border-success/20 bg-success/10"
+                : "border-primary-foreground/25 bg-primary-foreground/10",
+              checkedIn &&
+                checkIn.isSuccess &&
+                "motion-safe:animate-check-in-confirm",
+            )}
+          >
+            {checkedIn ? (
+              <Check
+                className={cn(
+                  "size-6",
+                  checkIn.isSuccess &&
+                    "motion-safe:[&_path]:animate-check-in-draw",
+                )}
+              />
+            ) : checkIn.isPending ? (
+              <LoaderCircle className="size-6 motion-safe:animate-spin" />
+            ) : (
+              <ArrowRight className="size-6 transition-transform duration-200 group-hover/check-in:translate-x-0.5 motion-reduce:transform-none motion-reduce:transition-none" />
+            )}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "flex w-full items-start gap-2 border-t pt-3 text-xs leading-5",
+            checkedIn ? "border-success/15" : "border-primary-foreground/20",
           )}
-          {!shift.attendance && timing.canCheckIn && (
-            <div className="flex justify-end">
-              <WithPermission
-                permissions={{ permission: { shifts: ["check-in"] } }}
-              >
-                <CheckInAction shiftId={shift.id} />
-              </WithPermission>
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        >
+          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 opacity-75" />
+          <span>
+            <span className="block font-medium">
+              {checkIn.isError && !checkedIn && timing.canCheckIn
+                ? "Couldn’t check in. Select to try again."
+                : message?.heading}
+            </span>
+            {message?.detail && (
+              <span className="block opacity-80">{message.detail}</span>
+            )}
+          </span>
+        </span>
+      </button>
+      <span role="status" className="sr-only">
+        {checkedIn ? message?.heading : checkIn.isPending ? "Checking in" : ""}
+      </span>
+      <div className="flex justify-end">
+        <Button
+          variant="link-primary"
+          render={<Link href={`/schedule?shiftId=${shift.id}&view=list`} />}
+        >
+          View shift <ArrowRight aria-hidden />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -118,7 +179,11 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 
   // Switch to check-in card once window opens
   if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) {
-    return <CheckInActiveCard shift={shift} />;
+    return (
+      <WithPermission permissions={{ permission: { shifts: ["check-in"] } }}>
+        <CheckInActiveCard key={shift.id} shift={shift} />
+      </WithPermission>
+    );
   }
 
   return (

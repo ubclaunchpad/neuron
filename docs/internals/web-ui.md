@@ -116,8 +116,14 @@ coarse pointers. Prefer these shared sizes over feature-specific mobile rules.
 [Table](../../src/components/ui/table.tsx) owns a focusable horizontal scroll
 region for tables wider than their container.
 
-Dashboard check-in composes the same
-[check-in action](../../src/components/schedule/check-in-button.tsx) and
-[attendance guidance](../../src/components/schedule/detail-status.ts) as schedule
-details. Keep eligibility, mutations and cross-view refreshes in their existing
-owners when changing this presentation.
+Dashboard's full-surface check-in tile and schedule details share the
+[check-in mutation](../../src/components/schedule/use-check-in-mutation.ts) and
+[attendance guidance](../../src/components/schedule/detail-status.ts). Keep
+eligibility, mutations and cross-view refreshes in their existing owners.
+The tile retains its focused button after success; confirmation motion runs only
+for a successful submission and respects reduced-motion preferences.
+
+[FillCoverageButton](../../src/components/coverage/primitives/fill-coverage-button.tsx)
+owns the outlined “+ Cover” entry action in dashboard rows, coverage lists and
+asides. Its confirmation uses the same label and treatment while preserving both
+acknowledgements.

@@ -9,9 +9,10 @@ windows, mutation invalidations, or aside lifecycle logic changed.
 - Schedule and coverage cards respond to available container width, including
   dashboard columns and open detail panels. Narrow rows stack time above content;
   class titles can use two lines. Day groups use the page gutter once.
-- Check-in uses one explicit primary action across dashboard, schedule and aside.
+- Check-in shares one mutation across dashboard, schedule and aside.
   Compact status badges distinguish completed attendance from an upcoming window.
-  The dashboard presents the aside's timing and coverage guidance, links to shift
+  The dashboard uses a full-surface blue action that transitions to a soft green
+  checked-in tile. It retains timing and coverage guidance, links to shift
   details, and puts check-in before the lists on smaller screens. Tablet cards
   stack rather than squeezing two columns beside navigation.
 - Shared buttons and toggles provide 44px minimum coarse-pointer targets. Tables
@@ -66,3 +67,21 @@ no feature with a populated wide table was available in the inspected screens.
 Integration tests were not run because they reset a dedicated test database.
 Real late/absent/excused attendance, server outages, and take-shift submission
 were not exercised; existing eligibility/status unit tests passed.
+
+## Full-surface check-in and Cover refinement
+
+Coverage entry actions now use the shared outlined “+ Cover” button across
+lists, dashboard and asides; the confirmation uses the same treatment and keeps
+both required acknowledgements.
+
+A real local check-in confirmed the full-surface tile's blue-to-green transition,
+icon pulse and checkmark drawing. The focused button survived success, and
+repeated pointer/Enter activation after success issued no duplicate requests.
+The mutation response drives success while related query invalidations finish.
+Loading a previously checked-in shift does not replay the celebration.
+
+A simulated connection failure left the tile actionable with “Try again”; the
+subsequent real request succeeded. An added 1.1-second browser delay made the
+pending state visible in the recording. Verified the tile and document did not
+overflow at 320, 390, 768, 1024, 1440 and 1920px. Motion uses reduced-motion media
+variants; the browser's reduced-motion preference itself was not emulated.

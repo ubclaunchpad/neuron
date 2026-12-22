@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { coveragePhase, coverageBadges } from "../detail-status";
 import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
-import { ArrowRight, CalendarCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import {
   Aside,
@@ -221,10 +221,7 @@ export function CoverageAside() {
                       <WithPermission
                         permissions={{ permission: { coverage: ["fill"] } }}
                       >
-                        <FillCoverageButton item={request}>
-                          <CalendarCheck aria-hidden />
-                          Take shift
-                        </FillCoverageButton>
+                        <FillCoverageButton item={request} />
                       </WithPermission>
                     )
                   }

@@ -219,7 +219,7 @@ export function ShiftDetailsAside() {
             {message && (
               <section
                 className={cn(
-                  "mt-1 flex items-center gap-2 border-l-2 pl-2.5 text-sm",
+                  "mt-1 flex flex-wrap items-center gap-2 border-l-2 pl-2.5 text-sm",
                   summaryStyle.border,
                 )}
               >
@@ -230,7 +230,7 @@ export function ShiftDetailsAside() {
                     summaryStyle.color,
                   )}
                 />
-                <div className="min-w-0 flex-1 leading-5">
+                <div className="min-w-0 flex-1 basis-40 leading-5">
                   <p aria-live="polite" className="font-medium">
                     {message.heading}
                   </p>
@@ -379,7 +379,7 @@ function ShiftRequest({
   const category = CoverageRequestCategoryEnum.safeParse(request.category);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <UserAvatar size="sm" shape="lg" fallbackText={name} src={who.image} />
         <span className="truncate font-medium">
           {name}

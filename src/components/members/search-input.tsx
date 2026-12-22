@@ -53,6 +53,7 @@ export function SearchInput({
         ref={inputRef}
         value={internalQuery}
         onChange={(e) => setInternalQuery(e.currentTarget.value)}
+        aria-label="Search members by name or email"
         placeholder="Search by name or email..."
       />
 

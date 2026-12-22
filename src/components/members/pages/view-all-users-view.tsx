@@ -119,7 +119,11 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" aria-label="Open menu" size="icon-sm">
+              <Button
+                variant="outline"
+                aria-label={`Actions for ${user.name} ${user.lastName}`}
+                size="icon-sm"
+              >
                 <MoreHorizontalIcon />
               </Button>
             </DropdownMenuTrigger>

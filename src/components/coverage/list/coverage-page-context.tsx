@@ -48,6 +48,7 @@ function useCoveragePageValue({
   );
 
   const infiniteQuery = clientApi.coverage.list.useInfiniteQuery(filterInput, {
+    meta: { suppressToast: true },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
   });
@@ -68,6 +69,8 @@ function useCoveragePageValue({
     dayGroups,
     handleScroll,
     isLoading: infiniteQuery.isLoading,
+    isError: infiniteQuery.isError,
+    retry: () => void infiniteQuery.refetch(),
     isFetchingNextPage: infiniteQuery.isFetchingNextPage,
     hasNextPage: infiniteQuery.hasNextPage,
   };

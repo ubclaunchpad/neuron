@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { clientApi } from "@/trpc/client";
 import { useRefreshShiftDetails } from "./use-refresh-shift-details";
 
-export function useCheckInMutation() {
+export function useCheckInMutation({ showSuccessToast = true } = {}) {
   const refresh = useRefreshShiftDetails();
   return clientApi.shift.checkIn.useMutation({
     onError: (error) => {
@@ -14,7 +14,7 @@ export function useCheckInMutation() {
         void refresh();
     },
     onSuccess: () => {
-      toast.success("Checked in");
+      if (showSuccessToast) toast.success("Checked in");
       void refresh();
     },
   });

@@ -18,7 +18,7 @@ export function ScheduleViewControls() {
   const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       {layout === "calendar" && (
         <ToggleGroup
           type="single"

@@ -71,7 +71,7 @@ function DayGroupSection({
         className={
           density === "compact"
             ? "flex flex-col gap-0.5"
-            : "flex flex-col gap-3 px-5"
+            : "flex flex-col gap-3"
         }
       >
         {children}

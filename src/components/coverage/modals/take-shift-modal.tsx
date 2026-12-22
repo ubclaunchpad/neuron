@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -72,7 +73,7 @@ export const TakeShiftModal = NiceModal.create(
         },
         onSuccess: () => {
           dismissed.current = true;
-          toast.success("Shift taken");
+          toast.success("Shift covered");
           void modal.hide();
           void refresh();
         },
@@ -103,9 +104,7 @@ export const TakeShiftModal = NiceModal.create(
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Are you sure you want to take this shift?
-            </AlertDialogTitle>
+            <AlertDialogTitle>Cover this shift?</AlertDialogTitle>
             <AlertDialogDescription>
               {shift.class.name} · {formatWeekdayDate(shift.startAt)} ·{" "}
               {formatTimeRange(shift.startAt, shift.endAt)}
@@ -143,13 +142,15 @@ export const TakeShiftModal = NiceModal.create(
               </Button>
             ) : (
               <Button
+                variant="outline"
                 disabled={loading || unavailable || !available || !committed}
                 pending={isPending}
                 onClick={() =>
                   fillCoverageRequest({ coverageRequestId: item.id })
                 }
               >
-                Take shift
+                <Plus aria-hidden />
+                {isPending ? "Covering…" : "Cover"}
               </Button>
             )}
           </AlertDialogFooter>

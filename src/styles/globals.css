@@ -167,6 +167,9 @@
 }
 
 @theme inline {
+  --animate-check-in-confirm: check-in-confirm 260ms 560ms ease-out both;
+  --animate-check-in-draw: check-in-draw 380ms ease-in-out both;
+
   /* Fonts */
   --font-sans: var(--font-body);
   --font-body:
@@ -331,5 +334,25 @@
   .hide-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+}
+
+/* Hold the blue surface through the stroke, then reveal the confirmation. */
+@keyframes check-in-confirm {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes check-in-draw {
+  /* Lucide's path starts at the upper right. Draw from the short end. */
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: -24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
   }
 }

@@ -23,12 +23,16 @@ import { DashboardCheckInWidget } from "@/components/dashboard/dashboard-checkin
 
 function VolunteerDashboard() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:grid-rows-[1fr_auto] md:h-[calc(100dvh-var(--page-header-h)-4.5rem)]">
-      <div className="md:row-span-2 h-full">
+    <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:grid-rows-[minmax(0,1fr)_auto] xl:h-[calc(100dvh-var(--page-header-h)-4.5rem)]">
+      <div className="min-w-0 xl:col-start-2 xl:row-start-2">
+        <DashboardCheckInWidget />
+      </div>
+      <div className="min-w-0 h-full xl:col-start-1 xl:row-start-1 xl:row-span-2">
         <DashboardUpcomingShifts />
       </div>
-      <DashboardCoverageShifts />
-      <DashboardCheckInWidget />
+      <div className="min-h-0 min-w-0 xl:col-start-2 xl:row-start-1">
+        <DashboardCoverageShifts />
+      </div>
     </div>
   );
 }

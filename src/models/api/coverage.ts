@@ -2,6 +2,7 @@ import { StringEnum } from "@/lib/base-enum";
 import { createStringEnum } from "@/utils/typeUtils";
 import { TemporalInstant } from "../extensions/Instant";
 import { z } from "zod";
+import { LocationTypeEnum } from "./class";
 import { ListRequest, SortOrder } from "./common";
 
 export const CoverageStatusEnum = z.enum([
@@ -11,6 +12,14 @@ export const CoverageStatusEnum = z.enum([
 ] as const);
 export type CoverageStatus = z.infer<typeof CoverageStatusEnum>;
 export const CoverageStatus = createStringEnum(CoverageStatusEnum);
+
+export const CoverageInvolvementEnum = z.enum([
+  "available",
+  "covering",
+  "my-requests",
+] as const);
+export type CoverageInvolvement = z.infer<typeof CoverageInvolvementEnum>;
+export const CoverageInvolvement = createStringEnum(CoverageInvolvementEnum);
 
 export const CoverageRequestCategoryEnum = z.enum([
   "emergency",
@@ -45,12 +54,24 @@ export const CoverageRequestIdInput = z.object({
 
 export const ListCoverageRequestsInput = ListRequest.extend({
   status: CoverageStatusEnum.optional(),
+  involvement: CoverageInvolvementEnum.optional(),
   from: TemporalInstant.optional(),
   to: TemporalInstant.optional(),
   upcomingOnly: z.boolean().optional(),
   includeUnavailableBeforeStart: z.boolean().optional(),
   publishedOnly: z.boolean().optional(),
+  search: z.string().optional(),
   courseIds: z.array(z.uuid()).optional(),
+  locationTypes: z.array(LocationTypeEnum).optional(),
+  classCategories: z.array(z.string()).optional(),
+  // Volunteer-scoped filters (bound to currentUser.id on the server)
+  preferredOnly: z.boolean().optional(),
+  excludeConflicts: z.boolean().optional(),
+  matchesAvailability: z.boolean().optional(),
+  // Admin-only filters (enforced on the server)
+  categories: z.array(CoverageRequestCategoryEnum).optional(),
+  requestingVolunteerIds: z.array(z.uuid()).optional(),
+  coveringVolunteerIds: z.array(z.uuid()).optional(),
   sortOrder: SortOrder.default("desc"),
 });
 export type ListCoverageRequestsInput = z.input<

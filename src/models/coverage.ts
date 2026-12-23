@@ -14,6 +14,10 @@ export type CoverageRequest = {
   comments?: string;
   requestingVolunteer: Volunteer;
   coveringVolunteer?: Volunteer;
+  /** Only populated for volunteer viewers: true when this shift overlaps another shift they are working. */
+  hasScheduleConflict?: boolean;
+  /** Only populated for volunteer viewers: true/false against their weekly availability, or null when unset. */
+  matchesAvailability?: boolean | null;
 };
 
 export function buildCoverageRequest(
@@ -22,6 +26,10 @@ export function buildCoverageRequest(
   requestingVolunteer: Volunteer,
   coveringVolunteer?: Volunteer,
   requesterCheckedIn = false,
+  scheduleFit?: {
+    hasScheduleConflict?: boolean;
+    matchesAvailability?: boolean | null;
+  },
 ): CoverageRequest {
   return {
     id: coverageDB.id,
@@ -34,6 +42,8 @@ export function buildCoverageRequest(
     comments: coverageDB.comments ?? undefined,
     requestingVolunteer: requestingVolunteer,
     coveringVolunteer: coveringVolunteer,
+    hasScheduleConflict: scheduleFit?.hasScheduleConflict,
+    matchesAvailability: scheduleFit?.matchesAvailability,
   } as const;
 }
 
@@ -84,6 +94,8 @@ export function getListCoverageRequestBase(r: CoverageRequest) {
     coveringVolunteer: r.coveringVolunteer
       ? getEmbeddedVolunteer(r.coveringVolunteer)
       : undefined,
+    hasScheduleConflict: r.hasScheduleConflict,
+    matchesAvailability: r.matchesAvailability,
   } as const;
 }
 

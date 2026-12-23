@@ -1,10 +1,90 @@
 import { AVAILABILITY_SLOTS, DAYS_PER_WEEK, SLOTS_PER_DAY } from "@/constants";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import type { Temporal } from "@/lib/temporal";
 
 /**
  * Validates that a bitstring is the correct format for availability
  */
 export function isValidAvailabilityBitstring(bitstring: string): boolean {
   return bitstring?.length === AVAILABILITY_SLOTS && /^[01]+$/.test(bitstring);
+}
+
+/**
+ * Returns true if the availability bitstring is valid and has at least one available slot.
+ */
+export function hasAnyAvailability(bitstring: string | undefined): boolean {
+  return (
+    !!bitstring &&
+    isValidAvailabilityBitstring(bitstring) &&
+    bitstring.includes("1")
+  );
+}
+
+/**
+ * Computes the 0-based weekly slot start index (Mon 00:00 = 0 .. Sun 23:30 = 335)
+ * and number of 30-minute slots covered by [startAt, endAt) in the given timezone.
+ */
+export function getShiftAvailabilitySlotRange(
+  startAt: Temporal.Instant,
+  endAt: Temporal.Instant,
+  timeZone: string = NEURON_TIMEZONE,
+): { startSlot: number; slotCount: number } {
+  const localStart = startAt.toZonedDateTimeISO(timeZone);
+  const localEnd = endAt.toZonedDateTimeISO(timeZone);
+
+  // Temporal dayOfWeek is 1 (Mon) .. 7 (Sun), matching DAY_LABELS (Mon = 0 .. Sun = 6).
+  const startDay = localStart.dayOfWeek - 1;
+  const startMinutes = localStart.hour * 60 + localStart.minute;
+  const startSlot = startDay * SLOTS_PER_DAY + Math.floor(startMinutes / 30);
+
+  const endDay = localEnd.dayOfWeek - 1;
+  const endHasSubMinute =
+    localEnd.second > 0 ||
+    localEnd.millisecond > 0 ||
+    localEnd.microsecond > 0 ||
+    localEnd.nanosecond > 0;
+  const endMinutes =
+    localEnd.hour * 60 + localEnd.minute + (endHasSubMinute ? 1 : 0);
+  const endSlotRaw = endDay * SLOTS_PER_DAY + Math.ceil(endMinutes / 30);
+
+  const rawCount =
+    endSlotRaw > startSlot
+      ? endSlotRaw - startSlot
+      : endSlotRaw < startSlot
+        ? AVAILABILITY_SLOTS - startSlot + endSlotRaw
+        : 1;
+
+  return {
+    startSlot,
+    slotCount: Math.min(AVAILABILITY_SLOTS, Math.max(1, rawCount)),
+  };
+}
+
+/**
+ * Checks whether every 30-minute slot spanned by [startAt, endAt) is marked available ('1').
+ */
+export function doesShiftMatchAvailability(
+  bitstring: string | undefined,
+  startAt: Temporal.Instant,
+  endAt: Temporal.Instant,
+  timeZone: string = NEURON_TIMEZONE,
+): boolean {
+  if (!bitstring || !isValidAvailabilityBitstring(bitstring)) {
+    return false;
+  }
+
+  const { startSlot, slotCount } = getShiftAvailabilitySlotRange(
+    startAt,
+    endAt,
+    timeZone,
+  );
+  const doubled = bitstring + bitstring;
+  for (let i = 0; i < slotCount; i++) {
+    if (doubled[startSlot + i] !== "1") {
+      return false;
+    }
+  }
+  return true;
 }
 
 function assertValidDayIndex(dayIndex: number): void {

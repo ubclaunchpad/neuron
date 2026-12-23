@@ -7,8 +7,12 @@ import {
   type PropsWithChildren,
 } from "react";
 import { useCoverageFilterParams } from "@/components/coverage/filters/hooks/use-coverage-filter-params";
-import { buildFilterInput } from "@/components/coverage/filters/utils";
+import {
+  buildFilterInput,
+  hasActiveCoverageFilters,
+} from "@/components/coverage/filters/utils";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { usePermission } from "@/hooks/use-permission";
 import { clientApi } from "@/trpc/client";
 import { groupCoverageItemsByDay } from "./utils";
 import type {
@@ -41,11 +45,28 @@ function useCoveragePageValue({
   coverageId,
   setCoverageId,
 }: CoveragePageProviderProps) {
-  const { tab, filters } = useCoverageFilterParams();
+  const { tab, filters, search } = useCoverageFilterParams();
+  const canViewAll = usePermission({ permission: { shifts: ["view-all"] } });
+  const canPreferClasses = usePermission({
+    permission: { classes: ["prefer"] },
+  });
+  const canFillCoverage = usePermission({
+    permission: { coverage: ["fill"] },
+  });
+
+  // Keep `from`/`to` timestamps stable across renders so the query key only updates when filters change.
   const filterInput = useMemo(
-    () => buildFilterInput(tab, filters),
-    [tab, filters],
+    () =>
+      buildFilterInput(tab, filters, {
+        search,
+        canViewAll,
+        canPreferClasses,
+        canFillCoverage,
+      }),
+    [tab, filters, search, canViewAll, canPreferClasses, canFillCoverage],
   );
+
+  const hasActiveFilters = hasActiveCoverageFilters(filters, search);
 
   const infiniteQuery = clientApi.coverage.list.useInfiniteQuery(filterInput, {
     meta: { suppressToast: true },
@@ -67,6 +88,7 @@ function useCoveragePageValue({
     openAsideFor: (id: string) => void setCoverageId(id),
     orderedIds: items.map((item) => item.id),
     dayGroups,
+    hasActiveFilters,
     handleScroll,
     isLoading: infiniteQuery.isLoading,
     isError: infiniteQuery.isError,

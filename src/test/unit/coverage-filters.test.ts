@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { Temporal } from "@/lib/temporal";
+import {
+  buildFilterInput,
+  hasActiveCoverageFilters,
+} from "@/components/coverage/filters/utils";
+import { resolveCoverageTab } from "@/components/coverage/filters/hooks/use-coverage-tab";
+import { escapeLikePattern } from "@/server/services/entity/coverageQueries";
+
+const FIXED_NOW = Temporal.Instant.from("2026-05-01T18:00:00Z");
+
+describe("resolveCoverageTab", () => {
+  it("defaults to available for volunteers and falls back for admin-only tabs", () => {
+    expect(resolveCoverageTab(null, false).tab).toBe("available");
+    expect(resolveCoverageTab("upcoming", false).tab).toBe("available");
+    expect(resolveCoverageTab("withdrawn", false).tab).toBe("available");
+    expect(resolveCoverageTab("covering", false).tab).toBe("covering");
+    expect(resolveCoverageTab("my-requests", false).tab).toBe("my-requests");
+    expect(resolveCoverageTab("past", false).tab).toBe("past");
+  });
+
+  it("defaults to upcoming for admins and falls back for volunteer-only tabs", () => {
+    expect(resolveCoverageTab(null, true).tab).toBe("upcoming");
+    expect(resolveCoverageTab("available", true).tab).toBe("upcoming");
+    expect(resolveCoverageTab("my-requests", true).tab).toBe("upcoming");
+    expect(resolveCoverageTab("resolved", true).tab).toBe("resolved");
+    expect(resolveCoverageTab("withdrawn", true).tab).toBe("withdrawn");
+  });
+});
+
+describe("buildFilterInput", () => {
+  it("maps volunteer tabs to involvement scopes", () => {
+    expect(buildFilterInput("available", {}, { now: FIXED_NOW })).toEqual({
+      involvement: "available",
+      status: "open",
+      from: FIXED_NOW,
+      sortOrder: "asc",
+    });
+
+    expect(buildFilterInput("covering", {}, { now: FIXED_NOW })).toEqual({
+      involvement: "covering",
+      status: "resolved",
+      from: FIXED_NOW,
+      sortOrder: "asc",
+    });
+
+    expect(buildFilterInput("my-requests", {}, { now: FIXED_NOW })).toEqual({
+      involvement: "my-requests",
+      sortOrder: "desc",
+    });
+  });
+
+  it("strips admin-only filters when caller cannot view all shifts", () => {
+    const input = buildFilterInput(
+      "available",
+      {
+        locations: [{ label: "Online", value: "MeetingLink" }],
+        classCategories: [
+          { label: "Online Exercise", value: "Online Exercise" },
+        ],
+        preferredOnly: true,
+        scheduleFit: [
+          { label: "No shift conflicts", value: "no-conflicts" },
+          { label: "Matches my availability", value: "matches-availability" },
+        ],
+        categories: [{ label: "Health", value: "health" }],
+        requestedBy: [
+          { label: "Alice", value: "00000000-0000-4000-8000-000000000001" },
+        ],
+        coveredBy: [
+          { label: "Bob", value: "00000000-0000-4000-8000-000000000002" },
+        ],
+      },
+      {
+        search: "  yoga  ",
+        canViewAll: false,
+        canPreferClasses: true,
+        canFillCoverage: true,
+        now: FIXED_NOW,
+      },
+    );
+
+    expect(input).toEqual({
+      involvement: "available",
+      status: "open",
+      from: FIXED_NOW,
+      sortOrder: "asc",
+      locationTypes: ["MeetingLink"],
+      classCategories: ["Online Exercise"],
+      search: "yoga",
+      preferredOnly: true,
+      excludeConflicts: true,
+      matchesAvailability: true,
+    });
+  });
+
+  it("includes admin-only filters and omits volunteer schedule-fit filters for admins", () => {
+    const input = buildFilterInput(
+      "upcoming",
+      {
+        preferredOnly: true,
+        scheduleFit: [{ label: "No shift conflicts", value: "no-conflicts" }],
+        categories: [{ label: "Emergency", value: "emergency" }],
+        requestedBy: [
+          { label: "Alice", value: "00000000-0000-4000-8000-000000000001" },
+        ],
+        coveredBy: [
+          { label: "Bob", value: "00000000-0000-4000-8000-000000000002" },
+        ],
+      },
+      {
+        canViewAll: true,
+        canPreferClasses: false,
+        canFillCoverage: false,
+        now: FIXED_NOW,
+      },
+    );
+
+    expect(input).toEqual({
+      status: "open",
+      from: FIXED_NOW,
+      sortOrder: "asc",
+      categories: ["emergency"],
+      requestingVolunteerIds: ["00000000-0000-4000-8000-000000000001"],
+      coveringVolunteerIds: ["00000000-0000-4000-8000-000000000002"],
+    });
+  });
+});
+
+describe("hasActiveCoverageFilters", () => {
+  it("detects empty, search, array, boolean, and dateRange states", () => {
+    expect(hasActiveCoverageFilters({}, "")).toBe(false);
+    expect(hasActiveCoverageFilters({}, "   ")).toBe(false);
+    expect(hasActiveCoverageFilters({}, "chair")).toBe(true);
+    expect(hasActiveCoverageFilters({ preferredOnly: true }, "")).toBe(true);
+    expect(hasActiveCoverageFilters({ preferredOnly: false }, "")).toBe(false);
+    expect(
+      hasActiveCoverageFilters(
+        { locations: [{ label: "Online", value: "MeetingLink" }] },
+        "",
+      ),
+    ).toBe(true);
+    expect(
+      hasActiveCoverageFilters(
+        { dateRange: { from: "2026-05-01T00:00:00Z" } },
+        "",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("escapeLikePattern", () => {
+  it("escapes backslash, percent, and underscore characters", () => {
+    expect(escapeLikePattern("100% impact_360 \\ test")).toBe(
+      "100\\% impact\\_360 \\\\ test",
+    );
+  });
+});

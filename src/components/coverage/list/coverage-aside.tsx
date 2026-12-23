@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { coveragePhase, coverageBadges } from "../detail-status";
 import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarCheck } from "lucide-react";
 
 import {
   Aside,
@@ -96,6 +96,18 @@ export function CoverageAsideById({
     !!request && "details" in request && request.details !== "";
   const hasComments = !!request && "comments" in request && !!request.comments;
   const showNavigation = !!onSelectCoverage && orderedIds.length > 0;
+  const isMyRequest = !!request && user?.id === request.requestingVolunteer.id;
+  const showScheduleConflict =
+    !!request &&
+    phase === "open" &&
+    !isMyRequest &&
+    request.hasScheduleConflict === true;
+  const showMatchesAvailability =
+    !!request &&
+    phase === "open" &&
+    !isMyRequest &&
+    !request.hasScheduleConflict &&
+    request.matchesAvailability === true;
 
   return (
     <Aside aria-busy={loading || undefined}>
@@ -106,9 +118,17 @@ export function CoverageAsideById({
           ) : (
             !failed &&
             request && (
-              <Badge variant="compact" color={badge.color}>
-                {badge.label}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="compact" color={badge.color}>
+                  {badge.label}
+                </Badge>
+                {showMatchesAvailability && (
+                  <Badge variant="compact" color="success">
+                    <CalendarCheck aria-hidden />
+                    Matches availability
+                  </Badge>
+                )}
+              </div>
             )
           )}
           <AsideActions>
@@ -145,6 +165,14 @@ export function CoverageAsideById({
                 className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
               >
                 Class cancelled
+              </p>
+            )}
+            {showScheduleConflict && (
+              <p
+                role="status"
+                className="border-l-2 border-warning pl-3 text-sm font-medium text-warning-foreground"
+              >
+                Overlaps with another shift on your schedule
               </p>
             )}
           </React.Fragment>

@@ -26,7 +26,7 @@ import { getUserFacingErrorMessage } from "@/trpc/error-message";
 
 export type CoverageToTake = Pick<
   ListCoverageRequestBase,
-  "id" | "status" | "shift" | "requesterCheckedIn"
+  "id" | "status" | "shift" | "requesterCheckedIn" | "hasScheduleConflict"
 >;
 
 // Own the dialog outside the row/aside so a refresh cannot silently unmount it.
@@ -49,6 +49,7 @@ export const TakeShiftModal = NiceModal.create(
     );
     const request = data ?? item;
     const { shift } = request;
+    const hasConflict = Boolean(request.hasScheduleConflict);
     const unavailable =
       isUnavailable(error?.data?.code) ||
       coveragePhase(
@@ -129,6 +130,11 @@ export const TakeShiftModal = NiceModal.create(
             I understand that once I take this shift, I can’t give it back or
             request coverage for it.
           </label>
+          {hasConflict && (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              This shift overlaps with another shift on your schedule.
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-sm">
               Couldn’t refresh this request. Try again before taking the shift.
@@ -143,7 +149,13 @@ export const TakeShiftModal = NiceModal.create(
             ) : (
               <Button
                 variant="outline"
-                disabled={loading || unavailable || !available || !committed}
+                disabled={
+                  loading ||
+                  unavailable ||
+                  hasConflict ||
+                  !available ||
+                  !committed
+                }
                 pending={isPending}
                 onClick={() =>
                   fillCoverageRequest({ coverageRequestId: item.id })

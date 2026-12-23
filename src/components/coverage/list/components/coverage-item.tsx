@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarCheck, CalendarX } from "lucide-react";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,13 @@ export function CoverageItem({
   );
   const isOpen = phase === "open";
   const badge = coverageBadges[phase];
+  const showConflictBadge =
+    isOpen && !isMyRequest && coverageRequest.hasScheduleConflict === true;
+  const showAvailabilityBadge =
+    isOpen &&
+    !isMyRequest &&
+    !coverageRequest.hasScheduleConflict &&
+    coverageRequest.matchesAvailability === true;
 
   return (
     <ScheduleItemRow
@@ -61,9 +69,23 @@ export function CoverageItem({
         <ScheduleItemRowTime startAt={startAt} endAt={endAt} />
         <ScheduleItemRowColumns>
           <ScheduleItemRowContent>
-            <ScheduleItemRowTitle size="lg">
-              {coverageRequest.shift.class.name}
-            </ScheduleItemRowTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <ScheduleItemRowTitle size="lg">
+                {coverageRequest.shift.class.name}
+              </ScheduleItemRowTitle>
+              {showConflictBadge && (
+                <Badge variant="compact" color="warning">
+                  <CalendarX aria-hidden />
+                  Conflict
+                </Badge>
+              )}
+              {showAvailabilityBadge && (
+                <Badge variant="compact" color="success">
+                  <CalendarCheck aria-hidden />
+                  Matches availability
+                </Badge>
+              )}
+            </div>
             <ScheduleItemRowDescription>
               Instructor:{" "}
               {coverageRequest.shift.instructors.length > 0

@@ -1,27 +1,23 @@
 "use client";
 
 import { useRef } from "react";
-import Link from "next/link";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { DashboardCard } from "@/components/dashboard/dashboard-layout";
 import { UserCardSkeleton } from "@/components/members/list-skeleton";
 import { UserAvatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import type { ListUser } from "@/models/user";
 import { usePendingVerification } from "../hooks/use-pending-verification";
+
+function isFocusInsideOrLost(container: HTMLElement | null) {
+  const active = document.activeElement;
+  return !active || active === document.body || !!container?.contains(active);
+}
 
 function PendingVerificationRow({
   user,
@@ -99,25 +95,9 @@ export function PendingVerificationCard() {
   const verifyButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const restoreFocusTo = (targetUserId: string | null) => {
-    // Only restore focus if it is still inside this card or fell to <body>
-    // when the row button disabled/unmounted; never steal focus elsewhere.
-    const active = document.activeElement;
-    if (
-      active &&
-      active !== document.body &&
-      !cardRef.current?.contains(active)
-    ) {
-      return;
-    }
+    if (!isFocusInsideOrLost(cardRef.current)) return;
     requestAnimationFrame(() => {
-      const current = document.activeElement;
-      if (
-        current &&
-        current !== document.body &&
-        !cardRef.current?.contains(current)
-      ) {
-        return;
-      }
+      if (!isFocusInsideOrLost(cardRef.current)) return;
       const targetButton = targetUserId
         ? verifyButtonRefs.current.get(targetUserId)
         : undefined;
@@ -137,74 +117,47 @@ export function PendingVerificationCard() {
   } = usePendingVerification({
     onRowRemoved: (_removedId, fallbackUserId) =>
       restoreFocusTo(fallbackUserId),
-    onActionFailed: (userId) => restoreFocusTo(userId),
+    onActionFailed: restoreFocusTo,
   });
 
+  const hasMore = !isLoading && !isError && totalCount > users.length;
+
   return (
-    <Card ref={cardRef} className="flex max-h-full min-h-0 flex-col">
-      <CardHeader className="shrink-0">
-        <Link
-          ref={headingRef}
-          href="/members?active=verification"
-          className="inline-flex w-fit items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <CardTitle>Pending Verification</CardTitle>
-          <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-        </Link>
-        {!isError && totalCount > 0 && (
-          <CardAction>
-            <Badge variant="compact" color="muted">
-              {totalCount}
-            </Badge>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent className="flex min-h-0 flex-col">
-        <ScrollArea scrollShadow className="min-h-0">
-          {isLoading ? (
-            <SkeletonList
-              numItems={2}
-              itemRenderer={() => <UserCardSkeleton />}
+    <DashboardCard
+      title="Pending Verification"
+      href="/members?active=verification"
+      capped
+      cardRef={cardRef}
+      headingRef={headingRef}
+      badgeCount={!isError ? totalCount : undefined}
+      viewAllLabel={hasMore ? `View all ${totalCount} requests` : undefined}
+    >
+      {isLoading ? (
+        <SkeletonList numItems={2} itemRenderer={() => <UserCardSkeleton />} />
+      ) : isError ? (
+        <ListErrorState onRetry={refetch} />
+      ) : users.length === 0 ? (
+        <ListEmptyState title="All caught up">
+          No accounts are waiting for verification
+        </ListEmptyState>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {users.map((person) => (
+            <PendingVerificationRow
+              key={person.id}
+              user={person}
+              isVerifying={pendingActions[person.id] === "verify"}
+              isDenying={pendingActions[person.id] === "deny"}
+              onVerify={verifyUser}
+              onDeny={denyUser}
+              verifyButtonRef={(el) => {
+                if (el) verifyButtonRefs.current.set(person.id, el);
+                else verifyButtonRefs.current.delete(person.id);
+              }}
             />
-          ) : isError ? (
-            <ListErrorState onRetry={refetch} />
-          ) : users.length === 0 ? (
-            <ListEmptyState title="All caught up">
-              No accounts are waiting for verification
-            </ListEmptyState>
-          ) : (
-            <>
-              <ul className="flex flex-col gap-3">
-                {users.map((person) => (
-                  <PendingVerificationRow
-                    key={person.id}
-                    user={person}
-                    isVerifying={pendingActions[person.id] === "verify"}
-                    isDenying={pendingActions[person.id] === "deny"}
-                    onVerify={verifyUser}
-                    onDeny={denyUser}
-                    verifyButtonRef={(el) => {
-                      if (el) verifyButtonRefs.current.set(person.id, el);
-                      else verifyButtonRefs.current.delete(person.id);
-                    }}
-                  />
-                ))}
-              </ul>
-              {totalCount > users.length && (
-                <div className="mt-3 flex justify-end">
-                  <Button
-                    variant="link-primary"
-                    render={<Link href="/members?active=verification" />}
-                  >
-                    View all {totalCount} requests
-                    <ChevronRight aria-hidden />
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </ScrollArea>
-      </CardContent>
-    </Card>
+          ))}
+        </ul>
+      )}
+    </DashboardCard>
   );
 }

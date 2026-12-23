@@ -20,81 +20,60 @@ export function usePendingVerification({
     Record<string, PendingAction>
   >({});
 
-  const clearPending = (userId: string) =>
-    setPendingActions((prev) => {
-      if (!(userId in prev)) return prev;
-      const { [userId]: _, ...rest } = prev;
-      return rest;
-    });
-
   const verificationQuery = clientApi.user.list.useQuery(
-    {
-      statusesToInclude: [UserStatus.unverified],
-      perPage: 10,
-    },
-    {
-      meta: { suppressToast: true },
-      placeholderData: (prev) => prev,
-    },
+    { statusesToInclude: [UserStatus.unverified], perPage: 10 },
+    { meta: { suppressToast: true }, placeholderData: (prev) => prev },
   );
 
   const users = verificationQuery.data?.data ?? [];
   const totalCount = verificationQuery.data?.total ?? users.length;
 
-  const invalidateUsers = async (userId: string) => {
-    await Promise.all([
-      apiUtils.user.byId.invalidate({ userId }),
-      apiUtils.user.list.invalidate(),
-      apiUtils.user.verificationCount.invalidate(),
-    ]);
-  };
-
-  const resolveFallbackId = (userId: string): string | null => {
-    const idx = users.findIndex((u) => u.id === userId);
-    if (idx === -1) return null;
-    return users[idx + 1]?.id ?? users[idx - 1]?.id ?? null;
-  };
-
-  const verifyMutation = clientApi.user.activate.useMutation({
-    onSuccess: async ({ userId }) => {
-      const target = users.find((u) => u.id === userId);
-      const fallbackId = resolveFallbackId(userId);
-      await invalidateUsers(userId);
+  const mutationCallbacks = (
+    formatToast: (target: ListUser | undefined) => string,
+  ) => ({
+    onSuccess: async ({ userId }: { userId: string }) => {
+      const idx = users.findIndex((u) => u.id === userId);
+      const target = idx === -1 ? undefined : users[idx];
+      const fallbackId =
+        idx === -1 ? null : (users[idx + 1]?.id ?? users[idx - 1]?.id ?? null);
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        apiUtils.user.list.invalidate(),
+        apiUtils.user.verificationCount.invalidate(),
+      ]);
       onRowRemoved?.(userId, fallbackId);
-      toast.success(
-        target
-          ? `${target.name} ${target.lastName} verified`
-          : "Account verified",
-      );
+      toast.success(formatToast(target));
     },
-    onError: (_error, variables) => onActionFailed?.(variables.userId),
-    onSettled: (_data, _error, variables) => clearPending(variables.userId),
+    onError: (_error: unknown, variables: { userId: string }) =>
+      onActionFailed?.(variables.userId),
+    onSettled: (
+      _data: unknown,
+      _error: unknown,
+      variables: { userId: string },
+    ) =>
+      setPendingActions((prev) => {
+        if (!(variables.userId in prev)) return prev;
+        const { [variables.userId]: _, ...rest } = prev;
+        return rest;
+      }),
   });
 
-  const rejectMutation = clientApi.user.reject.useMutation({
-    onSuccess: async ({ userId }) => {
-      const target = users.find((u) => u.id === userId);
-      const fallbackId = resolveFallbackId(userId);
-      await invalidateUsers(userId);
-      onRowRemoved?.(userId, fallbackId);
-      toast.success(
-        target
-          ? `${target.name} ${target.lastName}’s request denied`
-          : "Request denied",
-      );
-    },
-    onError: (_error, variables) => onActionFailed?.(variables.userId),
-    onSettled: (_data, _error, variables) => clearPending(variables.userId),
-  });
+  const verifyMutation = clientApi.user.activate.useMutation(
+    mutationCallbacks((u) =>
+      u ? `${u.name} ${u.lastName} verified` : "Account verified",
+    ),
+  );
+  const rejectMutation = clientApi.user.reject.useMutation(
+    mutationCallbacks((u) =>
+      u ? `${u.name} ${u.lastName}’s request denied` : "Request denied",
+    ),
+  );
 
-  const verifyUser = (target: ListUser) => {
-    setPendingActions((prev) => ({ ...prev, [target.id]: "verify" }));
-    verifyMutation.mutate({ userId: target.id });
-  };
-
-  const denyUser = (target: ListUser) => {
-    setPendingActions((prev) => ({ ...prev, [target.id]: "deny" }));
-    rejectMutation.mutate({ userId: target.id });
+  const runAction = (action: PendingAction, target: ListUser) => {
+    setPendingActions((prev) => ({ ...prev, [target.id]: action }));
+    (action === "verify" ? verifyMutation : rejectMutation).mutate({
+      userId: target.id,
+    });
   };
 
   return {
@@ -104,7 +83,7 @@ export function usePendingVerification({
     isError: verificationQuery.isError,
     refetch: () => void verificationQuery.refetch(),
     pendingActions,
-    verifyUser,
-    denyUser,
+    verifyUser: (target: ListUser) => runAction("verify", target),
+    denyUser: (target: ListUser) => runAction("deny", target),
   };
 }

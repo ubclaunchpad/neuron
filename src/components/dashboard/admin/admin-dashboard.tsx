@@ -27,8 +27,8 @@ type ActiveAside =
 
 export function AdminDashboard() {
   // Keep the last selected record mounted while the panel animates closed, and
-  // freeze the navigation id list on open so resolving the active item does not
-  // strand prev/next controls mid-review.
+  // freeze navigation IDs on open so resolving the active item does not strand
+  // prev/next controls mid-review.
   const [asideOpen, setAsideOpen] = useState(false);
   const [activeAside, setActiveAside] = useState<ActiveAside | null>(null);
   const {
@@ -44,48 +44,17 @@ export function AdminDashboard() {
     coverageQuery,
   } = useAdminDashboardData();
 
-  const openAlertAside = (shiftId: string, alertKey: string) => {
-    setActiveAside({
-      kind: "shift",
-      source: "missing",
-      id: shiftId,
-      alertKey,
-      ids: alertShiftIds,
-    });
+  const openAside = (next: ActiveAside) => {
+    setActiveAside(next);
     setAsideOpen(true);
   };
 
-  const openTodayShiftAside = (id: string) => {
-    setActiveAside({
-      kind: "shift",
-      source: "today",
-      id,
-      ids: orderedToday.map((shift) => shift.id),
-    });
-    setAsideOpen(true);
+  const firstAlertKey = (shiftId: string) => {
+    const match = attendanceAlerts.find((a) => a.shiftId === shiftId);
+    return match ? `${match.shiftId}-${match.volunteer.id}` : null;
   };
 
-  const openCoverageAside = (id: string) => {
-    setActiveAside({
-      kind: "coverage",
-      id,
-      ids: coverageItems.map((request) => request.id),
-    });
-    setAsideOpen(true);
-  };
-
-  const selectedAlertKey =
-    asideOpen &&
-    activeAside?.kind === "shift" &&
-    activeAside.source === "missing"
-      ? activeAside.alertKey
-      : null;
-  const selectedTodayShiftId =
-    asideOpen && activeAside?.kind === "shift" && activeAside.source === "today"
-      ? activeAside.id
-      : null;
-  const selectedCoverageId =
-    asideOpen && activeAside?.kind === "coverage" ? activeAside.id : null;
+  const selected = asideOpen ? activeAside : null;
 
   return (
     <DashboardLayout
@@ -97,48 +66,26 @@ export function AdminDashboard() {
           : "Shift details"
       }
       aside={
-        <>
-          {activeAside?.kind === "shift" && (
-            <ShiftDetailsAsideById
-              shiftId={activeAside.id}
-              shiftIds={activeAside.ids}
-              refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
-              onSelectShift={(id) =>
-                setActiveAside(
-                  activeAside.source === "missing"
-                    ? {
-                        kind: "shift",
-                        source: "missing",
-                        id,
-                        // Pick the first visible alert for the navigated shift so
-                        // one row stays highlighted without selecting duplicates.
-                        alertKey:
-                          attendanceAlerts
-                            .filter((a) => a.shiftId === id)
-                            .map((a) => `${a.shiftId}-${a.volunteer.id}`)[0] ??
-                          null,
-                        ids: activeAside.ids,
-                      }
-                    : {
-                        kind: "shift",
-                        source: "today",
-                        id,
-                        ids: activeAside.ids,
-                      },
-                )
-              }
-            />
-          )}
-          {activeAside?.kind === "coverage" && (
-            <CoverageAsideById
-              coverageId={activeAside.id}
-              orderedIds={activeAside.ids}
-              onSelectCoverage={(id) =>
-                setActiveAside({ kind: "coverage", id, ids: activeAside.ids })
-              }
-            />
-          )}
-        </>
+        activeAside?.kind === "shift" ? (
+          <ShiftDetailsAsideById
+            shiftId={activeAside.id}
+            shiftIds={activeAside.ids}
+            refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
+            onSelectShift={(id) =>
+              setActiveAside(
+                activeAside.source === "missing"
+                  ? { ...activeAside, id, alertKey: firstAlertKey(id) }
+                  : { ...activeAside, id },
+              )
+            }
+          />
+        ) : activeAside?.kind === "coverage" ? (
+          <CoverageAsideById
+            coverageId={activeAside.id}
+            orderedIds={activeAside.ids}
+            onSelectCoverage={(id) => setActiveAside({ ...activeAside, id })}
+          />
+        ) : null
       }
     >
       <DashboardGrid>
@@ -153,8 +100,20 @@ export function AdminDashboard() {
                 isLoading={attendanceAlertsQuery.isLoading}
                 isError={attendanceAlertsQuery.isError}
                 onRetry={() => void attendanceAlertsQuery.refetch()}
-                selectedAlertKey={selectedAlertKey}
-                onSelectAlert={openAlertAside}
+                selectedAlertKey={
+                  selected?.kind === "shift" && selected.source === "missing"
+                    ? selected.alertKey
+                    : null
+                }
+                onSelectAlert={(id, alertKey) =>
+                  openAside({
+                    kind: "shift",
+                    source: "missing",
+                    id,
+                    alertKey,
+                    ids: alertShiftIds,
+                  })
+                }
               />
             </div>
           </WithPermission>
@@ -166,8 +125,19 @@ export function AdminDashboard() {
               isLoading={shiftsQuery.isLoading}
               isError={shiftsQuery.isError}
               onRetry={() => void shiftsQuery.refetch()}
-              selectedShiftId={selectedTodayShiftId}
-              onSelectShift={openTodayShiftAside}
+              selectedShiftId={
+                selected?.kind === "shift" && selected.source === "today"
+                  ? selected.id
+                  : null
+              }
+              onSelectShift={(id) =>
+                openAside({
+                  kind: "shift",
+                  source: "today",
+                  id,
+                  ids: orderedToday.map((shift) => shift.id),
+                })
+              }
             />
           </div>
         </div>
@@ -182,8 +152,16 @@ export function AdminDashboard() {
               isLoading={coverageQuery.isLoading}
               isError={coverageQuery.isError}
               onRetry={() => void coverageQuery.refetch()}
-              selectedCoverageId={selectedCoverageId}
-              onSelectCoverage={openCoverageAside}
+              selectedCoverageId={
+                selected?.kind === "coverage" ? selected.id : null
+              }
+              onSelectCoverage={(id) =>
+                openAside({
+                  kind: "coverage",
+                  id,
+                  ids: coverageItems.map((request) => request.id),
+                })
+              }
             />
           </div>
           <WithPermission permissions={{ permission: { users: ["view"] } }}>

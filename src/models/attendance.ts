@@ -20,7 +20,14 @@ export type AttendanceAlert = {
   checkedInAt: Temporal.Instant | null;
 };
 
-const missingStatusSeverity: Record<
+const alertPriority: Record<AttendanceAlertStatus, number> = {
+  overdue: 0,
+  "missed-check-in": 0,
+  "missed-shift": 1,
+  late: 2,
+};
+
+const missingSeverity: Record<
   Exclude<AttendanceAlertStatus, "late">,
   number
 > = {
@@ -39,10 +46,8 @@ export function isExpectedAttendee(volunteer: {
   attendance?: ShiftAttendanceSummary | null;
 }): boolean {
   if (volunteer.status === UserStatus.active) return true;
-  const attendanceStatus = volunteer.attendance?.status;
-  return Boolean(
-    attendanceStatus && attendanceStatus !== AttendanceStatus.absent,
-  );
+  const status = volunteer.attendance?.status;
+  return Boolean(status && status !== AttendanceStatus.absent);
 }
 
 /**
@@ -54,27 +59,14 @@ export function resolveLiveAlertStatus(
   timing: ReturnType<typeof shiftTiming>,
 ): AttendanceAlertStatus {
   if (serverStatus === "late") return "late";
-  const clientStatus: Exclude<AttendanceAlertStatus, "late"> = timing.finished
+  const clientStatus = timing.finished
     ? "missed-shift"
     : timing.closed
       ? "missed-check-in"
       : "overdue";
-  return missingStatusSeverity[clientStatus] >
-    missingStatusSeverity[serverStatus]
+  return missingSeverity[clientStatus] > missingSeverity[serverStatus]
     ? clientStatus
     : serverStatus;
-}
-
-function attendanceAlertPriority(alert: AttendanceAlert): number {
-  switch (alert.status) {
-    case "overdue":
-    case "missed-check-in":
-      return 0;
-    case "missed-shift":
-      return 1;
-    case "late":
-      return 2;
-  }
 }
 
 export function buildAttendanceAlerts(
@@ -90,46 +82,39 @@ export function buildAttendanceAlerts(
 
     for (const volunteer of s.volunteers) {
       if (!isExpectedAttendee(volunteer)) continue;
-      const status = volunteer.attendance?.status;
-      if (
-        (!status || status === AttendanceStatus.absent) &&
-        (timing.late || timing.finished)
-      ) {
-        alerts.push({
-          shiftId: s.id,
-          className: s.class.name,
-          startAt: s.startAt,
-          endAt: s.endAt,
-          volunteer: getEmbeddedVolunteer(volunteer),
-          status: timing.finished
+      const attendanceStatus = volunteer.attendance?.status;
+      const isMissing =
+        (!attendanceStatus || attendanceStatus === AttendanceStatus.absent) &&
+        (timing.late || timing.finished);
+      const isLate = attendanceStatus === AttendanceStatus.late;
+      if (!isMissing && !isLate) continue;
+
+      alerts.push({
+        shiftId: s.id,
+        className: s.class.name,
+        startAt: s.startAt,
+        endAt: s.endAt,
+        volunteer: getEmbeddedVolunteer(volunteer),
+        status: isLate
+          ? "late"
+          : timing.finished
             ? "missed-shift"
             : timing.closed
               ? "missed-check-in"
               : "overdue",
-          checkedInAt: null,
-        });
-      } else if (status === AttendanceStatus.late) {
-        alerts.push({
-          shiftId: s.id,
-          className: s.class.name,
-          startAt: s.startAt,
-          endAt: s.endAt,
-          volunteer: getEmbeddedVolunteer(volunteer),
-          status: "late",
-          checkedInAt: volunteer.attendance?.checkedInAt ?? null,
-        });
-      }
+        checkedInAt: isLate
+          ? (volunteer.attendance?.checkedInAt ?? null)
+          : null,
+      });
     }
   }
 
-  return alerts.sort((a, b) => {
-    const priorityDiff =
-      attendanceAlertPriority(a) - attendanceAlertPriority(b);
-    if (priorityDiff !== 0) return priorityDiff;
-    const startDiff = a.startAt.epochMilliseconds - b.startAt.epochMilliseconds;
-    if (startDiff !== 0) return startDiff;
-    return `${a.volunteer.name} ${a.volunteer.lastName}`.localeCompare(
-      `${b.volunteer.name} ${b.volunteer.lastName}`,
-    );
-  });
+  return alerts.sort(
+    (a, b) =>
+      alertPriority[a.status] - alertPriority[b.status] ||
+      a.startAt.epochMilliseconds - b.startAt.epochMilliseconds ||
+      `${a.volunteer.name} ${a.volunteer.lastName}`.localeCompare(
+        `${b.volunteer.name} ${b.volunteer.lastName}`,
+      ),
+  );
 }

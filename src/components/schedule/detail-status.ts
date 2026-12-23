@@ -1,10 +1,8 @@
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
-import { CHECK_IN, shiftTiming } from "@/models/check-in";
+import { CHECK_IN, type shiftTiming } from "@/models/check-in";
 import { UserStatus } from "@/models/interfaces";
 import type { ShiftAttendanceSummary } from "@/models/shift";
-
-export { shiftTiming };
 
 export function attendanceMessage(
   start: Temporal.Instant,

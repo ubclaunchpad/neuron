@@ -5,9 +5,9 @@ import {
   attendanceMessage,
   formatRosterAttendanceSummary,
   rosterAttendanceMessage,
-  shiftTiming,
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
+import { shiftTiming } from "@/models/check-in";
 import { UserStatus } from "@/models/interfaces";
 
 const start = Temporal.Instant.from("2026-05-19T17:00Z");

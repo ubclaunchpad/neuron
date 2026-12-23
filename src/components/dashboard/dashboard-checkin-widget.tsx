@@ -4,16 +4,13 @@ import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
-import {
-  attendanceMessage,
-  shiftTiming,
-} from "@/components/schedule/detail-status";
+import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
 import { ListErrorState } from "@/components/ui/list-state";
 import Link from "next/link";
 import { isDashboardCheckInShift } from "./check-in-status";
-import { CHECK_IN } from "@/models/check-in";
+import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { Check, CheckCircle2Icon, Clock, LoaderCircle } from "lucide-react";

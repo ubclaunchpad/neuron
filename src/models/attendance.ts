@@ -20,6 +20,35 @@ export type AttendanceAlert = {
   checkedInAt: Temporal.Instant | null;
 };
 
+const missingStatusSeverity: Record<
+  Exclude<AttendanceAlertStatus, "late">,
+  number
+> = {
+  overdue: 0,
+  "missed-check-in": 1,
+  "missed-shift": 2,
+};
+
+/**
+ * Advance a server-reported alert status forward using client-side timing
+ * between refetches, without ever downgrading if the client clock lags.
+ */
+export function resolveLiveAlertStatus(
+  serverStatus: AttendanceAlertStatus,
+  timing: ReturnType<typeof shiftTiming>,
+): AttendanceAlertStatus {
+  if (serverStatus === "late") return "late";
+  const clientStatus: Exclude<AttendanceAlertStatus, "late"> = timing.finished
+    ? "missed-shift"
+    : timing.closed
+      ? "missed-check-in"
+      : "overdue";
+  return missingStatusSeverity[clientStatus] >
+    missingStatusSeverity[serverStatus]
+    ? clientStatus
+    : serverStatus;
+}
+
 function attendanceAlertPriority(alert: AttendanceAlert): number {
   switch (alert.status) {
     case "overdue":

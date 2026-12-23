@@ -133,7 +133,7 @@ export class CoverageService implements ICoverageService {
     const viewerUserId = currentUser.id;
     const viewerRole = currentUser.role;
     const { perPage, offset } = getPagination(input);
-    const { status, from, to, courseIds, sortOrder } = input;
+    const { status, from, to, publishedOnly, courseIds, sortOrder } = input;
 
     const requesterCheckedIn = exists(
       requesterAttendanceQuery(
@@ -179,6 +179,7 @@ export class CoverageService implements ICoverageService {
 
     // only show coverage for published terms
     if (
+      publishedOnly ||
       !hasPermission({
         role: viewerRole,
         permission: { terms: ["view-unpublished"] },

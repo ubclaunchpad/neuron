@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, X } from "lucide-react";
 import { UserCardSkeleton } from "@/components/members/list-skeleton";
@@ -28,12 +29,14 @@ function PendingVerificationRow({
   isDenying,
   onVerify,
   onDeny,
+  verifyButtonRef,
 }: {
   user: ListUser;
   isVerifying: boolean;
   isDenying: boolean;
   onVerify: (user: ListUser) => void;
   onDeny: (user: ListUser) => void;
+  verifyButtonRef: (el: HTMLButtonElement | null) => void;
 }) {
   const fullName = `${user.name} ${user.lastName}`;
   const avatarSrc = useImageUrl(user.image);
@@ -55,6 +58,7 @@ function PendingVerificationRow({
         <WithPermission permissions={{ permission: { users: ["activate"] } }}>
           <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 @min-[26rem]/applicant:col-span-1">
             <Button
+              ref={verifyButtonRef}
               variant="default"
               size="sm"
               pending={isVerifying}
@@ -90,6 +94,10 @@ function PendingVerificationRow({
 }
 
 export function PendingVerificationCard() {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLAnchorElement>(null);
+  const verifyButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
   const {
     users,
     totalCount,
@@ -99,12 +107,40 @@ export function PendingVerificationCard() {
     pendingActions,
     verifyUser,
     denyUser,
-  } = usePendingVerification();
+  } = usePendingVerification({
+    onRowRemoved: (_removedId, fallbackUserId) => {
+      // Only restore focus if it is still inside this card or fell to <body>
+      // when the removed row unmounted; never steal focus from another control.
+      const active = document.activeElement;
+      if (
+        active &&
+        active !== document.body &&
+        !cardRef.current?.contains(active)
+      ) {
+        return;
+      }
+      requestAnimationFrame(() => {
+        const current = document.activeElement;
+        if (
+          current &&
+          current !== document.body &&
+          !cardRef.current?.contains(current)
+        ) {
+          return;
+        }
+        const nextButton = fallbackUserId
+          ? verifyButtonRefs.current.get(fallbackUserId)
+          : undefined;
+        (nextButton ?? headingRef.current)?.focus();
+      });
+    },
+  });
 
   return (
-    <Card className="flex max-h-full min-h-0 flex-col">
+    <Card ref={cardRef} className="flex max-h-full min-h-0 flex-col">
       <CardHeader className="shrink-0">
         <Link
+          ref={headingRef}
           href="/members?active=verification"
           className="inline-flex w-fit items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -143,6 +179,10 @@ export function PendingVerificationCard() {
                     isDenying={pendingActions[person.id] === "deny"}
                     onVerify={verifyUser}
                     onDeny={denyUser}
+                    verifyButtonRef={(el) => {
+                      if (el) verifyButtonRefs.current.set(person.id, el);
+                      else verifyButtonRefs.current.delete(person.id);
+                    }}
                   />
                 ))}
               </ul>

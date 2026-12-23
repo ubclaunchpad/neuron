@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import {
   formatRosterAttendanceSummary,
-  shiftTiming,
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -29,6 +28,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
+import { shiftTiming } from "@/models/check-in";
 import type { ListShift } from "@/models/shift";
 import { isRosterShift } from "../utils";
 

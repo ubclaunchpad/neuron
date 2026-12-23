@@ -8,6 +8,8 @@ import type { ListCoverageRequestBase } from "@/models/coverage";
 import { clientApi } from "@/trpc/client";
 import { sortTodayShifts } from "../utils";
 
+const DASHBOARD_POLL_MS = 60_000;
+
 export function useAdminDashboardData() {
   const now = useCurrentTime();
   const canViewAllShifts = usePermission({
@@ -23,10 +25,14 @@ export function useAdminDashboardData() {
     .subtract({ milliseconds: 1 })
     .toInstant();
 
+  // Poll today's shifts on the same cadence as attendance alerts (bypassing the
+  // 5-minute schedule month cache) so both cards reflect live check-ins together.
   const { shifts, query: shiftsQuery } = useShiftRange({
     start: todayStart,
     end: todayEnd,
     enabled: true,
+    refetchInterval: DASHBOARD_POLL_MS,
+    pageStaleTime: 0,
   });
 
   // Match Missing Check-ins by showing only published operational shifts on Home;
@@ -36,12 +42,12 @@ export function useAdminDashboardData() {
     now,
   );
 
-  const attendanceAlertsQuery = clientApi.attendance.alerts.useQuery(
+  const attendanceAlertsQuery = clientApi.shift.attendance.alerts.useQuery(
     undefined,
     {
       enabled: canViewAllShifts,
       meta: { suppressToast: true },
-      refetchInterval: 60_000,
+      refetchInterval: DASHBOARD_POLL_MS,
     },
   );
   const attendanceAlerts = attendanceAlertsQuery.data ?? [];
@@ -59,12 +65,14 @@ export function useAdminDashboardData() {
     {
       status: "open",
       from: coverageFrom,
+      publishedOnly: true,
       sortOrder: "asc",
       perPage: 10,
     },
     {
       meta: { suppressToast: true },
       placeholderData: (previous) => previous,
+      refetchInterval: DASHBOARD_POLL_MS,
     },
   );
 

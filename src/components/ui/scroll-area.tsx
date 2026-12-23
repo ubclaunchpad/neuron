@@ -41,7 +41,10 @@ function ScrollArea({
         )}
       >
         {scrollShadow ? (
-          <ScrollAreaPrimitive.Content className="min-w-0">
+          // Base UI sets inline `minWidth: "fit-content"` on Content; `!` overrides
+          // it so truncated/nowrap children shrink within the viewport instead of
+          // overflowing horizontally.
+          <ScrollAreaPrimitive.Content className="min-w-0!">
             {children}
           </ScrollAreaPrimitive.Content>
         ) : (

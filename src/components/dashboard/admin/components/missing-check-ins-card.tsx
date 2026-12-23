@@ -26,7 +26,10 @@ import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatElapsed, formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
-import type { AttendanceAlert } from "@/models/attendance";
+import {
+  resolveLiveAlertStatus,
+  type AttendanceAlert,
+} from "@/models/attendance";
 import { shiftTiming } from "@/models/check-in";
 
 const dateOptions = { timeZone: NEURON_TIMEZONE };
@@ -37,16 +40,16 @@ export function MissingCheckInsCard({
   isLoading,
   isError,
   onRetry,
-  selectedShiftId,
-  onSelectShift,
+  selectedAlertKey,
+  onSelectAlert,
 }: {
   items: AttendanceAlert[];
   now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  selectedShiftId: string | null;
-  onSelectShift: (shiftId: string) => void;
+  selectedAlertKey: string | null;
+  onSelectAlert: (shiftId: string, alertKey: string) => void;
 }) {
   return (
     <Card className="flex max-h-full min-h-0 flex-col">
@@ -68,24 +71,16 @@ export function MissingCheckInsCard({
             <ListErrorState onRetry={onRetry} />
           ) : items.length === 0 ? (
             <ListEmptyState title="No missing check-ins">
-              All expected volunteers have checked in
+              No overdue, missed, or late check-ins today
             </ListEmptyState>
           ) : (
             <div className="flex flex-col gap-0.5">
               {items.map((alert) => {
                 const { shiftId, className, startAt, endAt, volunteer } = alert;
+                const alertKey = `${shiftId}-${volunteer.id}`;
                 const fullName = `${volunteer.name} ${volunteer.lastName}`;
                 const timing = shiftTiming(startAt, endAt, now);
-                // Let returned alerts advance live across close/end boundaries
-                // between 60s server refetches.
-                const status =
-                  alert.status === "late"
-                    ? "late"
-                    : timing.finished
-                      ? "missed-shift"
-                      : timing.closed
-                        ? "missed-check-in"
-                        : alert.status;
+                const status = resolveLiveAlertStatus(alert.status, timing);
                 const secondaryTime =
                   status === "late"
                     ? alert.checkedInAt
@@ -97,9 +92,9 @@ export function MissingCheckInsCard({
 
                 return (
                   <ScheduleItemRow
-                    key={`${shiftId}-${volunteer.id}`}
-                    selected={selectedShiftId === shiftId}
-                    onOpen={() => onSelectShift(shiftId)}
+                    key={alertKey}
+                    selected={selectedAlertKey === alertKey}
+                    onOpen={() => onSelectAlert(shiftId, alertKey)}
                     openLabel={`Review ${fullName} for ${className}`}
                   >
                     <ScheduleItemRowBody>
@@ -128,7 +123,11 @@ export function MissingCheckInsCard({
                         <Badge variant="compact" color="error">
                           Missed check-in
                         </Badge>
-                      ) : null}
+                      ) : (
+                        <Badge variant="compact" color="warning">
+                          Overdue
+                        </Badge>
+                      )}
                       <ChevronRight
                         aria-hidden
                         className="size-4 text-muted-foreground"

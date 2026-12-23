@@ -33,7 +33,6 @@ export function refreshTermQueries(
     apiUtils.term.invalidate(),
     apiUtils.class.invalidate(),
     apiUtils.shift.invalidate(),
-    apiUtils.attendance.invalidate(),
     apiUtils.coverage.invalidate(),
     // The schedule's month cache is a plain query built from shift.list.
     queryClient.invalidateQueries({ queryKey: ["shift-range"] }),

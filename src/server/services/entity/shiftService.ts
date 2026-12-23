@@ -63,7 +63,6 @@ import {
   eq,
   exists,
   getViewSelectedFields,
-  gt,
   gte,
   inArray,
   lt,
@@ -731,9 +730,7 @@ export class ShiftService implements IShiftService {
     const shiftModels = await this.loadShiftModels(
       eq(term.published, true),
       eq(shift.canceled, false),
-      // Use endAt > dayStart so overnight shifts that started before midnight
-      // stay visible while still running or recently ended today.
-      gt(shift.endAt, dayStart),
+      gte(shift.startAt, dayStart),
       lt(shift.startAt, dayEndExclusive),
       lte(shift.startAt, now),
     );

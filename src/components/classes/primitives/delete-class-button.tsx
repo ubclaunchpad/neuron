@@ -26,7 +26,6 @@ export function useDeleteClass() {
       void utils.class.list.invalidate();
       void utils.class.forSelect.invalidate();
       void utils.shift.invalidate();
-      void utils.attendance.invalidate();
       void utils.coverage.invalidate();
       void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
     },

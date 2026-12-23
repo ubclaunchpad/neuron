@@ -16,6 +16,7 @@ import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { Role, UserStatus } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useQueryClient } from "@tanstack/react-query";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
 import { Plus, Ban, MoreHorizontalIcon, Power } from "lucide-react";
@@ -83,13 +84,14 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
   );
 
   const avatarSrc = useImageUrl(user.image);
+  const queryClient = useQueryClient();
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
       await Promise.all([
         apiUtils.user.byId.invalidate({ userId }),
-        apiUtils.attendance.invalidate(),
         apiUtils.shift.invalidate(),
+        queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
       ]);
     },
   });
@@ -97,8 +99,8 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
     onSuccess: async ({ userId }) => {
       await Promise.all([
         apiUtils.user.byId.invalidate({ userId }),
-        apiUtils.attendance.invalidate(),
         apiUtils.shift.invalidate(),
+        queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
       ]);
     },
   });

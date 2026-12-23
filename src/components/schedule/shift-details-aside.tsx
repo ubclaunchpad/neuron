@@ -54,12 +54,9 @@ import type {
   ShiftCoverageSummary,
   SingleShiftWithPersonalContext,
 } from "@/models/shift";
+import { shiftTiming } from "@/models/check-in";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
-import {
-  attendanceMessage,
-  rosterAttendanceMessage,
-  shiftTiming,
-} from "./detail-status";
+import { attendanceMessage, rosterAttendanceMessage } from "./detail-status";
 import { clientApi } from "@/trpc/client";
 import { WithPermission } from "../utils/with-permission";
 

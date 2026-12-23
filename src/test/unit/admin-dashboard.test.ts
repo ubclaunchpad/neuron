@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
-import { buildAttendanceAlerts } from "@/models/attendance";
+import {
+  buildAttendanceAlerts,
+  resolveLiveAlertStatus,
+} from "@/models/attendance";
+import { shiftTiming } from "@/models/check-in";
 import { Role, UserStatus } from "@/models/interfaces";
 import {
   type ListShiftWithRosterStatus,
@@ -252,5 +256,32 @@ describe("admin dashboard helpers", () => {
     expect(
       buildAttendanceAlerts([s], base.add({ hours: 1 })).map((a) => a.status),
     ).toEqual(["missed-shift"]);
+  });
+
+  it("advances server alert status monotonically and never downgrades on lagging client clocks", () => {
+    const end = base.add({ hours: 1 });
+    const earlyTiming = shiftTiming(base, end, base.add({ minutes: 20 }));
+    const closedTiming = shiftTiming(base, end, base.add({ minutes: 35 }));
+    const finishedTiming = shiftTiming(base, end, end);
+
+    // Advances forward when client clock crosses boundaries.
+    expect(resolveLiveAlertStatus("overdue", closedTiming)).toBe(
+      "missed-check-in",
+    );
+    expect(resolveLiveAlertStatus("overdue", finishedTiming)).toBe(
+      "missed-shift",
+    );
+    expect(resolveLiveAlertStatus("missed-check-in", finishedTiming)).toBe(
+      "missed-shift",
+    );
+
+    // Never downgrades if client clock lags behind server status.
+    expect(resolveLiveAlertStatus("missed-shift", earlyTiming)).toBe(
+      "missed-shift",
+    );
+    expect(resolveLiveAlertStatus("missed-check-in", earlyTiming)).toBe(
+      "missed-check-in",
+    );
+    expect(resolveLiveAlertStatus("late", finishedTiming)).toBe("late");
   });
 });

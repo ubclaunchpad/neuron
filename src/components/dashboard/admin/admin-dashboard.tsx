@@ -12,7 +12,14 @@ import { TodayClassesCard } from "./components/today-classes-card";
 import { useAdminDashboardData } from "./hooks/use-admin-dashboard-data";
 
 type ActiveAside =
-  | { kind: "shift"; id: string; ids: string[] }
+  | {
+      kind: "shift";
+      source: "missing";
+      id: string;
+      alertKey: string | null;
+      ids: string[];
+    }
+  | { kind: "shift"; source: "today"; id: string; ids: string[] }
   | { kind: "coverage"; id: string; ids: string[] };
 
 export function AdminDashboard() {
@@ -34,8 +41,24 @@ export function AdminDashboard() {
     coverageQuery,
   } = useAdminDashboardData();
 
-  const openShiftAside = (id: string, ids: string[]) => {
-    setActiveAside({ kind: "shift", id, ids });
+  const openAlertAside = (shiftId: string, alertKey: string) => {
+    setActiveAside({
+      kind: "shift",
+      source: "missing",
+      id: shiftId,
+      alertKey,
+      ids: alertShiftIds,
+    });
+    setAsideOpen(true);
+  };
+
+  const openTodayShiftAside = (id: string) => {
+    setActiveAside({
+      kind: "shift",
+      source: "today",
+      id,
+      ids: orderedToday.map((shift) => shift.id),
+    });
     setAsideOpen(true);
   };
 
@@ -48,8 +71,16 @@ export function AdminDashboard() {
     setAsideOpen(true);
   };
 
-  const selectedShiftId =
-    asideOpen && activeAside?.kind === "shift" ? activeAside.id : null;
+  const selectedAlertKey =
+    asideOpen &&
+    activeAside?.kind === "shift" &&
+    activeAside.source === "missing"
+      ? activeAside.alertKey
+      : null;
+  const selectedTodayShiftId =
+    asideOpen && activeAside?.kind === "shift" && activeAside.source === "today"
+      ? activeAside.id
+      : null;
   const selectedCoverageId =
     asideOpen && activeAside?.kind === "coverage" ? activeAside.id : null;
 
@@ -69,7 +100,28 @@ export function AdminDashboard() {
               shiftId={activeAside.id}
               shiftIds={activeAside.ids}
               onSelectShift={(id) =>
-                setActiveAside({ kind: "shift", id, ids: activeAside.ids })
+                setActiveAside(
+                  activeAside.source === "missing"
+                    ? {
+                        kind: "shift",
+                        source: "missing",
+                        id,
+                        // Pick the first visible alert for the navigated shift so
+                        // one row stays highlighted without selecting duplicates.
+                        alertKey:
+                          attendanceAlerts
+                            .filter((a) => a.shiftId === id)
+                            .map((a) => `${a.shiftId}-${a.volunteer.id}`)[0] ??
+                          null,
+                        ids: activeAside.ids,
+                      }
+                    : {
+                        kind: "shift",
+                        source: "today",
+                        id,
+                        ids: activeAside.ids,
+                      },
+                )
               }
             />
           )}
@@ -97,8 +149,8 @@ export function AdminDashboard() {
                 isLoading={attendanceAlertsQuery.isLoading}
                 isError={attendanceAlertsQuery.isError}
                 onRetry={() => void attendanceAlertsQuery.refetch()}
-                selectedShiftId={selectedShiftId}
-                onSelectShift={(id) => openShiftAside(id, alertShiftIds)}
+                selectedAlertKey={selectedAlertKey}
+                onSelectAlert={openAlertAside}
               />
             </div>
           </WithPermission>
@@ -110,13 +162,8 @@ export function AdminDashboard() {
               isLoading={shiftsQuery.isLoading}
               isError={shiftsQuery.isError}
               onRetry={() => void shiftsQuery.refetch()}
-              selectedShiftId={selectedShiftId}
-              onSelectShift={(id) =>
-                openShiftAside(
-                  id,
-                  orderedToday.map((shift) => shift.id),
-                )
-              }
+              selectedShiftId={selectedTodayShiftId}
+              onSelectShift={openTodayShiftAside}
             />
           </div>
         </div>

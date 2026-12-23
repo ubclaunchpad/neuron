@@ -8,7 +8,11 @@ import { clientApi } from "@/trpc/client";
 
 type PendingAction = "verify" | "deny";
 
-export function usePendingVerification() {
+export function usePendingVerification({
+  onRowRemoved,
+}: {
+  onRowRemoved?: (removedUserId: string, fallbackUserId: string | null) => void;
+} = {}) {
   const apiUtils = clientApi.useUtils();
   const [pendingActions, setPendingActions] = useState<
     Record<string, PendingAction>
@@ -32,13 +36,8 @@ export function usePendingVerification() {
     },
   );
 
-  const countQuery = clientApi.user.verificationCount.useQuery(undefined, {
-    meta: { suppressToast: true },
-  });
-
   const users = verificationQuery.data?.data ?? [];
-  const totalCount =
-    countQuery.data ?? verificationQuery.data?.total ?? users.length;
+  const totalCount = verificationQuery.data?.total ?? users.length;
 
   const invalidateUsers = async (userId: string) => {
     await Promise.all([
@@ -48,10 +47,18 @@ export function usePendingVerification() {
     ]);
   };
 
+  const resolveFallbackId = (userId: string): string | null => {
+    const idx = users.findIndex((u) => u.id === userId);
+    if (idx === -1) return null;
+    return users[idx + 1]?.id ?? users[idx - 1]?.id ?? null;
+  };
+
   const verifyMutation = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
       const target = users.find((u) => u.id === userId);
+      const fallbackId = resolveFallbackId(userId);
       await invalidateUsers(userId);
+      onRowRemoved?.(userId, fallbackId);
       toast.success(
         target
           ? `${target.name} ${target.lastName} verified`
@@ -64,7 +71,9 @@ export function usePendingVerification() {
   const rejectMutation = clientApi.user.reject.useMutation({
     onSuccess: async ({ userId }) => {
       const target = users.find((u) => u.id === userId);
+      const fallbackId = resolveFallbackId(userId);
       await invalidateUsers(userId);
+      onRowRemoved?.(userId, fallbackId);
       toast.success(
         target
           ? `${target.name} ${target.lastName}’s request denied`

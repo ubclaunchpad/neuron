@@ -1,4 +1,3 @@
-import { attendanceRouter } from "@/server/api/routers/attendance-router";
 import { bugReportRouter } from "@/server/api/routers/bug-report-router";
 import { classRouter } from "@/server/api/routers/class-router";
 import { coverageRouter } from "@/server/api/routers/coverage-router";
@@ -21,7 +20,6 @@ export const appRouter = createTRPCRouter({
   volunteer: volunteerRouter,
   class: classRouter,
   shift: shiftRouter,
-  attendance: attendanceRouter,
   coverage: coverageRouter,
   log: logRouter,
   user: userRouter,

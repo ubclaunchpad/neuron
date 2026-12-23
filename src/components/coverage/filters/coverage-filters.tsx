@@ -19,7 +19,6 @@ import {
   FilterBarTrigger,
   FilterBarContent,
   FilterBarMultiSelect,
-  FilterBarToggle,
   FilterBarDateRange,
   FilterBarAdd,
   FilterBarClear,
@@ -32,6 +31,7 @@ import {
   COVERAGE_FILTERS_QUERY_KEY,
   COVERAGE_TAB_LABELS,
   LOCATION_TYPE_FILTER_OPTIONS,
+  PREFERRED_CLASS_FILTER_OPTIONS,
   SCHEDULE_FIT_FILTER_OPTIONS,
   type CoverageTab,
 } from "@/components/coverage/constants";
@@ -148,10 +148,13 @@ export function CoverageFilters() {
         />
 
         <WithPermission permissions={{ permission: { classes: ["prefer"] } }}>
-          <FilterBarToggle
-            filterKey="preferredOnly"
+          <FilterBarMultiSelect
+            filterKey="preferredClasses"
             label="Preferred Classes"
             icon={Star}
+            options={PREFERRED_CLASS_FILTER_OPTIONS}
+            multiple={false}
+            searchable={false}
           />
         </WithPermission>
 

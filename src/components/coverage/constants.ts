@@ -36,6 +36,11 @@ export const LOCATION_TYPE_FILTER_OPTIONS = [
   { label: "Online", value: LocationType.MeetingLink },
 ] as const;
 
+export const PREFERRED_CLASS_FILTER_OPTIONS = [
+  { label: "Only preferred", value: "only" },
+  { label: "Exclude preferred", value: "exclude" },
+] as const;
+
 export const SCHEDULE_FIT_FILTER_OPTIONS = [
   { label: "No shift conflicts", value: "no-conflicts" },
   { label: "Matches my availability", value: "matches-availability" },

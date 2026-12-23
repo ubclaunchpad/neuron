@@ -21,6 +21,9 @@ export const CoverageInvolvementEnum = z.enum([
 export type CoverageInvolvement = z.infer<typeof CoverageInvolvementEnum>;
 export const CoverageInvolvement = createStringEnum(CoverageInvolvementEnum);
 
+export const PreferredClassFilterEnum = z.enum(["only", "exclude"] as const);
+export type PreferredClassFilter = z.infer<typeof PreferredClassFilterEnum>;
+
 export const CoverageRequestCategoryEnum = z.enum([
   "emergency",
   "health",
@@ -65,7 +68,7 @@ export const ListCoverageRequestsInput = ListRequest.extend({
   locationTypes: z.array(LocationTypeEnum).optional(),
   classCategories: z.array(z.string()).optional(),
   // Volunteer-scoped filters (bound to currentUser.id on the server)
-  preferredOnly: z.boolean().optional(),
+  preferredClasses: PreferredClassFilterEnum.optional(),
   excludeConflicts: z.boolean().optional(),
   matchesAvailability: z.boolean().optional(),
   // Admin-only filters (enforced on the server)

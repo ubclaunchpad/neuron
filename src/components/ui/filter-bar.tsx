@@ -51,7 +51,7 @@ import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };
 export type DateRangeValue = { from?: string; to?: string };
-export type FilterBarValue = FilterOption[] | DateRangeValue | boolean;
+export type FilterBarValue = FilterOption[] | DateRangeValue;
 export type FilterBarValues = Record<string, FilterBarValue>;
 
 export type FilterBarAsyncOptionsQuery = (
@@ -61,7 +61,6 @@ export type FilterBarAsyncOptionsQuery = (
 
 export function isFilterValueActive(val: FilterBarValue | undefined): boolean {
   if (Array.isArray(val)) return val.length > 0;
-  if (typeof val === "boolean") return val;
   if (val && typeof val === "object")
     return Boolean(val.from) || Boolean(val.to);
   return false;
@@ -76,7 +75,6 @@ const EMPTY_FILTER_VALUES: FilterBarValues = {};
 type FilterRegistration = {
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
-  defaultValue?: FilterBarValue;
 };
 
 type FilterBarContextValue = {
@@ -127,12 +125,12 @@ export function useFilterBarValues(queryKey: string): FilterBarValues {
 function useFilterChip(filterKey: string, meta: FilterRegistration) {
   const ctx = useFilterBarContext();
   const { register, unregister, visibleChips, openKey, setOpenKey } = ctx;
-  const { label, icon, defaultValue } = meta;
+  const { label, icon } = meta;
 
   useEffect(() => {
-    register(filterKey, { label, icon, defaultValue });
+    register(filterKey, { label, icon });
     return () => unregister(filterKey);
-  }, [filterKey, label, icon, defaultValue, register, unregister]);
+  }, [filterKey, label, icon, register, unregister]);
 
   const isVisible = visibleChips.has(filterKey);
   const isOpen = openKey === filterKey;
@@ -170,11 +168,7 @@ function FilterBar({
   const register = useCallback((key: string, meta: FilterRegistration) => {
     setRegistry((prev) => {
       const existing = prev.get(key);
-      if (
-        existing?.label === meta.label &&
-        existing?.icon === meta.icon &&
-        existing?.defaultValue === meta.defaultValue
-      ) {
+      if (existing?.label === meta.label && existing?.icon === meta.icon) {
         return prev;
       }
       const next = new Map(prev);
@@ -245,16 +239,10 @@ function FilterBar({
         if (!next.includes(key)) next.push(key);
         return next;
       });
-      const reg = registry.get(key);
-      if (reg?.defaultValue !== undefined) {
-        setValue(key, reg.defaultValue);
-        setOpenKey(null);
-      } else {
-        setOpenKey(key);
-      }
+      setOpenKey(key);
       setExpandedOverride(true);
     },
-    [activeValueKeyList, registry, setValue],
+    [activeValueKeyList],
   );
 
   const hideChip = useCallback(
@@ -769,50 +757,6 @@ function FilterBarDateRange({
   );
 }
 
-function FilterBarToggle({
-  filterKey,
-  label,
-  icon: Icon,
-  activeLabel = "On",
-  className,
-}: {
-  filterKey: string;
-  label: string;
-  icon?: React.ComponentType<{ className?: string }>;
-  activeLabel?: string;
-  className?: string;
-}) {
-  const { values, setValue, isVisible } = useFilterChip(filterKey, {
-    label,
-    icon: Icon,
-    defaultValue: true,
-  });
-
-  if (!isVisible) return null;
-
-  const checked = values[filterKey] === true;
-
-  return (
-    <FilterChipShell filterKey={filterKey} label={label} className={className}>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-pressed={checked}
-        className="gap-1.5"
-        onClick={() => setValue(filterKey, checked ? undefined : true)}
-      >
-        {Icon && <Icon />}
-        {label}
-        {checked && (
-          <Badge variant="filter" color="emphasis">
-            {activeLabel}
-          </Badge>
-        )}
-      </Button>
-    </FilterChipShell>
-  );
-}
-
 function FilterBarAdd({ className }: { className?: string }) {
   const { registry, visibleChips, chipOrder, showChip } = useFilterBarContext();
 
@@ -880,7 +824,6 @@ export {
   FilterBarTrigger,
   FilterBarContent,
   FilterBarMultiSelect,
-  FilterBarToggle,
   FilterBarDateRange,
   FilterBarAdd,
   FilterBarClear,

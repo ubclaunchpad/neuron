@@ -233,7 +233,7 @@ export class CoverageService implements ICoverageService {
       courseIds,
       locationTypes,
       classCategories,
-      preferredOnly,
+      preferredClasses,
       excludeConflicts,
       matchesAvailability,
       categories,
@@ -276,7 +276,7 @@ export class CoverageService implements ICoverageService {
       );
     }
 
-    if (preferredOnly && !canPreferClasses) {
+    if (preferredClasses && !canPreferClasses) {
       throw new NeuronError(
         "You do not have permission to filter by preferred classes.",
         NeuronErrorCodes.FORBIDDEN,
@@ -384,19 +384,20 @@ export class CoverageService implements ICoverageService {
     }
 
     // Optional volunteer preferred classes filter
-    if (preferredOnly) {
-      whereConditions.push(
-        exists(
-          this.db
-            .select({ one: sql`1` })
-            .from(coursePreference)
-            .where(
-              and(
-                eq(coursePreference.volunteerUserId, viewerUserId),
-                eq(coursePreference.courseId, course.id),
-              ),
+    if (preferredClasses) {
+      const isPreferred = exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(coursePreference)
+          .where(
+            and(
+              eq(coursePreference.volunteerUserId, viewerUserId),
+              eq(coursePreference.courseId, course.id),
             ),
-        ),
+          ),
+      );
+      whereConditions.push(
+        preferredClasses === "only" ? isPreferred : not(isPreferred),
       );
     }
 

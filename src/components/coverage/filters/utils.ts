@@ -7,7 +7,10 @@ import {
 } from "@/components/ui/filter-bar";
 import type { CoverageTab } from "@/components/coverage/constants";
 import type { LocationType } from "@/models/api/class";
-import type { CoverageRequestCategory } from "@/models/api/coverage";
+import type {
+  CoverageRequestCategory,
+  PreferredClassFilter,
+} from "@/models/api/coverage";
 import type { CoverageFilterValues } from "./types";
 
 export type BuildFilterInputOptions = {
@@ -42,7 +45,7 @@ export function buildFilterInput(
   const dateRange = filters.dateRange as DateRangeValue | undefined;
   const locations = (filters.locations ?? []) as FilterOption[];
   const classCategories = (filters.classCategories ?? []) as FilterOption[];
-  const preferredOnly = filters.preferredOnly === true;
+  const preferredClasses = (filters.preferredClasses ?? []) as FilterOption[];
   const scheduleFit = (filters.scheduleFit ?? []) as FilterOption[];
   const categories = (filters.categories ?? []) as FilterOption[];
   const requestedBy = (filters.requestedBy ?? []) as FilterOption[];
@@ -103,8 +106,8 @@ export function buildFilterInput(
     input.search = trimmedSearch;
   }
 
-  if (canPreferClasses && preferredOnly) {
-    input.preferredOnly = true;
+  if (canPreferClasses && preferredClasses.length > 0) {
+    input.preferredClasses = preferredClasses[0]?.value as PreferredClassFilter;
   }
 
   if (canFillCoverage && !canViewAll && scheduleFit.length > 0) {

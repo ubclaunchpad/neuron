@@ -58,7 +58,7 @@ describe("buildFilterInput", () => {
         classCategories: [
           { label: "Online Exercise", value: "Online Exercise" },
         ],
-        preferredOnly: true,
+        preferredClasses: [{ label: "Only preferred", value: "only" }],
         scheduleFit: [
           { label: "No shift conflicts", value: "no-conflicts" },
           { label: "Matches my availability", value: "matches-availability" },
@@ -88,7 +88,7 @@ describe("buildFilterInput", () => {
       locationTypes: ["MeetingLink"],
       classCategories: ["Online Exercise"],
       search: "yoga",
-      preferredOnly: true,
+      preferredClasses: "only",
       excludeConflicts: true,
       matchesAvailability: true,
     });
@@ -98,7 +98,7 @@ describe("buildFilterInput", () => {
     const input = buildFilterInput(
       "upcoming",
       {
-        preferredOnly: true,
+        preferredClasses: [{ label: "Exclude preferred", value: "exclude" }],
         scheduleFit: [{ label: "No shift conflicts", value: "no-conflicts" }],
         categories: [{ label: "Emergency", value: "emergency" }],
         requestedBy: [
@@ -128,12 +128,17 @@ describe("buildFilterInput", () => {
 });
 
 describe("hasActiveCoverageFilters", () => {
-  it("detects empty, search, array, boolean, and dateRange states", () => {
+  it("detects empty, search, array, and dateRange states", () => {
     expect(hasActiveCoverageFilters({}, "")).toBe(false);
     expect(hasActiveCoverageFilters({}, "   ")).toBe(false);
     expect(hasActiveCoverageFilters({}, "chair")).toBe(true);
-    expect(hasActiveCoverageFilters({ preferredOnly: true }, "")).toBe(true);
-    expect(hasActiveCoverageFilters({ preferredOnly: false }, "")).toBe(false);
+    expect(
+      hasActiveCoverageFilters(
+        { preferredClasses: [{ label: "Only preferred", value: "only" }] },
+        "",
+      ),
+    ).toBe(true);
+    expect(hasActiveCoverageFilters({ preferredClasses: [] }, "")).toBe(false);
     expect(
       hasActiveCoverageFilters(
         { locations: [{ label: "Online", value: "MeetingLink" }] },

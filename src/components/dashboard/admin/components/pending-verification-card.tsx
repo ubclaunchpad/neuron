@@ -98,6 +98,33 @@ export function PendingVerificationCard() {
   const headingRef = useRef<HTMLAnchorElement>(null);
   const verifyButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
+  const restoreFocusTo = (targetUserId: string | null) => {
+    // Only restore focus if it is still inside this card or fell to <body>
+    // when the row button disabled/unmounted; never steal focus elsewhere.
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      !cardRef.current?.contains(active)
+    ) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      const current = document.activeElement;
+      if (
+        current &&
+        current !== document.body &&
+        !cardRef.current?.contains(current)
+      ) {
+        return;
+      }
+      const targetButton = targetUserId
+        ? verifyButtonRefs.current.get(targetUserId)
+        : undefined;
+      (targetButton ?? headingRef.current)?.focus();
+    });
+  };
+
   const {
     users,
     totalCount,
@@ -108,32 +135,9 @@ export function PendingVerificationCard() {
     verifyUser,
     denyUser,
   } = usePendingVerification({
-    onRowRemoved: (_removedId, fallbackUserId) => {
-      // Only restore focus if it is still inside this card or fell to <body>
-      // when the removed row unmounted; never steal focus from another control.
-      const active = document.activeElement;
-      if (
-        active &&
-        active !== document.body &&
-        !cardRef.current?.contains(active)
-      ) {
-        return;
-      }
-      requestAnimationFrame(() => {
-        const current = document.activeElement;
-        if (
-          current &&
-          current !== document.body &&
-          !cardRef.current?.contains(current)
-        ) {
-          return;
-        }
-        const nextButton = fallbackUserId
-          ? verifyButtonRefs.current.get(fallbackUserId)
-          : undefined;
-        (nextButton ?? headingRef.current)?.focus();
-      });
-    },
+    onRowRemoved: (_removedId, fallbackUserId) =>
+      restoreFocusTo(fallbackUserId),
+    onActionFailed: (userId) => restoreFocusTo(userId),
   });
 
   return (

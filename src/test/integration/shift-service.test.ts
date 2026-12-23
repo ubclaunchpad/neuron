@@ -205,6 +205,28 @@ describe("ShiftService", () => {
       });
       expect(result.shifts.some((s) => s.id === shiftId)).toBe(true);
     });
+
+    it("admin listWindow supports single-day date filter and publishedOnly", async () => {
+      await createPublishedClassInTerm({ publishTerm: false });
+      const { shiftId: publishedShiftId } = await createPublishedClassInTerm({
+        publishTerm: true,
+      });
+
+      const publishedDay = await shiftService.listWindow({
+        date: "2026-07-15",
+        publishedOnly: true,
+      });
+      expect(publishedDay.cursor).toBe("2026-07-15");
+      expect(publishedDay.prevCursor).toBe("2026-07-14");
+      expect(publishedDay.nextCursor).toBe("2026-07-16");
+      expect(publishedDay.shifts.map((s) => s.id)).toEqual([publishedShiftId]);
+
+      const otherDay = await shiftService.listWindow({
+        date: "2026-07-16",
+        publishedOnly: true,
+      });
+      expect(otherDay.shifts).toEqual([]);
+    });
   });
 
   describe("listAttendanceAlerts", () => {

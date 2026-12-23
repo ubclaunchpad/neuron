@@ -99,10 +99,12 @@ export function ShiftDetailsAsideById({
   shiftId,
   shiftIds = [],
   onSelectShift,
+  refetchInterval,
 }: {
   shiftId: string | null;
   shiftIds?: string[];
   onSelectShift?: (id: string) => void;
+  refetchInterval?: number;
 }) {
   const { user } = useAuth();
   const canCheckAttendance = usePermission({
@@ -118,6 +120,7 @@ export function ShiftDetailsAsideById({
     {
       enabled: !!shiftId,
       meta: { suppressToast: true },
+      refetchInterval,
     },
   );
   const now = useCurrentTime(10000);

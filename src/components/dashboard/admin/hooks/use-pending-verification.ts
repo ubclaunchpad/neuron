@@ -10,8 +10,10 @@ type PendingAction = "verify" | "deny";
 
 export function usePendingVerification({
   onRowRemoved,
+  onActionFailed,
 }: {
   onRowRemoved?: (removedUserId: string, fallbackUserId: string | null) => void;
+  onActionFailed?: (userId: string) => void;
 } = {}) {
   const apiUtils = clientApi.useUtils();
   const [pendingActions, setPendingActions] = useState<
@@ -65,6 +67,7 @@ export function usePendingVerification({
           : "Account verified",
       );
     },
+    onError: (_error, variables) => onActionFailed?.(variables.userId),
     onSettled: (_data, _error, variables) => clearPending(variables.userId),
   });
 
@@ -80,6 +83,7 @@ export function usePendingVerification({
           : "Request denied",
       );
     },
+    onError: (_error, variables) => onActionFailed?.(variables.userId),
     onSettled: (_data, _error, variables) => clearPending(variables.userId),
   });
 

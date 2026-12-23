@@ -1,13 +1,20 @@
 import { z } from "zod";
 
-export const GetShiftsInput = z.object({
-  cursor: z
-    .string()
-    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Cursor must be in YYYY-MM format"),
-  userId: z.uuid().optional(),
-  scheduleId: z.uuid().optional(),
-  courseId: z.uuid().optional(),
-});
+export const GetShiftsInput = z
+  .object({
+    cursor: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Cursor must be in YYYY-MM format")
+      .optional(),
+    date: z.iso.date("Date must be in YYYY-MM-DD format").optional(),
+    publishedOnly: z.boolean().optional(),
+    userId: z.uuid().optional(),
+    scheduleId: z.uuid().optional(),
+    courseId: z.uuid().optional(),
+  })
+  .refine((input) => Boolean(input.cursor) !== Boolean(input.date), {
+    message: "Provide either cursor (YYYY-MM) or date (YYYY-MM-DD)",
+  });
 export type GetShiftsInput = z.infer<typeof GetShiftsInput>;
 
 export const ShiftIdInput = z.object({

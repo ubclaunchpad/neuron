@@ -133,7 +133,15 @@ export class CoverageService implements ICoverageService {
     const viewerUserId = currentUser.id;
     const viewerRole = currentUser.role;
     const { perPage, offset } = getPagination(input);
-    const { status, from, to, publishedOnly, courseIds, sortOrder } = input;
+    const {
+      status,
+      from,
+      to,
+      upcomingOnly,
+      publishedOnly,
+      courseIds,
+      sortOrder,
+    } = input;
 
     const requesterCheckedIn = exists(
       requesterAttendanceQuery(
@@ -157,6 +165,10 @@ export class CoverageService implements ICoverageService {
     // Optional lower bound date filter
     if (from) {
       whereConditions.push(gte(shift.startAt, from));
+    }
+
+    if (upcomingOnly) {
+      whereConditions.push(gte(shift.startAt, Temporal.Now.instant()));
     }
 
     // Optional upper bound date filter

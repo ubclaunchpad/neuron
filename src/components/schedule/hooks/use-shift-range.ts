@@ -14,8 +14,6 @@ type UseShiftRangeOptions = {
   courseId?: string;
   scheduleId?: string;
   enabled?: boolean;
-  refetchInterval?: number;
-  pageStaleTime?: number;
 };
 
 const toPlainDate = (instant: Temporal.Instant) =>
@@ -66,8 +64,6 @@ export function useShiftRange({
   courseId,
   scheduleId,
   enabled = true,
-  refetchInterval,
-  pageStaleTime = 5 * 60 * 1000,
 }: UseShiftRangeOptions) {
   const requiredMonths = useMemo(() => monthsInRange(start, end), [start, end]);
   const requiredMonthsKey = requiredMonths.join("|");
@@ -84,7 +80,6 @@ export function useShiftRange({
       scheduleId ?? null,
     ],
     enabled: enabled && requiredMonths.length > 0,
-    refetchInterval,
     initialData: () => {
       if (!enabled) return undefined;
       const pages = requiredMonths.map((cursor) =>
@@ -100,7 +95,7 @@ export function useShiftRange({
           utils.shift.list.fetch(
             { cursor, userId, courseId, scheduleId },
             {
-              staleTime: pageStaleTime,
+              staleTime: 5 * 60 * 1000, // 5 min, these change not very often
             },
           ),
         ),

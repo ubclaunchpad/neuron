@@ -115,11 +115,11 @@ function getPersonalCoverage(
 export function buildShift(
   shiftDB: ShiftDB,
   classDB: CourseDB,
+  termPublished: boolean,
   cancelledByUser?: User,
   instructors: User[] = [],
   volunteers: ShiftVolunteer[] = [],
   coverageRequests: ShiftCoverage[] = [],
-  termPublished = true,
 ): Shift {
   return {
     id: shiftDB.id,
@@ -357,7 +357,7 @@ export type ListShiftWithPersonalStatus = ListShift & {
 export type ListShiftWithRosterStatus = ListShift & {
   attendance: {
     volunteer: ReturnType<typeof getEmbeddedVolunteer> & {
-      status?: UserStatus;
+      status: UserStatus;
     };
     attendance: ShiftAttendanceSummary | null;
   }[];
@@ -372,7 +372,7 @@ export type SingleShiftWithPersonalContext = SingleShift & {
 export type SingleShiftWithRosterContext = SingleShift & {
   volunteers: Array<
     ReturnType<typeof getEmbeddedVolunteer> & {
-      status?: UserStatus;
+      status: UserStatus;
       coveringFor?: ReturnType<typeof getEmbeddedVolunteer>;
       attendance: ShiftAttendanceSummary | null;
     }

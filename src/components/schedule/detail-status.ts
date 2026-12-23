@@ -1,7 +1,8 @@
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
+import { isExpectedAttendee } from "@/models/attendance";
 import { CHECK_IN, type shiftTiming } from "@/models/check-in";
-import { UserStatus } from "@/models/interfaces";
+import type { UserStatus } from "@/models/interfaces";
 import type { ShiftAttendanceSummary } from "@/models/shift";
 
 export function attendanceMessage(
@@ -80,7 +81,7 @@ export function attendanceMessage(
 
 export type RosterAttendanceVolunteer = {
   id: string;
-  status?: UserStatus;
+  status: UserStatus;
   coveringFor?: { id: string } | null;
   attendance?: ShiftAttendanceSummary | null;
 };
@@ -97,7 +98,13 @@ export type RosterAttendanceSummary = {
 export function summarizeRosterAttendance(
   volunteers: readonly RosterAttendanceVolunteer[],
 ): RosterAttendanceSummary {
-  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
+  // Server hydration already drops replaced requesters; keep this guard so
+  // callers passing an unpruned volunteer list don't double-count swaps.
+  const replaced = new Set(
+    volunteers
+      .map((v) => v.coveringFor?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
   let activeCount = 0;
   let checkedInCount = 0;
   let lateCount = 0;
@@ -106,13 +113,9 @@ export function summarizeRosterAttendance(
 
   for (const volunteer of volunteers) {
     if (replaced.has(volunteer.id)) continue;
-    const status = volunteer.attendance?.status;
-    // Deactivated volunteers cannot sign in or check in, so omit them unless
-    // they already have a recorded attendance entry.
-    if (volunteer.status && volunteer.status !== UserStatus.active && !status) {
-      continue;
-    }
+    if (!isExpectedAttendee(volunteer)) continue;
 
+    const status = volunteer.attendance?.status;
     activeCount += 1;
     if (!status || status === "absent") {
       missingCount += 1;

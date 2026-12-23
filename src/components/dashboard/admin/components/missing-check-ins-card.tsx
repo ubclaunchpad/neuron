@@ -54,7 +54,7 @@ export function MissingCheckInsCard({
   return (
     <Card className="flex max-h-full min-h-0 flex-col">
       <CardHeader className="shrink-0">
-        <CardTitle>Missing Check-ins</CardTitle>
+        <CardTitle>Attendance Alerts</CardTitle>
         {!isLoading && !isError && items.length > 0 && (
           <CardAction>
             <Badge variant="compact" color="warning">
@@ -70,7 +70,7 @@ export function MissingCheckInsCard({
           ) : isError ? (
             <ListErrorState onRetry={onRetry} />
           ) : items.length === 0 ? (
-            <ListEmptyState title="No missing check-ins">
+            <ListEmptyState title="No attendance alerts">
               No overdue, missed, or late check-ins today
             </ListEmptyState>
           ) : (

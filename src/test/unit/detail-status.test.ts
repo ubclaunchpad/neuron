@@ -150,14 +150,28 @@ describe("admin roster attendance summary", () => {
     checkedInAt: start,
   });
 
+  const volunteer = (
+    id: string,
+    status: "present" | "late" | "absent" | "excused" | null,
+    options?: {
+      accountStatus?: UserStatus;
+      coveringFor?: { id: string };
+    },
+  ) => ({
+    id,
+    status: options?.accountStatus ?? UserStatus.active,
+    coveringFor: options?.coveringFor,
+    attendance: status ? attendance(id, status) : null,
+  });
+
   it("stays silent before the shift starts or when all active volunteers are on time", () => {
     expect(
-      rosterAttendanceMessage(at(-300), [{ id: "v1", attendance: null }]),
+      rosterAttendanceMessage(at(-300), [volunteer("v1", null)]),
     ).toBeNull();
     expect(
       rosterAttendanceMessage(at(3600), [
-        { id: "v1", attendance: attendance("v1", "present") },
-        { id: "v2", attendance: attendance("v2", "excused") },
+        volunteer("v1", "present"),
+        volunteer("v2", "excused"),
       ]),
     ).toBeNull();
   });
@@ -165,21 +179,14 @@ describe("admin roster attendance summary", () => {
   it("ignores volunteers who were replaced by a covering volunteer", () => {
     expect(
       rosterAttendanceMessage(at(3600), [
-        { id: "orig", attendance: null },
-        {
-          id: "cover",
-          coveringFor: { id: "orig" },
-          attendance: attendance("cover", "present"),
-        },
+        volunteer("orig", null),
+        volunteer("cover", "present", { coveringFor: { id: "orig" } }),
       ]),
     ).toBeNull();
   });
 
   it("escalates missing check-ins from info to warning to error across the shift", () => {
-    const volunteers = [
-      { id: "v1", attendance: attendance("v1", "present") },
-      { id: "v2", attendance: null },
-    ];
+    const volunteers = [volunteer("v1", "present"), volunteer("v2", null)];
     expect(rosterAttendanceMessage(at(300), volunteers)).toEqual({
       heading: "1 volunteer not checked in",
       detail: "1 of 2 checked in",
@@ -205,8 +212,8 @@ describe("admin roster attendance summary", () => {
   it("summarizes late check-ins alone and combined with missing check-ins", () => {
     expect(
       rosterAttendanceMessage(at(3600), [
-        { id: "v1", attendance: attendance("v1", "present") },
-        { id: "v2", attendance: attendance("v2", "late") },
+        volunteer("v1", "present"),
+        volunteer("v2", "late"),
       ]),
     ).toEqual({
       heading: "1 volunteer checked in late",
@@ -216,9 +223,9 @@ describe("admin roster attendance summary", () => {
 
     expect(
       rosterAttendanceMessage(at(3600), [
-        { id: "v1", attendance: attendance("v1", "present") },
-        { id: "v2", attendance: attendance("v2", "late") },
-        { id: "v3", attendance: null },
+        volunteer("v1", "present"),
+        volunteer("v2", "late"),
+        volunteer("v3", null),
       ]),
     ).toEqual({
       heading: "1 didn’t check in · 1 late",
@@ -227,37 +234,31 @@ describe("admin roster attendance summary", () => {
     });
   });
 
-  it("accounts for excused volunteers consistently and excludes deactivated volunteers without attendance", () => {
+  it("accounts for excused volunteers consistently and excludes deactivated volunteers without non-absent attendance", () => {
     const volunteers = [
-      {
-        id: "v1",
-        status: UserStatus.active,
-        attendance: attendance("v1", "present"),
-      },
-      {
-        id: "v2",
-        status: UserStatus.active,
-        attendance: attendance("v2", "excused"),
-      },
-      { id: "v3", status: UserStatus.active, attendance: null },
-      { id: "v4", status: UserStatus.inactive, attendance: null },
+      volunteer("v1", "present"),
+      volunteer("v2", "excused"),
+      volunteer("v3", null),
+      volunteer("v4", null, { accountStatus: UserStatus.inactive }),
+      volunteer("v5", "absent", { accountStatus: UserStatus.inactive }),
+      volunteer("v6", "late", { accountStatus: UserStatus.inactive }),
     ];
 
     const summary = summarizeRosterAttendance(volunteers);
     expect(summary).toEqual({
-      activeCount: 3,
-      expectedCount: 2,
-      checkedInCount: 1,
-      lateCount: 0,
+      activeCount: 4,
+      expectedCount: 3,
+      checkedInCount: 2,
+      lateCount: 1,
       excusedCount: 1,
       missingCount: 1,
     });
     expect(formatRosterAttendanceSummary(summary)).toBe(
-      "1 of 2 checked in · 1 excused",
+      "2 of 3 checked in · 1 excused",
     );
     expect(rosterAttendanceMessage(at(3600), volunteers)).toEqual({
-      heading: "1 volunteer didn’t check in",
-      detail: "1 of 2 checked in · 1 excused",
+      heading: "1 didn’t check in · 1 late",
+      detail: "2 of 3 checked in · 1 excused",
       tone: "error",
     });
   });

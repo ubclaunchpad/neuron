@@ -9,7 +9,10 @@ import { MissingCheckInsCard } from "./components/missing-check-ins-card";
 import { OpenCoverageCard } from "./components/open-coverage-card";
 import { PendingVerificationCard } from "./components/pending-verification-card";
 import { TodayClassesCard } from "./components/today-classes-card";
-import { useAdminDashboardData } from "./hooks/use-admin-dashboard-data";
+import {
+  DASHBOARD_POLL_MS,
+  useAdminDashboardData,
+} from "./hooks/use-admin-dashboard-data";
 
 type ActiveAside =
   | {
@@ -99,6 +102,7 @@ export function AdminDashboard() {
             <ShiftDetailsAsideById
               shiftId={activeAside.id}
               shiftIds={activeAside.ids}
+              refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
               onSelectShift={(id) =>
                 setActiveAside(
                   activeAside.source === "missing"

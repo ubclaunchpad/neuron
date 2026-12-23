@@ -30,7 +30,7 @@ import {
   UsersViewShell,
 } from "./users-view-shell";
 import { formatAvailabilityByDay } from "@/utils/availabilityUtils";
-import { useQueryClient } from "@tanstack/react-query";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import type { RouterOutputs } from "@/trpc/types";
 
@@ -186,14 +186,13 @@ export function ViewVolunteerListItem({
   );
 
   const avatarSrc = useImageUrl(user.image);
-  const queryClient = useQueryClient();
+  const refreshShifts = useRefreshShiftDetails();
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
       await Promise.all([
         apiUtils.user.byId.invalidate({ userId }),
-        apiUtils.shift.invalidate(),
-        queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
+        refreshShifts(),
       ]);
     },
   });
@@ -201,8 +200,7 @@ export function ViewVolunteerListItem({
     onSuccess: async ({ userId }) => {
       await Promise.all([
         apiUtils.user.byId.invalidate({ userId }),
-        apiUtils.shift.invalidate(),
-        queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
+        refreshShifts(),
       ]);
     },
   });

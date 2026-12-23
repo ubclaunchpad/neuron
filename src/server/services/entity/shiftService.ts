@@ -478,11 +478,11 @@ export class ShiftService implements IShiftService {
       return buildShift(
         row.shift,
         row.course,
+        row.termPublished,
         cancelledByUser,
         instructors,
         Array.from(roster.values()),
         coverageForShift,
-        row.termPublished,
       );
     });
   }
@@ -649,19 +649,25 @@ export class ShiftService implements IShiftService {
     nextCursor: string;
     prevCursor: string;
   }> {
-    const { cursor, userId, courseId, scheduleId } = input;
+    const { cursor, date, publishedOnly, userId, courseId, scheduleId } = input;
     const {
       cursor: normalizedCursor,
       windowStart,
       windowEndExclusive,
       prevCursor,
       nextCursor,
-    } = this.resolveMonthWindow(cursor);
+    } = date
+      ? this.resolveDayWindow(date)
+      : this.resolveMonthWindow(cursor ?? "");
 
     const conditions: (SQL<unknown> | undefined)[] = [
       gte(shift.startAt, windowStart),
       lt(shift.startAt, windowEndExclusive),
     ];
+
+    if (publishedOnly) {
+      conditions.push(eq(term.published, true));
+    }
 
     if (courseId) {
       conditions.push(eq(shift.courseId, courseId));
@@ -723,15 +729,16 @@ export class ShiftService implements IShiftService {
   async listAttendanceAlerts(
     now: Temporal.Instant = Temporal.Now.instant(),
   ): Promise<AttendanceAlert[]> {
-    const todayStart = now.toZonedDateTimeISO(NEURON_TIMEZONE).startOfDay();
-    const dayStart = todayStart.toInstant();
-    const dayEndExclusive = todayStart.add({ days: 1 }).toInstant();
+    const today = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
+    const { windowStart, windowEndExclusive } = this.resolveDayWindow(
+      today.toString(),
+    );
 
     const shiftModels = await this.loadShiftModels(
       eq(term.published, true),
       eq(shift.canceled, false),
-      gte(shift.startAt, dayStart),
-      lt(shift.startAt, dayEndExclusive),
+      gte(shift.startAt, windowStart),
+      lt(shift.startAt, windowEndExclusive),
       lte(shift.startAt, now),
     );
 
@@ -1036,6 +1043,36 @@ export class ShiftService implements IShiftService {
         "You cannot request coverage for a shift you took.",
         NeuronErrorCodes.BAD_REQUEST,
       );
+  }
+
+  private resolveDayWindow(date: string): {
+    cursor: string;
+    windowStart: Temporal.Instant;
+    windowEndExclusive: Temporal.Instant;
+    prevCursor: string;
+    nextCursor: string;
+  } {
+    let day: Temporal.PlainDate;
+    try {
+      day = Temporal.PlainDate.from(date);
+    } catch {
+      throw new NeuronError(
+        "Date must be in YYYY-MM-DD format",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    const dayStart = day.toZonedDateTime(NEURON_TIMEZONE);
+    const nextDay = day.add({ days: 1 });
+    const prevDay = day.subtract({ days: 1 });
+
+    return {
+      cursor: day.toString(),
+      windowStart: dayStart.toInstant(),
+      windowEndExclusive: nextDay.toZonedDateTime(NEURON_TIMEZONE).toInstant(),
+      prevCursor: prevDay.toString(),
+      nextCursor: nextDay.toString(),
+    };
   }
 
   private resolveMonthWindow(cursor: string): {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
+import { GetShiftsInput } from "@/models/api/shift";
 import {
   buildAttendanceAlerts,
   resolveLiveAlertStatus,
 } from "@/models/attendance";
 import { shiftTiming } from "@/models/check-in";
+import { summarizeRosterAttendance } from "@/components/schedule/detail-status";
 import { Role, UserStatus } from "@/models/interfaces";
 import {
   type ListShiftWithRosterStatus,
@@ -283,5 +285,64 @@ describe("admin dashboard helpers", () => {
       "missed-check-in",
     );
     expect(resolveLiveAlertStatus("late", finishedTiming)).toBe("late");
+  });
+
+  it("agrees with summarizeRosterAttendance on missing and late counts for mixed active/inactive rosters", () => {
+    const shift = makeShiftModel({
+      id: "agreement",
+      startAt: base,
+      endAt: base.add({ hours: 1 }),
+      volunteers: [
+        makeVolunteer("v-missing", "Mia", null, UserStatus.active),
+        makeVolunteer("v-inactive-null", "Ian", null, UserStatus.inactive),
+        makeVolunteer(
+          "v-inactive-absent",
+          "Ira",
+          {
+            shiftId: "agreement",
+            volunteerUserId: "v-inactive-absent",
+            status: "absent",
+            checkedInAt: null,
+          },
+          UserStatus.inactive,
+        ),
+        makeVolunteer(
+          "v-inactive-late",
+          "Ivy",
+          {
+            shiftId: "agreement",
+            volunteerUserId: "v-inactive-late",
+            status: "late",
+            checkedInAt: base.add({ minutes: 20 }),
+          },
+          UserStatus.inactive,
+        ),
+      ],
+    });
+
+    const alerts = buildAttendanceAlerts([shift], base.add({ hours: 1 }));
+    const summary = summarizeRosterAttendance(shift.volunteers);
+
+    expect(alerts.filter((a) => a.status !== "late")).toHaveLength(
+      summary.missingCount,
+    );
+    expect(alerts.filter((a) => a.status === "late")).toHaveLength(
+      summary.lateCount,
+    );
+    expect(summary.missingCount).toBe(1);
+    expect(summary.lateCount).toBe(1);
+  });
+
+  it("validates GetShiftsInput accepts either month cursor or day date", () => {
+    expect(GetShiftsInput.safeParse({ cursor: "2026-12" }).success).toBe(true);
+    expect(
+      GetShiftsInput.safeParse({ date: "2026-12-23", publishedOnly: true })
+        .success,
+    ).toBe(true);
+    expect(GetShiftsInput.safeParse({}).success).toBe(false);
+    expect(
+      GetShiftsInput.safeParse({ cursor: "2026-12", date: "2026-12-23" })
+        .success,
+    ).toBe(false);
   });
 });

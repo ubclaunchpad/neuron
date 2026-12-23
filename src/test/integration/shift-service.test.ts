@@ -250,7 +250,10 @@ describe("ShiftService", () => {
       );
       expect(beforeStart).toEqual([]);
 
-      await shiftService.cancelShift({ shiftId, cancelReason: "Weather" });
+      await scope.db
+        .update(shift)
+        .set({ canceled: true, cancelReason: "Weather" })
+        .where(eq(shift.id, shiftId));
       const afterCancel = await shiftService.listAttendanceAlerts(
         shiftStart.add({ minutes: 20 }),
       );

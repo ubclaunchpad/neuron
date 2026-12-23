@@ -41,7 +41,10 @@ export interface IUserService {
   getUsers(ids: string[]): Promise<User[]>;
   getInstructor(id: string): Promise<User>;
   getUser(id: string): Promise<User>;
-  verifyVolunteer(id: string): Promise<string>;
+  verifyVolunteer(
+    id: string,
+    options?: { requireUnverified?: boolean },
+  ): Promise<string>;
   rejectVolunteer(id: string): Promise<string>;
   deactivateUser(id: string): Promise<string>;
   getVerificationRequestCount(): Promise<number>;
@@ -170,8 +173,11 @@ export class UserService implements IUserService {
     return instructor;
   }
 
-  // any -> active
-  async verifyVolunteer(id: string): Promise<string> {
+  // any -> active (or unverified -> active when requireUnverified is set)
+  async verifyVolunteer(
+    id: string,
+    { requireUnverified = false }: { requireUnverified?: boolean } = {},
+  ): Promise<string> {
     return this.db.transaction(async (tx) => {
       const [existing] = await tx
         .select({ status: user.status, name: user.name, email: user.email })
@@ -182,6 +188,12 @@ export class UserService implements IUserService {
         throw new NeuronError(
           `Could not find user with id ${id}`,
           NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      if (requireUnverified && existing.status !== UserStatus.unverified) {
+        throw new NeuronError(
+          "This account request has already been reviewed.",
+          NeuronErrorCodes.CONFLICT,
         );
       }
       if (existing.status === UserStatus.active) {
@@ -198,7 +210,11 @@ export class UserService implements IUserService {
       await tx
         .update(user)
         .set({ status: UserStatus.active })
-        .where(eq(user.id, id));
+        .where(
+          requireUnverified
+            ? and(eq(user.id, id), eq(user.status, UserStatus.unverified))
+            : eq(user.id, id),
+        );
       await this.jobService.run(
         "jobs.send-email",
         { to: existing.email, subject, text, html },
@@ -210,24 +226,32 @@ export class UserService implements IUserService {
 
   // unverified -> rejected
   async rejectVolunteer(id: string): Promise<string> {
-    const currentStatus = await this.db
-      .select()
-      .from(user)
-      .where(eq(user.id, id))
-      .then(([user]) => user?.status);
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ status: user.status })
+        .from(user)
+        .where(eq(user.id, id))
+        .for("update");
 
-    if (currentStatus !== UserStatus.unverified) {
-      throw new NeuronError(
-        "This volunteer is already verified and can't be rejected.",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
-    await this.db
-      .update(user)
-      .set({ status: UserStatus.rejected })
-      .where(eq(user.id, id));
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find user with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      if (existing.status !== UserStatus.unverified) {
+        throw new NeuronError(
+          "This account request has already been reviewed.",
+          NeuronErrorCodes.CONFLICT,
+        );
+      }
+      await tx
+        .update(user)
+        .set({ status: UserStatus.rejected })
+        .where(and(eq(user.id, id), eq(user.status, UserStatus.unverified)));
 
-    return id;
+      return id;
+    });
   }
 
   // active -> inactive

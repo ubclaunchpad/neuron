@@ -1,15 +1,17 @@
 import { Temporal } from "@/lib/temporal";
 import type { CoverageListItem } from "./coverage-page-context";
 
-export function groupCoverageItemsByDay(items: CoverageListItem[]) {
-  const tz = Temporal.Now.timeZoneId();
+export function groupCoverageItemsByDay(
+  items: CoverageListItem[],
+  timeZone = Temporal.Now.timeZoneId(),
+) {
   const groups = new Map<
     string,
     { date: Temporal.PlainDate; items: CoverageListItem[] }
   >();
 
   items.forEach((item) => {
-    const day = item.shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
+    const day = item.shift.startAt.toZonedDateTimeISO(timeZone).toPlainDate();
     const key = day.toString();
     const group = groups.get(key) ?? { date: day, items: [] };
     group.items.push(item);

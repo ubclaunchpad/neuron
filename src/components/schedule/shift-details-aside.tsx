@@ -100,11 +100,13 @@ export function ShiftDetailsAsideById({
   shiftIds = [],
   onSelectShift,
   refetchInterval,
+  timeZone,
 }: {
   shiftId: string | null;
   shiftIds?: string[];
   onSelectShift?: (id: string) => void;
   refetchInterval?: number;
+  timeZone?: string;
 }) {
   const { user } = useAuth();
   const canCheckAttendance = usePermission({
@@ -297,7 +299,7 @@ export function ShiftDetailsAsideById({
           <AsideSkeletonBody />
         ) : (
           <>
-            <ShiftFacts shift={shift} />
+            <ShiftFacts shift={shift} timeZone={timeZone} />
             {requests.length > 0 && (
               <AsideSection>
                 <AsideSectionHeader>
@@ -329,7 +331,7 @@ export function ShiftDetailsAsideById({
             <ShiftRoster
               instructors={shift.instructors}
               volunteers={shift.volunteers}
-              finished={finished && !shift.canceled}
+              finished={finished && !shift.canceled && shift.termPublished}
               control={
                 canRequest && (
                   <WithPermission

@@ -31,7 +31,7 @@ export function useAdminDashboardData() {
   const orderedToday = sortTodayShifts(shiftsQuery.data?.shifts ?? [], now);
 
   const attendanceAlertsQuery = clientApi.shift.attendance.alerts.useQuery(
-    undefined,
+    { date: today.toString() },
     {
       enabled: canViewAllShifts,
       meta: { suppressToast: true },

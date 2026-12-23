@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CoverageAsideById } from "@/components/coverage/list/coverage-aside";
 import { ShiftDetailsAsideById } from "@/components/schedule/shift-details-aside";
 import { WithPermission } from "@/components/utils/with-permission";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { DashboardGrid, DashboardLayout } from "../dashboard-layout";
 import { MissingCheckInsCard } from "./components/missing-check-ins-card";
 import { OpenCoverageCard } from "./components/open-coverage-card";
@@ -71,6 +72,7 @@ export function AdminDashboard() {
             shiftId={activeAside.id}
             shiftIds={activeAside.ids}
             refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
+            timeZone={NEURON_TIMEZONE}
             onSelectShift={(id) =>
               setActiveAside(
                 activeAside.source === "missing"
@@ -83,6 +85,8 @@ export function AdminDashboard() {
           <CoverageAsideById
             coverageId={activeAside.id}
             orderedIds={activeAside.ids}
+            refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
+            timeZone={NEURON_TIMEZONE}
             onSelectCoverage={(id) => setActiveAside({ ...activeAside, id })}
           />
         ) : null

@@ -86,7 +86,6 @@ export function DashboardCard({
   badgeCount,
   badgeColor = "muted",
   capped = false,
-  cardRef,
   headingRef,
   viewAllLabel,
   children,
@@ -96,14 +95,12 @@ export function DashboardCard({
   badgeCount?: number;
   badgeColor?: React.ComponentProps<typeof Badge>["color"];
   capped?: boolean;
-  cardRef?: React.Ref<HTMLDivElement>;
   headingRef?: React.Ref<HTMLAnchorElement>;
   viewAllLabel?: string;
   children: React.ReactNode;
 }) {
   return (
     <Card
-      ref={cardRef}
       className={
         capped ? "flex max-h-full min-h-0 flex-col" : "flex h-full flex-col"
       }

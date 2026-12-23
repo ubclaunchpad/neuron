@@ -13,6 +13,10 @@ export const UserIdInput = z.object({
   userId: z.uuid(),
 });
 
+export const ActivateUserInput = UserIdInput.extend({
+  requireUnverified: z.boolean().optional(),
+});
+
 export const ListUsersInput = ListRequestWithSearch.extend({
   rolesToInclude: z.array(RoleEnum).optional(),
   statusesToInclude: z.array(UserStatusEnum).optional(),

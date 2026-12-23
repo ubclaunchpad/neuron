@@ -101,11 +101,13 @@ export function TodayClassesCard({
               state,
               hasOpenCoverage,
             );
-            const description = summary
-              ? state.started
-                ? formatRosterAttendanceSummary(summary)
-                : `${summary.activeCount} ${summary.activeCount === 1 ? "volunteer" : "volunteers"} assigned`
-              : (shift.classDescription ?? undefined);
+            const description = shift.canceled
+              ? undefined
+              : summary
+                ? state.started
+                  ? formatRosterAttendanceSummary(summary)
+                  : `${summary.activeCount} ${summary.activeCount === 1 ? "volunteer" : "volunteers"} assigned`
+                : (shift.classDescription ?? undefined);
 
             return (
               <ScheduleItemRow

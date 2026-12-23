@@ -12,11 +12,14 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import type { ListUser } from "@/models/user";
-import { usePendingVerification } from "../hooks/use-pending-verification";
+import {
+  usePendingVerification,
+  type PendingAction,
+} from "../hooks/use-pending-verification";
 
-function isFocusInsideOrLost(container: HTMLElement | null) {
+function isFocusInRowOrLost(row: HTMLElement | null) {
   const active = document.activeElement;
-  return !active || active === document.body || !!container?.contains(active);
+  return !active || active === document.body || !!row?.contains(active);
 }
 
 function PendingVerificationRow({
@@ -25,21 +28,25 @@ function PendingVerificationRow({
   isDenying,
   onVerify,
   onDeny,
+  rowRef,
   verifyButtonRef,
+  denyButtonRef,
 }: {
   user: ListUser;
   isVerifying: boolean;
   isDenying: boolean;
   onVerify: (user: ListUser) => void;
   onDeny: (user: ListUser) => void;
+  rowRef: (el: HTMLLIElement | null) => void;
   verifyButtonRef: (el: HTMLButtonElement | null) => void;
+  denyButtonRef: (el: HTMLButtonElement | null) => void;
 }) {
   const fullName = `${user.name} ${user.lastName}`;
   const avatarSrc = useImageUrl(user.image);
   const busy = isVerifying || isDenying;
 
   return (
-    <li className="@container/applicant">
+    <li ref={rowRef} className="@container/applicant">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 @min-[26rem]/applicant:grid-cols-[auto_minmax(0,1fr)_auto]">
         <UserAvatar
           size="md"
@@ -72,6 +79,7 @@ function PendingVerificationRow({
               confirmVariant="destructive"
             >
               <Button
+                ref={denyButtonRef}
                 variant="destructive-outline"
                 size="sm"
                 pending={isDenying}
@@ -90,18 +98,25 @@ function PendingVerificationRow({
 }
 
 export function PendingVerificationCard() {
-  const cardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLAnchorElement>(null);
-  const verifyButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const actionRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
-  const restoreFocusTo = (targetUserId: string | null) => {
-    if (!isFocusInsideOrLost(cardRef.current)) return;
+  const restoreFocus = (originUserId: string, targetKey: string | null) => {
+    const originRow = rowRefs.current.get(originUserId) ?? null;
+    if (!isFocusInRowOrLost(originRow)) return;
     requestAnimationFrame(() => {
-      if (!isFocusInsideOrLost(cardRef.current)) return;
-      const targetButton = targetUserId
-        ? verifyButtonRefs.current.get(targetUserId)
+      if (!isFocusInRowOrLost(rowRefs.current.get(originUserId) ?? null)) {
+        return;
+      }
+      const targetButton = targetKey
+        ? actionRefs.current.get(targetKey)
         : undefined;
-      (targetButton ?? headingRef.current)?.focus();
+      const focusTarget =
+        targetButton && !targetButton.disabled
+          ? targetButton
+          : headingRef.current;
+      focusTarget?.focus();
     });
   };
 
@@ -115,9 +130,13 @@ export function PendingVerificationCard() {
     verifyUser,
     denyUser,
   } = usePendingVerification({
-    onRowRemoved: (_removedId, fallbackUserId) =>
-      restoreFocusTo(fallbackUserId),
-    onActionFailed: restoreFocusTo,
+    onRowRemoved: (removedId, fallbackUserId) =>
+      restoreFocus(
+        removedId,
+        fallbackUserId ? `${fallbackUserId}:verify` : null,
+      ),
+    onActionFailed: (userId, action: PendingAction) =>
+      restoreFocus(userId, `${userId}:${action}`),
   });
 
   const hasMore = !isLoading && !isError && totalCount > users.length;
@@ -127,7 +146,6 @@ export function PendingVerificationCard() {
       title="Pending Verification"
       href="/members?active=verification"
       capped
-      cardRef={cardRef}
       headingRef={headingRef}
       badgeCount={!isError ? totalCount : undefined}
       viewAllLabel={hasMore ? `View all ${totalCount} requests` : undefined}
@@ -150,9 +168,19 @@ export function PendingVerificationCard() {
               isDenying={pendingActions[person.id] === "deny"}
               onVerify={verifyUser}
               onDeny={denyUser}
+              rowRef={(el) => {
+                if (el) rowRefs.current.set(person.id, el);
+                else rowRefs.current.delete(person.id);
+              }}
               verifyButtonRef={(el) => {
-                if (el) verifyButtonRefs.current.set(person.id, el);
-                else verifyButtonRefs.current.delete(person.id);
+                const key = `${person.id}:verify`;
+                if (el) actionRefs.current.set(key, el);
+                else actionRefs.current.delete(key);
+              }}
+              denyButtonRef={(el) => {
+                const key = `${person.id}:deny`;
+                if (el) actionRefs.current.set(key, el);
+                else actionRefs.current.delete(key);
               }}
             />
           ))}

@@ -109,7 +109,10 @@ export interface IShiftService {
     nextCursor: string;
     prevCursor: string;
   }>;
-  listAttendanceAlerts(now?: Temporal.Instant): Promise<AttendanceAlert[]>;
+  listAttendanceAlerts(
+    now?: Temporal.Instant,
+    date?: string,
+  ): Promise<AttendanceAlert[]>;
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
@@ -728,11 +731,12 @@ export class ShiftService implements IShiftService {
 
   async listAttendanceAlerts(
     now: Temporal.Instant = Temporal.Now.instant(),
+    date?: string,
   ): Promise<AttendanceAlert[]> {
-    const today = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
-    const { windowStart, windowEndExclusive } = this.resolveDayWindow(
-      today.toString(),
-    );
+    const targetDate =
+      date ?? now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate().toString();
+    const { windowStart, windowEndExclusive } =
+      this.resolveDayWindow(targetDate);
 
     const shiftModels = await this.loadShiftModels(
       eq(term.published, true),

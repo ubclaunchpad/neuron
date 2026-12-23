@@ -49,10 +49,14 @@ export function CoverageAsideById({
   coverageId,
   orderedIds = [],
   onSelectCoverage,
+  refetchInterval,
+  timeZone,
 }: {
   coverageId: string | null;
   orderedIds?: string[];
   onSelectCoverage?: (id: string) => void;
+  refetchInterval?: number;
+  timeZone?: string;
 }) {
   const now = useCurrentTime();
   const { user } = useAuth();
@@ -67,6 +71,7 @@ export function CoverageAsideById({
     {
       enabled: !!coverageId,
       meta: { suppressToast: true },
+      refetchInterval,
     },
   );
 
@@ -184,7 +189,7 @@ export function CoverageAsideById({
                 </AsideSectionActions>
               </AsideSectionHeader>
               <AsideSectionContent>
-                <ShiftFacts shift={request.shift} />
+                <ShiftFacts shift={request.shift} timeZone={timeZone} />
               </AsideSectionContent>
             </AsideSection>
             <AsideSection>

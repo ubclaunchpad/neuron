@@ -3,84 +3,86 @@
 
 @custom-variant dark (&:is(.dark *));
 
-html,
-body {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-font-variant-ligatures: contextual;
-  font-variant-ligatures: contextual;
-  -webkit-font-kerning: normal;
-  font-kerning: normal;
-  position: relative;
-  overflow: hidden;
-}
-
-/* Enable keyword animations */
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    interpolate-size: allow-keywords;
+@layer base {
+  html,
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-variant-ligatures: contextual;
+    font-variant-ligatures: contextual;
+    -webkit-font-kerning: normal;
+    font-kerning: normal;
+    position: relative;
+    overflow: hidden;
   }
-}
 
-/* Improve media defaults */
-img,
-picture,
-video,
-canvas,
-svg {
-  display: block;
-  flex: 0 0 auto;
-}
+  /* Enable keyword animations */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      interpolate-size: allow-keywords;
+    }
+  }
 
-/* Inherit fonts for form controls */
-input,
-button,
-textarea,
-select {
-  font: inherit;
-}
+  /* Improve media defaults */
+  img,
+  picture,
+  video,
+  canvas,
+  svg {
+    display: block;
+    flex: 0 0 auto;
+  }
 
-/* Avoid text overflows */
-p,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  overflow-wrap: break-word;
-}
+  /* Inherit fonts for form controls */
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+  }
 
-/* Improve line wrapping */
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  text-wrap: balance;
-}
+  /* Avoid text overflows */
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    overflow-wrap: break-word;
+  }
 
-/* Create a root stacking context */
-#root,
-#__next {
-  isolation: isolate;
-}
+  /* Improve line wrapping */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
 
-/* Hide the default expand arrow on Safari.  */
-details summary::-webkit-details-marker {
-  display: none;
-}
+  /* Create a root stacking context */
+  #root,
+  #__next {
+    isolation: isolate;
+  }
 
-/* Firefox */
-input[type="number"] {
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
+  /* Hide the default expand arrow on Safari.  */
+  details summary::-webkit-details-marker {
+    display: none;
+  }
 
-/* Hide the default clear button (X) from search inputs. */
-input[type="search"]::-webkit-search-cancel-button {
-  -webkit-appearance: none;
+  /* Firefox */
+  input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  /* Hide the default clear button (X) from search inputs. */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
 }
 
 /* Disable animations before the root is hydrated, preventing jumps */
@@ -97,6 +99,8 @@ input[type="search"]::-webkit-search-cancel-button {
 
 :root {
   --radius: 0.625rem;
+  --control-radius: calc(var(--radius) - 2px);
+  --page-gutter: 2.25rem;
 
   /* Theme */
   --background: oklch(1 0 0);
@@ -118,6 +122,16 @@ input[type="search"]::-webkit-search-cancel-button {
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.5405 0.2222 27.82);
   --success: oklch(52.185% 0.15235 145.574);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success-foreground: oklch(0.508 0.118 165.612);
+  --success-surface: oklch(0.979 0.021 166.113);
+  --warning: oklch(0.555 0.163 48.998);
+  --warning-foreground: oklch(0.473 0.137 46.201);
+  --warning-surface: oklch(0.987 0.022 95.277);
+  --info: oklch(0.488 0.243 264.376);
+  --info-foreground: oklch(0.488 0.243 264.376);
+  --info-surface: oklch(0.97 0.014 254.604);
+  --backdrop: oklch(0 0 0 / 10%);
   --border: oklch(0.8853 0 0);
   --input: oklch(0.8853 0 0);
   --ring: oklch(0.8853 0 0);
@@ -126,6 +140,22 @@ input[type="search"]::-webkit-search-cancel-button {
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
+  --entity-accent-1: oklch(0.52 0.12 205);
+  --entity-accent-2: oklch(0.54 0.16 250);
+  --entity-accent-3: oklch(0.5 0.18 285);
+  --entity-accent-4: oklch(0.52 0.14 135);
+  --entity-accent-5: oklch(0.51 0.18 310);
+  --entity-accent-6: oklch(0.53 0.14 230);
+  --entity-accent-7: oklch(0.52 0.15 150);
+  --entity-accent-8: oklch(0.5 0.11 180);
+  --entity-accent-9: oklch(0.5 0.16 268);
+  --entity-accent-10: oklch(0.51 0.13 112);
+  --entity-accent-11: oklch(0.53 0.19 350);
+  --entity-accent-12: oklch(0.54 0.2 22);
+  --entity-accent-13: oklch(0.55 0.18 38);
+  --entity-accent-14: oklch(0.55 0.16 55);
+  --entity-accent-15: oklch(0.53 0.13 85);
+  --entity-accent-16: oklch(0.54 0.15 70);
   --sidebar: oklch(97.908% 0.01262 229.265);
   --sidebar-foreground: oklch(0.205 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -137,37 +167,23 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 @theme inline {
+  --animate-check-in-confirm: check-in-confirm 260ms 560ms ease-out both;
+  --animate-check-in-draw: check-in-draw 380ms ease-in-out both;
+
   /* Fonts */
+  --font-sans: var(--font-body);
   --font-body:
-    var(--font-roboto, "Roboto"), system-ui, -apple-system, "Segoe UI",
+    var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI",
     "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans",
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
     "Noto Color Emoji", sans-serif;
   --font-display:
-    var(--font-montserrat, "Montserrat"), var(--font-roboto, "Roboto"),
-    system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans",
+    var(--font-montserrat, "Montserrat"), var(--font-inter, "Inter"), system-ui,
+    -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans",
     "Liberation Sans", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
     "Noto Color Emoji", sans-serif;
 
   /* Font Sizes */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1.35;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.35;
-  --text-base: 1rem;
-  --text-base--line-height: 1.35;
-  --text-md: 1.25rem;
-  --text-md--line-height: 1.35;
-  --text-lg: 1.75rem;
-  --text-lg--line-height: 1.35;
-  --text-xl: 2rem;
-  --text-xl--line-height: 1.35;
-  --text-2xl: 2.5rem;
-  --text-2xl--line-height: 1.35;
-  --text-3xl: 3.5rem;
-  --text-3xl--line-height: 1.35;
-  --text-4xl: 4.5rem;
-  --text-4xl--line-height: 1.35;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -192,6 +208,16 @@ input[type="search"]::-webkit-search-cancel-button {
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-surface: var(--warning-surface);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-surface: var(--info-surface);
+  --color-backdrop: var(--backdrop);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -220,6 +246,7 @@ input[type="search"]::-webkit-search-cancel-button {
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
+  --primary-muted: oklch(0.708 0 0);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -230,6 +257,17 @@ input[type="search"]::-webkit-search-cancel-button {
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.765 0.177 163.223);
+  --success-foreground: oklch(0.845 0.143 164.978);
+  --success-surface: oklch(0.262 0.051 172.552);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-foreground: oklch(0.879 0.169 91.605);
+  --warning-surface: oklch(0.279 0.077 45.635);
+  --info: oklch(0.707 0.165 254.624);
+  --info-foreground: oklch(0.809 0.105 251.813);
+  --info-surface: oklch(0.282 0.091 267.935);
+  --backdrop: oklch(0 0 0 / 40%);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -238,6 +276,22 @@ input[type="search"]::-webkit-search-cancel-button {
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+  --entity-accent-1: oklch(0.72 0.12 205);
+  --entity-accent-2: oklch(0.72 0.15 250);
+  --entity-accent-3: oklch(0.72 0.16 285);
+  --entity-accent-4: oklch(0.73 0.14 135);
+  --entity-accent-5: oklch(0.72 0.16 310);
+  --entity-accent-6: oklch(0.73 0.13 230);
+  --entity-accent-7: oklch(0.72 0.14 150);
+  --entity-accent-8: oklch(0.72 0.11 180);
+  --entity-accent-9: oklch(0.72 0.15 268);
+  --entity-accent-10: oklch(0.74 0.13 112);
+  --entity-accent-11: oklch(0.72 0.17 350);
+  --entity-accent-12: oklch(0.72 0.18 22);
+  --entity-accent-13: oklch(0.73 0.16 38);
+  --entity-accent-14: oklch(0.74 0.15 55);
+  --entity-accent-15: oklch(0.75 0.13 85);
+  --entity-accent-16: oklch(0.74 0.14 70);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -253,7 +307,7 @@ input[type="search"]::-webkit-search-cancel-button {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-body text-foreground;
   }
 }
 
@@ -280,5 +334,25 @@ input[type="search"]::-webkit-search-cancel-button {
   .hide-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+}
+
+/* Hold the blue surface through the stroke, then reveal the confirmation. */
+@keyframes check-in-confirm {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes check-in-draw {
+  /* Lucide's path starts at the upper right. Draw from the short end. */
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: -24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
   }
 }

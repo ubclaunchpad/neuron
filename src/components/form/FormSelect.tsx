@@ -40,6 +40,7 @@ export interface FormSelectProps extends Omit<
   placeholder?: string;
   id: string;
   "aria-invalid": boolean;
+  "aria-label"?: string;
   className?: string;
 }
 
@@ -50,6 +51,7 @@ function FormSelect({
   placeholder,
   id,
   "aria-invalid": ariaInvalid,
+  "aria-label": ariaLabel,
   className,
   children,
   items,
@@ -66,9 +68,9 @@ function FormSelect({
     >
       <SelectTrigger
         aria-invalid={ariaInvalid}
+        aria-label={ariaLabel}
         id={id}
         onBlur={onBlur}
-        className="shadow-xs"
       >
         <SelectValue placeholder={placeholder} className={className} />
       </SelectTrigger>
@@ -91,6 +93,8 @@ export interface FormSelectFieldProps<
   hideErrors?: boolean;
   placeholder?: string;
   className?: string;
+  fieldClassName?: string;
+  "aria-label"?: string;
   children: React.ReactNode;
 }
 
@@ -108,6 +112,7 @@ function FormSelectField<
   orientation,
   placeholder,
   className,
+  fieldClassName,
   children,
   ...inputProps
 }: FormSelectFieldProps<TFieldValues, TName, TTransformedValues>) {
@@ -120,6 +125,7 @@ function FormSelectField<
           required={required}
           hideErrors={hideErrors}
           orientation={orientation}
+          className={fieldClassName}
         >
           <FormSelect
             value={value}

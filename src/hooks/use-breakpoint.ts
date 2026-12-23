@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 const screens = {
   sm: "640px",
@@ -23,18 +23,22 @@ export function useBreakpoint(
   onChange?: (args: { up: boolean }) => void,
 ) {
   const query = `(min-width: ${typeof size === "number" ? `${size}px` : screens[size]})`;
-  const [matches, setMatches] = useState(false); // SSR & first client render match
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const media = window.matchMedia(query);
+      const handler = (event: MediaQueryListEvent) => {
+        notify();
+        onChange?.({ up: event.matches });
+      };
+      media.addEventListener("change", handler);
+      return () => media.removeEventListener("change", handler);
+    },
+    [query, onChange],
+  );
 
-  useLayoutEffect(() => {
-    const mql = window.matchMedia(query);
-    setMatches(mql.matches); // before first paint
-    const handler = (e: MediaQueryListEvent) => {
-      setMatches(e.matches);
-      onChange?.({ up: e.matches });
-    };
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, [query, onChange]);
-
-  return matches;
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }

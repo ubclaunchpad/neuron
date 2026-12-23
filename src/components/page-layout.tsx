@@ -1,21 +1,19 @@
 "use client";
 
+import { ChevronLeft } from "lucide-react";
 import * as React from "react";
 
+import { DetailPanel } from "@/components/ui/detail-panel";
 import { Button } from "@/components/ui/button";
 import { TypographyPageTitle } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
-import CaretLeftIcon from "@public/assets/icons/caret-left.svg";
 import { useRouter } from "next/navigation";
-import { NotificationInbox } from "./notifications/notification-inbox";
 import { SidebarTrigger } from "./ui/sidebar";
 
 type PageLayoutContextValue = {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
-  registerAside: () => () => void;
-  hasAside: boolean;
   asideWidth: string;
   mainMinWidth: string;
   isPageScrolled: boolean;
@@ -56,15 +54,7 @@ function PageLayout({
   const isOpen = isControlled ? controlledOpen : uncontrolledOpen;
 
   const [isPageScrolled, setIsPageScrolled] = React.useState(false);
-  const [asideCount, setAsideCount] = React.useState(0);
   const [headerHeight, setHeaderHeight] = React.useState(0);
-
-  const registerAside = React.useCallback(() => {
-    setAsideCount((c) => c + 1);
-    return () => setAsideCount((c) => Math.max(0, c - 1));
-  }, []);
-
-  const hasAside = asideCount > 0;
 
   const setOpen = React.useCallback(
     (value: boolean) => {
@@ -76,15 +66,13 @@ function PageLayout({
 
   const toggle = React.useCallback(() => setOpen(!isOpen), [setOpen, isOpen]);
 
-  const state = isOpen && hasAside ? "open" : "closed";
+  const state = isOpen ? "open" : "closed";
 
   const ctx = React.useMemo<PageLayoutContextValue>(
     () => ({
       isOpen,
       setOpen,
       toggle,
-      registerAside,
-      hasAside,
       asideWidth: asideWidth,
       mainMinWidth,
       setIsPageScrolled,
@@ -96,8 +84,6 @@ function PageLayout({
       isOpen,
       setOpen,
       toggle,
-      registerAside,
-      hasAside,
       asideWidth,
       mainMinWidth,
       setIsPageScrolled,
@@ -116,13 +102,14 @@ function PageLayout({
           {
             "--aside-w": asideWidth,
             "--main-min": mainMinWidth,
-            "--main-offset": hasAside && isOpen ? "var(--aside-w)" : "0px",
+            "--main-offset": isOpen ? "var(--aside-w)" : "0px",
             "--page-header-h": `${headerHeight}px`,
             ...style,
           } as React.CSSProperties
         }
         className={cn(
           "bg-background relative flex min-h-svh max-h-svh max-w-svw overflow-auto flex-col",
+          "[--page-gutter:--spacing(4)] md:[--page-gutter:--spacing(9)]",
           "transition-[margin-right] duration-200",
           "mr-(--main-offset) min-w-(--main-min)",
           className,
@@ -188,44 +175,38 @@ function PageLayoutHeader({
 function PageLayoutHeaderContent({
   className,
   showBackButton,
-  hideInbox,
+  onBack,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showBackButton?: boolean;
-  hideInbox?: boolean;
+  onBack?: () => void;
 }) {
   const router = useRouter();
   return (
     <div
       className={cn(
         "mx-auto w-full min-w-0",
-        "flex flex-wrap justify-auto items-center gap-2 pt-5 pb-7 px-9",
+        "flex flex-wrap justify-auto items-center gap-2 py-5 px-(--page-gutter)",
         className,
       )}
       {...props}
     >
-      <SidebarTrigger className="md:hidden self-justify-start"></SidebarTrigger>
+      <SidebarTrigger className="md:hidden"></SidebarTrigger>
 
       {showBackButton && (
         <Button
           variant="ghost"
-          size="icon"
-          className="size-7 self-justify-start"
+          size="icon-xs"
           aria-label="Go back"
-          onClick={() => router.back()}
+          type="button"
+          onClick={onBack ?? (() => router.back())}
         >
-          <CaretLeftIcon />
+          <ChevronLeft />
         </Button>
       )}
 
       {children}
-
-      {!hideInbox && (
-        <div className="self-justify-end">
-          <NotificationInbox />
-        </div>
-      )}
     </div>
   );
 }
@@ -237,7 +218,8 @@ function PageLayoutHeaderTitle({
   return (
     <TypographyPageTitle
       data-slot="page-header-title"
-      className={cn("truncate self-justify-start", className)}
+      truncate
+      className={className}
       {...props}
     />
   );
@@ -268,6 +250,7 @@ function PageLayoutContent({
     <main
       ref={mainRef}
       data-slot="page-main"
+      tabIndex={-1}
       className={cn(
         "h-full min-h-0 overflow-y-auto",
         "[scrollbar-gutter:stable_both-edges] [-webkit-overflow-scrolling:touch] overscroll-contain [touch-action:pan-y] scroll-smooth",
@@ -280,44 +263,19 @@ function PageLayoutContent({
 }
 
 function PageLayoutAside({
-  className,
-  style,
-  side = "right",
   ariaLabel = "Page aside",
-  children,
   ...props
-}: React.ComponentProps<"aside"> & {
-  side?: "right" | "left";
+}: Omit<React.ComponentProps<typeof DetailPanel>, "open" | "onOpenChange"> & {
   ariaLabel?: string;
 }) {
-  const { isOpen, registerAside } = usePageLayout();
-
-  React.useEffect(() => registerAside(), [registerAside]);
-
-  const closedTransform =
-    side === "right" ? "translate-x-full" : "-translate-x-full";
-
+  const { isOpen, setOpen } = usePageLayout();
   return (
-    <aside
-      role="complementary"
-      aria-hidden={!isOpen}
+    <DetailPanel
+      open={isOpen}
+      onOpenChange={setOpen}
       aria-label={ariaLabel}
-      data-slot="page-aside"
-      data-state={isOpen ? "open" : "closed"}
-      style={{ width: "min(var(--aside-w), 100dvw)", ...style }}
-      className={cn(
-        "fixed top-0 z-40 h-dvh border-0 bg-background shadow-lg",
-        side === "right" ? "right-0 border-l" : "left-0 border-r",
-        closedTransform,
-        "data-[state=open]:translate-x-0 transition-transform duration-200 will-change-transform",
-        className,
-      )}
       {...props}
-    >
-      <div className="flex h-full flex-col">
-        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-      </div>
-    </aside>
+    />
   );
 }
 
@@ -333,8 +291,8 @@ function PageAsideTrigger({
     <Button
       data-slot="page-aside-trigger"
       variant="ghost"
-      size="icon"
-      className={cn("size-7", className)}
+      size="icon-xs"
+      className={className}
       onClick={(e) => {
         onClick?.(e);
         toggle();

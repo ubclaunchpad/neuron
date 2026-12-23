@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Inbox } from "lucide-react";
-import { Button } from "@/components/primitives/button";
+import { Badge } from "@/components/ui/badge";
+import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import {
   Popover,
   PopoverContent,
@@ -45,6 +46,7 @@ function NotificationInboxSkeleton() {
 }
 
 export function NotificationInbox() {
+  const { isMobile, setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -100,23 +102,41 @@ export function NotificationInbox() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          className="relative"
-          startIcon={<Inbox className="size-5" />}
+        <SidebarMenuButton
+          aria-label={
+            unreadCount
+              ? `Notifications, ${unreadCount} unread`
+              : "Notifications"
+          }
+          tooltip={{ children: "Notifications", hidden: open }}
         >
+          <span className="relative flex shrink-0">
+            <Inbox />
+            {unreadCount > 0 && (
+              <span className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive opacity-0 transition-opacity duration-200 group-data-[state=collapsed]:opacity-100" />
+            )}
+          </span>
+          <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+            Notifications
+          </span>
           {unreadCount > 0 && (
-            <span className="absolute top-2 right-2 size-2 rounded-full bg-red-500" />
+            <span className="ml-auto shrink-0 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+              <Badge variant="notification-sm">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </Badge>
+            </span>
           )}
-          Notifications
-        </Button>
+        </SidebarMenuButton>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
-        side="bottom"
-        className="w-96 p-0 overflow-hidden rounded-lg"
-        sideOffset={8}
+        align="start"
+        // Center the first 32px control row against the trigger, accounting for border and top padding.
+        alignOffset={isMobile ? 0 : -5}
+        side={isMobile ? "bottom" : "right"}
+        padding="none"
+        className="w-96 max-w-(--available-width) overflow-hidden"
+        // Split the 12px horizontal gutter between the button and the sidebar border on desktop.
+        sideOffset={isMobile ? 8 : 6}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {/* Header */}
@@ -144,7 +164,7 @@ export function NotificationInbox() {
           {isLoading ? (
             <NotificationInboxSkeleton />
           ) : items.length === 0 ? (
-            <div className="flex items-center justify-center py-8">
+            <div className="px-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">
                 {emptyMessages[filter]}
               </p>
@@ -173,7 +193,10 @@ export function NotificationInbox() {
                         key={n.id}
                         notification={n}
                         isArchivedView={isArchivedView}
-                        onClose={() => setOpen(false)}
+                        onClose={() => {
+                          setOpen(false);
+                          setOpenMobile(false);
+                        }}
                       />
                     ))}
                   </div>

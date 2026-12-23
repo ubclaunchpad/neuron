@@ -15,34 +15,44 @@ import { useAuth } from "@/providers/client-auth-provider";
 import NiceModal from "@ebay/nice-modal-react";
 import { useQueryState } from "nuqs";
 import { ReportIssueDialog } from "../report-issue-dialog";
-import { SettingsDialog, settingsTabParser } from "./settings-dialog";
+import { useSidebar } from "@/components/ui/sidebar";
+import { settingsTabParser } from "./settings-dialog";
 
 export function SettingsDropdown({
   children,
-  className,
 }: {
-  children: React.ReactNode;
-  className?: string;
+  children: React.ReactElement;
 }) {
   const { user } = useAuth();
+  const { isMobile, setOpenMobile } = useSidebar();
   const [, setSettingsTab] = useQueryState("settings", settingsTabParser);
   const handleLogout = async () => {
+    setOpenMobile(false);
     await forceLogout();
   };
 
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger className={className}>
-          {children}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-80" align="start" side="top">
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="w-80 max-w-(--available-width)"
+          align="start"
+          side={isMobile ? "bottom" : "right"}
+          sideOffset={isMobile ? 8 : 6}
+        >
           <DropdownMenuGroup>
             <DropdownMenuItem disabled>
               <UserCircle2 />
-              <span>{user?.email}</span>
+              <span className="truncate">{user?.email}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void setSettingsTab("profile")}>
+            <DropdownMenuItem
+              onSelect={() => {
+                // The dialog lives outside the drawer so it survives this close.
+                setOpenMobile(false);
+                void setSettingsTab("profile");
+              }}
+            >
               <Settings />
               Settings
             </DropdownMenuItem>
@@ -50,19 +60,22 @@ export function SettingsDropdown({
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              onSelect={() => NiceModal.show(ReportIssueDialog)}
+              onSelect={() => {
+                // ReportIssueDialog renders via ModalProvider outside the drawer.
+                setOpenMobile(false);
+                void NiceModal.show(ReportIssueDialog);
+              }}
             >
               <Flag />
               <span>Report Issue</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={handleLogout}>
+            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
               <LogOut />
               <span>Logout</span>
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsDialog />
     </>
   );
 }

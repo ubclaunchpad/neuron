@@ -1,5 +1,6 @@
 "use client";
 
+import { BookOpen } from "lucide-react";
 import { useMemo } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -13,7 +14,6 @@ import {
   FilterBarClear,
 } from "@/components/ui/filter-bar";
 import { clientApi } from "@/trpc/client";
-import ClassesIcon from "@public/assets/icons/nav/classes.svg";
 import {
   COVERAGE_FILTERS_QUERY_KEY,
   COVERAGE_TABS,
@@ -33,20 +33,21 @@ export function CoverageFilters() {
   );
 
   return (
-    <FilterBar queryKey={COVERAGE_FILTERS_QUERY_KEY} className="px-9 pb-4">
+    <FilterBar queryKey={COVERAGE_FILTERS_QUERY_KEY}>
       <FilterBarRow>
         <ToggleGroup
+          className="flex-wrap"
           type="single"
           variant="tab"
           size="sm"
           spacing={0.5}
           value={tab}
           onValueChange={(value) => {
-            if (value) setTab(value as CoverageTab);
+            if (value) void setTab(value as CoverageTab);
           }}
         >
           {COVERAGE_TABS.map((t) => (
-            <ToggleGroupItem key={t} value={t} className="text-sm">
+            <ToggleGroupItem key={t} value={t}>
               {COVERAGE_TAB_LABELS[t]}
             </ToggleGroupItem>
           ))}
@@ -59,7 +60,7 @@ export function CoverageFilters() {
         <FilterBarMultiSelect
           filterKey="classes"
           label="Class"
-          icon={ClassesIcon}
+          icon={BookOpen}
           options={classOptions}
           multiple={true}
           searchPlaceholder="Search classes..."

@@ -1,3 +1,4 @@
+import { Temporal } from "@/lib/temporal";
 import type { CourseDB, ShiftDB } from "@/server/db/schema";
 import type { AttendanceStatus } from "./interfaces";
 import { type EmbeddedClass } from "./class";
@@ -32,15 +33,16 @@ export type ShiftAttendance = {
   shiftId: string;
   volunteerUserId: string;
   status: AttendanceStatus;
-  checkedInAt: Date | null;
+  checkedInAt: Temporal.Instant | null;
   minutesWorked?: number | null;
 };
 
 export type ShiftCoverage = {
   id: string;
   shiftId: string;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatusType;
+  requesterCheckedIn?: boolean;
   requestingVolunteer: Volunteer;
   coveredByVolunteer?: Volunteer | null;
   category?: string;
@@ -56,13 +58,13 @@ export type ShiftVolunteer = Volunteer & {
 export type Shift = {
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   canceled: boolean;
   status: ShiftStatus;
   cancelledByUser?: User;
   cancelReason?: string;
-  canceledAt?: Date;
+  canceledAt?: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: ShiftVolunteer[];
@@ -73,20 +75,21 @@ export type ShiftAttendanceSummary = {
   shiftId: string;
   volunteerUserId: string;
   status: AttendanceStatus;
-  checkedInAt: Date | null;
+  checkedInAt: Temporal.Instant | null;
   minutesWorked?: number | null;
 };
 
 export type ShiftCoverageSummary = {
   id: string;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatusType;
+  requesterCheckedIn?: boolean;
   category?: string;
   requestingVolunteer: ReturnType<typeof getEmbeddedVolunteer>;
   coveredByVolunteer?: ReturnType<typeof getEmbeddedVolunteer> | null;
 };
 
-const coverageStatusPriority: Record<CoverageStatusType, number> = {
+export const coverageStatusPriority: Record<CoverageStatusType, number> = {
   [CoverageStatus.open]: 0,
   [CoverageStatus.resolved]: 1,
   [CoverageStatus.withdrawn]: 2,
@@ -102,12 +105,10 @@ function getPersonalCoverage(
       coverage.coveredByVolunteer?.id === viewerVolunteerUserId,
   );
 
-  return relevantRequests
-    .slice()
-    .sort(
-      (a, b) =>
-        coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
-    )[0];
+  return relevantRequests.sort(
+    (a, b) =>
+      coverageStatusPriority[a.status] - coverageStatusPriority[b.status],
+  )[0];
 }
 
 export function buildShift(
@@ -146,12 +147,20 @@ export function buildShift(
 }
 
 function getShiftStatus(
-  shift: { canceled: boolean; startAt: Date; endAt: Date },
-  now: Date = new Date(),
+  shift: {
+    canceled: boolean;
+    startAt: Temporal.Instant;
+    endAt: Temporal.Instant;
+  },
+  now: Temporal.Instant = Temporal.Now.instant(),
 ): ShiftStatus {
   if (shift.canceled) return ShiftStatus.cancelled;
-  if (now >= shift.endAt) return ShiftStatus.finished;
-  if (now >= shift.startAt) return ShiftStatus.inprogress;
+  if (Temporal.Instant.compare(now, shift.endAt) >= 0) {
+    return ShiftStatus.finished;
+  }
+  if (Temporal.Instant.compare(now, shift.startAt) >= 0) {
+    return ShiftStatus.inprogress;
+  }
   return ShiftStatus.scheduled;
 }
 
@@ -174,12 +183,17 @@ function getCoverageSummary(coverage: ShiftCoverage): ShiftCoverageSummary {
     id: coverage.id,
     requestedAt: coverage.requestedAt,
     status: coverage.status,
-    category: coverage.category,
+    requesterCheckedIn: coverage.requesterCheckedIn ?? false,
     requestingVolunteer: getEmbeddedVolunteer(coverage.requestingVolunteer),
     coveredByVolunteer: coverage.coveredByVolunteer
       ? getEmbeddedVolunteer(coverage.coveredByVolunteer)
       : null,
   } as const;
+}
+
+// Only the roster response may include a requester's private reason.
+function getRosterCoverageSummary(request: ShiftCoverage) {
+  return { ...getCoverageSummary(request), category: request.category };
 }
 
 function getShiftCore(s: Shift) {
@@ -239,6 +253,7 @@ export function getListShiftWithPersonalStatus(
 
   return {
     ...getListShift(s),
+    assigned: !!personalVolunteer,
     attendance: getAttendanceSummary(personalVolunteer?.attendance),
     coverageRequest: personalCoverage
       ? getCoverageSummary(personalCoverage)
@@ -253,7 +268,7 @@ export function getListShiftWithRosterStatus(s: Shift) {
       volunteer: getEmbeddedVolunteer(volunteer),
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
-    coverageRequests: s.coverageRequests.map(getCoverageSummary),
+    coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
   } satisfies ListShiftWithRosterStatus;
 }
 
@@ -288,30 +303,33 @@ export function getSingleShiftWithRosterContext(s: Shift) {
       ...getSingleShiftVolunteer(volunteer),
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
-    coverageRequests: s.coverageRequests.map(getCoverageSummary),
+    coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
   } satisfies SingleShiftWithRosterContext;
 }
 
 export type EmbeddedShift = {
+  canceled?: boolean;
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: EmbeddedVolunteer[];
 };
 
 export function getEmbeddedShift(s: {
+  canceled?: boolean;
   id: string;
   date: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: EmbeddedVolunteer[];
 }): EmbeddedShift {
   return {
+    canceled: s.canceled,
     id: s.id,
     date: s.date,
     startAt: s.startAt,
@@ -324,6 +342,7 @@ export function getEmbeddedShift(s: {
 
 export type ListShift = ReturnType<typeof getListShift>;
 export type ListShiftWithPersonalStatus = ListShift & {
+  assigned?: boolean;
   attendance?: ShiftAttendanceSummary;
   coverageRequest?: ShiftCoverageSummary;
 };

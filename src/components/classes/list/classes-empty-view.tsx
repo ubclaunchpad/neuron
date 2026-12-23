@@ -1,6 +1,5 @@
 import NiceModal from "@ebay/nice-modal-react";
-import ClassIcon from "@public/assets/icons/nav/classes.svg";
-import { CalendarOffIcon, Plus } from "lucide-react";
+import { BookOpen, CalendarOffIcon, Plus } from "lucide-react";
 import Link from "next/link";
 import { Button } from "../../ui/button";
 import {
@@ -29,7 +28,7 @@ export function ClassesEmptyView() {
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          {hasTerms ? <ClassIcon /> : <CalendarOffIcon />}
+          {hasTerms ? <BookOpen /> : <CalendarOffIcon />}
         </EmptyMedia>
         <EmptyTitle>No {hasTerms ? "Classes" : "Terms"} Yet</EmptyTitle>
         <EmptyDescription>
@@ -39,16 +38,19 @@ export function ClassesEmptyView() {
       </EmptyHeader>
       <EmptyContent>
         {hasTerms ? (
-          <Button asChild variant="outline">
-            <Link
-              href={{
-                pathname: "classes/edit",
-                query: { term: selectedTermId },
-              }}
-            >
-              <Plus />
-              <span>Create Class</span>
-            </Link>
+          <Button
+            variant="outline"
+            render={
+              <Link
+                href={{
+                  pathname: "classes/edit",
+                  query: { term: selectedTermId },
+                }}
+              />
+            }
+          >
+            <Plus />
+            <span>Create Class</span>
           </Button>
         ) : (
           <Button

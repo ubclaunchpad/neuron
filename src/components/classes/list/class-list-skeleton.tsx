@@ -4,13 +4,15 @@ import { ClassCardGrid } from "./components/class-card-grid";
 
 const ClassCardSkeleton = () => (
   <Card size="sm" className="w-full max-w-64.5">
-    <CardContent className="flex flex-col gap-2">
-      <Skeleton className="w-full aspect-square rounded-md" />
-      <div className="flex flex-col items-start mb-4">
-        <Skeleton className="h-3 w-16 mb-1" />
-        <Skeleton className="h-5 w-3/4 mb-1" />
-        <Skeleton className="h-3 w-full mb-1" />
-        <Skeleton className="h-3 w-4/5" />
+    <CardContent>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="w-full aspect-square rounded-md" />
+        <div className="flex flex-col items-start mb-4">
+          <Skeleton className="h-3 w-16 mb-1" />
+          <Skeleton className="h-5 w-3/4 mb-1" />
+          <Skeleton className="h-3 w-full mb-1" />
+          <Skeleton className="h-3 w-4/5" />
+        </div>
       </div>
     </CardContent>
   </Card>

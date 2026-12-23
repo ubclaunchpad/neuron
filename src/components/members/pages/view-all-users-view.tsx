@@ -1,5 +1,5 @@
-import { Avatar } from "@/components/primitives/avatar";
-import { ConfirmDialog } from "@/components/primitives/confirm-dialog";
+import { UserAvatar } from "@/components/ui/avatar";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,8 +18,7 @@ import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
-import AddIcon from "@public/assets/icons/add.svg";
-import { Ban, MoreHorizontalIcon, Power } from "lucide-react";
+import { Plus, Ban, MoreHorizontalIcon, Power } from "lucide-react";
 import { CreateUserDialog } from "../create-user-dialog";
 import { InviteUserDialog } from "../invite-user-dialog";
 import { ListItem } from "../list";
@@ -53,12 +52,12 @@ export function ViewUsersView({ className }: { className?: string }) {
               variant="outline"
               onClick={() => NiceModal.show(InviteUserDialog)}
             >
-              <AddIcon />
+              <Plus />
               <span>Invite User</span>
             </Button>
           )}
           <Button onClick={() => NiceModal.show(CreateUserDialog)}>
-            <AddIcon />
+            <Plus />
             <span>Add User</span>
           </Button>
         </div>
@@ -78,7 +77,7 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
     { userId: initialUser.id },
     {
       initialData: initialUser as User,
-      initialDataUpdatedAt: Date.now(),
+      // React Query timestamps initial data when the query is created.
       placeholderData: (prev) => prev,
     },
   );
@@ -99,11 +98,7 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
   return (
     <ListItem
       leadingContent={
-        <Avatar
-          src={avatarSrc}
-          fallbackText={user.name}
-          className="size-10.5"
-        />
+        <UserAvatar src={avatarSrc} fallbackText={user.name} size="lg" />
       }
       mainContent={
         <>
@@ -120,21 +115,22 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
       }
       endContent={
         <>
-          <StatusBadge
-            status={user.status}
-            className="not-xs:hidden self-center"
-          />
+          <StatusBadge status={user.status} className="self-center" />
 
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" aria-label="Open menu" size="icon-sm">
+              <Button
+                variant="outline"
+                aria-label={`Actions for ${user.name} ${user.lastName}`}
+                size="icon-sm"
+              >
                 <MoreHorizontalIcon />
               </Button>
             </DropdownMenuTrigger>
 
             <DropdownMenuContent className="w-60" align="end">
-              <DropdownMenuLabel>User Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
+                <DropdownMenuLabel>User Actions</DropdownMenuLabel>
                 <DropdownMenuItem
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {

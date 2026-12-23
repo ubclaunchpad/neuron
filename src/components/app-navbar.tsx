@@ -1,9 +1,19 @@
 "use client";
 
+import {
+  BookOpen,
+  CalendarFold,
+  CalendarSync,
+  Ellipsis,
+  House,
+  Settings,
+  Users,
+} from "lucide-react";
+import { useQueryState } from "nuqs";
 import type { Route } from "next";
 import Link from "next/link";
 
-import { Avatar } from "@/components/primitives/avatar";
+import { UserAvatar } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +24,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarHeaderToggle,
   useSidebar,
 } from "@/components/ui/sidebar";
 
@@ -23,213 +34,167 @@ import type { Permissions } from "@/lib/auth/extensions/permissions";
 import { useImageUrl } from "@/lib/build-image-url";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
-import ChevronRight from "@public/assets/icons/caret-right.svg";
-import CloseIcon from "@public/assets/icons/close.svg";
-import ClassesIcon from "@public/assets/icons/nav/classes.svg";
-import NavToggleIcon from "@public/assets/icons/nav/close.svg";
-import CoverageIcon from "@public/assets/icons/nav/coverage.svg";
-import DashboardIcon from "@public/assets/icons/nav/dashboard.svg";
-import LogIcon from "@public/assets/icons/nav/log.svg";
-import MemberIcon from "@public/assets/icons/nav/member.svg";
-import ScheduleIcon from "@public/assets/icons/nav/schedule.svg";
 import Logo from "@public/assets/logo.svg";
+import { NotificationInbox } from "./notifications/notification-inbox";
+import { SettingsDialog, settingsTabParser } from "./settings/settings-dialog";
 import { SettingsDropdown } from "./settings/settings-dropdown";
 
 export const navbarItems = [
   {
     href: "/",
-    label: "Overview",
-    icon: DashboardIcon,
+    label: "Home",
+    icon: House,
   },
   {
     href: "/schedule",
     label: "Schedule",
-    icon: ScheduleIcon,
+    icon: CalendarFold,
     permissions: { permission: { shifts: ["view"] } },
   },
   {
     href: "/coverage",
     label: "Coverage Requests",
-    icon: CoverageIcon,
+    icon: CalendarSync,
     permissions: { permission: { coverage: ["view"] } },
   },
   {
     href: "/classes",
     label: "Classes",
-    icon: ClassesIcon,
+    icon: BookOpen,
     permissions: { permission: { classes: ["view"] } },
   },
   {
     href: "/members",
     label: "Member Management",
-    icon: MemberIcon,
+    icon: Users,
     permissions: { permission: { users: ["view"] } },
   },
-  // {
-  //   href: "/logs",
-  //   label: "Log History",
-  //   icon: LogIcon,
-  //   permissions: { permission: { logs: ["view"] } },
-  // },
 ];
 
-function ProfileCard() {
+function AccountMenu() {
   const { user } = useAuth();
-  const userFullname = `${user?.name} ${user?.lastName}`;
+  const userFullname = [user?.name, user?.lastName].filter(Boolean).join(" ");
   const imageUrl = useImageUrl(user?.image);
 
   return (
-    <SettingsDropdown
-      className={cn(
-        "flex w-full min-w-0 flex-1 items-center justify-between",
-        "bg-card shadow rounded-lg",
-        "p-3 transition-[padding,margin]",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
-        "group-data-[state=collapsed]:p-0.5! group-data-[state=collapsed]:my-2.5 group-data-[state=collapsed]:rounded-lg",
-        "group-data-[state=collapsed]:shrink-0 group-data-[state=collapsed]:gap-0 group-data-[state=collapsed]:min-w-max",
-      )}
-    >
-      <div
+    <SettingsDropdown>
+      <button
+        type="button"
+        aria-label={
+          userFullname || user?.email ? undefined : "Account and settings"
+        }
         className={cn(
-          "flex h-10 min-w-0 items-center gap-2",
-          "group-data-[state=collapsed]:gap-0",
+          "flex h-11 w-full min-w-0 cursor-pointer items-center gap-1.25 overflow-hidden rounded-lg px-1 text-left ring-primary outline-hidden transition-[height,background-color] duration-200 ease-linear hover:bg-sidebar-accent focus-visible:ring-2 data-[popup-open]:bg-sidebar-accent",
+          "group-data-[state=collapsed]:h-8",
         )}
       >
-        <Avatar
-          className="size-10 shrink-0 group-data-[state=collapsed]:rounded-md"
-          src={imageUrl}
-          fallbackText={userFullname}
-        />
-
-        <div
-          className={cn(
-            "flex min-w-0 flex-col items-start justify-center transition-opacity duration-200",
-            "group-data-[state=collapsed]:w-0 group-data-[state=collapsed]:h-0 group-data-[state=collapsed]:overflow-hidden group-data-[state=collapsed]:opacity-0",
-          )}
-        >
-          <span className="truncate text-base text-foreground max-w-full">
-            {user?.name}
+        <UserAvatar size="sm" src={imageUrl} fallbackText={userFullname} />
+        <span className="min-w-0 flex-1 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+          <span className="block truncate text-sm font-medium">
+            {userFullname}
           </span>
-          <span className="truncate text-xs text-muted-foreground max-w-full">
+          <span className="block truncate text-xs text-muted-foreground">
             {user?.email}
           </span>
-        </div>
-      </div>
-
-      <ChevronRight
-        aria-hidden="true"
-        className={cn(
-          "size-4 transition-opacity duration-200 text-muted-foreground",
-          "group-data-[state=collapsed]:size-0 group-data-[state=collapsed]:opacity-0",
-        )}
-      />
+        </span>
+        <Ellipsis
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0"
+        />
+      </button>
     </SettingsDropdown>
   );
 }
 
 export function AppNavbar() {
-  const { isMobile, open, toggleSidebar } = useSidebar();
-
+  const { open, isMobile, setOpenMobile } = useSidebar();
+  const [, setSettings] = useQueryState("settings", settingsTabParser);
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="p-5">
-        <SidebarMenu>
-          <SidebarMenuItem className="relative h-10">
+    <>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <div className="flex items-center">
             <div
-              className={cn(
-                "absolute inset-0 flex items-center justify-between w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
-                "opacity-100 group-data-[state=collapsed]:opacity-0",
-                "pointer-events-auto group-data-[state=collapsed]:pointer-events-none",
-              )}
-              aria-hidden={false}
+              aria-hidden={!open && !isMobile}
+              className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none"
             >
-              <div className="inline-flex items-center gap-3">
-                <Logo className="h-10 w-10 shrink-0" />
-                <span className="font-light text-primary text-[1.5rem] shrink-0">
+              <Logo className="size-8 shrink-0" />
+              <div className="flex shrink-0 flex-col">
+                <span className="font-display text-lg leading-6 font-semibold text-primary">
+                  Neuron
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">
                   BC BWP
                 </span>
               </div>
+            </div>
+            <SidebarHeaderToggle />
+          </div>
+        </SidebarHeader>
 
-              <div className="ml-auto flex items-center gap-1">
-                <SidebarMenuButton
-                  onClick={toggleSidebar}
-                  aria-label="Toggle sidebar"
-                  className="h-10"
-                >
-                  {isMobile && open ? (
-                    <CloseIcon className="size-5 text-muted-foreground" />
-                  ) : (
-                    <NavToggleIcon className="size-5 text-muted-foreground" />
-                  )}
-                </SidebarMenuButton>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <div className="mb-2 flex flex-col gap-1 border-b pb-2">
+                <AccountMenu />
+                <NotificationInbox />
               </div>
-            </div>
+              <nav aria-label="Main">
+                <SidebarMenu>
+                  {navbarItems.map((item) => (
+                    <WithPermission
+                      key={item.href}
+                      permissions={item.permissions as Permissions}
+                    >
+                      <ActiveContext url={item.href}>
+                        {({ isActive }) => (
+                          <SidebarMenuItem>
+                            <SidebarMenuButton
+                              asChild
+                              isActive={isActive}
+                              tooltip={item.label}
+                            >
+                              <Link
+                                href={item.href as Route}
+                                aria-current={isActive ? "page" : undefined}
+                                aria-label={item.label}
+                              >
+                                <item.icon aria-hidden="true" />
+                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+                                  {item.label}
+                                </span>
+                              </Link>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        )}
+                      </ActiveContext>
+                    </WithPermission>
+                  ))}
+                </SidebarMenu>
+              </nav>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
 
-            <div
-              className={cn(
-                "absolute inset-0 flex items-center justify-end gap-1 w-full overflow-hidden",
-                "transition-opacity duration-200 ease-in-out motion-safe",
-                "opacity-0 group-data-[state=collapsed]:opacity-100",
-                "group-data-[state=collapsed]:pointer-events-auto pointer-events-none",
-              )}
-              aria-hidden={false}
-            >
-              <SidebarMenuButton
-                onClick={toggleSidebar}
-                aria-label="Toggle sidebar"
-                className="h-10"
-              >
-                <NavToggleIcon className="size-5 text-muted-foreground" />
-              </SidebarMenuButton>
-            </div>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-
-      <SidebarContent>
-        <SidebarGroup className="p-5">
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {navbarItems.map((item) => (
-                <WithPermission
-                  key={item.href}
-                  permissions={item.permissions as Permissions}
-                >
-                  <ActiveContext url={item.href}>
-                    {({ isActive }) => (
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isActive}
-                          tooltip={item.label}
-                          className={cn(
-                            "relative gap-3.5 h-11.4 group-data-[state=collapsed]:h-10 my-1.5 group-data-[state=collapsed]:my-[0.425rem]",
-                            "overflow-visible transition-all",
-                            "before:absolute before:-left-6.25 before:top-0 before:bottom-0  `before:w-1.25 before:rounded-r-md before:bg-primary-muted before:transition-[left] data-[active=true]:before:-left-5",
-                          )}
-                        >
-                          <Link href={item.href as Route}>
-                            <item.icon className="size-5" />
-                            <span className="text-base truncate">
-                              {item.label}
-                            </span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )}
-                  </ActiveContext>
-                </WithPermission>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-
-      <SidebarFooter className="p-5">
-        <ProfileCard />
-      </SidebarFooter>
-    </Sidebar>
+        <SidebarFooter>
+          <SidebarMenuButton
+            tooltip="Settings"
+            aria-label="Settings"
+            onClick={() => {
+              setOpenMobile(false);
+              void setSettings("profile");
+            }}
+          >
+            <Settings />
+            <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+              Settings
+            </span>
+          </SidebarMenuButton>
+        </SidebarFooter>
+      </Sidebar>
+      {/* Outside the Sidebar so it stays mounted when the mobile drawer closes. */}
+      <SettingsDialog />
+    </>
   );
 }
 

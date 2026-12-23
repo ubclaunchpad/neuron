@@ -6,7 +6,7 @@ export type SelectEntity = {
 export class StringEnum<T extends string> {
   protected translateKeys: Record<T, string>;
 
-  private constructor(translateKeys: any) {
+  private constructor(translateKeys: Record<T, string>) {
     this.translateKeys = translateKeys;
   }
 
@@ -19,18 +19,16 @@ export class StringEnum<T extends string> {
     values: [TEnum, ...TEnum[]];
   } {
     const baseEnum = new StringEnum<TEnum>(keys);
+    const keyList = Object.keys(keys);
 
-    // augment with key = "key" fields
-    const result = baseEnum as StringEnum<TEnum> & { [K in keyof TMap]: K } & {
+    // augment with `values` and key = "key" fields
+    return Object.assign(
+      baseEnum,
+      { values: keyList },
+      Object.fromEntries(keyList.map((key) => [key, key])),
+    ) as unknown as StringEnum<TEnum> & { [K in keyof TMap]: K } & {
       values: [TEnum, ...TEnum[]];
     };
-
-    (result as any).values = Object.keys(keys);
-    for (const key in keys) {
-      (result as any)[key] = key;
-    }
-
-    return result;
   }
 
   getName(val: T): string {

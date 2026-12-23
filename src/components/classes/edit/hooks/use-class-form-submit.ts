@@ -4,28 +4,50 @@ import {
   getFormValues,
   type DirtyFields,
 } from "@/utils/formUtils";
+import { useFormState } from "react-hook-form";
 import { useCallback } from "react";
-import type { ScheduleEditSchemaOutput } from "../schedule-form/schema";
+import type {
+  ScheduleEditSchemaInput,
+  ScheduleEditSchemaOutput,
+} from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
 import type { ClassEditSchemaOutput, ClassFormValues } from "../schema";
 
-export function useClassFormSubmit({
-  onSubmit,
-}: {
-  onSubmit: (data: Record<string, unknown>) => void;
-}) {
+export type ClassSubmit = (
+  data: ClassFormValues,
+  publish: boolean,
+  dirty: boolean,
+) => Promise<void>;
+
+export function useClassFormSubmit({ onSubmit }: { onSubmit: ClassSubmit }) {
   const { form, initial, isEditing } = useClassForm();
-  const {
-    formState: { dirtyFields },
-  } = form;
+  const { dirtyFields, isDirty } = useFormState({ control: form.control });
 
   const getUpdatedScheduleValues = useCallback(
     (
       values: ScheduleEditSchemaOutput,
       dirtyFields: DirtyFields<ScheduleEditSchemaOutput> | undefined,
-      original: ScheduleEditSchemaOutput,
+      original: Pick<
+        ScheduleEditSchemaInput,
+        | "holidays"
+        | "volunteers"
+        | "instructors"
+        | "effectiveStart"
+        | "effectiveEnd"
+      >,
     ) => {
-      const { id, volunteers, instructors, ...rest } = values;
+      // The custom dates are compared with the saved ones below instead:
+      // dirty tracking would send an unchanged unset date as null, which a
+      // published class rejects as a recurrence change.
+      const {
+        id,
+        volunteers,
+        instructors,
+        holidays,
+        effectiveStart: _effectiveStart,
+        effectiveEnd: _effectiveEnd,
+        ...rest
+      } = values;
 
       const { added: addedVolunteerUserIds, deleted: removedVolunteerUserIds } =
         diffArray(
@@ -54,9 +76,30 @@ export function useClassFormSubmit({
         updatedValues.rule = values.rule;
       }
 
-      return updatedValues;
+      // A cleared custom date is absent from the parsed values, so dirty
+      // tracking alone would never send it; null tells the server to unset.
+      const dateUpdates: Partial<
+        Record<"effectiveStart" | "effectiveEnd", string | null>
+      > = {};
+      for (const key of ["effectiveStart", "effectiveEnd"] as const) {
+        if ((values[key] ?? null) !== (original[key] ?? null)) {
+          dateUpdates[key] = values[key] ?? null;
+        }
+      }
+
+      const saved = original.holidays ?? [];
+      const holidaysChanged =
+        saved.length !== holidays.length ||
+        holidays.some(
+          (h, i) => h.from !== saved[i]?.from || h.to !== saved[i]?.to,
+        );
+      return {
+        ...updatedValues,
+        ...dateUpdates,
+        ...(holidaysChanged ? { holidays } : {}),
+      };
     },
-    [],
+    [isEditing],
   );
 
   const getUpdatedFormValues = useCallback(
@@ -79,7 +122,7 @@ export function useClassFormSubmit({
         })),
         updatedSchedules: edited.map((schedule) => {
           const original = originalSchedules.find((s) => s.id === schedule.id)!;
-          const valueIdx = schedules.findIndex((s) => s.id === schedule.id)!;
+          const valueIdx = schedules.findIndex((s) => s.id === schedule.id);
           return getUpdatedScheduleValues(
             schedule,
             dirtyFields.schedules?.[valueIdx],
@@ -114,10 +157,16 @@ export function useClassFormSubmit({
   );
 
   const handleFormSubmit = useCallback(
-    (values: ClassEditSchemaOutput) => {
-      onSubmit(getUpdatedFormValues(values));
+    (values: ClassEditSchemaOutput, event?: React.BaseSyntheticEvent) => {
+      // Read intent from this submission only. A failed validation must never
+      // turn a later Save draft or Enter press into a publish.
+      const submitter = (event?.nativeEvent as SubmitEvent | undefined)
+        ?.submitter;
+      const publish =
+        submitter instanceof HTMLButtonElement && submitter.value === "publish";
+      return onSubmit(getUpdatedFormValues(values), publish, isDirty);
     },
-    [onSubmit, getUpdatedFormValues],
+    [onSubmit, getUpdatedFormValues, isDirty],
   );
 
   return {

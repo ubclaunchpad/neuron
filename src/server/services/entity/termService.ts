@@ -1,23 +1,40 @@
 import {
-  UpdateTermInput,
+  type UpdateTermInput,
   type CreateTermInput,
   type Holiday,
   type UpdatedHoliday,
 } from "@/models/api/term";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
 import { blackout, course, term } from "@/server/db/schema/course";
 import { shift } from "@/server/db/schema/shift";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import { and, asc, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+
+// Matches the term form: a term spans at least two days. Checking here gives
+// callers a readable error instead of the chk_term_date_ok violation.
+function assertEndAfterStart(startDate: string, endDate: string): void {
+  if (
+    Temporal.PlainDate.compare(
+      Temporal.PlainDate.from(startDate),
+      Temporal.PlainDate.from(endDate),
+    ) >= 0
+  ) {
+    throw new NeuronError(
+      "A term's end date must be after its start date.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+}
 
 export interface ITermService {
-  getCurrentTerm(nowDate?: string): Promise<Term | undefined>;
+  getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | undefined>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
-  getTerm(id: string): Promise<Term>;
+  getTerm(id: string, tx?: Transaction): Promise<Term>;
   createTerm(input: CreateTermInput): Promise<string>;
   updateTerm(input: UpdateTermInput): Promise<string>;
   deleteTerm(id: string): Promise<void>;
@@ -55,15 +72,16 @@ export class TermService implements ITermService {
   }
 
   async getCurrentTerm(
-    nowDate: string = new Date().toISOString(),
+    nowDate: Temporal.PlainDate = Temporal.Now.plainDateISO(NEURON_TIMEZONE),
   ): Promise<Term | undefined> {
+    const targetDate = nowDate.toString();
     const publishedCondition = this.publishedFilter();
 
     // Active term if one contains today
     const active = await this.db.query.term.findFirst({
       where: and(
-        lte(term.startDate, nowDate),
-        gte(term.endDate, nowDate),
+        lte(term.startDate, targetDate),
+        gte(term.endDate, targetDate),
         publishedCondition,
       ),
       with: { blackouts: true },
@@ -73,7 +91,7 @@ export class TermService implements ITermService {
 
     // Most recent past term
     const past = await this.db.query.term.findFirst({
-      where: and(lte(term.endDate, nowDate), publishedCondition),
+      where: and(lte(term.endDate, targetDate), publishedCondition),
       orderBy: [desc(term.endDate)],
     });
     if (past) return buildTerm(past);
@@ -98,6 +116,8 @@ export class TermService implements ITermService {
   }
 
   async getTerms(ids: string[]): Promise<Term[]> {
+    if (ids.length === 0) return [];
+
     const data = await this.db
       .select()
       .from(term)
@@ -114,8 +134,8 @@ export class TermService implements ITermService {
     return data.map((d) => buildTerm(d));
   }
 
-  async getTerm(id: string): Promise<Term> {
-    const termData = await this.db.query.term.findFirst({
+  async getTerm(id: string, tx?: Transaction): Promise<Term> {
+    const termData = await (tx ?? this.db).query.term.findFirst({
       where: and(eq(term.id, id), this.publishedFilter()),
       with: { blackouts: true },
     });
@@ -131,6 +151,7 @@ export class TermService implements ITermService {
 
   async createTerm(input: CreateTermInput): Promise<string> {
     const { holidays, ...termData } = input;
+    assertEndAfterStart(termData.startDate, termData.endDate);
 
     return await this.db.transaction(async (tx) => {
       const [createdTerm] = await tx
@@ -154,149 +175,69 @@ export class TermService implements ITermService {
     });
   }
 
-  /**
-   * Updates a term and its holidays atomically.
-   *
-   * Published-occurrence immutability policy:
-   * Mirrors `ClassService.updateClass`: once any class in the term is
-   * published (or has generated shifts), changing `startDate`, `endDate`, or
-   * adding/updating/deleting term holidays is rejected with `BAD_REQUEST` so
-   * generated shifts and pending shift-notification jobs cannot drift out of
-   * sync with term bounds or blackouts. Non-occurrence metadata updates (such
-   * as renaming the term while leaving dates and holidays unchanged) remain
-   * permitted.
-   */
   async updateTerm(input: UpdateTermInput): Promise<string> {
     const { addedHolidays, updatedHolidays, deletedHolidays, id, ...termData } =
       input;
 
     return await this.db.transaction(async (tx) => {
-      const [originalTerm] = await tx
+      const [stored] = await tx
         .select()
         .from(term)
         .where(eq(term.id, id))
         .for("update");
-
-      if (!originalTerm) {
+      if (!stored) {
         throw new NeuronError(
           `Could not find Term with id ${id}`,
           NeuronErrorCodes.NOT_FOUND,
         );
       }
 
-      const updatedHolidayIds = updatedHolidays.map((h) => h.id);
-      const updatedHolidayIdSet = new Set(updatedHolidayIds);
-      if (updatedHolidayIdSet.size !== updatedHolidayIds.length) {
+      const start = termData.startDate ?? stored.startDate;
+      const end = termData.endDate ?? stored.endDate;
+      if (termData.startDate !== undefined || termData.endDate !== undefined) {
+        assertEndAfterStart(start, end);
+      }
+
+      const ids = [...updatedHolidays.map((h) => h.id), ...deletedHolidays];
+      const holidays = ids.length
+        ? await tx.select().from(blackout).where(eq(blackout.termId, id))
+        : [];
+      const byId = new Map(holidays.map((h) => [h.id, h]));
+      if (new Set(ids).size !== ids.length || ids.some((id) => !byId.has(id))) {
         throw new NeuronError(
-          "Duplicate holiday IDs in update request.",
+          "Each holiday must belong to this term and appear only once.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
 
-      const deletedHolidayIdSet = new Set(deletedHolidays);
-      if (deletedHolidayIdSet.size !== deletedHolidays.length) {
-        throw new NeuronError(
-          "Duplicate holiday IDs in delete request.",
-          NeuronErrorCodes.BAD_REQUEST,
+      // Forms may submit unchanged dates and partial or empty holiday patches.
+      const changes = updatedHolidays.filter((h) => {
+        const original = byId.get(h.id)!;
+        return (
+          (h.startsOn !== undefined && h.startsOn !== original.startsOn) ||
+          (h.endsOn !== undefined && h.endsOn !== original.endsOn)
         );
+      });
+      if (
+        start !== stored.startDate ||
+        end !== stored.endDate ||
+        addedHolidays.length ||
+        changes.length ||
+        deletedHolidays.length
+      ) {
+        await this.assertCalendarEditable(tx, id);
       }
 
-      for (const holidayId of deletedHolidayIdSet) {
-        if (updatedHolidayIdSet.has(holidayId)) {
-          throw new NeuronError(
-            `Holiday with id ${holidayId} cannot be both updated and deleted.`,
-            NeuronErrorCodes.BAD_REQUEST,
-          );
-        }
+      if (Object.values(termData).some((value) => value !== undefined)) {
+        await tx.update(term).set(termData).where(eq(term.id, id));
       }
-
-      const referencedHolidayIds = [...updatedHolidayIds, ...deletedHolidays];
-      if (referencedHolidayIds.length > 0) {
-        const ownedHolidays = await tx
-          .select({ id: blackout.id })
-          .from(blackout)
-          .where(
-            and(
-              eq(blackout.termId, id),
-              inArray(blackout.id, referencedHolidayIds),
-            ),
-          );
-        const ownedHolidayIds = new Set(ownedHolidays.map((h) => h.id));
-        const invalidHolidayId = referencedHolidayIds.find(
-          (holidayId) => !ownedHolidayIds.has(holidayId),
-        );
-        if (invalidHolidayId) {
-          throw new NeuronError(
-            `Holiday with id ${invalidHolidayId} does not belong to term ${id}.`,
-            NeuronErrorCodes.BAD_REQUEST,
-          );
-        }
-      }
-
-      const isChangingStartDate =
-        termData.startDate !== undefined &&
-        termData.startDate !== originalTerm.startDate;
-      const isChangingEndDate =
-        termData.endDate !== undefined &&
-        termData.endDate !== originalTerm.endDate;
-      const isChangingHolidays =
-        addedHolidays.length > 0 ||
-        updatedHolidays.length > 0 ||
-        deletedHolidays.length > 0;
-
-      if (isChangingStartDate || isChangingEndDate || isChangingHolidays) {
-        // Lock courses in this term in deterministic order so concurrent
-        // ClassService.publishClass calls serialize cleanly against term edits.
-        const termCourses = await tx
-          .select({ id: course.id, published: course.published })
-          .from(course)
-          .where(eq(course.termId, id))
-          .orderBy(asc(course.id))
-          .for("update");
-
-        const hasPublishedClass = termCourses.some((c) => c.published);
-        const hasGeneratedShifts =
-          !hasPublishedClass &&
-          termCourses.length > 0 &&
-          (
-            await tx
-              .select({ id: shift.id })
-              .from(shift)
-              .where(
-                inArray(
-                  shift.courseId,
-                  termCourses.map((c) => c.id),
-                ),
-              )
-              .limit(1)
-          ).length > 0;
-
-        if (hasPublishedClass || hasGeneratedShifts) {
-          throw new NeuronError(
-            "Term dates and holidays cannot be changed after classes in the term have been published.",
-            NeuronErrorCodes.BAD_REQUEST,
-          );
-        }
-      }
-
-      const [updatedTerm] = await tx
-        .update(term)
-        .set(termData)
-        .where(eq(term.id, id))
-        .returning({ id: term.id });
-
-      if (!updatedTerm)
-        throw new NeuronError(
-          "Failed to update term",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
 
       if (addedHolidays.length > 0) {
         await this.insertHolidays(tx, id, addedHolidays);
       }
 
-      if (updatedHolidays.length > 0) {
-        await this.updateHolidays(tx, id, updatedHolidays);
+      if (changes.length > 0) {
+        await this.updateHolidays(tx, id, changes);
       }
 
       if (deletedHolidays.length > 0) {
@@ -305,9 +246,9 @@ export class TermService implements ITermService {
           .where(
             and(eq(blackout.termId, id), inArray(blackout.id, deletedHolidays)),
           )
-          .returning({ id: blackout.id });
+          .returning();
 
-        if (affected.length !== deletedHolidays.length)
+        if (affected.length != deletedHolidays.length)
           throw new NeuronError(
             "Failed to update term",
             NeuronErrorCodes.INTERNAL_SERVER_ERROR,
@@ -316,6 +257,36 @@ export class TermService implements ITermService {
 
       return id;
     });
+  }
+
+  private async assertCalendarEditable(tx: Transaction, termId: string) {
+    // The term lock blocks new courses via their FK. Lock existing courses
+    // before changing either dates or holidays: publication holds its course
+    // through shift generation and the published flag update.
+    const courses = await tx
+      .select({ id: course.id, published: course.published })
+      .from(course)
+      .where(eq(course.termId, termId))
+      .orderBy(course.id)
+      .for("update");
+    if (!courses.length) return;
+
+    // A separate statement sees shifts committed while waiting for the locks.
+    if (
+      courses.some((c) => c.published) ||
+      (await tx.query.shift.findFirst({
+        columns: { id: true },
+        where: inArray(
+          shift.courseId,
+          courses.map((c) => c.id),
+        ),
+      }))
+    ) {
+      throw new NeuronError(
+        "Term dates and holidays cannot change once a class is published or shifts exist.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
   }
 
   async publishTerm(id: string): Promise<void> {
@@ -347,16 +318,21 @@ export class TermService implements ITermService {
   }
 
   async deleteTerm(id: string): Promise<void> {
-    const deleted = await this.db
-      .delete(term)
-      .where(eq(term.id, id))
-      .returning();
+    await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: term.id })
+        .from(term)
+        .where(eq(term.id, id))
+        .for("update");
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find Term with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
 
-    if (deleted.length === 0)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+      await tx.delete(term).where(eq(term.id, id));
+    });
   }
 
   private async insertHolidays(
@@ -379,22 +355,11 @@ export class TermService implements ITermService {
     holidays: UpdatedHoliday[],
   ) {
     for (const { id, ...holidayData } of holidays) {
-      const patch: Partial<typeof blackout.$inferInsert> = {};
-      if (holidayData.startsOn !== undefined) {
-        patch.startsOn = holidayData.startsOn;
-      }
-      if (holidayData.endsOn !== undefined) {
-        patch.endsOn = holidayData.endsOn;
-      }
-      if (Object.keys(patch).length === 0) {
-        continue;
-      }
-
       const updated = await tx
         .update(blackout)
-        .set(patch)
-        .where(and(eq(blackout.id, id), eq(blackout.termId, termId)))
-        .returning({ id: blackout.id });
+        .set(holidayData)
+        .where(and(eq(blackout.termId, termId), eq(blackout.id, id)))
+        .returning();
 
       if (updated.length === 0)
         throw new NeuronError(

@@ -4,22 +4,22 @@ import {
   QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { isTRPCClientError } from "@trpc/client";
 import { toast } from "sonner";
-import superjson from "superjson";
+import { getUserFacingErrorMessage } from "./error-message";
+import { superjson } from "./superjson";
 import { forceLogout } from "@/lib/auth/logout";
+import type { AppRouter } from "./types";
 
 const unauthorized = (error: unknown) =>
-  error instanceof TRPCClientError &&
-  error.data?.code &&
-  error.data.code === "UNAUTHORIZED";
+  isTRPCClientError<AppRouter>(error) && error.data?.code === "UNAUTHORIZED";
 
 const serviceUnavailable = (error: unknown) =>
-  error instanceof TRPCClientError &&
+  isTRPCClientError<AppRouter>(error) &&
   error.data?.code === "SERVICE_UNAVAILABLE";
 
 const shouldRetry = (attempt: number, error: unknown) => {
-  if (error instanceof TRPCClientError) {
+  if (isTRPCClientError<AppRouter>(error)) {
     const code = error.data?.code;
     if (
       code === "TOO_MANY_REQUESTS" ||
@@ -46,8 +46,8 @@ const handleError = (error: unknown, suppressToast?: boolean) => {
     });
     return;
   }
-  if (!suppressToast && error instanceof Error) {
-    toast.error(error.message);
+  if (!suppressToast) {
+    toast.error(getUserFacingErrorMessage(error));
   }
 };
 

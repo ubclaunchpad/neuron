@@ -1,8 +1,9 @@
 "use client";
 
+import { SquarePen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import React, { useEffect, useRef, useState } from "react";
-import { mergeProps, useMove } from "react-aria";
+import React, { useRef, useState } from "react";
+import { useMove } from "react-aria";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,6 @@ import {
   isSlotAvailable,
   isValidAvailabilityBitstring,
 } from "@/utils/availabilityUtils";
-import EditIcon from "@public/assets/icons/edit.svg";
 
 export type AvailabilityGridProps = {
   availability: string;
@@ -73,9 +73,12 @@ export function AvailabilityInput({
   const [localAvailability, setLocalAvailability] = useState<string[]>(
     availability.split(""),
   );
-  useEffect(() => {
+  const [previousAvailability, setPreviousAvailability] =
+    useState(availability);
+  if (previousAvailability !== availability) {
+    setPreviousAvailability(availability);
     setLocalAvailability(availability.split(""));
-  }, [availability]);
+  }
 
   // Drag state
   const [anchor, setAnchor] = useState<Slot | null>(null);
@@ -167,40 +170,26 @@ export function AvailabilityInput({
     },
   });
 
-  const handleInitialPointerDown = React.useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!editMode || !daysAreaRef.current) return;
-      if (e.button !== 0) return; // left button only
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      e.preventDefault();
+  const handleInitialPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!editMode || !daysAreaRef.current) return;
+    if (e.button !== 0) return; // left button only
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.preventDefault();
 
-      movedRef.current = false;
-      lastPointRef.current = { x: e.clientX, y: e.clientY };
-      const start = pointToSlot(e.clientX, e.clientY);
-      setAnchor(start);
+    movedRef.current = false;
+    lastPointRef.current = { x: e.clientX, y: e.clientY };
+    const start = pointToSlot(e.clientX, e.clientY);
+    setAnchor(start);
 
-      const anchorCurrent = isSlotAvailable(
-        localAvailability,
-        start.day,
-        start.time,
-      );
-      setApplyValue(!anchorCurrent);
-      setEnd(start);
-      setDragging(true);
-    },
-    [pointToSlot, editMode, localAvailability],
-  );
-
-  const overlayProps = mergeProps(moveProps, {
-    onPointerDown: handleInitialPointerDown,
-    onPointerUp: () => {
-      if (editMode && dragging && !movedRef.current) {
-        commitRect();
-        resetDrag();
-      }
-    },
-    onPointerCancel: resetDrag,
-  });
+    const anchorCurrent = isSlotAvailable(
+      localAvailability,
+      start.day,
+      start.time,
+    );
+    setApplyValue(!anchorCurrent);
+    setEnd(start);
+    setDragging(true);
+  };
 
   const handleSave = React.useCallback(() => {
     onSave?.(localAvailability.join(""));
@@ -249,7 +238,7 @@ export function AvailabilityInput({
                   onClick={() => setEditMode(true)}
                   aria-label="Edit availability"
                 >
-                  <EditIcon className="size-4 text-muted-foreground" />
+                  <SquarePen className="text-muted-foreground" />
                 </Button>
               ) : (
                 <>
@@ -377,7 +366,22 @@ export function AvailabilityInput({
             <div
               ref={daysAreaRef}
               className="absolute left-14 right-0 top-8 bottom-0 touch-none"
-              {...mergeProps(overlayProps)}
+              {...moveProps}
+              onPointerDown={(event) => {
+                moveProps.onPointerDown?.(event);
+                handleInitialPointerDown(event);
+              }}
+              onPointerUp={(event) => {
+                moveProps.onPointerUp?.(event);
+                if (editMode && dragging && !movedRef.current) {
+                  commitRect();
+                  resetDrag();
+                }
+              }}
+              onPointerCancel={(event) => {
+                moveProps.onPointerCancel?.(event);
+                resetDrag();
+              }}
               aria-hidden="true"
             />
           )}

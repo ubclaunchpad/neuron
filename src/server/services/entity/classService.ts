@@ -1,6 +1,20 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { and, asc, eq, inArray, SQL } from "drizzle-orm";
-import { RRuleTemporal } from "rrule-temporal";
+import {
+  buildScheduleRuleFromRRule,
+  buildRRuleFromScheduleRule,
+  expandScheduleOccurrences,
+} from "./scheduleRule";
+import {
+  and,
+  asc,
+  gt,
+  not,
+  between,
+  or,
+  eq,
+  exists,
+  inArray,
+  type SQL,
+} from "drizzle-orm";
 
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
@@ -11,239 +25,35 @@ import type {
   UpdateClassOutput,
 } from "@/models/api/class";
 import {
-  ScheduleType,
   type CreateScheduleInput,
   type UpdateScheduleInput,
-  type Weekday,
 } from "@/models/api/schedule";
 import { buildClass, type Class, type ClassResponse } from "@/models/class";
-import { buildSchedule, type ScheduleRule } from "@/models/schedule";
+import { buildSchedule } from "@/models/schedule";
 import { type Drizzle, type Transaction } from "@/server/db";
 import {
   blackout,
+  shift,
   course,
   term,
   instructorToSchedule,
   schedule,
-  type ScheduleDB,
   user,
   volunteerToSchedule,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import type { IImageService } from "../imageService";
-import type { CreatedShiftOccurrence, IShiftService } from "./shiftService";
+import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
+import {
+  NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+  type ScheduleAssignmentChange,
+} from "@/server/jobs/definitions/notify-schedule-assignment.job";
+import type { IJobService } from "../jobService";
+import type { IShiftService } from "./shiftService";
 import type { ITermService } from "./termService";
 import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
-import { tryCatch } from "@/lib/try-catch";
-
-export type ScheduleOccurrence = {
-  date: string;
-  startAt: string;
-  endAt: string;
-};
-
-export type ExpandScheduleOccurrencesInput = {
-  rule: ScheduleRule;
-  durationMinutes: number;
-  effectiveStart?: string | null;
-  effectiveEnd?: string | null;
-  termStartDate: string;
-  termEndDate: string;
-  blackouts: readonly { startsOn: string; endsOn: string }[];
-};
-
-export type PublishClassResult = {
-  classId: string;
-  status: "published" | "already_published";
-  createdShiftCount: number;
-};
-
-export type PublishClassOutcome =
-  | PublishClassResult
-  | {
-      classId: string;
-      status: "failed";
-      error: string;
-      errorCode?: string;
-    };
-
-export type PublishAllClassesResult = {
-  total: number;
-  publishedCount: number;
-  alreadyPublishedCount: number;
-  failedCount: number;
-  results: PublishClassOutcome[];
-};
-
-const PLACEHOLDER_DATE =
-  Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("UTC");
-
-function toTemporalZonedDateTime(
-  date: string,
-  rule: Pick<ScheduleRule, "tzid" | "localStartTime">,
-): Temporal.ZonedDateTime {
-  return Temporal.PlainDate.from(date).toZonedDateTime({
-    timeZone: rule.tzid,
-    plainTime: Temporal.PlainTime.from(rule.localStartTime),
-  });
-}
-
-function buildRRuleFromScheduleRule(rule: ScheduleRule): RRuleTemporal {
-  const { hour, minute, second } = Temporal.PlainTime.from(rule.localStartTime);
-  const baseRRuleParams = {
-    dtstart: PLACEHOLDER_DATE,
-    byHour: [hour],
-    byMinute: [minute],
-    bySecond: [second],
-    tzid: rule.tzid,
-  };
-
-  switch (rule.type) {
-    case "weekly":
-      return new RRuleTemporal({
-        ...baseRRuleParams,
-        freq: "WEEKLY",
-        byDay: [rule.weekday],
-        interval: rule.interval,
-      });
-    case "monthly":
-      return new RRuleTemporal({
-        ...baseRRuleParams,
-        freq: "MONTHLY",
-        byDay: [rule.weekday],
-        bySetPos: [rule.nth],
-      });
-    case "single":
-      return new RRuleTemporal({
-        ...baseRRuleParams,
-        freq: "YEARLY",
-        count: rule.extraDates.length,
-        rDate: rule.extraDates.map((date) =>
-          toTemporalZonedDateTime(date, rule),
-        ),
-      });
-  }
-}
-
-function buildBlackoutDateSet(
-  blackouts: readonly { startsOn: string; endsOn: string }[],
-  windowStart: Temporal.PlainDate,
-  windowEnd: Temporal.PlainDate,
-): Set<string> {
-  const dates = new Set<string>();
-  for (const range of blackouts) {
-    const start = Temporal.PlainDate.from(range.startsOn);
-    const end = Temporal.PlainDate.from(range.endsOn);
-    const clampedStart =
-      Temporal.PlainDate.compare(start, windowStart) < 0 ? windowStart : start;
-    const clampedEnd =
-      Temporal.PlainDate.compare(end, windowEnd) > 0 ? windowEnd : end;
-
-    for (
-      let d = clampedStart;
-      Temporal.PlainDate.compare(d, clampedEnd) <= 0;
-      d = d.add({ days: 1 })
-    ) {
-      dates.add(d.toString());
-    }
-  }
-  return dates;
-}
-
-/**
- * Expands a schedule rule into concrete shift occurrences within its effective
- * date window, excluding blackout dates. Each occurrence is uniquely identified
- * within its schedule by calendar date (`date` in `rule.tzid`).
- */
-export function expandScheduleOccurrences(
-  input: ExpandScheduleOccurrencesInput,
-): ScheduleOccurrence[] {
-  const {
-    rule,
-    durationMinutes,
-    effectiveStart,
-    effectiveEnd,
-    termStartDate,
-    termEndDate,
-    blackouts,
-  } = input;
-
-  // Schedule start/end dates override term start/end dates.
-  const startDate = effectiveStart ?? termStartDate;
-  const endDate = effectiveEnd ?? termEndDate;
-  const startPlainDate = Temporal.PlainDate.from(startDate);
-  const endPlainDate = Temporal.PlainDate.from(endDate);
-
-  if (Temporal.PlainDate.compare(endPlainDate, startPlainDate) < 0) {
-    return [];
-  }
-
-  const blackoutDates = buildBlackoutDateSet(
-    blackouts,
-    startPlainDate,
-    endPlainDate,
-  );
-
-  if (rule.type === ScheduleType.single) {
-    const uniqueDates = Array.from(
-      new Set(
-        rule.extraDates
-          .map((d) => Temporal.PlainDate.from(d))
-          .filter(
-            (d) =>
-              Temporal.PlainDate.compare(d, startPlainDate) >= 0 &&
-              Temporal.PlainDate.compare(d, endPlainDate) <= 0 &&
-              !blackoutDates.has(d.toString()),
-          )
-          .sort(Temporal.PlainDate.compare)
-          .map((d) => d.toString()),
-      ),
-    );
-
-    return uniqueDates.map((date) => {
-      const dt = toTemporalZonedDateTime(date, rule);
-      return {
-        date,
-        startAt: dt.toInstant().toString(),
-        endAt: dt.add({ minutes: durationMinutes }).toInstant().toString(),
-      };
-    });
-  }
-
-  const dtstart = toTemporalZonedDateTime(startDate, rule);
-  const until = toTemporalZonedDateTime(endDate, rule);
-  const rrule = buildRRuleFromScheduleRule(rule);
-  const exDate = Array.from(blackoutDates, (date) =>
-    toTemporalZonedDateTime(date, rule),
-  );
-
-  const finishedRule = new RRuleTemporal({
-    ...rrule.options(),
-    dtstart,
-    until,
-    exDate,
-  });
-
-  const seenDates = new Set<string>();
-  const occurrences: ScheduleOccurrence[] = [];
-
-  for (const dt of finishedRule.all()) {
-    const date = dt.toPlainDate().toString();
-    if (blackoutDates.has(date) || seenDates.has(date)) continue;
-    seenDates.add(date);
-
-    occurrences.push({
-      date,
-      startAt: dt.toInstant().toString(),
-      endAt: dt.add({ minutes: durationMinutes }).toInstant().toString(),
-    });
-  }
-
-  return occurrences;
-}
 
 export interface IClassService {
   getClassesForSelect(): Promise<{ id: string; name: string }[]>;
@@ -255,14 +65,53 @@ export interface IClassService {
   createClass(classCreate: CreateClassOutput): Promise<string>;
   updateClass(classUpdate: UpdateClassOutput): Promise<void>;
   deleteClass(classId: string): Promise<void>;
-  publishClass(classId: string): Promise<PublishClassResult>;
-  publishAllClasses(): Promise<PublishAllClassesResult>;
+  publishClass(classId: string): Promise<void>;
+  publishAllClasses(): Promise<void>;
   retrieveFullClasses(input: {
     where: SQL<unknown>;
     withTotalCount?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<Class[]>;
+}
+
+/** Schedules can't be zero-length or run backwards; the form checks this too,
+ * but partial updates only reveal the final times after merging here. */
+function assertPositiveDuration(durationMinutes: number): number {
+  if (durationMinutes <= 0) {
+    throw new NeuronError(
+      "End time must be after start time.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+  // The column is a whole-minute smallint; seconds in API input would
+  // otherwise surface as a database error.
+  if (!Number.isInteger(durationMinutes)) {
+    throw new NeuronError(
+      "Start and end times must be whole minutes.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
+  return durationMinutes;
+}
+
+type TermDates = { startDate: string; endDate: string };
+
+/** Unset custom dates follow the term, so the range can only be checked once
+ * merged with it; an inverted range would publish no shifts. */
+function assertValidDateRange(
+  effectiveStart: string | null | undefined,
+  effectiveEnd: string | null | undefined,
+  termDates: TermDates,
+): void {
+  const start = Temporal.PlainDate.from(effectiveStart ?? termDates.startDate);
+  const end = Temporal.PlainDate.from(effectiveEnd ?? termDates.endDate);
+  if (Temporal.PlainDate.compare(start, end) > 0) {
+    throw new NeuronError(
+      "A schedule's end date can't be before its start date.",
+      NeuronErrorCodes.BAD_REQUEST,
+    );
+  }
 }
 
 export class ClassService implements IClassService {
@@ -272,7 +121,7 @@ export class ClassService implements IClassService {
   private readonly volunteerService: IVolunteerService;
   private readonly termService: ITermService;
   private readonly shiftService: IShiftService;
-  private readonly imageService: IImageService;
+  private readonly jobService: IJobService;
 
   constructor({
     db,
@@ -281,7 +130,7 @@ export class ClassService implements IClassService {
     volunteerService,
     termService,
     shiftService,
-    imageService,
+    jobService,
   }: {
     db: Drizzle;
     currentSessionService: ICurrentSessionService;
@@ -289,7 +138,7 @@ export class ClassService implements IClassService {
     volunteerService: IVolunteerService;
     termService: ITermService;
     shiftService: IShiftService;
-    imageService: IImageService;
+    jobService: IJobService;
   }) {
     this.db = db;
     this.currentSessionService = currentSessionService;
@@ -297,7 +146,7 @@ export class ClassService implements IClassService {
     this.volunteerService = volunteerService;
     this.termService = termService;
     this.shiftService = shiftService;
-    this.imageService = imageService;
+    this.jobService = jobService;
   }
 
   async getClassesForSelect(): Promise<{ id: string; name: string }[]> {
@@ -323,7 +172,7 @@ export class ClassService implements IClassService {
   async getClassesForRequest(
     listRequest: ClassRequest,
   ): Promise<ClassResponse<Class>> {
-    let termId = listRequest.term;
+    const termId = listRequest.term;
 
     // If term is "current", find the current term
     let termData;
@@ -353,6 +202,8 @@ export class ClassService implements IClassService {
   }
 
   async getClasses(ids: string[]): Promise<Class[]> {
+    if (ids.length === 0) return [];
+
     const classes = await this.retrieveFullClasses({
       where: inArray(course.id, ids),
     });
@@ -386,7 +237,7 @@ export class ClassService implements IClassService {
   async createClass(classCreate: CreateClassOutput): Promise<string> {
     const { schedules, ...dbClassCreate } = classCreate;
 
-    return await this.db.transaction(async (tx: Transaction) => {
+    return this.db.transaction(async (tx: Transaction) => {
       // Insert class itself
       const [row] = await tx
         .insert(course)
@@ -394,24 +245,17 @@ export class ClassService implements IClassService {
         .returning({ id: course.id });
 
       // Insert schedules
-      await this.insertSchedules(tx, row!.id, schedules);
+      await this.insertSchedules(
+        tx,
+        row!.id,
+        schedules,
+        await this.getTermDates(tx, dbClassCreate.termId),
+      );
 
       return row!.id;
     });
   }
 
-  /**
-   * Updates a class and its schedules atomically.
-   *
-   * Published-occurrence immutability policy:
-   * Once a class is published, schedules cannot be added or deleted, and
-   * occurrence-defining schedule parameters (`rule`, `localStartTime`,
-   * `localEndTime`, `effectiveStart`, `effectiveEnd`) are immutable and
-   * rejected with `BAD_REQUEST`. Non-occurrence updates (class metadata,
-   * `preferredVolunteerCount`, and volunteer/instructor assignments) remain
-   * permitted without rewriting stored recurrence rules or drifting generated
-   * shifts and pending notification jobs.
-   */
   async updateClass(classUpdate: UpdateClassOutput): Promise<void> {
     const {
       id,
@@ -421,14 +265,41 @@ export class ClassService implements IClassService {
       ...dbClassUpdate
     } = classUpdate;
 
-    return await this.db.transaction(async (tx: Transaction) => {
-      // Lock the course row so concurrent publishClass and updateClass calls
-      // serialize around course.published and schedule mutations.
-      const [originalClass] = await tx
-        .select()
+    await this.db.transaction(async (tx: Transaction) => {
+      const [courseTerm] = await tx
+        .select({ termId: course.termId })
         .from(course)
-        .where(eq(course.id, id))
-        .for("update");
+        .where(eq(course.id, id));
+
+      if (!courseTerm) {
+        throw new NeuronError(
+          "Class does not exist",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      // Lock term before course -> schedule, matching cascading term deletion
+      // and assignment notification checks.
+      const [originalTerm] = await tx
+        .select({
+          published: term.published,
+          startDate: term.startDate,
+          endDate: term.endDate,
+        })
+        .from(term)
+        .where(eq(term.id, courseTerm.termId))
+        .for("share");
+
+      if (!originalTerm) {
+        throw new NeuronError(
+          "Term does not exist",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      const originalClass = (
+        await tx.select().from(course).where(eq(course.id, id)).for("update")
+      )[0];
 
       if (!originalClass) {
         throw new NeuronError(
@@ -437,65 +308,29 @@ export class ClassService implements IClassService {
         );
       }
 
-      const updatedScheduleIds = updatedSchedules.map((s) => s.id);
-      const updatedScheduleIdSet = new Set(updatedScheduleIds);
-      if (updatedScheduleIdSet.size !== updatedScheduleIds.length) {
-        throw new NeuronError(
-          "Duplicate schedule IDs in update request.",
-          NeuronErrorCodes.BAD_REQUEST,
-        );
-      }
+      // Update class itself
+      let updatedImage = originalClass.image;
+      if (Object.values(dbClassUpdate).some((value) => value !== undefined)) {
+        const row = await tx
+          .update(course)
+          .set(dbClassUpdate)
+          .where(eq(course.id, id))
+          .returning({
+            id: course.id,
+            image: course.image,
+          });
 
-      const deletedScheduleIdSet = new Set(deletedSchedules);
-      if (deletedScheduleIdSet.size !== deletedSchedules.length) {
-        throw new NeuronError(
-          "Duplicate schedule IDs in delete request.",
-          NeuronErrorCodes.BAD_REQUEST,
-        );
-      }
-
-      for (const scheduleId of deletedScheduleIdSet) {
-        if (updatedScheduleIdSet.has(scheduleId)) {
+        if (row.length !== 1) {
           throw new NeuronError(
-            `Schedule with id ${scheduleId} cannot be both updated and deleted.`,
-            NeuronErrorCodes.BAD_REQUEST,
+            "Failed to update Class",
+            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
           );
         }
+
+        updatedImage = row[0]!.image;
       }
 
-      // Validate that all referenced schedule IDs belong to the target class
-      // and index originals by ID (never relying on SQL IN result order).
-      const referencedScheduleIds = [
-        ...updatedScheduleIds,
-        ...deletedSchedules,
-      ];
-      const ownedSchedules =
-        referencedScheduleIds.length > 0
-          ? await tx
-              .select()
-              .from(schedule)
-              .where(
-                and(
-                  eq(schedule.courseId, id),
-                  inArray(schedule.id, referencedScheduleIds),
-                ),
-              )
-          : [];
-      const ownedSchedulesById = new Map(
-        ownedSchedules.map((row) => [row.id, row]),
-      );
-
-      const invalidScheduleId = referencedScheduleIds.find(
-        (scheduleId) => !ownedSchedulesById.has(scheduleId),
-      );
-      if (invalidScheduleId) {
-        throw new NeuronError(
-          `Schedule with id ${invalidScheduleId} does not belong to class ${id}.`,
-          NeuronErrorCodes.BAD_REQUEST,
-        );
-      }
-
-      // Cannot add, delete, or update occurrence-defining schedule fields once published.
+      // Published recurrence is fixed. Schedule holidays can still cancel future shifts.
       if (
         originalClass.published &&
         (addedSchedules.length > 0 ||
@@ -510,284 +345,194 @@ export class ClassService implements IClassService {
           ))
       ) {
         throw new NeuronError(
-          "Schedule recurrences and timing cannot be changed for a published class.",
+          "Schedule recurrence cannot be changed for a published class.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
 
-      // Update class itself
-      if (Object.values(dbClassUpdate).length > 0) {
-        const row = await tx
-          .update(course)
-          .set(dbClassUpdate)
-          .where(eq(course.id, id))
-          .returning({
-            id: course.id,
-          });
-
-        if (row.length !== 1) {
-          throw new NeuronError(
-            "Failed to update Class",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-          );
-        }
-      }
-
-      // Try and clean up image if we deleted it, ignore errors
-      const oldImageKey = originalClass.image;
-      if (!!oldImageKey && !!dbClassUpdate.image) {
-        await tryCatch(this.imageService.deleteImage(oldImageKey));
-      }
+      const termDates: TermDates = {
+        startDate: originalTerm.startDate,
+        endDate: originalTerm.endDate,
+      };
 
       // Update schedules
-      if (updatedSchedules.length > 0) {
-        await this.updateSchedules(
-          tx,
-          id,
-          updatedSchedules,
-          ownedSchedulesById,
-        );
-      }
+      const updatedScheduleAssignments = await this.updateSchedules(
+        tx,
+        id,
+        updatedSchedules,
+        deletedSchedules,
+        termDates,
+      );
 
       // Insert schedules
-      if (addedSchedules.length > 0) {
-        await this.insertSchedules(tx, id, addedSchedules);
-      }
+      await this.insertSchedules(tx, id, addedSchedules, termDates);
 
       // Delete schedules
       if (deletedSchedules.length > 0) {
-        const deleted = await tx
+        await tx
           .delete(schedule)
           .where(
             and(
               eq(schedule.courseId, id),
               inArray(schedule.id, deletedSchedules),
             ),
-          )
-          .returning({ id: schedule.id });
-
-        if (deleted.length !== deletedSchedules.length) {
-          throw new NeuronError(
-            "Failed to delete schedules",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
           );
-        }
+      }
+
+      await this.enqueueScheduleAssignments(
+        tx,
+        updatedScheduleAssignments,
+        originalClass.published && originalTerm.published,
+      );
+
+      const oldImageKey = originalClass.image;
+      if (oldImageKey && oldImageKey !== updatedImage) {
+        await this.jobService.run(
+          DELETE_IMAGE_JOB_NAME,
+          { imageKey: oldImageKey },
+          { transaction: tx },
+        );
       }
     });
   }
 
   async deleteClass(classId: string): Promise<void> {
-    // Cascade will delete schedules and volunteerToSchedules
-    const row = await this.db
-      .delete(course)
-      .where(eq(course.id, classId))
-      .returning({ id: course.id });
-
-    if (row.length !== 1) {
-      throw new NeuronError(
-        "Failed to delete Class",
-        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-
-  async publishClass(classId: string): Promise<PublishClassResult> {
-    const canViewUnpublishedTerms = hasPermission({
-      user: this.currentSessionService.getUser(),
-      permission: { terms: ["view-unpublished"] },
-    });
-
-    const txResult = await this.db.transaction(async (tx: Transaction) => {
-      // Lock the course row so concurrent publish attempts serialize and
-      // observe committed publication state before generating shifts.
-      const [lockedCourse] = await tx
-        .select({
-          id: course.id,
-          termId: course.termId,
-          published: course.published,
-        })
+    await this.db.transaction(async (tx: Transaction) => {
+      const [row] = await tx
+        .select({ image: course.image })
         .from(course)
         .where(eq(course.id, classId))
         .for("update");
 
-      if (!lockedCourse) {
+      if (!row) {
         throw new NeuronError(
-          `Could not find Class with id ${classId}`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
-
-      const [termRow] = await tx
-        .select()
-        .from(term)
-        .where(
-          and(
-            eq(term.id, lockedCourse.termId),
-            canViewUnpublishedTerms ? undefined : eq(term.published, true),
-          ),
-        );
-
-      if (!termRow) {
-        throw new NeuronError(
-          `Could not find Class with id ${classId}`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
-
-      if (lockedCourse.published) {
-        return {
-          status: "already_published" as const,
-          createdShifts: [] as CreatedShiftOccurrence[],
-        };
-      }
-
-      const termBlackouts = await tx
-        .select({
-          startsOn: blackout.startsOn,
-          endsOn: blackout.endsOn,
-        })
-        .from(blackout)
-        .where(eq(blackout.termId, termRow.id));
-
-      const scheduleRows = await tx
-        .select()
-        .from(schedule)
-        .where(eq(schedule.courseId, classId))
-        .orderBy(asc(schedule.id));
-
-      const scheduleIds = scheduleRows.map((s) => s.id);
-      const scheduleBlackouts =
-        scheduleIds.length > 0
-          ? await tx
-              .select({
-                scheduleId: blackout.scheduleId,
-                startsOn: blackout.startsOn,
-                endsOn: blackout.endsOn,
-              })
-              .from(blackout)
-              .where(inArray(blackout.scheduleId, scheduleIds))
-          : [];
-
-      const blackoutsByScheduleId = new Map<
-        string,
-        { startsOn: string; endsOn: string }[]
-      >();
-      for (const b of scheduleBlackouts) {
-        if (!b.scheduleId) continue;
-        const list = blackoutsByScheduleId.get(b.scheduleId) ?? [];
-        list.push({ startsOn: b.startsOn, endsOn: b.endsOn });
-        blackoutsByScheduleId.set(b.scheduleId, list);
-      }
-
-      const createdShifts: CreatedShiftOccurrence[] = [];
-
-      for (const scheduleRow of scheduleRows) {
-        const rule = this.buildScheduleRuleFromRRule(scheduleRow.rrule);
-        const occurrences = expandScheduleOccurrences({
-          rule,
-          durationMinutes: scheduleRow.durationMinutes,
-          effectiveStart: scheduleRow.effectiveStart,
-          effectiveEnd: scheduleRow.effectiveEnd,
-          termStartDate: termRow.startDate,
-          termEndDate: termRow.endDate,
-          blackouts: [
-            ...termBlackouts,
-            ...(blackoutsByScheduleId.get(scheduleRow.id) ?? []),
-          ],
-        });
-
-        if (occurrences.length === 0) continue;
-
-        const inserted = await this.shiftService.createShifts(
-          {
-            courseId: classId,
-            scheduleId: scheduleRow.id,
-            occurrences,
-          },
-          tx,
-        );
-        createdShifts.push(...inserted);
-      }
-
-      const updated = await tx
-        .update(course)
-        .set({ published: true })
-        .where(eq(course.id, classId))
-        .returning({ id: course.id });
-
-      if (updated.length !== 1) {
-        throw new NeuronError(
-          "Failed to update Class",
+          "Failed to delete Class",
           NeuronErrorCodes.INTERNAL_SERVER_ERROR,
         );
       }
 
-      return {
-        status: "published" as const,
-        createdShifts,
-      };
+      await tx.delete(course).where(eq(course.id, classId));
+
+      const deletedImageKey = row.image;
+      if (deletedImageKey) {
+        await this.jobService.run(
+          DELETE_IMAGE_JOB_NAME,
+          { imageKey: deletedImageKey },
+          { transaction: tx },
+        );
+      }
     });
-
-    if (txResult.createdShifts.length > 0) {
-      this.shiftService.scheduleShiftNotifications(txResult.createdShifts);
-    }
-
-    return {
-      classId,
-      status: txResult.status,
-      createdShiftCount: txResult.createdShifts.length,
-    };
   }
 
-  async publishAllClasses(): Promise<PublishAllClassesResult> {
+  publishClass(classId: string): Promise<void> {
+    return this.publishDraft(classId, "direct");
+  }
+
+  private async publishDraft(
+    classId: string,
+    mode: "direct" | "bulk",
+  ): Promise<void> {
+    return await this.db.transaction(async (tx: Transaction) => {
+      const [publication] = await tx
+        .select({ published: course.published, termId: course.termId })
+        .from(course)
+        .where(eq(course.id, classId))
+        .for("update");
+      if (!publication) {
+        // A draft selected for the batch may be deleted before we lock it.
+        if (mode === "bulk") return;
+        throw new NeuronError(
+          `Could not find Class with id ${classId}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+      if (publication.published) return;
+
+      const schedulesToPublish = await tx.query.schedule.findMany({
+        where: eq(schedule.courseId, classId),
+        orderBy: asc(schedule.id),
+        with: { blackouts: true },
+      });
+      if (schedulesToPublish.length === 0) {
+        // A draft can lose its last schedule between batch selection and the row lock.
+        if (mode === "bulk") return;
+        throw new NeuronError(
+          "Add at least one schedule before publishing this class.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+      // Calendar edits lock every course before writing. Read the term only
+      // after locking this course, without taking a term lock in reverse order.
+      const term = await this.termService.getTerm(publication.termId, tx);
+      for (const schedule of schedulesToPublish) {
+        // schedule start/end dates override term start/end dates
+        const startDate = schedule.effectiveStart ?? term.startDate;
+        const endDate = schedule.effectiveEnd ?? term.endDate;
+
+        const occurrences = expandScheduleOccurrences(
+          buildScheduleRuleFromRRule(schedule.rrule),
+          startDate,
+          endDate,
+          [...term.holidays, ...schedule.blackouts],
+        );
+
+        for (const dt of occurrences) {
+          await this.shiftService.createShift(
+            {
+              scheduleId: schedule.id,
+              date: dt.toPlainDate(),
+              startAt: dt.toInstant(),
+              endAt: dt.add({ minutes: schedule.durationMinutes }).toInstant(),
+            },
+            tx,
+          );
+        }
+      }
+
+      await tx
+        .update(course)
+        .set({ published: true })
+        .where(eq(course.id, classId));
+    });
+  }
+
+  async publishAllClasses(): Promise<void> {
     const courseIds = await this.db
       .select({ id: course.id })
       .from(course)
-      .where(eq(course.published, false))
-      .orderBy(asc(course.id));
+      .where(
+        and(
+          eq(course.published, false),
+          exists(
+            this.db
+              .select({ id: schedule.id })
+              .from(schedule)
+              .where(eq(schedule.courseId, course.id)),
+          ),
+        ),
+      );
 
-    if (courseIds.length === 0) {
-      return {
-        total: 0,
-        publishedCount: 0,
-        alreadyPublishedCount: 0,
-        failedCount: 0,
-        results: [],
-      };
+    if (courseIds.length === 0) return;
+
+    const outcomes = await Promise.allSettled(
+      courseIds.map(({ id }) => this.publishDraft(id, "bulk")),
+    );
+    const failures = outcomes.flatMap((outcome, index) =>
+      outcome.status === "rejected"
+        ? [
+            new Error(`Failed to publish class ${courseIds[index]!.id}`, {
+              cause: outcome.reason,
+            }),
+          ]
+        : [],
+    );
+    if (failures.length > 0) {
+      throw new NeuronError(
+        `Failed to publish ${failures.length} of ${courseIds.length} classes.`,
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+        new AggregateError(failures),
+      );
     }
-
-    const results: PublishClassOutcome[] = [];
-    let publishedCount = 0;
-    let alreadyPublishedCount = 0;
-    let failedCount = 0;
-
-    for (const { id } of courseIds) {
-      try {
-        const outcome = await this.publishClass(id);
-        results.push(outcome);
-        if (outcome.status === "published") {
-          publishedCount += 1;
-        } else {
-          alreadyPublishedCount += 1;
-        }
-      } catch (error) {
-        failedCount += 1;
-        results.push({
-          classId: id,
-          status: "failed",
-          error: error instanceof Error ? error.message : String(error),
-          ...(error instanceof NeuronError ? { errorCode: error.code } : {}),
-        });
-      }
-    }
-
-    return {
-      total: courseIds.length,
-      publishedCount,
-      alreadyPublishedCount,
-      failedCount,
-      results,
-    };
   }
 
   async retrieveFullClasses({
@@ -820,6 +565,8 @@ export class ClassService implements IClassService {
         .where(and(where, eq(term.published, true)));
     }
 
+    idsQuery = idsQuery.orderBy(asc(course.id));
+
     if (limit !== undefined) {
       idsQuery = idsQuery.limit(limit);
     }
@@ -837,6 +584,7 @@ export class ClassService implements IClassService {
       with: {
         schedules: {
           with: {
+            blackouts: true,
             volunteers: true,
             instructors: true,
           },
@@ -870,7 +618,7 @@ export class ClassService implements IClassService {
         course.schedules.map((schedule) =>
           buildSchedule(
             schedule,
-            this.buildScheduleRuleFromRRule(schedule.rrule),
+            buildScheduleRuleFromRRule(schedule.rrule),
             schedule.instructors.map(
               (ins) => instructors.get(ins.instructorUserId)!,
             ),
@@ -883,12 +631,50 @@ export class ClassService implements IClassService {
     );
   }
 
+  private async getTermDates(
+    tx: Transaction,
+    termId: string,
+  ): Promise<TermDates> {
+    const [row] = await tx
+      .select({ startDate: term.startDate, endDate: term.endDate })
+      .from(term)
+      .where(eq(term.id, termId));
+    if (!row) {
+      throw new NeuronError(
+        `Could not find Term with id ${termId}`,
+        NeuronErrorCodes.NOT_FOUND,
+      );
+    }
+    return row;
+  }
+
   private async updateSchedules(
     tx: Transaction,
-    courseId: string,
+    classId: string,
     schedules: UpdateScheduleInput[],
-    originalById: Map<string, ScheduleDB>,
-  ): Promise<void> {
+    deletedSchedules: string[],
+    termDates: TermDates,
+  ): Promise<ScheduleAssignmentChange[]> {
+    const ids = [...schedules.map((s) => s.id), ...deletedSchedules];
+    if (ids.length === 0) return [];
+    const assignments: ScheduleAssignmentChange[] = [];
+    const originalSchedules = await tx
+      .select()
+      .from(schedule)
+      .where(and(eq(schedule.courseId, classId), inArray(schedule.id, ids)));
+
+    // IN returns each owned row once, including when an ID appears in both lists.
+    if (originalSchedules.length !== ids.length) {
+      throw new NeuronError(
+        "Each schedule must belong to this class and appear only once.",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    const originalSchedulesById = new Map(
+      originalSchedules.map((s) => [s.id, s]),
+    );
+
     // Update schedules
     for (const updateSchedule of schedules) {
       const {
@@ -900,91 +686,62 @@ export class ClassService implements IClassService {
         removedVolunteerUserIds,
         addedInstructorUserIds,
         removedInstructorUserIds,
-        effectiveStart,
-        effectiveEnd,
-        preferredVolunteerCount,
+        holidays,
+        ...scheduleUpdate
       } = updateSchedule;
-      const originalSchedule = originalById.get(id);
-
+      const originalSchedule = originalSchedulesById.get(id);
       if (!originalSchedule) {
         throw new NeuronError(
-          `Schedule with id ${id} does not belong to class ${courseId}.`,
-          NeuronErrorCodes.BAD_REQUEST,
+          "Failed to update schedule",
+          "INTERNAL_SERVER_ERROR",
         );
       }
 
-      const schedulePatch: Partial<typeof schedule.$inferInsert> = {};
-
-      if (effectiveStart !== undefined) {
-        schedulePatch.effectiveStart = effectiveStart;
-      }
-      if (effectiveEnd !== undefined) {
-        schedulePatch.effectiveEnd = effectiveEnd;
-      }
-      if (preferredVolunteerCount !== undefined) {
-        schedulePatch.preferredVolunteerCount = preferredVolunteerCount;
-      }
-
-      // Only parse/rebuild recurrence or duration when recurrence or timing fields are supplied.
-      // Assignment-only updates leave stored rrule and durationMinutes untouched.
+      // undefined keeps the saved date; null unsets it to follow the term.
       if (
-        rule !== undefined ||
-        localStartTime !== undefined ||
-        localEndTime !== undefined
+        scheduleUpdate.effectiveStart !== undefined ||
+        scheduleUpdate.effectiveEnd !== undefined
       ) {
-        const originalRule = this.buildScheduleRuleFromRRule(
-          originalSchedule.rrule,
+        assertValidDateRange(
+          scheduleUpdate.effectiveStart === undefined
+            ? originalSchedule.effectiveStart
+            : scheduleUpdate.effectiveStart,
+          scheduleUpdate.effectiveEnd === undefined
+            ? originalSchedule.effectiveEnd
+            : scheduleUpdate.effectiveEnd,
+          termDates,
         );
+      }
 
-        if (rule !== undefined || localStartTime !== undefined) {
-          const nextLocalStartTime =
-            localStartTime?.toString() ?? originalRule.localStartTime;
-          const nextRule: ScheduleRule = rule
-            ? {
-                ...rule,
-                localStartTime: nextLocalStartTime,
-                tzid: NEURON_TIMEZONE,
-              }
-            : {
-                ...originalRule,
-                localStartTime: nextLocalStartTime,
-                tzid: NEURON_TIMEZONE,
-              };
-          schedulePatch.rrule =
-            this.buildRRuleFromScheduleRule(nextRule).toString();
+      // Assignment and holiday edits only touch their own tables. Even
+      // round-tripping an unchanged rule can lose details of the stored RRULE.
+      const patch: Partial<typeof schedule.$inferInsert> = scheduleUpdate;
+      if (rule || localStartTime || localEndTime) {
+        const originalRule = buildScheduleRuleFromRRule(originalSchedule.rrule);
+        if (rule || localStartTime) {
+          patch.rrule = buildRRuleFromScheduleRule({
+            ...(rule ?? originalRule),
+            localStartTime:
+              localStartTime?.toString() ?? originalRule.localStartTime,
+            tzid: NEURON_TIMEZONE,
+          }).toString();
         }
-
-        if (localStartTime !== undefined || localEndTime !== undefined) {
-          const originalStartTime = Temporal.PlainTime.from(
-            originalRule.localStartTime,
-          );
-          const newStartTime = localStartTime ?? originalStartTime;
-          const newEndTime =
+        if (localStartTime || localEndTime) {
+          const start = Temporal.PlainTime.from(originalRule.localStartTime);
+          const end =
             localEndTime ??
-            originalStartTime.add(
-              Temporal.Duration.from({
-                minutes: originalSchedule.durationMinutes,
-              }),
-            );
-
-          const durationMinutes = newStartTime
-            .until(newEndTime)
-            .total("minutes");
-          if (durationMinutes <= 0) {
-            throw new NeuronError(
-              "Schedule end time must be after start time.",
-              NeuronErrorCodes.BAD_REQUEST,
-            );
-          }
-          schedulePatch.durationMinutes = durationMinutes;
+            start.add({ minutes: originalSchedule.durationMinutes });
+          patch.durationMinutes = assertPositiveDuration(
+            (localStartTime ?? start).until(end).total("minutes"),
+          );
         }
       }
 
-      if (Object.keys(schedulePatch).length > 0) {
+      if (Object.values(patch).some((value) => value !== undefined)) {
         const updated = await tx
           .update(schedule)
-          .set(schedulePatch)
-          .where(and(eq(schedule.id, id), eq(schedule.courseId, courseId)))
+          .set(patch)
+          .where(and(eq(schedule.courseId, classId), eq(schedule.id, id)))
           .returning({ id: schedule.id });
 
         if (updated.length !== 1) {
@@ -995,6 +752,31 @@ export class ClassService implements IClassService {
         }
       }
 
+      if (holidays !== undefined) {
+        await tx.delete(blackout).where(eq(blackout.scheduleId, id));
+        await this.insertScheduleHolidays(tx, id, holidays);
+        if (holidays.length) {
+          const affected = await tx
+            .select({ shiftId: shift.id })
+            .from(shift)
+            .where(
+              and(
+                eq(shift.scheduleId, id),
+                not(shift.canceled),
+                gt(shift.startAt, Temporal.Now.instant()),
+                or(...holidays.map((h) => between(shift.date, h.from, h.to))),
+              ),
+            )
+            .orderBy(asc(shift.startAt));
+          for (const { shiftId } of affected) {
+            await this.shiftService.cancelShift(
+              { shiftId, cancelReason: "This class is not held on this date." },
+              tx,
+            );
+          }
+        }
+      }
+
       // Insert volunteers to schedule
       if (addedVolunteerUserIds.length > 0) {
         await this.ensureUsersAreRole(
@@ -1002,7 +784,7 @@ export class ClassService implements IClassService {
           Role.volunteer,
           addedVolunteerUserIds,
         );
-        await tx
+        const insertedAssignments = await tx
           .insert(volunteerToSchedule)
           .values(
             addedVolunteerUserIds?.map((volunteerId) => ({
@@ -1015,12 +797,22 @@ export class ClassService implements IClassService {
               volunteerToSchedule.volunteerUserId,
               volunteerToSchedule.scheduleId,
             ],
+          })
+          .returning({
+            scheduleId: volunteerToSchedule.scheduleId,
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
           });
+        assignments.push(
+          ...insertedAssignments.map((assignment) => ({
+            ...assignment,
+            change: "added" as const,
+          })),
+        );
       }
 
       // Remove volunteers from schedule
       if (removedVolunteerUserIds.length > 0) {
-        await tx
+        const removedAssignments = await tx
           .delete(volunteerToSchedule)
           .where(
             and(
@@ -1030,7 +822,17 @@ export class ClassService implements IClassService {
                 removedVolunteerUserIds,
               ),
             ),
-          );
+          )
+          .returning({
+            scheduleId: volunteerToSchedule.scheduleId,
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
+          });
+        assignments.push(
+          ...removedAssignments.map((assignment) => ({
+            ...assignment,
+            change: "removed" as const,
+          })),
+        );
       }
 
       // Insert instructors to schedule
@@ -1071,12 +873,30 @@ export class ClassService implements IClassService {
           );
       }
     }
+
+    return assignments;
+  }
+
+  private async insertScheduleHolidays(
+    tx: Transaction,
+    scheduleId: string,
+    holidays: NonNullable<CreateScheduleInput["holidays"]>,
+  ) {
+    if (holidays.length)
+      await tx.insert(blackout).values(
+        holidays.map(({ from, to }) => ({
+          scheduleId,
+          startsOn: from,
+          endsOn: to,
+        })),
+      );
   }
 
   private async insertSchedules(
     tx: Transaction,
     courseId: string,
     schedules: CreateScheduleInput[],
+    termDates: TermDates,
   ): Promise<void> {
     // Insert schedules
     for (const scheduleCreate of schedules) {
@@ -1086,10 +906,17 @@ export class ClassService implements IClassService {
         localEndTime,
         localStartTime,
         rule,
+        holidays,
         ...scheduleData
       } = scheduleCreate;
 
-      const rruleObject = this.buildRRuleFromScheduleRule({
+      assertValidDateRange(
+        scheduleData.effectiveStart,
+        scheduleData.effectiveEnd,
+        termDates,
+      );
+
+      const rruleObject = buildRRuleFromScheduleRule({
         ...rule,
         localStartTime: localStartTime.toString(),
         tzid: NEURON_TIMEZONE,
@@ -1099,7 +926,9 @@ export class ClassService implements IClassService {
         .insert(schedule)
         .values({
           courseId,
-          durationMinutes: localStartTime.until(localEndTime).total("minutes"),
+          durationMinutes: assertPositiveDuration(
+            localStartTime.until(localEndTime).total("minutes"),
+          ),
           rrule: rruleObject.toString(),
           ...scheduleData,
         })
@@ -1113,6 +942,7 @@ export class ClassService implements IClassService {
         );
       }
 
+      await this.insertScheduleHolidays(tx, row.id, holidays ?? []);
       // Insert volunteers to schedule
       if (volunteerUserIds.length > 0) {
         await this.ensureUsersAreRole(tx, Role.volunteer, volunteerUserIds);
@@ -1137,70 +967,44 @@ export class ClassService implements IClassService {
     }
   }
 
+  private async enqueueScheduleAssignments(
+    tx: Transaction,
+    assignments: ScheduleAssignmentChange[],
+    shouldNotify: boolean,
+  ): Promise<void> {
+    if (!shouldNotify || assignments.length === 0) return;
+
+    const changes = new Map<string, ScheduleAssignmentChange>();
+    for (const assignment of assignments) {
+      const key = `${assignment.scheduleId}:${assignment.volunteerUserId}`;
+      // Insert then remove in one save is a net-zero change.
+      if (changes.has(key)) changes.delete(key);
+      else changes.set(key, assignment);
+    }
+    for (const assignment of changes.values()) {
+      await this.jobService.run(
+        NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        assignment,
+        { transaction: tx },
+      );
+    }
+  }
+
   private async ensureUsersAreRole(
     tx: Transaction,
     role: Role,
     userIds: string[],
   ): Promise<void> {
-    const uniqueUserIds = Array.from(new Set(userIds));
     const users = await tx
       .select({ id: user.id })
       .from(user)
-      .where(and(eq(user.role, role), inArray(user.id, uniqueUserIds)));
+      .where(and(eq(user.role, role), inArray(user.id, userIds)));
 
-    if (users.length !== uniqueUserIds.length) {
+    if (users.length !== userIds.length) {
       throw new NeuronError(
         `All assigned ${role}s must have the ${role} role.`,
         NeuronErrorCodes.BAD_REQUEST,
       );
-    }
-  }
-
-  private buildRRuleFromScheduleRule(rule: ScheduleRule): RRuleTemporal {
-    return buildRRuleFromScheduleRule(rule);
-  }
-
-  private buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
-    const rule = new RRuleTemporal({ rruleString });
-    const options = rule.options();
-
-    // Build base schedule rule
-    const baseScheduleRule = {
-      tzid: NEURON_TIMEZONE,
-      localStartTime: new Temporal.PlainTime(
-        options.byHour?.[0] ?? 0,
-        options.byMinute?.[0] ?? 0,
-        options.bySecond?.[0] ?? 0,
-      ).toString(),
-    };
-
-    switch (options.freq) {
-      case "WEEKLY":
-        return {
-          type: "weekly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          interval: options.interval ?? 1,
-          ...baseScheduleRule,
-        };
-      case "MONTHLY":
-        return {
-          type: "monthly",
-          weekday: (options.byDay?.[0] ?? "SU") as Weekday,
-          nth: options.bySetPos?.[0] ?? 1,
-          ...baseScheduleRule,
-        };
-      case "YEARLY":
-        return {
-          type: "single",
-          extraDates:
-            options.rDate?.map((date) => date.toPlainDate().toString()) ?? [],
-          ...baseScheduleRule,
-        };
-      default:
-        throw new NeuronError(
-          "Unable to build ScheduleRule from RRule",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
     }
   }
 }

@@ -17,7 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { FieldGroup, FieldLabel } from "@/components/ui/field";
+import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -60,8 +60,10 @@ export function ClassGeneralSection() {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle>Class Info</CardTitle>
-        <CardDescription>Basic details about the class.</CardDescription>
+        <CardTitle>Details</CardTitle>
+        <CardDescription>
+          What volunteers and instructors see about this class.
+        </CardDescription>
       </CardHeader>
 
       <CardContent>
@@ -74,12 +76,12 @@ export function ClassGeneralSection() {
             required
           />
 
-          <FieldGroup className="sm:flex-row">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <FormSelectField
               control={control}
               name="category"
               label="Category"
-              placeholder="Select Category"
+              placeholder="Choose a category"
               required
             >
               <SelectGroup>
@@ -96,15 +98,18 @@ export function ClassGeneralSection() {
               control={control}
               name="subcategory"
               label="Subcategory"
-              placeholder="Enter Subcategory"
+              placeholder="Optional, e.g. Chair yoga"
             />
-          </FieldGroup>
+          </div>
 
           {isExercise && (
             <FormFieldController control={control} name="levelRange">
               {({ onChange, value, ...field }) => (
-                <>
-                  <FieldLabel className="w-full flex justify-between items-end">
+                <FieldSet>
+                  <FieldLegend
+                    variant="label"
+                    className="w-full flex justify-between items-end"
+                  >
                     <span>
                       Levels <LabelRequiredMarker />
                     </span>
@@ -112,16 +117,18 @@ export function ClassGeneralSection() {
                       Level {value?.[0] ?? 1}{" "}
                       {value?.[0] !== value?.[1] && `- ${value?.[1] ?? 4}`}
                     </span>
-                  </FieldLabel>
+                  </FieldLegend>
 
-                  <div>
+                  <div className="flex flex-col gap-2">
                     <Slider
                       min={1}
                       max={4}
                       step={1}
                       value={value ?? [1, 4]}
                       onValueChange={onChange}
-                      className="my-2"
+                      getAriaLabel={(index) =>
+                        index === 0 ? "Lowest level" : "Highest level"
+                      }
                       {...field}
                     />
 
@@ -135,7 +142,7 @@ export function ClassGeneralSection() {
                   </div>
 
                   <FormError />
-                </>
+                </FieldSet>
               )}
             </FormFieldController>
           )}
@@ -143,29 +150,21 @@ export function ClassGeneralSection() {
           <FormTextareaField
             control={control}
             name="description"
-            label="Description"
-            placeholder="Enter Description"
-            description="Provide a brief overview for users."
+            label="About this class"
+            placeholder="What happens in a session, and who it's for"
           />
 
           <FormFieldController control={control} name="location">
             {({ value, onChange, ...field }) => (
               <FormFieldLayout
                 label="Location"
-                description="Add a meeting link for online classes or an address for in-person classes."
+                description="A meeting link for online classes, or an address for in-person ones."
               >
                 <InputGroup>
-                  <InputGroupAddon
-                    align="inline-start"
-                    className="pl-[0.65rem]!"
-                  >
+                  <InputGroupAddon align="inline-start">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <InputGroupButton
-                          variant="ghost"
-                          size="sm"
-                          className="rounded ring-0!"
-                        >
+                        <InputGroupButton variant="ghost" size="sm">
                           {locationType === LocationType.InPerson ? (
                             <>
                               <MapPin />
@@ -177,7 +176,7 @@ export function ClassGeneralSection() {
                               Online
                             </>
                           )}
-                          <ChevronDown className="size-3" />
+                          <ChevronDown />
                         </InputGroupButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-auto">
@@ -188,16 +187,20 @@ export function ClassGeneralSection() {
                               shouldDirty: true,
                             });
                             if (formState.isSubmitted) {
-                              trigger("location");
+                              void trigger("location");
                             }
                           }}
                         >
-                          <DropdownMenuRadioItem value={LocationType.InPerson}>
+                          <DropdownMenuRadioItem
+                            value={LocationType.InPerson}
+                            closeOnClick
+                          >
                             <MapPin />
                             In-person
                           </DropdownMenuRadioItem>
                           <DropdownMenuRadioItem
                             value={LocationType.MeetingLink}
+                            closeOnClick
                           >
                             <Video />
                             Online

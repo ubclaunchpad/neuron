@@ -1,10 +1,13 @@
 "use client";
 
+import { toast } from "sonner";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
+
 import { FormCheckboxField } from "@/components/form/FormCheckbox";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormLabel } from "@/components/form/FormLayout";
 import { FormSelectField } from "@/components/form/FormSelect";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
+import { formatTime, formatWeekdayDate } from "@/lib/date-format";
 import {
   CoverageRequestCategory,
   CoverageRequestCategoryEnum,
@@ -26,18 +30,6 @@ import { useForm } from "react-hook-form";
 import z from "zod";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { FieldGroup } from "../../ui/field";
-
-const dateOptions: Intl.DateTimeFormatOptions = {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-};
-
-const timeOptions: Intl.DateTimeFormatOptions = {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-};
 
 const RequestCoverageSchema = z.object({
   category: z
@@ -149,13 +141,23 @@ export const RequestCoverageModal = NiceModal.create(
   ({ shift }: { shift: SingleShift }) => {
     const modal = useModal();
 
-    const apiUtils = clientApi.useUtils();
+    const refresh = useRefreshShiftDetails();
     const { mutate: requestCoverage, isPending } =
       clientApi.coverage.requestCoverage.useMutation({
-        onSuccess: (_, variables) => {
-          void apiUtils.shift.list.invalidate();
-          void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
-          modal.hide();
+        onError: (error) => {
+          if (
+            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
+              error.data?.code ?? "",
+            )
+          ) {
+            void refresh();
+            void modal.hide();
+          }
+        },
+        onSuccess: () => {
+          toast.success("Coverage requested");
+          void refresh();
+          void modal.hide();
         },
       });
 
@@ -169,14 +171,19 @@ export const RequestCoverageModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = shift.startAt.toLocaleDateString("en-US", dateOptions);
-    const startTime = shift.startAt.toLocaleTimeString("en-US", timeOptions);
-    const endTime = shift.endAt.toLocaleTimeString("en-US", timeOptions);
+    const day = formatWeekdayDate(shift.startAt);
+    const startTime = formatTime(shift.startAt);
+    const endTime = formatTime(shift.endAt);
 
     return (
       <Dialog
         open={modal.visible}
-        onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+        onOpenChange={(open) => {
+          if (!open && !isPending) void modal.hide();
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) modal.remove();
+        }}
       >
         <DialogContent>
           <DialogHeader>

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatCompressedDateList,
   formatScheduleRecurrence,
+  formatTimeRange,
 } from "@/lib/schedule-fmt";
 
 describe("schedule date formatting", () => {
@@ -20,5 +21,11 @@ describe("schedule date formatting", () => {
         { style: "short" },
       ),
     ).toBe("Sep 21");
+  });
+});
+
+describe("formatTimeRange", () => {
+  it("formats a zero-length range from time strings without throwing", () => {
+    expect(formatTimeRange("09:00", "09:00")).toBe("9:00 AM");
   });
 });

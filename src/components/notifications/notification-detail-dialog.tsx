@@ -2,7 +2,8 @@
 
 import { ExternalLink } from "lucide-react";
 import type { ListNotification } from "@/models/notification";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/date-format";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { timeAgo } from "./utils";
 
 interface NotificationDetailDialogProps {
   notification: ListNotification;
@@ -30,8 +30,8 @@ export function NotificationDetailDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{notification.title}</DialogTitle>
-          <DialogDescription className="text-xs">
-            {timeAgo(new Date(notification.createdAt))}
+          <DialogDescription>
+            {formatRelativeTime(notification.createdAt)}
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground whitespace-pre-wrap">
@@ -41,9 +41,9 @@ export function NotificationDetailDialog({
           <Button
             variant="outline"
             size="sm"
-            startIcon={<ExternalLink />}
             onClick={() => onNavigate(notification.linkUrl!)}
           >
+            <ExternalLink />
             Go to page
           </Button>
         )}

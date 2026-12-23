@@ -1,31 +1,28 @@
 "use client";
 
-import { Button } from "@/components/primitives/button";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-import { ShiftStatus, type SingleShift } from "@/models/shift";
 import NiceModal from "@ebay/nice-modal-react";
-import { X } from "lucide-react";
+import { Ban, SquarePen } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { WithPermission } from "@/components/utils/with-permission";
+import type { SingleShift } from "@/models/shift";
 import { CancelShiftModal } from "./modals/cancel-shift-modal";
 
-export function CancelShiftButton({
-  shift,
-  className,
-}: {
-  shift: SingleShift;
-  className?: string;
-}) {
-  if (shift.status !== ShiftStatus.scheduled) {
-    return null;
-  }
-
+export function CancelShiftButton({ shift }: { shift: SingleShift }) {
+  const editing = shift.canceled;
+  const label = editing ? "Edit cancellation reason" : "Cancel shift";
   return (
-    <Button
-      variant="destructive-outline"
-      startIcon={<X aria-hidden />}
-      onClick={() => NiceModal.show(CancelShiftModal, { shift })}
-    >
-      Cancel
-    </Button>
+    <WithPermission permissions={{ permission: { shifts: ["cancel"] } }}>
+      <SimpleTooltip content={label}>
+        <Button
+          variant={editing ? "ghost-muted" : "ghost-destructive"}
+          size={editing ? "icon-xs" : "icon-sm"}
+          aria-label={label}
+          onClick={() => NiceModal.show(CancelShiftModal, { shift })}
+        >
+          {editing ? <SquarePen aria-hidden /> : <Ban aria-hidden />}
+        </Button>
+      </SimpleTooltip>
+    </WithPermission>
   );
 }

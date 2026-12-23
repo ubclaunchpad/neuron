@@ -2,7 +2,7 @@
 
 import { FormInputField } from "@/components/form/FormInput";
 import { FormSelectField } from "@/components/form/FormSelect";
-import { Button } from "@/components/primitives/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -60,7 +60,7 @@ export const InviteUserDialog = NiceModal.create(() => {
       },
       onSuccess: (_, data) => {
         toast.success(`Invitation sent to ${data.email}.`);
-        modal.hide();
+        void modal.hide();
       },
     });
 
@@ -108,6 +108,7 @@ export const InviteUserDialog = NiceModal.create(() => {
               label="Email Address"
               placeholder="name@example.com"
               type="email"
+              autoComplete="off"
               required
             />
 

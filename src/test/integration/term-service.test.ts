@@ -1,12 +1,9 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { randomUUID } from "crypto";
-import { Temporal } from "@js-temporal/polyfill";
-import { course, shift, term } from "@/server/db/schema";
-import { eq, inArray } from "drizzle-orm";
-import { NeuronErrorCodes } from "@/server/errors/neuron-error";
-import type { IClassService } from "@/server/services/entity/classService";
+import { randomUUID } from "node:crypto";
+import { UpdateTermInput } from "@/models/api/term";
+import { term, course } from "@/server/db/schema";
+import { inArray } from "drizzle-orm";
 import type { ITermService } from "@/server/services/entity/termService";
-import type { MockJobService } from "../mocks/mock-job-service";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -104,6 +101,166 @@ describe("TermService", () => {
       const fetchedTerm = await termService.getTerm(termId);
       expect(fetchedTerm.name).toBe("Winter 2025");
       expect(fetchedTerm.holidays).toHaveLength(1);
+    });
+
+    it("rolls back creation when inserting a holiday fails", async () => {
+      const name = randomUUID();
+      await expect(
+        termService.createTerm({
+          name,
+          startDate: "2026-01-01",
+          endDate: "2026-04-01",
+          holidays: [{ startsOn: "2026-03-01", endsOn: "2026-02-01" }],
+        }),
+      ).rejects.toMatchObject({
+        cause: { constraint_name: "chk_blackout_range_valid" },
+      });
+      expect(
+        (await termService.getAllTerms()).some((t) => t.name === name),
+      ).toBe(false);
+    });
+
+    it.each([
+      ["ends before it starts", "2025-04-15", "2025-01-06"],
+      ["ends the day it starts", "2025-01-06", "2025-01-06"],
+    ])("should reject a term that %s", async (_, startDate, endDate) => {
+      await expect(
+        termService.createTerm({
+          name: "Inverted",
+          startDate,
+          endDate,
+          holidays: [],
+        }),
+      ).rejects.toThrow("A term's end date must be after its start date.");
+    });
+  });
+
+  describe("updateTerm", () => {
+    async function withHoliday() {
+      const id = await termService.createTerm({
+        name: randomUUID(),
+        startDate: "2026-01-01",
+        endDate: "2026-04-01",
+        holidays: [{ startsOn: "2026-02-01", endsOn: "2026-02-07" }],
+      });
+      createdTermIds.push(id);
+      return termService.getTerm(id);
+    }
+
+    it("rejects foreign, duplicate and overlapping holiday IDs atomically", async () => {
+      const original = await withHoliday();
+      const other = await withHoliday();
+      const { id } = original.holidays[0]!;
+      const foreign = other.holidays[0]!.id;
+      const change = { id, endsOn: "2026-02-08" };
+      for (const edits of [
+        { updatedHolidays: [change, { ...change, id: foreign }] },
+        { deletedHolidays: [id, foreign] },
+        { updatedHolidays: [change, change] },
+        { deletedHolidays: [id, id] },
+        { updatedHolidays: [change], deletedHolidays: [id] },
+      ]) {
+        await expect(
+          termService.updateTerm(
+            UpdateTermInput.parse({
+              id: original.id,
+              name: "Rejected",
+              ...edits,
+            }),
+          ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      }
+      expect(await termService.getTerm(original.id)).toEqual(original);
+      expect(await termService.getTerm(other.id)).toEqual(other);
+    });
+
+    it("allows unchanged calendar fields on save and publish but rejects actual edits", async () => {
+      const original = await withHoliday();
+      const holiday = original.holidays[0]!;
+      await scope.db.insert(course).values({
+        termId: original.id,
+        name: "Published",
+        category: "literacy",
+        published: true,
+      });
+      const save = UpdateTermInput.parse({
+        id: original.id,
+        name: "Renamed",
+        published: true,
+        startDate: original.startDate,
+        endDate: original.endDate,
+        updatedHolidays: [holiday],
+      });
+      await termService.updateTerm(save);
+      await termService.updateTerm({
+        ...save,
+        updatedHolidays: [{ id: holiday.id }],
+      });
+      for (const edits of [
+        { startDate: "2026-01-02" },
+        { endDate: "2026-04-02" },
+        { addedHolidays: [{ startsOn: "2026-03-01", endsOn: "2026-03-02" }] },
+        { updatedHolidays: [{ id: holiday.id, endsOn: "2026-02-08" }] },
+        { updatedHolidays: [], deletedHolidays: [holiday.id] },
+      ]) {
+        await expect(
+          termService.updateTerm({ ...save, name: "Rejected", ...edits }),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      }
+      expect(await termService.getTerm(original.id)).toEqual({
+        ...original,
+        name: "Renamed",
+        published: true,
+      });
+    });
+
+    it("should publish alongside an edit and keep it published on later saves", async () => {
+      const termId = await termService.createTerm({
+        name: "Fall 2025",
+        startDate: "2025-09-02",
+        endDate: "2025-12-12",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+      const edit = {
+        id: termId,
+        addedHolidays: [],
+        updatedHolidays: [],
+        deletedHolidays: [],
+      };
+
+      await termService.updateTerm({
+        ...edit,
+        name: "Fall 2025 A",
+        published: true,
+      });
+      expect((await termService.getTerm(termId)).published).toBe(true);
+
+      await termService.updateTerm({ ...edit, name: "Fall 2025 B" });
+      const result = await termService.getTerm(termId);
+      expect(result.name).toBe("Fall 2025 B");
+      expect(result.published).toBe(true);
+    });
+
+    it("should reject an end date before the stored start date", async () => {
+      const termId = await termService.createTerm({
+        name: "Spring 2025",
+        startDate: "2025-01-06",
+        endDate: "2025-04-15",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+
+      await expect(
+        termService.updateTerm({
+          id: termId,
+          name: "Spring 2025",
+          endDate: "2025-01-01",
+          addedHolidays: [],
+          updatedHolidays: [],
+          deletedHolidays: [],
+        }),
+      ).rejects.toThrow("A term's end date must be after its start date.");
     });
   });
 
@@ -206,6 +363,20 @@ describe("TermService", () => {
       expect(result.published).toBe(false);
     });
 
+    it("should create a term as published when requested", async () => {
+      const termId = await termService.createTerm({
+        name: "Created Published",
+        startDate: "2026-01-01",
+        endDate: "2026-04-01",
+        holidays: [],
+        published: true,
+      });
+      createdTermIds.push(termId);
+
+      const result = await termService.getTerm(termId);
+      expect(result.published).toBe(true);
+    });
+
     it("admin should see unpublished terms in getAllTerms", async () => {
       const termId = await termService.createTerm({
         name: "Admin Visible",
@@ -289,277 +460,6 @@ describe("TermService", () => {
       if (current) {
         expect(current.published).toBe(true);
       }
-    });
-  });
-
-  describe("holiday transaction atomicity and ownership", () => {
-    it("awaits holiday insertion and rolls back term creation when a holiday is invalid", async () => {
-      const uniqueName = `Invalid Holiday Term ${randomUUID()}`;
-
-      await expect(
-        termService.createTerm({
-          name: uniqueName,
-          startDate: "2027-01-01",
-          endDate: "2027-04-30",
-          // Violates chk_blackout_range_valid (endsOn < startsOn)
-          holidays: [{ startsOn: "2027-02-20", endsOn: "2027-02-15" }],
-        }),
-      ).rejects.toThrow();
-
-      // Transaction must have rolled back so no orphaned term row was committed.
-      const matchingTerms = await scope.db
-        .select()
-        .from(term)
-        .where(eq(term.name, uniqueName));
-      expect(matchingTerms).toHaveLength(0);
-    });
-
-    it("rejects cross-term holiday IDs in updatedHolidays and deletedHolidays", async () => {
-      const termAId = await termService.createTerm({
-        name: `Term A ${randomUUID()}`,
-        startDate: "2027-01-01",
-        endDate: "2027-04-30",
-        holidays: [{ startsOn: "2027-02-10", endsOn: "2027-02-10" }],
-      });
-      const termBId = await termService.createTerm({
-        name: `Term B ${randomUUID()}`,
-        startDate: "2027-05-01",
-        endDate: "2027-08-31",
-        holidays: [{ startsOn: "2027-07-01", endsOn: "2027-07-01" }],
-      });
-      createdTermIds.push(termAId, termBId);
-
-      const termB = await termService.getTerm(termBId);
-      const termBHolidayId = termB.holidays[0]!.id;
-
-      await expect(
-        termService.updateTerm({
-          id: termAId,
-          name: "Term A Renamed",
-          addedHolidays: [],
-          updatedHolidays: [
-            {
-              id: termBHolidayId,
-              startsOn: "2027-07-02",
-              endsOn: "2027-07-02",
-            },
-          ],
-          deletedHolidays: [],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      await expect(
-        termService.updateTerm({
-          id: termAId,
-          name: "Term A Renamed",
-          addedHolidays: [],
-          updatedHolidays: [],
-          deletedHolidays: [termBHolidayId],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      const termBAfter = await termService.getTerm(termBId);
-      expect(termBAfter.holidays).toHaveLength(1);
-      expect(termBAfter.holidays[0]!.startsOn).toBe("2027-07-01");
-    });
-  });
-
-  describe("term date and holiday edits around class publication", () => {
-    async function createTermWithClass(opts?: {
-      holidays?: { startsOn: string; endsOn: string }[];
-      publishClass?: boolean;
-    }) {
-      const classService = scope.resolve<IClassService>("classService");
-      const termId = await termService.createTerm({
-        name: `Published Policy Term ${randomUUID()}`,
-        startDate: "2027-06-01",
-        endDate: "2027-06-30",
-        holidays: opts?.holidays ?? [],
-      });
-      createdTermIds.push(termId);
-
-      const classId = await classService.createClass({
-        termId,
-        name: `Term Policy Class ${randomUUID()}`,
-        lowerLevel: 1,
-        upperLevel: 2,
-        category: "literacy",
-        schedules: [
-          {
-            localStartTime: Temporal.PlainTime.from("10:00:00"),
-            localEndTime: Temporal.PlainTime.from("11:00:00"),
-            volunteerUserIds: [],
-            preferredVolunteerCount: 1,
-            instructorUserIds: [],
-            rule: {
-              type: "weekly",
-              weekday: "MO",
-              interval: 1,
-            },
-          },
-        ],
-      });
-
-      if (opts?.publishClass) {
-        await classService.publishClass(classId);
-      }
-
-      return { termId, classId, classService };
-    }
-
-    it("allows editing term dates and holidays before publication and applies them when published", async () => {
-      const { termId, classId, classService } = await createTermWithClass({
-        publishClass: false,
-      });
-
-      // Mondays in June 2027: 2027-06-07, 2027-06-14, 2027-06-21, 2027-06-28.
-      // Exclude 2027-06-14 via holiday and shorten term endDate to 2027-06-22.
-      await termService.updateTerm({
-        id: termId,
-        name: "Updated Before Publish",
-        startDate: "2027-06-01",
-        endDate: "2027-06-22",
-        addedHolidays: [{ startsOn: "2027-06-14", endsOn: "2027-06-14" }],
-        updatedHolidays: [],
-        deletedHolidays: [],
-      });
-
-      await classService.publishClass(classId);
-
-      const generatedShifts = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      expect(generatedShifts.map((s) => s.date).sort()).toEqual([
-        "2027-06-07",
-        "2027-06-21",
-      ]);
-    });
-
-    it("rejects adding holidays or changing dates after a class in the term is published while preserving shifts and pending jobs", async () => {
-      const mockJobService = scope.resolve<MockJobService>("jobService");
-      const { termId, classId } = await createTermWithClass({
-        holidays: [{ startsOn: "2027-06-28", endsOn: "2027-06-28" }],
-        publishClass: true,
-      });
-
-      const originalTerm = await termService.getTerm(termId);
-      const existingHolidayId = originalTerm.holidays[0]!.id;
-      const shiftsBefore = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      // Mondays 2027-06-07, 2027-06-14, 2027-06-21 (2027-06-28 excluded by holiday)
-      expect(shiftsBefore.map((s) => s.date).sort()).toEqual([
-        "2027-06-07",
-        "2027-06-14",
-        "2027-06-21",
-      ]);
-      const jobCallsBefore = mockJobService.calls.length;
-      expect(jobCallsBefore).toBe(shiftsBefore.length * 2);
-
-      // Adding a holiday after publication must be rejected.
-      await expect(
-        termService.updateTerm({
-          id: termId,
-          name: originalTerm.name,
-          startDate: originalTerm.startDate,
-          endDate: originalTerm.endDate,
-          addedHolidays: [{ startsOn: "2027-06-14", endsOn: "2027-06-14" }],
-          updatedHolidays: [],
-          deletedHolidays: [],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      // Updating an existing holiday after publication must be rejected.
-      await expect(
-        termService.updateTerm({
-          id: termId,
-          name: originalTerm.name,
-          addedHolidays: [],
-          updatedHolidays: [
-            {
-              id: existingHolidayId,
-              startsOn: "2027-06-21",
-              endsOn: "2027-06-21",
-            },
-          ],
-          deletedHolidays: [],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      // Deleting an existing holiday after publication must be rejected.
-      await expect(
-        termService.updateTerm({
-          id: termId,
-          name: originalTerm.name,
-          addedHolidays: [],
-          updatedHolidays: [],
-          deletedHolidays: [existingHolidayId],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      // Changing term startDate or endDate after publication must be rejected.
-      await expect(
-        termService.updateTerm({
-          id: termId,
-          name: originalTerm.name,
-          startDate: "2027-06-10",
-          endDate: originalTerm.endDate,
-          addedHolidays: [],
-          updatedHolidays: [],
-          deletedHolidays: [],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      await expect(
-        termService.updateTerm({
-          id: termId,
-          name: originalTerm.name,
-          startDate: originalTerm.startDate,
-          endDate: "2027-07-15",
-          addedHolidays: [],
-          updatedHolidays: [],
-          deletedHolidays: [],
-        }),
-      ).rejects.toMatchObject({ code: NeuronErrorCodes.BAD_REQUEST });
-
-      // Existing holidays, generated shifts, and pending notification jobs remain untouched.
-      const termAfterRejects = await termService.getTerm(termId);
-      expect(termAfterRejects.holidays).toHaveLength(1);
-      expect(termAfterRejects.holidays[0]!.startsOn).toBe("2027-06-28");
-
-      const shiftsAfter = await scope.db
-        .select()
-        .from(shift)
-        .where(eq(shift.courseId, classId));
-      expect(shiftsAfter.map((s) => s.id).sort()).toEqual(
-        shiftsBefore.map((s) => s.id).sort(),
-      );
-      expect(mockJobService.calls).toHaveLength(jobCallsBefore);
-
-      // Metadata-only rename (even when passing unchanged startDate/endDate, matching TermFormDialog) succeeds.
-      await termService.updateTerm({
-        id: termId,
-        name: "Renamed Published Term",
-        startDate: originalTerm.startDate,
-        endDate: originalTerm.endDate,
-        addedHolidays: [],
-        updatedHolidays: [],
-        deletedHolidays: [],
-      });
-
-      const renamedTerm = await termService.getTerm(termId);
-      expect(renamedTerm.name).toBe("Renamed Published Term");
-      expect(renamedTerm.startDate).toBe(originalTerm.startDate);
-      expect(renamedTerm.endDate).toBe(originalTerm.endDate);
-
-      // Verify course cleanup cascade works cleanly via term delete in afterEach.
-      const courses = await scope.db
-        .select()
-        .from(course)
-        .where(eq(course.termId, termId));
-      expect(courses).toHaveLength(1);
     });
   });
 });

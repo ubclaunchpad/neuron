@@ -1,77 +1,82 @@
-import { DeleteClassButton } from "@/components/classes/primitives/delete-class-button";
-import { Button } from "@/components/primitives/button";
-import {
-  ButtonGroup,
-  ButtonGroupSeparator,
-} from "@/components/ui/button-group";
-import ClassIcon from "@public/assets/icons/nav/classes.svg";
-import { PublishClassButton } from "../primitives/publish-class-button";
-import { useClassForm } from "./class-form-provider";
+import { useIsMutating } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
+import { clientApi } from "@/trpc/client";
+import { DisabledPublishButton } from "../primitives/disabled-publish-button";
+import { useFormState, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { WithPermission } from "@/components/utils/with-permission";
+import { DeleteClassButton } from "../primitives/delete-class-button";
+import { useClassForm } from "./class-form-provider";
 
 export function ClassFormActions({
-  isPending,
-  onSaveAndPublish,
+  pending,
+  isSaved,
 }: {
-  isPending: boolean;
-  onSaveAndPublish: () => void;
+  isSaved: boolean;
+  pending: "save" | "publish" | null;
 }) {
   const {
-    form: { formState },
+    form: { control },
     isClassPublished,
-    isEditing,
     editingClassId,
   } = useClassForm();
   const router = useRouter();
-  const isDirty = formState.isDirty;
-  const classLabel = formState.defaultValues?.name ?? "this class";
-
-  const canPublish = !isEditing || !isClassPublished;
-  const showSaveAndPublish = canPublish && isDirty;
-  const showPublishOnlyButton = !showSaveAndPublish;
-
+  const { isDirty, defaultValues, isSubmitting } = useFormState({ control });
+  const hasSchedules = useWatch({
+    control,
+    name: "schedules",
+    compute: (schedules) => schedules.length > 0,
+  });
+  const publishLabel =
+    editingClassId && !isDirty ? "Publish" : "Save & publish";
+  const deleting =
+    useIsMutating({ mutationKey: getMutationKey(clientApi.class.delete) }) > 0;
+  const busy = deleting || isSaved || isSubmitting || pending !== null;
   return (
-    <ButtonGroup className="self-justify-end">
-      <ButtonGroup>
-        {showSaveAndPublish && (
-          <Button
-            type="submit"
-            variant="outline"
-            size="icon-sm"
-            pending={isPending}
-            startIcon={<ClassIcon className="scale-90" />}
-            onClick={onSaveAndPublish}
-            tooltip={"Save and publish"}
-          >
-            Save and publish
-          </Button>
-        )}
-        {showPublishOnlyButton && (
-          <PublishClassButton
-            variant="outline"
-            size="icon-sm"
-            pending={isPending}
-            disabled={isClassPublished}
-            tooltip="Publish"
-            classId={editingClassId!}
-          />
-        )}
-        {isEditing && (
+    <div className="self-justify-end ml-auto flex flex-wrap items-center justify-end gap-2">
+      {editingClassId && (
+        <SimpleTooltip content="Delete class">
           <DeleteClassButton
             size="icon-sm"
-            classId={editingClassId!}
-            classLabel={classLabel}
-            tooltip="Delete"
+            classId={editingClassId}
+            classLabel={defaultValues?.name ?? "this class"}
+            disabled={busy}
             onSuccess={() => router.push("/classes")}
+            aria-label="Delete class"
           />
-        )}
-      </ButtonGroup>
-      <ButtonGroupSeparator />
-      <ButtonGroup>
-        <Button type="submit" size="sm" pending={isPending} disabled={!isDirty}>
-          Save
-        </Button>
-      </ButtonGroup>
-    </ButtonGroup>
+        </SimpleTooltip>
+      )}
+      <Button
+        type="submit"
+        size="sm"
+        variant={isClassPublished ? "default" : "outline"}
+        pending={pending === "save"}
+        disabled={busy || !isDirty}
+      >
+        {isClassPublished ? "Save" : "Save draft"}
+      </Button>
+      {!isClassPublished && (
+        <WithPermission permissions={{ permission: { classes: ["create"] } }}>
+          {hasSchedules ? (
+            <Button
+              type="submit"
+              name="intent"
+              value="publish"
+              size="sm"
+              pending={pending === "publish"}
+              disabled={busy}
+            >
+              {publishLabel}
+            </Button>
+          ) : (
+            <DisabledPublishButton size="sm">
+              {publishLabel}
+            </DisabledPublishButton>
+          )}
+        </WithPermission>
+      )}
+    </div>
   );
 }

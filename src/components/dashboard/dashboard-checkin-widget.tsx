@@ -1,23 +1,32 @@
 "use client";
 
+import { formatDateTime, formatTimeRange } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clientApi } from "@/trpc/client";
+import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
+import {
+  attendanceMessage,
+  shiftTiming,
+} from "@/components/schedule/detail-status";
+import { WithPermission } from "@/components/utils/with-permission";
+import { Button } from "@/components/ui/button";
+import { ListErrorState } from "@/components/ui/list-state";
+import Link from "next/link";
+import { isDashboardCheckInShift } from "./check-in-status";
+import { CHECK_IN } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { AttendanceStatus } from "@/models/interfaces";
-import { differenceInSeconds, format, subMinutes } from "date-fns";
-import { startOfMonth, endOfMonth } from "date-fns";
-import { ChevronRight, Clock } from "lucide-react";
+import { Check, CheckCircle2Icon, Clock, LoaderCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 
-function toDate(value: Date | string) {
-  return value instanceof Date ? value : new Date(value);
-}
-
-function useCountdownToDate(target: Date) {
+function useCountdownToInstant(target: Temporal.Instant) {
   const now = useCurrentTime();
-  const totalSeconds = Math.max(0, differenceInSeconds(target, now));
+  const totalSeconds = Math.max(
+    0,
+    Math.floor(now.until(target).total({ unit: "seconds" })),
+  );
   const days = Math.floor(totalSeconds / (60 * 60 * 24));
   const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / (60 * 60));
   const minutes = Math.floor((totalSeconds % (60 * 60)) / 60);
@@ -27,7 +36,7 @@ function useCountdownToDate(target: Date) {
 function CountdownUnit({ value, label }: { value: number; label: string }) {
   return (
     <span className="inline-flex items-baseline gap-1">
-      <span className="font-display text-5xl font-light tabular-nums leading-none">
+      <span className="font-display text-4xl sm:text-5xl font-light tabular-nums leading-none">
         {value}
       </span>
       <span className="text-sm text-muted-foreground">{label}</span>
@@ -36,71 +45,145 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 }
 
 function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const apiUtils = clientApi.useUtils();
-  const { mutate: checkIn, isPending } = clientApi.shift.checkIn.useMutation({
-    onSuccess: (_, variables) => {
-      void apiUtils.shift.list.invalidate();
-      void apiUtils.shift.byId.invalidate({ shiftId: variables.shiftId });
-    },
-  });
-
-  const startAt = toDate(shift.startAt);
-  const endAt = toDate(shift.endAt);
-  const hasCheckedIn =
-    shift.attendance?.status === AttendanceStatus.present ||
-    shift.attendance?.status === AttendanceStatus.late;
-
-  if (hasCheckedIn) {
-    return (
-      <div className="h-full min-h-40 bg-success/10 rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
-        <div className="size-10 rounded-full bg-success/20 flex items-center justify-center">
-          <Clock className="size-5 text-success" />
-        </div>
-        <p className="font-semibold text-success">Checked In!</p>
-        <p className="text-xs text-muted-foreground truncate max-w-full">
-          {shift.className} • {format(startAt, "h:mm a")}–{format(endAt, "h:mm a")}
-        </p>
-      </div>
-    );
-  }
+  const now = useCurrentTime(10000);
+  const checkIn = useCheckInMutation({ showSuccessToast: false });
+  // Only a confirmed server response can move the tile to its success state.
+  // Keep that response while the related queries refresh.
+  const attendance = shift.attendance ?? checkIn.data;
+  const checkedIn = !!attendance && attendance.status !== "absent";
+  const timing = shiftTiming(shift.startAt, shift.endAt, now);
+  const message = attendanceMessage(
+    shift.startAt,
+    timing,
+    attendance,
+    shift.coverageRequest?.status === "open",
+  );
+  const retry = checkIn.isError && !checkedIn && timing.canCheckIn;
+  const unavailable = checkedIn || checkIn.isPending || !timing.canCheckIn;
+  const title = checkedIn
+    ? (message?.heading ?? "Checked in")
+    : checkIn.isPending
+      ? "Checking in…"
+      : !timing.canCheckIn
+        ? "Check-in closed"
+        : retry
+          ? "Try again"
+          : "Check in";
 
   return (
-    <button
-      className="h-full min-h-40 w-full bg-primary rounded-xl flex items-center justify-between px-6 py-5 text-primary-foreground hover:cursor-pointer hover:bg-primary/90 transition-colors group disabled:opacity-70"
-      onClick={() => checkIn({ shiftId: shift.id })}
-      disabled={isPending}
-    >
-      <div className="text-left">
-        <p className="font-display text-xl leading-tight">Check In</p>
-        <p className="text-sm text-primary-foreground/80 mt-1 truncate max-w-55">
-          {shift.className} • {format(startAt, "h:mm a")}–{format(endAt, "h:mm a")}
-        </p>
+    <div className="flex min-w-0 flex-col gap-2">
+      {/* This custom surface is the entire action. Keep the same focusable
+          element after success rather than replacing the focused button. */}
+      <button
+        type="button"
+        data-slot="dashboard-check-in"
+        data-state={
+          checkedIn ? "checked-in" : checkIn.isPending ? "pending" : "ready"
+        }
+        aria-disabled={unavailable}
+        aria-busy={checkIn.isPending || undefined}
+        aria-label={`${title} · ${shift.className}`}
+        onClick={() => {
+          if (!unavailable) checkIn.mutate({ shiftId: shift.id });
+        }}
+        className={cn(
+          "relative flex min-h-48 w-full min-w-0 flex-col items-start justify-center gap-3 overflow-hidden rounded-xl border p-5 text-left shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:p-6",
+          checkedIn
+            ? "border-success/20 bg-success-surface text-success-foreground"
+            : "border-primary bg-primary text-primary-foreground",
+          !unavailable &&
+            "cursor-pointer transition-colors hover:bg-primary/90 motion-reduce:transition-none",
+          checkIn.isPending && "cursor-wait",
+        )}
+      >
+        <span
+          className={cn(
+            "flex gap-2 font-display text-xl leading-tight font-semibold tracking-tight",
+            checkedIn ? "flex-col items-start text-lg" : "items-center",
+          )}
+        >
+          {checkIn.isPending ? (
+            <LoaderCircle
+              aria-hidden
+              className="size-5 motion-safe:animate-spin"
+            />
+          ) : (
+            <CheckCircle2Icon
+              aria-hidden
+              className={checkedIn ? "size-7" : "size-5"}
+            />
+          )}
+          {title}
+        </span>
+        <span className="flex max-w-full flex-col gap-1 text-sm">
+          <span className="font-medium [overflow-wrap:anywhere]">
+            {shift.className}
+          </span>
+          <span>{formatTimeRange(shift.startAt, shift.endAt)}</span>
+        </span>
+        {!checkedIn && (
+          <span className="text-xs leading-5">
+            <span className="block font-medium">
+              {retry
+                ? "Couldn’t check in. Select to try again."
+                : message?.heading}
+            </span>
+            {message?.detail && <span className="block">{message.detail}</span>}
+          </span>
+        )}
+        {checkedIn && checkIn.isSuccess && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 hidden place-items-center bg-primary text-primary-foreground motion-safe:grid motion-safe:animate-check-in-confirm"
+          >
+            <Check className="size-16 motion-safe:[&_path]:animate-check-in-draw" />
+          </span>
+        )}
+      </button>
+      <span role="status" className="sr-only">
+        {checkedIn
+          ? title
+          : retry
+            ? "Couldn’t check in. Try again."
+            : checkIn.isPending
+              ? "Checking in"
+              : ""}
+      </span>
+      <div className="flex justify-end">
+        <Button
+          variant="link-primary"
+          render={<Link href={`/schedule?shiftId=${shift.id}&view=list`} />}
+        >
+          View shift
+        </Button>
       </div>
-      <ChevronRight className="size-6 shrink-0 opacity-80 group-hover:translate-x-1 transition-transform" />
-    </button>
+    </div>
   );
 }
 
 function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const startAt = toDate(shift.startAt);
-  const checkInOpensAt = subMinutes(startAt, 15);
-  const { days, hours, minutes, now } = useCountdownToDate(checkInOpensAt);
+  const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
+  const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
 
   // Switch to check-in card once window opens
-  if (now >= checkInOpensAt) {
-    return <CheckInActiveCard shift={shift} />;
+  if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) {
+    return (
+      <WithPermission permissions={{ permission: { shifts: ["check-in"] } }}>
+        <CheckInActiveCard key={shift.id} shift={shift} />
+      </WithPermission>
+    );
   }
 
   return (
-    <div className="min-h-40 bg-muted rounded-xl flex flex-col justify-center items-center gap-3 px-6 py-16">
+    <div className="min-h-40 rounded-xl border bg-card flex flex-col justify-center items-center gap-3 p-4 text-center">
       <p className="text-sm font-medium text-muted-foreground">Next check-in</p>
       <div className="flex items-baseline gap-4 flex-wrap">
         <CountdownUnit value={days} label="days" />
         <CountdownUnit value={hours} label="hours" />
         <CountdownUnit value={minutes} label="minutes" />
       </div>
-      <p className="text-xs text-muted-foreground truncate">
-        {shift.className} • {format(startAt, "MMM d, h:mm a")}
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        {shift.className} • {formatDateTime(shift.startAt)}
       </p>
     </div>
   );
@@ -108,8 +191,18 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
 
 export function DashboardCheckInWidget() {
   const now = useCurrentTime();
-  const rangeStart = useMemo(() => startOfMonth(now), [now]);
-  const rangeEnd = useMemo(() => endOfMonth(now), [now]);
+  const { rangeStart, rangeEnd } = useMemo(() => {
+    const tz = Temporal.Now.timeZoneId();
+    const zdt = now.toZonedDateTimeISO(tz);
+    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
+    const endOfMonth = startOfMonth
+      .add({ months: 1 })
+      .subtract({ milliseconds: 1 });
+    return {
+      rangeStart: startOfMonth.toInstant(),
+      rangeEnd: endOfMonth.toInstant(),
+    };
+  }, [now]);
 
   const { shifts, query } = useShiftRange({
     start: rangeStart,
@@ -119,25 +212,26 @@ export function DashboardCheckInWidget() {
 
   // Find the earliest upcoming shift within 12 hours or currently active
   const relevantShift = useMemo(() => {
-    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-    return (shifts as ListShiftWithPersonalStatus[]).find((s) => {
-      if (!("attendance" in s)) return false;
-      const start = toDate(s.startAt);
-      const end = toDate(s.endAt);
-      const msUntilStart = start.getTime() - now.getTime();
-      return end > now && msUntilStart < TWELVE_HOURS_MS;
-    });
+    return (shifts as ListShiftWithPersonalStatus[]).find((s) =>
+      isDashboardCheckInShift(s, now),
+    );
   }, [shifts, now]);
 
   if (query.isLoading) {
-    return <Skeleton className="h-full min-h-35 w-full rounded-xl" />;
+    return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
+  }
+
+  if (query.isError) {
+    return <ListErrorState onRetry={() => void query.refetch()} />;
   }
 
   if (!relevantShift) {
     return (
-      <div className="h-full min-h-40 bg-muted rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
+      <div className="h-full min-h-40 border bg-card rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
         <Clock className="size-7 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">No upcoming shifts today</p>
+        <p className="text-sm text-muted-foreground">
+          No upcoming shifts today
+        </p>
       </div>
     );
   }

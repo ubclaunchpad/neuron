@@ -6,8 +6,9 @@ import { getEmbeddedVolunteer, type Volunteer } from "./volunteer";
 export type CoverageRequest = {
   id: string;
   shift: EmbeddedShift;
-  requestedAt: Date;
+  requestedAt: Temporal.Instant;
   status: CoverageStatus;
+  requesterCheckedIn: boolean;
   category: CoverageRequestCategory;
   details: string;
   comments?: string;
@@ -20,12 +21,14 @@ export function buildCoverageRequest(
   shift: EmbeddedShift,
   requestingVolunteer: Volunteer,
   coveringVolunteer?: Volunteer,
+  requesterCheckedIn = false,
 ): CoverageRequest {
   return {
     id: coverageDB.id,
     shift,
     requestedAt: coverageDB.requestedAt,
     status: coverageDB.status,
+    requesterCheckedIn,
     category: coverageDB.category,
     details: coverageDB.details,
     comments: coverageDB.comments ?? undefined,
@@ -40,6 +43,7 @@ export function getSingleCoverageRequest(r: CoverageRequest) {
     shift: r.shift,
     requestedAt: r.requestedAt,
     status: r.status,
+    requesterCheckedIn: r.requesterCheckedIn,
     category: r.category,
     details: r.details,
     comments: r.comments,
@@ -56,6 +60,7 @@ export function getEmbeddedCoverageRequest(r: CoverageRequest) {
     shift: r.shift,
     requestedAt: r.requestedAt,
     status: r.status,
+    requesterCheckedIn: r.requesterCheckedIn,
     requestingVolunteer: getEmbeddedVolunteer(r.requestingVolunteer),
     coveringVolunteer: r.coveringVolunteer
       ? getEmbeddedVolunteer(r.coveringVolunteer)
@@ -74,6 +79,7 @@ export function getListCoverageRequestBase(r: CoverageRequest) {
     shift: r.shift,
     requestedAt: r.requestedAt,
     status: r.status,
+    requesterCheckedIn: r.requesterCheckedIn,
     requestingVolunteer: getEmbeddedVolunteer(r.requestingVolunteer),
     coveringVolunteer: r.coveringVolunteer
       ? getEmbeddedVolunteer(r.coveringVolunteer)

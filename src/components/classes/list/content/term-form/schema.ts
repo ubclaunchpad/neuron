@@ -1,27 +1,11 @@
 import type { Term } from "@/models/term";
-import { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@/lib/temporal";
 import z from "zod";
 
-const TermHolidaySchema = z
-  .object({
-    id: z.uuid().optional(),
-    from: z.iso.date("Please fill out this field."),
-    to: z.iso.date("Please fill out this field."),
-  })
-  .superRefine((value, ctx): void => {
-    if (value.from && value.to) {
-      const from = Temporal.PlainDate.from(value.from);
-      const to = Temporal.PlainDate.from(value.to);
-      if (Temporal.PlainDate.compare(from, to) > 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["to"],
-          message: "End date must be after start date.",
-        });
-      }
-    }
-  });
-export type TermHolidaySchemaType = z.input<typeof TermHolidaySchema>;
+import { HolidaysSchema } from "../../../holiday-schema";
+export type TermHolidaySchemaType = NonNullable<
+  z.input<typeof HolidaysSchema>
+>[number];
 
 export const TermEditSchema = z
   .object({
@@ -29,7 +13,7 @@ export const TermEditSchema = z
     name: z.string().nonempty("Please fill out this field."),
     startDate: z.iso.date("Please fill out this field."),
     endDate: z.iso.date("Please fill out this field."),
-    holidays: z.array(TermHolidaySchema).default([]),
+    holidays: HolidaysSchema,
   })
   .superRefine((value, ctx): void => {
     if (value.startDate && value.endDate) {
@@ -38,7 +22,7 @@ export const TermEditSchema = z
       if (Temporal.PlainDate.compare(from, to) >= 0) {
         ctx.addIssue({
           code: "custom",
-          path: ["startDate"],
+          path: ["endDate"],
           message: "End date must be after start date.",
         });
       }

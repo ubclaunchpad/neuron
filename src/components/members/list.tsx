@@ -1,6 +1,5 @@
-import { cn } from "@/lib/utils";
 import type { JSX } from "react";
-import { Card } from "../ui/card";
+import { Card, CardContent } from "../ui/card";
 
 export function ListItem({
   leadingContent,
@@ -12,15 +11,20 @@ export function ListItem({
   endContent?: React.ReactNode;
 }) {
   return (
-    <Card
-      size="sm"
-      className="flex flex-row justify-between px-4 gap-2 md:gap-4 items-center"
-    >
-      {leadingContent}
+    <Card size="sm">
+      <CardContent className="@container/member-row">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 @min-[28rem]/member-row:grid-cols-[auto_minmax(0,1fr)_auto]">
+          {leadingContent}
 
-      {mainContent && <div className="flex-1 min-w-0">{mainContent}</div>}
+          {mainContent && <div className="flex-1 min-w-0">{mainContent}</div>}
 
-      {endContent}
+          {endContent && (
+            <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 @min-[28rem]/member-row:col-span-1">
+              {endContent}
+            </div>
+          )}
+        </div>
+      </CardContent>
     </Card>
   );
 }
@@ -33,35 +37,4 @@ export function ListBody<TItem>({
   children: (value: TItem, index: number, array: TItem[]) => JSX.Element;
 }) {
   return <div className="space-y-2">{items.map(children)}</div>;
-}
-
-export function ListEmptyState({ query }: { query: string }) {
-  return (
-    <ListStateWrapper>
-      No results found.
-      {query && (
-        <>
-          {" "}
-          for <span className="font-medium">"{query}"</span>
-        </>
-      )}
-    </ListStateWrapper>
-  );
-}
-
-export function ListLoadingState() {
-  return (
-    <ListStateWrapper className="text-muted-foreground">
-      Loading...
-    </ListStateWrapper>
-  );
-}
-
-export function ListStateWrapper({
-  className,
-  ...rest
-}: React.ComponentProps<"div">) {
-  return (
-    <div className={cn("py-6 text-center text-sm", className)} {...rest} />
-  );
 }

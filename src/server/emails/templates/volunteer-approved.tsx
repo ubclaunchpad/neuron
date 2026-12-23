@@ -19,8 +19,8 @@ export function VolunteerApprovedEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        volunteer account has been approved! You can now log in and start signing
-        up for shifts.
+        volunteer account has been approved! You can now log in and start
+        signing up for shifts.
       </Text>
       <Section className="my-4 text-center">
         <Button

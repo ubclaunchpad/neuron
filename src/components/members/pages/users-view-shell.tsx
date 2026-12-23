@@ -1,17 +1,13 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { cn } from "@/lib/utils";
-import { Role, UserStatus } from "@/models/interfaces";
+import { type Role, type UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
-import React, {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type JSX,
-} from "react";
-import { ListBody, ListEmptyState, ListStateWrapper } from "../list";
+import type React from "react";
+import { createContext, useContext, useMemo, useState, type JSX } from "react";
+import { ListEmptyState, ListStateWrapper } from "@/components/ui/list-state";
+import { ListBody } from "../list";
 import { SearchInput } from "../search-input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { UserCardSkeleton } from "../list-skeleton";
@@ -111,7 +107,7 @@ export function UsersViewShell({
     <UsersViewShellContext.Provider value={value}>
       <div
         className={cn(
-          "w-full h-full min-h-auto grid grid-rows-[auto_1fr] overflow-hidden",
+          "w-full h-full min-h-0 grid grid-rows-[auto_1fr]",
           className,
         )}
         {...props}
@@ -128,7 +124,10 @@ export function ShellHeader({
 }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("flex justify-between gap-2 mb-3", className)}
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-between gap-2 mb-3",
+        className,
+      )}
       {...props}
     />
   );
@@ -144,7 +143,7 @@ export function ShellSearchInput({
     <SearchInput
       query={query}
       onQueryChange={setQuery}
-      className={cn("max-w-80", className)}
+      className={cn("min-w-0 flex-1 basis-48 max-w-80", className)}
       {...props}
     />
   );
@@ -166,22 +165,19 @@ export function UsersList({
   } = useUsersViewShellContext();
 
   return (
-    <ScrollArea onScroll={handleScroll} className="-mx-9 px-9">
-      <div className="pb-10">
-        {!isReloading && <ListBody items={users} children={children} />}
+    <ScrollArea onScroll={handleScroll} className="-mx-(--page-gutter) min-h-0">
+      <div className="px-(--page-gutter) pb-10">
+        {!isReloading && <ListBody items={users}>{children}</ListBody>}
 
         {isLoading && (
           <SkeletonList
             numItems={3}
-            containerClassName="space-y-2"
             itemRenderer={() => <UserCardSkeleton />}
           />
         )}
 
         {showNoMoreResults && (
-          <ListStateWrapper className="text-muted-foreground">
-            No more results
-          </ListStateWrapper>
+          <ListStateWrapper tone="muted">No more results</ListStateWrapper>
         )}
 
         {isEmpty && <ListEmptyState query={query} />}

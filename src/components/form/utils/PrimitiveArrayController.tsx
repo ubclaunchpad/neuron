@@ -2,7 +2,7 @@ import {
   usePrimitiveFieldArray,
   type PrimitiveFieldArrayPath,
 } from "@/hooks/use-primitive-field-array";
-import React from "react";
+import type React from "react";
 import type { Control, FieldPath, FieldValues } from "react-hook-form";
 
 export type PrimitiveFieldArrayApi<

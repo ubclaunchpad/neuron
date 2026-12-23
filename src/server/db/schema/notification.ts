@@ -1,11 +1,11 @@
-import { relations } from "drizzle-orm";
+import { instant } from "../custom-types";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   index,
   pgEnum,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -34,12 +34,12 @@ export const notification = pgTable(
       onDelete: "set null",
     }),
     read: boolean("read").notNull().default(false),
-    readAt: timestamp("read_at", { withTimezone: true }),
+    readAt: instant("read_at"),
     archived: boolean("archived").notNull().default(false),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    archivedAt: instant("archived_at"),
+    createdAt: instant("created_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`),
     idempotencyKey: text("idempotency_key").unique(),
   },
   (table) => [
@@ -51,6 +51,15 @@ export const notification = pgTable(
   ],
 );
 export type NotificationDB = typeof notification.$inferSelect;
+
+export const notificationEvent = pgTable("notification_event", {
+  eventKey: text("event_key").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: instant("processed_at")
+    .notNull()
+    .default(sql`now()`),
+});
+export type NotificationEventDB = typeof notificationEvent.$inferSelect;
 
 export const notificationRelations = relations(notification, ({ one }) => ({
   user: one(user, {
@@ -75,9 +84,10 @@ export const notificationPreference = pgTable(
     type: text("type").notNull(),
     channel: notificationChannel("channel").notNull(),
     enabled: boolean("enabled").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: instant("updated_at")
       .notNull()
-      .defaultNow(),
+      .default(sql`now()`)
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [
     uniqueIndex("uq_notification_pref_user_type_channel").on(
@@ -85,7 +95,6 @@ export const notificationPreference = pgTable(
       table.type,
       table.channel,
     ),
-    index("idx_notification_pref_user").on(table.userId),
   ],
 );
 export type NotificationPreferenceDB =

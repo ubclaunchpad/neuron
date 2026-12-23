@@ -72,7 +72,9 @@ function VirtualizedScrollArea<T>({
   initialScroll,
   ...props
 }: VirtualizedScrollAreaProps<T>) {
+  "use no memo"; // TanStack Virtual exposes mutable methods that must be read on every render.
   const parentRef = React.useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line react-hooks/incompatible-library -- This component opts out of compilation so mutable virtualizer reads stay live.
   const rowVirtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parentRef.current,

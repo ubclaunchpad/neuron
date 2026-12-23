@@ -26,8 +26,11 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import { shiftTiming } from "@/models/check-in";
-import type { ListShift } from "@/models/shift";
-import { isRosterShift } from "../utils";
+import type { ListShift, ListShiftWithRosterStatus } from "@/models/shift";
+
+function isRosterShift(shift: ListShift): shift is ListShiftWithRosterStatus {
+  return "attendance" in shift && Array.isArray(shift.attendance);
+}
 
 const dateOptions = { timeZone: NEURON_TIMEZONE };
 

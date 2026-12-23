@@ -2,7 +2,7 @@ import { Temporal } from "@/lib/temporal";
 import type { CoverageListItem } from "./coverage-page-context";
 
 export function groupCoverageItemsByDay(
-  items: CoverageListItem[],
+  items: readonly CoverageListItem[],
   timeZone = Temporal.Now.timeZoneId(),
 ) {
   const groups = new Map<

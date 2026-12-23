@@ -24,14 +24,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 export function DashboardLayout({
-  title = "Home",
   aside,
   asideAriaLabel,
   asideOpen,
   onAsideOpenChange,
   children,
 }: {
-  title?: string;
   aside?: React.ReactNode;
   asideAriaLabel?: string;
   asideOpen?: boolean;
@@ -44,7 +42,7 @@ export function DashboardLayout({
     <PageLayout open={asideOpen} onOpenChange={onAsideOpenChange}>
       <PageLayoutHeader>
         <PageLayoutHeaderContent>
-          <PageLayoutHeaderTitle>{title}</PageLayoutHeaderTitle>
+          <PageLayoutHeaderTitle>Home</PageLayoutHeaderTitle>
         </PageLayoutHeaderContent>
       </PageLayoutHeader>
 
@@ -101,9 +99,7 @@ export function DashboardCard({
 }) {
   return (
     <Card
-      className={
-        capped ? "flex max-h-full min-h-0 flex-col" : "flex h-full flex-col"
-      }
+      className={cn("flex min-h-0 flex-col", capped ? "max-h-full" : "h-full")}
     >
       <CardHeader className="shrink-0">
         {href ? (
@@ -129,15 +125,8 @@ export function DashboardCard({
           </CardAction>
         )}
       </CardHeader>
-      <CardContent
-        className={
-          capped ? "flex min-h-0 flex-col" : "flex min-h-0 flex-1 flex-col"
-        }
-      >
-        <ScrollArea
-          scrollShadow
-          className={capped ? "min-h-0" : "min-h-0 flex-1"}
-        >
+      <CardContent className={cn("flex min-h-0 flex-col", !capped && "flex-1")}>
+        <ScrollArea scrollShadow className={cn("min-h-0", !capped && "flex-1")}>
           {children}
           {href && viewAllLabel && (
             <div className="mt-3 flex justify-end">

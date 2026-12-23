@@ -45,7 +45,7 @@ export function OpenCoverageCard({
   selectedCoverageId: string | null;
   onSelectCoverage: (coverageId: string) => void;
 }) {
-  const groups = groupCoverageItemsByDay([...items], NEURON_TIMEZONE);
+  const groups = groupCoverageItemsByDay(items, NEURON_TIMEZONE);
   const hasMore = !isLoading && !isError && totalCount > items.length;
 
   return (

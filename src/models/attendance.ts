@@ -27,14 +27,14 @@ const alertPriority: Record<AttendanceAlertStatus, number> = {
   late: 2,
 };
 
-const missingSeverity: Record<
-  Exclude<AttendanceAlertStatus, "late">,
-  number
-> = {
-  overdue: 0,
-  "missed-check-in": 1,
-  "missed-shift": 2,
-};
+const missingOrder = ["overdue", "missed-check-in", "missed-shift"] as const;
+
+function missingStatusForTiming(
+  timing: ReturnType<typeof shiftTiming>,
+): (typeof missingOrder)[number] {
+  if (timing.finished) return "missed-shift";
+  return timing.closed ? "missed-check-in" : "overdue";
+}
 
 /**
  * Whether a volunteer should be included in roster attendance tracking.
@@ -59,12 +59,8 @@ export function resolveLiveAlertStatus(
   timing: ReturnType<typeof shiftTiming>,
 ): AttendanceAlertStatus {
   if (serverStatus === "late") return "late";
-  const clientStatus = timing.finished
-    ? "missed-shift"
-    : timing.closed
-      ? "missed-check-in"
-      : "overdue";
-  return missingSeverity[clientStatus] > missingSeverity[serverStatus]
+  const clientStatus = missingStatusForTiming(timing);
+  return missingOrder.indexOf(clientStatus) > missingOrder.indexOf(serverStatus)
     ? clientStatus
     : serverStatus;
 }
@@ -95,13 +91,7 @@ export function buildAttendanceAlerts(
         startAt: s.startAt,
         endAt: s.endAt,
         volunteer: getEmbeddedVolunteer(volunteer),
-        status: isLate
-          ? "late"
-          : timing.finished
-            ? "missed-shift"
-            : timing.closed
-              ? "missed-check-in"
-              : "overdue",
+        status: isLate ? "late" : missingStatusForTiming(timing),
         checkedInAt: isLate
           ? (volunteer.attendance?.checkedInAt ?? null)
           : null,

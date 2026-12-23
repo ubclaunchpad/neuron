@@ -1,12 +1,6 @@
 import type { Temporal } from "@/lib/temporal";
 import { shiftTiming } from "@/models/check-in";
-import type { ListShift, ListShiftWithRosterStatus } from "@/models/shift";
-
-export function isRosterShift(
-  shift: ListShift,
-): shift is ListShiftWithRosterStatus {
-  return "attendance" in shift && Array.isArray(shift.attendance);
-}
+import type { ListShift } from "@/models/shift";
 
 function shiftPriority(shift: ListShift, now: Temporal.Instant): number {
   if (shift.canceled) return 3;

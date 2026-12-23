@@ -3,7 +3,6 @@
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { usePermission } from "@/hooks/use-permission";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import type { ListCoverageRequestBase } from "@/models/coverage";
 import { clientApi } from "@/trpc/client";
 import { sortTodayShifts } from "../utils";
 
@@ -16,12 +15,10 @@ export function useAdminDashboardData() {
   });
 
   const today = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
+  const todayDate = today.toString();
 
   const shiftsQuery = clientApi.shift.list.useQuery(
-    {
-      date: today.toString(),
-      publishedOnly: true,
-    },
+    { date: todayDate, publishedOnly: true },
     {
       meta: { suppressToast: true },
       refetchInterval: DASHBOARD_POLL_MS,
@@ -31,7 +28,7 @@ export function useAdminDashboardData() {
   const orderedToday = sortTodayShifts(shiftsQuery.data?.shifts ?? [], now);
 
   const attendanceAlertsQuery = clientApi.shift.attendance.alerts.useQuery(
-    { date: today.toString() },
+    { date: todayDate },
     {
       enabled: canViewAllShifts,
       meta: { suppressToast: true },
@@ -58,8 +55,7 @@ export function useAdminDashboardData() {
     },
   );
 
-  const coverageItems: readonly ListCoverageRequestBase[] =
-    coverageQuery.data?.data ?? [];
+  const coverageItems = coverageQuery.data?.data ?? [];
   const coverageTotal = coverageQuery.data?.total ?? coverageItems.length;
 
   return {

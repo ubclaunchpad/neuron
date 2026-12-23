@@ -28,25 +28,19 @@ function PendingVerificationRow({
   isDenying,
   onVerify,
   onDeny,
-  rowRef,
-  verifyButtonRef,
-  denyButtonRef,
 }: {
   user: ListUser;
   isVerifying: boolean;
   isDenying: boolean;
   onVerify: (user: ListUser) => void;
   onDeny: (user: ListUser) => void;
-  rowRef: (el: HTMLLIElement | null) => void;
-  verifyButtonRef: (el: HTMLButtonElement | null) => void;
-  denyButtonRef: (el: HTMLButtonElement | null) => void;
 }) {
   const fullName = `${user.name} ${user.lastName}`;
   const avatarSrc = useImageUrl(user.image);
   const busy = isVerifying || isDenying;
 
   return (
-    <li ref={rowRef} className="@container/applicant">
+    <li data-user-id={user.id} className="@container/applicant">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 @min-[26rem]/applicant:grid-cols-[auto_minmax(0,1fr)_auto]">
         <UserAvatar
           size="md"
@@ -61,7 +55,7 @@ function PendingVerificationRow({
         <WithPermission permissions={{ permission: { users: ["activate"] } }}>
           <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 @min-[26rem]/applicant:col-span-1">
             <Button
-              ref={verifyButtonRef}
+              data-action="verify"
               variant="default"
               size="sm"
               aria-label={`Verify ${fullName}`}
@@ -80,7 +74,7 @@ function PendingVerificationRow({
               confirmVariant="destructive"
             >
               <Button
-                ref={denyButtonRef}
+                data-action="deny"
                 variant="destructive-outline"
                 size="sm"
                 aria-label={`Deny ${fullName}`}
@@ -101,24 +95,31 @@ function PendingVerificationRow({
 
 export function PendingVerificationCard() {
   const headingRef = useRef<HTMLAnchorElement>(null);
-  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
-  const actionRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const listRef = useRef<HTMLUListElement>(null);
 
-  const restoreFocus = (originUserId: string, targetKey: string | null) => {
-    const originRow = rowRefs.current.get(originUserId) ?? null;
-    if (!isFocusInRowOrLost(originRow)) return;
+  const findRow = (userId: string) =>
+    Array.from(listRef.current?.children ?? []).find(
+      (el): el is HTMLLIElement =>
+        el instanceof HTMLLIElement && el.dataset.userId === userId,
+    ) ?? null;
+
+  const restoreFocus = (
+    originUserId: string,
+    targetUserId: string | null,
+    action: PendingAction,
+  ) => {
+    if (!isFocusInRowOrLost(findRow(originUserId))) return;
     requestAnimationFrame(() => {
-      if (!isFocusInRowOrLost(rowRefs.current.get(originUserId) ?? null)) {
-        return;
-      }
-      const targetButton = targetKey
-        ? actionRefs.current.get(targetKey)
-        : undefined;
-      const focusTarget =
-        targetButton && !targetButton.disabled
-          ? targetButton
-          : headingRef.current;
-      focusTarget?.focus();
+      if (!isFocusInRowOrLost(findRow(originUserId))) return;
+      const targetButton = targetUserId
+        ? findRow(targetUserId)?.querySelector<HTMLButtonElement>(
+            `button[data-action="${action}"]`,
+          )
+        : null;
+      (targetButton && !targetButton.disabled
+        ? targetButton
+        : headingRef.current
+      )?.focus();
     });
   };
 
@@ -133,12 +134,8 @@ export function PendingVerificationCard() {
     denyUser,
   } = usePendingVerification({
     onRowRemoved: (removedId, fallbackUserId) =>
-      restoreFocus(
-        removedId,
-        fallbackUserId ? `${fallbackUserId}:verify` : null,
-      ),
-    onActionFailed: (userId, action: PendingAction) =>
-      restoreFocus(userId, `${userId}:${action}`),
+      restoreFocus(removedId, fallbackUserId, "verify"),
+    onActionFailed: (userId, action) => restoreFocus(userId, userId, action),
   });
 
   const hasMore = !isLoading && !isError && totalCount > users.length;
@@ -161,7 +158,7 @@ export function PendingVerificationCard() {
           No accounts are waiting for verification
         </ListEmptyState>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul ref={listRef} className="flex flex-col gap-3">
           {users.map((person) => (
             <PendingVerificationRow
               key={person.id}
@@ -170,20 +167,6 @@ export function PendingVerificationCard() {
               isDenying={pendingActions[person.id] === "deny"}
               onVerify={verifyUser}
               onDeny={denyUser}
-              rowRef={(el) => {
-                if (el) rowRefs.current.set(person.id, el);
-                else rowRefs.current.delete(person.id);
-              }}
-              verifyButtonRef={(el) => {
-                const key = `${person.id}:verify`;
-                if (el) actionRefs.current.set(key, el);
-                else actionRefs.current.delete(key);
-              }}
-              denyButtonRef={(el) => {
-                const key = `${person.id}:deny`;
-                if (el) actionRefs.current.set(key, el);
-                else actionRefs.current.delete(key);
-              }}
             />
           ))}
         </ul>

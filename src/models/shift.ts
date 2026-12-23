@@ -1,6 +1,6 @@
 import { Temporal } from "@/lib/temporal";
 import type { CourseDB, ShiftDB } from "@/server/db/schema";
-import type { AttendanceStatus } from "./interfaces";
+import type { AttendanceStatus, UserStatus } from "./interfaces";
 import { type EmbeddedClass } from "./class";
 import { getEmbeddedUser, type User } from "./user";
 import {
@@ -61,6 +61,7 @@ export type Shift = {
   startAt: Temporal.Instant;
   endAt: Temporal.Instant;
   canceled: boolean;
+  termPublished: boolean;
   status: ShiftStatus;
   cancelledByUser?: User;
   cancelReason?: string;
@@ -114,6 +115,7 @@ function getPersonalCoverage(
 export function buildShift(
   shiftDB: ShiftDB,
   classDB: CourseDB,
+  termPublished: boolean,
   cancelledByUser?: User,
   instructors: User[] = [],
   volunteers: ShiftVolunteer[] = [],
@@ -125,6 +127,7 @@ export function buildShift(
     startAt: shiftDB.startAt,
     endAt: shiftDB.endAt,
     canceled: shiftDB.canceled,
+    termPublished,
     status: getShiftStatus(shiftDB),
     cancelledByUser: cancelledByUser,
     cancelReason: shiftDB.cancelReason ?? undefined,
@@ -203,6 +206,7 @@ function getShiftCore(s: Shift) {
     startAt: s.startAt,
     endAt: s.endAt,
     canceled: s.canceled,
+    termPublished: s.termPublished,
     status: s.status,
   } as const;
 }
@@ -265,7 +269,10 @@ export function getListShiftWithRosterStatus(s: Shift) {
   return {
     ...getListShift(s),
     attendance: s.volunteers.map((volunteer) => ({
-      volunteer: getEmbeddedVolunteer(volunteer),
+      volunteer: {
+        ...getEmbeddedVolunteer(volunteer),
+        status: volunteer.status,
+      },
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
     coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
@@ -301,6 +308,7 @@ export function getSingleShiftWithRosterContext(s: Shift) {
     ...getSingleShiftBase(s),
     volunteers: s.volunteers.map((volunteer) => ({
       ...getSingleShiftVolunteer(volunteer),
+      status: volunteer.status,
       attendance: getAttendanceSummary(volunteer.attendance) ?? null,
     })),
     coverageRequests: s.coverageRequests.map(getRosterCoverageSummary),
@@ -348,7 +356,9 @@ export type ListShiftWithPersonalStatus = ListShift & {
 };
 export type ListShiftWithRosterStatus = ListShift & {
   attendance: {
-    volunteer: ReturnType<typeof getEmbeddedVolunteer>;
+    volunteer: ReturnType<typeof getEmbeddedVolunteer> & {
+      status: UserStatus;
+    };
     attendance: ShiftAttendanceSummary | null;
   }[];
   coverageRequests: ShiftCoverageSummary[];
@@ -362,6 +372,7 @@ export type SingleShiftWithPersonalContext = SingleShift & {
 export type SingleShiftWithRosterContext = SingleShift & {
   volunteers: Array<
     ReturnType<typeof getEmbeddedVolunteer> & {
+      status: UserStatus;
       coveringFor?: ReturnType<typeof getEmbeddedVolunteer>;
       attendance: ShiftAttendanceSummary | null;
     }

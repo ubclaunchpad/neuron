@@ -1,32 +1,10 @@
 import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
+import { isExpectedAttendee } from "@/models/attendance";
+import { CHECK_IN, type shiftTiming } from "@/models/check-in";
+import type { UserStatus } from "@/models/interfaces";
 import type { ShiftAttendanceSummary } from "@/models/shift";
-import { CHECK_IN } from "@/models/check-in";
 
-export function shiftTiming(
-  start: Temporal.Instant,
-  end: Temporal.Instant,
-  now: Temporal.Instant,
-) {
-  const elapsed = now.epochMilliseconds - start.epochMilliseconds;
-  const started = elapsed >= 0;
-  const finished = now.epochMilliseconds >= end.epochMilliseconds;
-  const soon = elapsed >= -60 * 60000 && !started;
-  const late = elapsed > CHECK_IN.lateAfter * 60000;
-  const closed = elapsed > CHECK_IN.close * 60000;
-  const untilOpen = -elapsed - CHECK_IN.early * 60000;
-  return {
-    end,
-    started,
-    finished,
-    soon,
-    late,
-    closed,
-    elapsed,
-    untilOpen,
-    canCheckIn: untilOpen <= 0 && !closed && !finished,
-  };
-}
 export function attendanceMessage(
   start: Temporal.Instant,
   timing: ReturnType<typeof shiftTiming>,
@@ -98,5 +76,117 @@ export function attendanceMessage(
         : "Class starts in " + minutes + " min"
       : when,
     tone: late ? "warning" : "info",
+  } as const;
+}
+
+export type RosterAttendanceVolunteer = {
+  id: string;
+  status: UserStatus;
+  coveringFor?: { id: string } | null;
+  attendance?: ShiftAttendanceSummary | null;
+};
+
+export type RosterAttendanceSummary = {
+  activeCount: number;
+  expectedCount: number;
+  checkedInCount: number;
+  lateCount: number;
+  excusedCount: number;
+  missingCount: number;
+};
+
+export function summarizeRosterAttendance(
+  volunteers: readonly RosterAttendanceVolunteer[],
+): RosterAttendanceSummary {
+  // Server hydration already drops replaced requesters; keep this guard so
+  // callers passing an unpruned volunteer list don't double-count swaps.
+  const replaced = new Set(
+    volunteers
+      .map((v) => v.coveringFor?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  let activeCount = 0;
+  let checkedInCount = 0;
+  let lateCount = 0;
+  let excusedCount = 0;
+  let missingCount = 0;
+
+  for (const volunteer of volunteers) {
+    if (replaced.has(volunteer.id)) continue;
+    if (!isExpectedAttendee(volunteer)) continue;
+
+    const status = volunteer.attendance?.status;
+    activeCount += 1;
+    if (!status || status === "absent") {
+      missingCount += 1;
+    } else if (status === "excused") {
+      excusedCount += 1;
+    } else {
+      checkedInCount += 1;
+      if (status === "late") lateCount += 1;
+    }
+  }
+
+  return {
+    activeCount,
+    expectedCount: checkedInCount + missingCount,
+    checkedInCount,
+    lateCount,
+    excusedCount,
+    missingCount,
+  };
+}
+
+export function formatRosterAttendanceSummary(
+  summary: RosterAttendanceSummary,
+): string {
+  const base = `${summary.checkedInCount} of ${summary.expectedCount} checked in`;
+  if (summary.excusedCount > 0) {
+    return `${base} · ${summary.excusedCount} excused`;
+  }
+  return base;
+}
+
+export function rosterAttendanceMessage(
+  timing: ReturnType<typeof shiftTiming>,
+  volunteers: readonly RosterAttendanceVolunteer[],
+) {
+  if (!timing.started) return null;
+
+  const summary = summarizeRosterAttendance(volunteers);
+  if (summary.activeCount === 0) return null;
+
+  const { missingCount, lateCount } = summary;
+  if (missingCount === 0 && lateCount === 0) return null;
+
+  const detail = formatRosterAttendanceSummary(summary);
+  const pastWindow = timing.finished || timing.closed;
+
+  if (missingCount > 0 && lateCount > 0) {
+    return {
+      heading: pastWindow
+        ? `${missingCount} didn’t check in · ${lateCount} late`
+        : `${missingCount} not checked in · ${lateCount} late`,
+      detail,
+      tone: pastWindow ? "error" : "warning",
+    } as const;
+  }
+
+  if (missingCount > 0) {
+    const noun = missingCount === 1 ? "volunteer" : "volunteers";
+    return {
+      heading: pastWindow
+        ? `${missingCount} ${noun} didn’t check in`
+        : `${missingCount} ${noun} not checked in`,
+      detail,
+      tone: pastWindow ? "error" : timing.late ? "warning" : "info",
+    } as const;
+  }
+
+  const noun = lateCount === 1 ? "volunteer" : "volunteers";
+  return {
+    heading: `${lateCount} ${noun} checked in late`,
+    detail,
+    tone: "warning",
   } as const;
 }

@@ -47,7 +47,9 @@ export const ListCoverageRequestsInput = ListRequest.extend({
   status: CoverageStatusEnum.optional(),
   from: TemporalInstant.optional(),
   to: TemporalInstant.optional(),
+  upcomingOnly: z.boolean().optional(),
   includeUnavailableBeforeStart: z.boolean().optional(),
+  publishedOnly: z.boolean().optional(),
   courseIds: z.array(z.uuid()).optional(),
   sortOrder: SortOrder.default("desc"),
 });

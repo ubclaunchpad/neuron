@@ -30,6 +30,7 @@ import {
   UsersViewShell,
 } from "./users-view-shell";
 import { formatAvailabilityByDay } from "@/utils/availabilityUtils";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import type { RouterOutputs } from "@/trpc/types";
 
@@ -185,15 +186,22 @@ export function ViewVolunteerListItem({
   );
 
   const avatarSrc = useImageUrl(user.image);
+  const refreshShifts = useRefreshShiftDetails();
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        refreshShifts(),
+      ]);
     },
   });
   const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        refreshShifts(),
+      ]);
     },
   });
 

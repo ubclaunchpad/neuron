@@ -4,7 +4,7 @@ import { useCheckInMutation } from "./use-check-in-mutation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { shiftTiming } from "./detail-status";
+import { shiftTiming } from "@/models/check-in";
 import { ShiftStatus, type ListShiftWithPersonalStatus } from "@/models/shift";
 
 import { CheckCircle2Icon, Clock4Icon } from "lucide-react";

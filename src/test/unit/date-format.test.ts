@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatDayHeading,
   formatDuration,
+  formatElapsed,
   formatMonthDay,
   formatMonthYear,
   formatMonthYearRange,
@@ -106,6 +107,17 @@ describe("shared en-CA date formatting helpers", () => {
     expect(formatDuration(start, start.add({ hours: 2 }))).toBe("2 hours");
     expect(formatDuration(start, start.add({ hours: 1, minutes: 30 }))).toBe(
       "1 hr 30 min",
+    );
+  });
+
+  it("formats compact elapsed durations across minute and hour boundaries", () => {
+    const start = Temporal.Instant.from("2026-09-05T10:00:00Z");
+
+    expect(formatElapsed(start, start.subtract({ minutes: 5 }))).toBe("0m");
+    expect(formatElapsed(start, start.add({ minutes: 20 }))).toBe("20m");
+    expect(formatElapsed(start, start.add({ hours: 1 }))).toBe("1h");
+    expect(formatElapsed(start, start.add({ hours: 2, minutes: 15 }))).toBe(
+      "2h 15m",
     );
   });
 

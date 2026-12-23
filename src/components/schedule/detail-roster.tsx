@@ -21,6 +21,8 @@ import {
   AsideFact,
 } from "@/components/aside";
 import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
+import { isExpectedAttendee } from "@/models/attendance";
+import type { UserStatus } from "@/models/interfaces";
 import type { EmbeddedShift, ShiftAttendanceSummary } from "@/models/shift";
 import { useAuth } from "@/providers/client-auth-provider";
 
@@ -129,16 +131,21 @@ export function ShiftClassTitle({
 
 export function ShiftFacts({
   shift,
+  timeZone,
 }: {
   shift: Pick<EmbeddedShift, "startAt" | "endAt"> & {
     class: { location?: string | null; locationType?: string | null };
   };
+  timeZone?: string;
 }) {
+  const options = timeZone ? { timeZone } : undefined;
   return (
     <AsideFacts>
-      <AsideFact label="Date">{formatWeekdayDate(shift.startAt)}</AsideFact>
+      <AsideFact label="Date">
+        {formatWeekdayDate(shift.startAt, options)}
+      </AsideFact>
       <AsideFact label="Time">
-        {formatTimeRange(shift.startAt, shift.endAt)}
+        {formatTimeRange(shift.startAt, shift.endAt, options)}
       </AsideFact>
       <AsideLocationFact
         location={shift.class.location}
@@ -148,6 +155,7 @@ export function ShiftFacts({
   );
 }
 type Volunteer = Person & {
+  status?: UserStatus;
   attendance?: ShiftAttendanceSummary | null;
   coveringFor?: Person;
 };
@@ -217,9 +225,16 @@ export function ShiftRoster({
           {current.length > 0 && (
             <ul className="flex flex-col gap-3">
               {current.map((v) => {
-                const status =
-                  v.attendance?.status ??
-                  (finished && "attendance" in v ? "absent" : null);
+                const expected =
+                  !v.status ||
+                  isExpectedAttendee({
+                    status: v.status,
+                    attendance: v.attendance,
+                  });
+                const status = expected
+                  ? (v.attendance?.status ??
+                    (finished && "attendance" in v ? "absent" : null))
+                  : null;
                 return v.coveringFor ? (
                   <li key={v.id}>
                     <ReplacementRoster

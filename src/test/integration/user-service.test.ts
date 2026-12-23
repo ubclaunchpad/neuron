@@ -134,4 +134,49 @@ describe("UserService", () => {
       await expect(userService.getUsers([])).resolves.toEqual([]);
     });
   });
+
+  describe("pending verification transitions", () => {
+    it("rejects stale verify when requireUnverified is set after rejection, and rejects stale reject after approval", async () => {
+      const rejectedId = randomUUID();
+      const approvedId = randomUUID();
+      await scope.db.insert(user).values([
+        {
+          id: rejectedId,
+          name: "Pending",
+          lastName: "One",
+          email: `pending-1-${randomUUID()}@test.com`,
+          role: "volunteer",
+          status: "unverified",
+          emailVerified: false,
+        },
+        {
+          id: approvedId,
+          name: "Pending",
+          lastName: "Two",
+          email: `pending-2-${randomUUID()}@test.com`,
+          role: "volunteer",
+          status: "unverified",
+          emailVerified: false,
+        },
+      ]);
+      createdUserIds.push(rejectedId, approvedId);
+
+      await userService.rejectVolunteer(rejectedId);
+      await expect(
+        userService.verifyVolunteer(rejectedId, { requireUnverified: true }),
+      ).rejects.toMatchObject({ code: NeuronErrorCodes.CONFLICT });
+
+      // Explicit reactivation without requireUnverified still works from Members.
+      await expect(userService.verifyVolunteer(rejectedId)).resolves.toBe(
+        rejectedId,
+      );
+
+      await userService.verifyVolunteer(approvedId, {
+        requireUnverified: true,
+      });
+      await expect(
+        userService.rejectVolunteer(approvedId),
+      ).rejects.toMatchObject({ code: NeuronErrorCodes.CONFLICT });
+    });
+  });
 });

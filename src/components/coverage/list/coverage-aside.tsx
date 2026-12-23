@@ -45,8 +45,19 @@ import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import { useCoveragePage } from "./coverage-page-context";
 
-export function CoverageAside() {
-  const { selectedCoverageId, orderedIds, openAsideFor } = useCoveragePage();
+export function CoverageAsideById({
+  coverageId,
+  orderedIds = [],
+  onSelectCoverage,
+  refetchInterval,
+  timeZone,
+}: {
+  coverageId: string | null;
+  orderedIds?: string[];
+  onSelectCoverage?: (id: string) => void;
+  refetchInterval?: number;
+  timeZone?: string;
+}) {
   const now = useCurrentTime();
   const { user } = useAuth();
 
@@ -56,10 +67,11 @@ export function CoverageAside() {
     isError,
     refetch,
   } = clientApi.coverage.byId.useQuery(
-    { coverageRequestId: selectedCoverageId ?? "" },
+    { coverageRequestId: coverageId ?? "" },
     {
-      enabled: !!selectedCoverageId,
+      enabled: !!coverageId,
       meta: { suppressToast: true },
+      refetchInterval,
     },
   );
 
@@ -83,6 +95,7 @@ export function CoverageAside() {
   const hasDetails =
     !!request && "details" in request && request.details !== "";
   const hasComments = !!request && "comments" in request && !!request.comments;
+  const showNavigation = !!onSelectCoverage && orderedIds.length > 0;
 
   return (
     <Aside aria-busy={loading || undefined}>
@@ -99,18 +112,20 @@ export function CoverageAside() {
             )
           )}
           <AsideActions>
-            <AsideControlGroup>
-              <AsideNavigation
-                ids={orderedIds}
-                selected={selectedCoverageId ?? ""}
-                onSelect={openAsideFor}
-                itemLabel="request"
-              />
-            </AsideControlGroup>
+            {showNavigation && (
+              <AsideControlGroup>
+                <AsideNavigation
+                  ids={orderedIds}
+                  selected={coverageId ?? ""}
+                  onSelect={onSelectCoverage}
+                  itemLabel="request"
+                />
+              </AsideControlGroup>
+            )}
             <AsideClose />
           </AsideActions>
         </AsideControls>
-        <AsideHeading key={`heading-${selectedCoverageId}`}>
+        <AsideHeading key={`heading-${coverageId}`}>
           {loading ? (
             <AsideSkeletonHeading />
           ) : (
@@ -123,7 +138,7 @@ export function CoverageAside() {
           )}
         </AsideHeading>
         {!failed && request && (
-          <React.Fragment key={selectedCoverageId}>
+          <React.Fragment key={coverageId}>
             {request.shift.canceled && (
               <p
                 role="status"
@@ -136,7 +151,7 @@ export function CoverageAside() {
         )}
         <AsideDivider />
       </AsideHeader>
-      <AsideBody key={selectedCoverageId}>
+      <AsideBody key={coverageId}>
         {failed ? (
           <AsideError
             onRetry={unavailable ? undefined : () => void refetch()}
@@ -174,7 +189,7 @@ export function CoverageAside() {
                 </AsideSectionActions>
               </AsideSectionHeader>
               <AsideSectionContent>
-                <ShiftFacts shift={request.shift} />
+                <ShiftFacts shift={request.shift} timeZone={timeZone} />
               </AsideSectionContent>
             </AsideSection>
             <AsideSection>
@@ -189,6 +204,7 @@ export function CoverageAside() {
                   }}
                   phase={phase}
                   cancelled={request.shift.canceled}
+                  timeZone={timeZone}
                   reason={
                     <WithPermission
                       permissions={{ permission: { shifts: ["view-all"] } }}
@@ -244,5 +260,17 @@ export function CoverageAside() {
         )}
       </AsideBody>
     </Aside>
+  );
+}
+
+export function CoverageAside() {
+  const { selectedCoverageId, orderedIds, openAsideFor } = useCoveragePage();
+
+  return (
+    <CoverageAsideById
+      coverageId={selectedCoverageId}
+      orderedIds={orderedIds}
+      onSelectCoverage={openAsideFor}
+    />
   );
 }

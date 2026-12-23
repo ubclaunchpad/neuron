@@ -54,8 +54,9 @@ import type {
   ShiftCoverageSummary,
   SingleShiftWithPersonalContext,
 } from "@/models/shift";
+import { shiftTiming } from "@/models/check-in";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
-import { attendanceMessage, shiftTiming } from "./detail-status";
+import { attendanceMessage, rosterAttendanceMessage } from "./detail-status";
 import { clientApi } from "@/trpc/client";
 import { WithPermission } from "../utils/with-permission";
 
@@ -94,26 +95,37 @@ function shiftBadge(
   return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
 }
 
-export function ShiftDetailsAside() {
-  const { selectedShiftId, shifts, openAsideFor } = useSchedulePage();
+export function ShiftDetailsAsideById({
+  shiftId,
+  shiftIds = [],
+  onSelectShift,
+  refetchInterval,
+  timeZone,
+}: {
+  shiftId: string | null;
+  shiftIds?: string[];
+  onSelectShift?: (id: string) => void;
+  refetchInterval?: number;
+  timeZone?: string;
+}) {
+  const { user } = useAuth();
+  const canCheckAttendance = usePermission({
+    permission: { shifts: ["check-in"] },
+  });
   const {
     data: shift,
     error,
     isError,
     refetch,
   } = clientApi.shift.byId.useQuery(
-    { shiftId: selectedShiftId ?? "" },
+    { shiftId: shiftId ?? "" },
     {
-      enabled: !!selectedShiftId,
+      enabled: !!shiftId,
       meta: { suppressToast: true },
+      refetchInterval,
     },
   );
-
-  const { user } = useAuth();
   const now = useCurrentTime(10000);
-  const canCheckAttendance = usePermission({
-    permission: { shifts: ["check-in"] },
-  });
   const unavailable = isUnavailable(error?.data?.code);
   const failed = unavailable || (isError && !shift);
   const loading = !shift && !failed;
@@ -128,6 +140,7 @@ export function ShiftDetailsAside() {
     shift && canCheckAttendance && !("coverageRequests" in shift)
       ? shift
       : undefined;
+  const roster = shift && "coverageRequests" in shift ? shift : undefined;
   const assigned = personal?.volunteers.find((v) => v.id === user?.id);
   const requests =
     shift && "coverageRequests" in shift
@@ -167,10 +180,13 @@ export function ShiftDetailsAside() {
             personal?.attendance,
             requested,
           )
-        : null;
+        : roster && timing && shift.termPublished
+          ? rosterAttendanceMessage(timing, roster.volunteers)
+          : null;
   const summaryStyle = summaryStyles[message?.tone ?? "info"];
   const Icon = shift?.canceled ? Ban : summaryStyle.icon;
   const showCheckIn = pendingAttendance && (canCheckIn || (soon && !requested));
+  const showNavigation = !!onSelectShift && shiftIds.length > 0;
   return (
     <Aside aria-busy={loading || undefined}>
       <AsideHeader>
@@ -186,23 +202,29 @@ export function ShiftDetailsAside() {
             )
           )}
           <AsideActions>
-            <AsideControlGroup>
-              {!failed && shift && (
-                <React.Fragment key={selectedShiftId}>
-                  {available && <CancelShiftButton shift={shift} />}
-                </React.Fragment>
-              )}
-              <AsideNavigation
-                itemLabel="shift"
-                ids={shifts.map((s) => s.id)}
-                selected={selectedShiftId ?? ""}
-                onSelect={(id) => openAsideFor(id, { followDate: true })}
-              />
-            </AsideControlGroup>
+            {(available || showNavigation) && (
+              <AsideControlGroup>
+                {!failed && shift && (
+                  <React.Fragment key={shiftId}>
+                    {available && (
+                      <CancelShiftButton shift={shift} timeZone={timeZone} />
+                    )}
+                  </React.Fragment>
+                )}
+                {showNavigation && (
+                  <AsideNavigation
+                    itemLabel="shift"
+                    ids={shiftIds}
+                    selected={shiftId ?? ""}
+                    onSelect={onSelectShift}
+                  />
+                )}
+              </AsideControlGroup>
+            )}
             <AsideClose />
           </AsideActions>
         </AsideControls>
-        <AsideHeading key={`heading-${selectedShiftId}`}>
+        <AsideHeading key={`heading-${shiftId}`}>
           {loading ? (
             <AsideSkeletonHeading />
           ) : (
@@ -215,7 +237,7 @@ export function ShiftDetailsAside() {
           )}
         </AsideHeading>
         {!failed && shift && (
-          <React.Fragment key={selectedShiftId}>
+          <React.Fragment key={shiftId}>
             {message && (
               <section
                 className={cn(
@@ -244,7 +266,9 @@ export function ShiftDetailsAside() {
                     </p>
                   )}
                 </div>
-                {shift.canceled && <CancelShiftButton shift={shift} />}
+                {shift.canceled && (
+                  <CancelShiftButton shift={shift} timeZone={timeZone} />
+                )}
                 {showCheckIn && (
                   <WithPermission
                     permissions={{ permission: { shifts: ["check-in"] } }}
@@ -270,7 +294,7 @@ export function ShiftDetailsAside() {
         )}
         <AsideDivider />
       </AsideHeader>
-      <AsideBody key={selectedShiftId}>
+      <AsideBody key={shiftId}>
         {failed ? (
           <AsideError
             onRetry={unavailable ? undefined : () => void refetch()}
@@ -279,7 +303,7 @@ export function ShiftDetailsAside() {
           <AsideSkeletonBody />
         ) : (
           <>
-            <ShiftFacts shift={shift} />
+            <ShiftFacts shift={shift} timeZone={timeZone} />
             {requests.length > 0 && (
               <AsideSection>
                 <AsideSectionHeader>
@@ -302,6 +326,7 @@ export function ShiftDetailsAside() {
                         request={request}
                         started={started}
                         cancelled={shift.canceled}
+                        timeZone={timeZone}
                       />
                     ))}
                   </div>
@@ -311,7 +336,7 @@ export function ShiftDetailsAside() {
             <ShiftRoster
               instructors={shift.instructors}
               volunteers={shift.volunteers}
-              finished={finished && !shift.canceled}
+              finished={finished && !shift.canceled && shift.termPublished}
               control={
                 canRequest && (
                   <WithPermission
@@ -347,14 +372,28 @@ export function ShiftDetailsAside() {
   );
 }
 
+export function ShiftDetailsAside() {
+  const { selectedShiftId, shifts, openAsideFor } = useSchedulePage();
+
+  return (
+    <ShiftDetailsAsideById
+      shiftId={selectedShiftId}
+      shiftIds={shifts.map((s) => s.id)}
+      onSelectShift={(id) => openAsideFor(id, { followDate: true })}
+    />
+  );
+}
+
 function ShiftRequest({
   request,
   started,
   cancelled,
+  timeZone,
 }: {
   request: ShiftCoverageSummary;
   started: boolean;
   cancelled: boolean;
+  timeZone?: string;
 }) {
   const { user } = useAuth();
   const who = request.requestingVolunteer;
@@ -411,6 +450,7 @@ function ShiftRequest({
         request={request}
         phase={phase}
         cancelled={cancelled}
+        timeZone={timeZone}
         reason={
           category.success && (
             <WithPermission

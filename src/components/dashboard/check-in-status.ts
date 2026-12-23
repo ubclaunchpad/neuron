@@ -1,6 +1,6 @@
 import type { Temporal } from "@/lib/temporal";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { shiftTiming } from "@/components/schedule/detail-status";
+import { shiftTiming } from "@/models/check-in";
 
 export function isDashboardCheckInShift(
   shift: ListShiftWithPersonalStatus,

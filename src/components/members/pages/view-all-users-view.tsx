@@ -16,6 +16,7 @@ import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { Role, UserStatus } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
 import { Plus, Ban, MoreHorizontalIcon, Power } from "lucide-react";
@@ -83,15 +84,24 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
   );
 
   const avatarSrc = useImageUrl(user.image);
+  const refreshShifts = useRefreshShiftDetails();
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        apiUtils.user.list.invalidate(),
+        apiUtils.user.verificationCount.invalidate(),
+        refreshShifts(),
+      ]);
     },
   });
   const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
     onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
+      await Promise.all([
+        apiUtils.user.byId.invalidate({ userId }),
+        refreshShifts(),
+      ]);
     },
   });
 

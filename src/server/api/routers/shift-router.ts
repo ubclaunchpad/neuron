@@ -6,10 +6,12 @@ import {
   CancelShiftInput,
 } from "@/models/api/shift";
 import { authorizedProcedure } from "@/server/api/procedures";
+import { attendanceRouter } from "@/server/api/routers/attendance-router";
 import { createTRPCRouter } from "@/server/api/trpc";
 import { TRPCError } from "@trpc/server";
 
 export const shiftRouter = createTRPCRouter({
+  attendance: attendanceRouter,
   list: authorizedProcedure({ permission: { shifts: ["view"] } })
     .input(GetShiftsInput)
     .query(({ input, ctx }) => {

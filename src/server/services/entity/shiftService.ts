@@ -1,5 +1,6 @@
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatDate } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
@@ -11,6 +12,10 @@ import type {
   ShiftIdInput,
 } from "@/models/api/shift";
 import { AttendanceStatus, type Role } from "@/models/interfaces";
+import {
+  buildAttendanceAlerts,
+  type AttendanceAlert,
+} from "@/models/attendance";
 import {
   buildShift,
   coverageStatusPriority,
@@ -61,6 +66,7 @@ import {
   gte,
   inArray,
   lt,
+  lte,
   or,
   sql,
   type SQL,
@@ -72,6 +78,7 @@ type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
   schedule: ScheduleDB;
+  termPublished: boolean;
 };
 
 type ListShiftView =
@@ -102,6 +109,10 @@ export interface IShiftService {
     nextCursor: string;
     prevCursor: string;
   }>;
+  listAttendanceAlerts(
+    now?: Temporal.Instant,
+    date?: string,
+  ): Promise<AttendanceAlert[]>;
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
@@ -470,6 +481,7 @@ export class ShiftService implements IShiftService {
       return buildShift(
         row.shift,
         row.course,
+        row.termPublished,
         cancelledByUser,
         instructors,
         Array.from(roster.values()),
@@ -499,6 +511,7 @@ export class ShiftService implements IShiftService {
         shift: shift,
         course: course,
         schedule: schedule,
+        termPublished: term.published,
       })
       .from(shift)
       .innerJoin(course, eq(shift.courseId, course.id))
@@ -639,19 +652,25 @@ export class ShiftService implements IShiftService {
     nextCursor: string;
     prevCursor: string;
   }> {
-    const { cursor, userId, courseId, scheduleId } = input;
+    const { cursor, date, publishedOnly, userId, courseId, scheduleId } = input;
     const {
       cursor: normalizedCursor,
       windowStart,
       windowEndExclusive,
       prevCursor,
       nextCursor,
-    } = this.resolveMonthWindow(cursor);
+    } = date
+      ? this.resolveDayWindow(date)
+      : this.resolveMonthWindow(cursor ?? "");
 
     const conditions: (SQL<unknown> | undefined)[] = [
       gte(shift.startAt, windowStart),
       lt(shift.startAt, windowEndExclusive),
     ];
+
+    if (publishedOnly) {
+      conditions.push(eq(term.published, true));
+    }
 
     if (courseId) {
       conditions.push(eq(shift.courseId, courseId));
@@ -708,6 +727,26 @@ export class ShiftService implements IShiftService {
       nextCursor,
       prevCursor,
     };
+  }
+
+  async listAttendanceAlerts(
+    now: Temporal.Instant = Temporal.Now.instant(),
+    date?: string,
+  ): Promise<AttendanceAlert[]> {
+    const targetDate =
+      date ?? now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate().toString();
+    const { windowStart, windowEndExclusive } =
+      this.resolveDayWindow(targetDate);
+
+    const shiftModels = await this.loadShiftModels(
+      eq(term.published, true),
+      eq(shift.canceled, false),
+      gte(shift.startAt, windowStart),
+      lt(shift.startAt, windowEndExclusive),
+      lte(shift.startAt, now),
+    );
+
+    return buildAttendanceAlerts(shiftModels, now);
   }
 
   async getShiftById(
@@ -1008,6 +1047,36 @@ export class ShiftService implements IShiftService {
         "You cannot request coverage for a shift you took.",
         NeuronErrorCodes.BAD_REQUEST,
       );
+  }
+
+  private resolveDayWindow(date: string): {
+    cursor: string;
+    windowStart: Temporal.Instant;
+    windowEndExclusive: Temporal.Instant;
+    prevCursor: string;
+    nextCursor: string;
+  } {
+    let day: Temporal.PlainDate;
+    try {
+      day = Temporal.PlainDate.from(date);
+    } catch {
+      throw new NeuronError(
+        "Date must be in YYYY-MM-DD format",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    const dayStart = day.toZonedDateTime(NEURON_TIMEZONE);
+    const nextDay = day.add({ days: 1 });
+    const prevDay = day.subtract({ days: 1 });
+
+    return {
+      cursor: day.toString(),
+      windowStart: dayStart.toInstant(),
+      windowEndExclusive: nextDay.toZonedDateTime(NEURON_TIMEZONE).toInstant(),
+      prevCursor: prevDay.toString(),
+      nextCursor: nextDay.toString(),
+    };
   }
 
   private resolveMonthWindow(cursor: string): {

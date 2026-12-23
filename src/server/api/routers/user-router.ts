@@ -5,6 +5,7 @@ import {
   UpdateInstructorInput,
 } from "@/models/api/instructor";
 import {
+  ActivateUserInput,
   CreateUserInput,
   ListUsersInput,
   UserIdInput,
@@ -48,9 +49,11 @@ export const userRouter = createTRPCRouter({
       return await ctx.userService.getInstructor(input.instructorId);
     }),
   activate: authorizedProcedure({ permission: { users: ["activate"] } })
-    .input(UserIdInput)
+    .input(ActivateUserInput)
     .mutation(async ({ input, ctx }) => {
-      const id = await ctx.userService.verifyVolunteer(input.userId);
+      const id = await ctx.userService.verifyVolunteer(input.userId, {
+        requireUnverified: input.requireUnverified,
+      });
       return { userId: id };
     }),
   deactivate: authorizedProcedure({ permission: { users: ["deactivate"] } })

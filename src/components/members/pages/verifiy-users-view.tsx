@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
@@ -49,19 +50,31 @@ export function VerifyUsersView({ className }: { className?: string }) {
 
 export function VerifyUserListItem({ user }: { user: ListUser }) {
   const apiUtils = clientApi.useUtils();
+  const refreshShifts = useRefreshShiftDetails();
+
+  const invalidateAfterDecision = (userId: string) => {
+    void refreshShifts();
+    return Promise.all([
+      apiUtils.user.byId.invalidate({ userId }),
+      apiUtils.user.list.invalidate(),
+      apiUtils.user.verificationCount.invalidate(),
+    ]);
+  };
 
   const { mutate: verifyMutation } = clientApi.user.activate.useMutation({
-    onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
-      await apiUtils.user.list.invalidate();
-      await apiUtils.user.verificationCount.invalidate();
+    onSuccess: ({ userId }) => invalidateAfterDecision(userId),
+    onError: (error, { userId }) => {
+      if (error.data?.code === "CONFLICT") {
+        void invalidateAfterDecision(userId);
+      }
     },
   });
   const { mutate: rejectMutation } = clientApi.user.reject.useMutation({
-    onSuccess: async ({ userId }) => {
-      await apiUtils.user.byId.invalidate({ userId });
-      await apiUtils.user.list.invalidate();
-      await apiUtils.user.verificationCount.invalidate();
+    onSuccess: ({ userId }) => invalidateAfterDecision(userId),
+    onError: (error, { userId }) => {
+      if (error.data?.code === "CONFLICT") {
+        void invalidateAfterDecision(userId);
+      }
     },
   });
 
@@ -85,7 +98,12 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
           <Button
             variant="default"
             size="sm"
-            onClick={() => verifyMutation({ userId: user.id })}
+            onClick={() =>
+              verifyMutation({
+                userId: user.id,
+                requireUnverified: user.status === UserStatus.unverified,
+              })
+            }
           >
             <Check />
             <span>Verify</span>

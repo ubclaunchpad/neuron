@@ -10,6 +10,7 @@ const shift: ListShiftWithPersonalStatus = {
   startAt,
   endAt: startAt.add({ hours: 1 }),
   canceled: false,
+  termPublished: true,
   status: "scheduled",
   className: "Chair Fit",
   classDescription: null,

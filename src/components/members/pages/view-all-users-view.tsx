@@ -90,6 +90,8 @@ export function ViewUserListItem({ user: initialUser }: { user: ListUser }) {
     onSuccess: async ({ userId }) => {
       await Promise.all([
         apiUtils.user.byId.invalidate({ userId }),
+        apiUtils.user.list.invalidate(),
+        apiUtils.user.verificationCount.invalidate(),
         refreshShifts(),
       ]);
     },

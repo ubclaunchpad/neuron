@@ -52,13 +52,14 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
   const apiUtils = clientApi.useUtils();
   const refreshShifts = useRefreshShiftDetails();
 
-  const invalidateAfterDecision = (userId: string) =>
-    Promise.all([
+  const invalidateAfterDecision = (userId: string) => {
+    void refreshShifts();
+    return Promise.all([
       apiUtils.user.byId.invalidate({ userId }),
       apiUtils.user.list.invalidate(),
       apiUtils.user.verificationCount.invalidate(),
-      refreshShifts(),
     ]);
+  };
 
   const { mutate: verifyMutation } = clientApi.user.activate.useMutation({
     onSuccess: ({ userId }) => invalidateAfterDecision(userId),

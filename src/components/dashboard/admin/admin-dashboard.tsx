@@ -102,7 +102,9 @@ export function AdminDashboard() {
                 items={attendanceAlerts}
                 now={now}
                 isLoading={attendanceAlertsQuery.isPending}
-                isError={attendanceAlertsQuery.isError}
+                isError={
+                  attendanceAlertsQuery.isError && !attendanceAlertsQuery.data
+                }
                 onRetry={() => void attendanceAlertsQuery.refetch()}
                 selectedAlertKey={
                   selected?.kind === "shift" && selected.source === "missing"
@@ -127,7 +129,7 @@ export function AdminDashboard() {
               today={today}
               now={now}
               isLoading={shiftsQuery.isPending}
-              isError={shiftsQuery.isError}
+              isError={shiftsQuery.isError && !shiftsQuery.data}
               onRetry={() => void shiftsQuery.refetch()}
               selectedShiftId={
                 selected?.kind === "shift" && selected.source === "today"
@@ -154,7 +156,7 @@ export function AdminDashboard() {
               today={today}
               now={now}
               isLoading={coverageQuery.isPending}
-              isError={coverageQuery.isError}
+              isError={coverageQuery.isError && !coverageQuery.data}
               onRetry={() => void coverageQuery.refetch()}
               selectedCoverageId={
                 selected?.kind === "coverage" ? selected.id : null

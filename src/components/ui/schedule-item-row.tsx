@@ -206,6 +206,9 @@ function ScheduleItemRowDescription({
   );
 }
 
+// Sits above the clickable row overlay (z-10) with pointer-events-none so
+// decorative badges/icons pass clicks through; only links and buttons capture
+// pointer events. Extend this selector if other interactive roles are added.
 function ScheduleItemRowActions({
   className,
   ...props

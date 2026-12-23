@@ -35,13 +35,14 @@ export function usePendingVerification({
   const users = verificationQuery.data?.data ?? [];
   const totalCount = verificationQuery.data?.total ?? users.length;
 
-  const invalidateAll = (userId: string) =>
-    Promise.all([
+  const invalidateAll = (userId: string) => {
+    void refreshShifts();
+    return Promise.all([
       apiUtils.user.byId.invalidate({ userId }),
       apiUtils.user.list.invalidate(),
       apiUtils.user.verificationCount.invalidate(),
-      refreshShifts(),
     ]);
+  };
 
   const findFallbackId = (userId: string) => {
     const idx = users.findIndex((u) => u.id === userId);
@@ -115,7 +116,7 @@ export function usePendingVerification({
     users,
     totalCount,
     isLoading: verificationQuery.isPending,
-    isError: verificationQuery.isError,
+    isError: verificationQuery.isError && !verificationQuery.data,
     refetch: () => void verificationQuery.refetch(),
     pendingActions,
     verifyUser: (target: ListUser) => runAction("verify", target),

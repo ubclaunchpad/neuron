@@ -88,7 +88,7 @@ export function MissingCheckInsCard({
                   : "Late"
                 : status === "missed-shift"
                   ? `Ended ${formatElapsed(endAt, now)} ago`
-                  : `${formatElapsed(startAt, now)} ago`;
+                  : `Started ${formatElapsed(startAt, now)} ago`;
 
             return (
               <ScheduleItemRow

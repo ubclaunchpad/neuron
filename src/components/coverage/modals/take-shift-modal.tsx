@@ -110,12 +110,16 @@ export const TakeShiftModal = NiceModal.create(
           <AlertDialogHeader>
             <AlertDialogTitle>Cover this shift?</AlertDialogTitle>
             <AlertDialogDescription>
-              {shift.class.name} · {formatWeekdayDate(shift.startAt)} ·{" "}
+              <span className="block font-medium text-foreground">
+                {shift.class.name}
+              </span>
+              {formatWeekdayDate(shift.startAt)} ·{" "}
               {formatTimeRange(shift.startAt, shift.endAt)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-start gap-3 text-sm">
             <Checkbox
+              className="mt-0.5"
               required
               checked={available}
               onCheckedChange={setAvailable}
@@ -125,6 +129,7 @@ export const TakeShiftModal = NiceModal.create(
           </label>
           <label className="flex items-start gap-3 text-sm">
             <Checkbox
+              className="mt-0.5"
               required
               checked={committed}
               onCheckedChange={setCommitted}
@@ -141,12 +146,12 @@ export const TakeShiftModal = NiceModal.create(
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             {error ? (
-              <Button variant="outline" onClick={() => void refetch()}>
+              <Button size="sm" onClick={() => void refetch()}>
                 Try again
               </Button>
             ) : (
               <Button
-                variant="outline"
+                size="sm"
                 disabled={loading || unavailable || !available || !committed}
                 pending={isPending}
                 onClick={() =>

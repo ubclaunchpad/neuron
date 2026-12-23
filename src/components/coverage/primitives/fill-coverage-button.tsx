@@ -13,9 +13,11 @@ import {
 export function FillCoverageButton({
   item,
   className,
+  tooltipAlign,
 }: {
   item: CoverageToTake;
   className?: string;
+  tooltipAlign?: React.ComponentProps<typeof SimpleTooltip>["align"];
 }) {
   if (
     item.status !== CoverageStatus.open ||
@@ -28,6 +30,7 @@ export function FillCoverageButton({
 
   return (
     <SimpleTooltip
+      align={tooltipAlign}
       content={
         hasConflict ? "Overlaps with another shift on your schedule" : undefined
       }

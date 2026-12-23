@@ -121,7 +121,7 @@ export function CoverageItem({
       <ScheduleItemRowActions className="min-w-24">
         {isOpen && !isMyRequest && (
           <WithPermission permissions={{ permission: { coverage: ["fill"] } }}>
-            <FillCoverageButton item={coverageRequest} />
+            <FillCoverageButton item={coverageRequest} tooltipAlign="end" />
           </WithPermission>
         )}
 

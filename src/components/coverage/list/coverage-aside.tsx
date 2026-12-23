@@ -265,7 +265,10 @@ export function CoverageAsideById({
                       <WithPermission
                         permissions={{ permission: { coverage: ["fill"] } }}
                       >
-                        <FillCoverageButton item={request} />
+                        <FillCoverageButton
+                          item={request}
+                          tooltipAlign="start"
+                        />
                       </WithPermission>
                     )
                   }

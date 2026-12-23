@@ -204,6 +204,7 @@ export function CoverageAsideById({
                   }}
                   phase={phase}
                   cancelled={request.shift.canceled}
+                  timeZone={timeZone}
                   reason={
                     <WithPermission
                       permissions={{ permission: { shifts: ["view-all"] } }}

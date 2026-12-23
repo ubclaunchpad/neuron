@@ -85,8 +85,9 @@ export function usePendingVerification({
     ) =>
       setPendingActions((prev) => {
         if (!(variables.userId in prev)) return prev;
-        const { [variables.userId]: _, ...rest } = prev;
-        return rest;
+        const next = { ...prev };
+        delete next[variables.userId];
+        return next;
       }),
   });
 
@@ -113,7 +114,7 @@ export function usePendingVerification({
   return {
     users,
     totalCount,
-    isLoading: verificationQuery.isLoading,
+    isLoading: verificationQuery.isPending,
     isError: verificationQuery.isError,
     refetch: () => void verificationQuery.refetch(),
     pendingActions,

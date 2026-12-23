@@ -231,9 +231,10 @@ export function ShiftRoster({
                     status: v.status,
                     attendance: v.attendance,
                   });
-                const status =
-                  v.attendance?.status ??
-                  (finished && "attendance" in v && expected ? "absent" : null);
+                const status = expected
+                  ? (v.attendance?.status ??
+                    (finished && "attendance" in v ? "absent" : null))
+                  : null;
                 return v.coveringFor ? (
                   <li key={v.id}>
                     <ReplacementRoster

@@ -51,12 +51,14 @@ export function CoverageTimeline({
   cancelled,
   reason,
   action,
+  timeZone,
 }: {
   request: ShiftCoverageSummary;
   phase: CoveragePhase;
   cancelled?: boolean;
   reason?: ReactNode;
   action?: ReactNode;
+  timeZone?: string;
 }) {
   const { user } = useAuth();
   const { requestingVolunteer: requester, coveredByVolunteer: cover } = request;
@@ -76,7 +78,10 @@ export function CoverageTimeline({
       <CoverageStep
         state="done"
         title={requestedBy + " requested coverage"}
-        detail={formatDateTime(request.requestedAt)}
+        detail={formatDateTime(
+          request.requestedAt,
+          timeZone ? { timeZone } : undefined,
+        )}
       >
         {reason}
       </CoverageStep>

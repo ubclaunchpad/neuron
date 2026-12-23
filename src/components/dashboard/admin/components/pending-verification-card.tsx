@@ -64,6 +64,7 @@ function PendingVerificationRow({
               ref={verifyButtonRef}
               variant="default"
               size="sm"
+              aria-label={`Verify ${fullName}`}
               pending={isVerifying}
               disabled={busy}
               onClick={() => onVerify(user)}
@@ -82,6 +83,7 @@ function PendingVerificationRow({
                 ref={denyButtonRef}
                 variant="destructive-outline"
                 size="sm"
+                aria-label={`Deny ${fullName}`}
                 pending={isDenying}
                 disabled={busy}
                 onClick={() => onDeny(user)}

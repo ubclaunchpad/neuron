@@ -106,7 +106,7 @@ function CancelShiftForm({
 }
 
 export const CancelShiftModal = NiceModal.create(
-  ({ shift }: { shift: SingleShift }) => {
+  ({ shift, timeZone }: { shift: SingleShift; timeZone?: string }) => {
     const modal = useModal();
 
     const refresh = useRefreshShiftDetails();
@@ -129,9 +129,10 @@ export const CancelShiftModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = formatWeekdayDate(shift.startAt);
-    const startTime = formatTime(shift.startAt);
-    const endTime = formatTime(shift.endAt);
+    const dateOptions = timeZone ? { timeZone } : undefined;
+    const day = formatWeekdayDate(shift.startAt, dateOptions);
+    const startTime = formatTime(shift.startAt, dateOptions);
+    const endTime = formatTime(shift.endAt, dateOptions);
 
     return (
       <Dialog

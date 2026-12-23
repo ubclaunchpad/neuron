@@ -81,7 +81,7 @@ export function OpenCoverageCard({
                 key={item.id}
                 selected={selectedCoverageId === item.id}
                 onOpen={() => onSelectCoverage(item.id)}
-                openLabel={`Open coverage request for ${item.shift.class.name}`}
+                openLabel={`Open coverage request by ${requester} for ${item.shift.class.name}`}
               >
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={item.shift.class.name} />

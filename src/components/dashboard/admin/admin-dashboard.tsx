@@ -101,7 +101,7 @@ export function AdminDashboard() {
               <MissingCheckInsCard
                 items={attendanceAlerts}
                 now={now}
-                isLoading={attendanceAlertsQuery.isLoading}
+                isLoading={attendanceAlertsQuery.isPending}
                 isError={attendanceAlertsQuery.isError}
                 onRetry={() => void attendanceAlertsQuery.refetch()}
                 selectedAlertKey={
@@ -126,7 +126,7 @@ export function AdminDashboard() {
               shifts={orderedToday}
               today={today}
               now={now}
-              isLoading={shiftsQuery.isLoading}
+              isLoading={shiftsQuery.isPending}
               isError={shiftsQuery.isError}
               onRetry={() => void shiftsQuery.refetch()}
               selectedShiftId={
@@ -153,7 +153,7 @@ export function AdminDashboard() {
               totalCount={coverageTotal}
               today={today}
               now={now}
-              isLoading={coverageQuery.isLoading}
+              isLoading={coverageQuery.isPending}
               isError={coverageQuery.isError}
               onRetry={() => void coverageQuery.refetch()}
               selectedCoverageId={

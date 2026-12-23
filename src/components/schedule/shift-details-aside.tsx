@@ -206,7 +206,9 @@ export function ShiftDetailsAsideById({
               <AsideControlGroup>
                 {!failed && shift && (
                   <React.Fragment key={shiftId}>
-                    {available && <CancelShiftButton shift={shift} />}
+                    {available && (
+                      <CancelShiftButton shift={shift} timeZone={timeZone} />
+                    )}
                   </React.Fragment>
                 )}
                 {showNavigation && (
@@ -264,7 +266,9 @@ export function ShiftDetailsAsideById({
                     </p>
                   )}
                 </div>
-                {shift.canceled && <CancelShiftButton shift={shift} />}
+                {shift.canceled && (
+                  <CancelShiftButton shift={shift} timeZone={timeZone} />
+                )}
                 {showCheckIn && (
                   <WithPermission
                     permissions={{ permission: { shifts: ["check-in"] } }}
@@ -322,6 +326,7 @@ export function ShiftDetailsAsideById({
                         request={request}
                         started={started}
                         cancelled={shift.canceled}
+                        timeZone={timeZone}
                       />
                     ))}
                   </div>
@@ -383,10 +388,12 @@ function ShiftRequest({
   request,
   started,
   cancelled,
+  timeZone,
 }: {
   request: ShiftCoverageSummary;
   started: boolean;
   cancelled: boolean;
+  timeZone?: string;
 }) {
   const { user } = useAuth();
   const who = request.requestingVolunteer;
@@ -443,6 +450,7 @@ function ShiftRequest({
         request={request}
         phase={phase}
         cancelled={cancelled}
+        timeZone={timeZone}
         reason={
           category.success && (
             <WithPermission

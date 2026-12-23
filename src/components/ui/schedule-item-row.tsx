@@ -214,7 +214,7 @@ function ScheduleItemRowActions({
     <div
       data-slot="schedule-item-row-actions"
       className={cn(
-        "relative z-10 ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden",
+        "pointer-events-none relative z-10 ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_[role=button]]:pointer-events-auto",
         className,
       )}
       {...props}

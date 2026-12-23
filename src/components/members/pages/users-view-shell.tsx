@@ -8,7 +8,7 @@ import type React from "react";
 import { createContext, useContext, useMemo, useState, type JSX } from "react";
 import { ListEmptyState, ListStateWrapper } from "@/components/ui/list-state";
 import { ListBody } from "../list";
-import { SearchInput } from "../search-input";
+import { SearchInput } from "@/components/ui/search-input";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { UserCardSkeleton } from "../list-skeleton";
 
@@ -134,6 +134,8 @@ export function ShellHeader({
 }
 
 export function ShellSearchInput({
+  placeholder = "Search by name or email...",
+  "aria-label": ariaLabel = "Search members by name or email",
   className,
   ...props
 }: Omit<React.ComponentProps<typeof SearchInput>, "query" | "onQueryChange">) {
@@ -143,6 +145,8 @@ export function ShellSearchInput({
     <SearchInput
       query={query}
       onQueryChange={setQuery}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
       className={cn("min-w-0 flex-1 basis-48 max-w-80", className)}
       {...props}
     />

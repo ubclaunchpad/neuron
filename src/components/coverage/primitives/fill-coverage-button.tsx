@@ -24,27 +24,24 @@ export function FillCoverageButton({
   )
     return null;
 
-  if (item.hasScheduleConflict) {
-    return (
-      <SimpleTooltip content="Overlaps with another shift on your schedule">
-        <span className="inline-flex">
-          <Button variant="outline" className={className} disabled>
-            <Plus aria-hidden />
-            Cover
-          </Button>
-        </span>
-      </SimpleTooltip>
-    );
-  }
+  const hasConflict = Boolean(item.hasScheduleConflict);
 
   return (
-    <Button
-      variant="outline"
-      className={className}
-      onClick={() => void NiceModal.show(TakeShiftModal, { item })}
+    <SimpleTooltip
+      content={
+        hasConflict ? "Overlaps with another shift on your schedule" : undefined
+      }
     >
-      <Plus aria-hidden />
-      Cover
-    </Button>
+      <Button
+        variant="outline"
+        className={className}
+        disabled={hasConflict}
+        focusableWhenDisabled={hasConflict}
+        onClick={() => void NiceModal.show(TakeShiftModal, { item })}
+      >
+        <Plus aria-hidden />
+        Cover
+      </Button>
+    </SimpleTooltip>
   );
 }

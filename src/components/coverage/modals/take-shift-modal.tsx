@@ -52,6 +52,7 @@ export const TakeShiftModal = NiceModal.create(
     const hasConflict = Boolean(request.hasScheduleConflict);
     const unavailable =
       isUnavailable(error?.data?.code) ||
+      hasConflict ||
       coveragePhase(
         request.status,
         now.epochMilliseconds >= shift.startAt.epochMilliseconds,
@@ -87,11 +88,13 @@ export const TakeShiftModal = NiceModal.create(
       toast.info(
         error
           ? getUserFacingErrorMessage(error)
-          : "This shift is no longer available.",
+          : hasConflict
+            ? "This shift overlaps with another shift on your schedule."
+            : "This shift is no longer available.",
       );
       void modal.hide();
       void refresh();
-    }, [unavailable, isPending, modal, refresh, error]);
+    }, [unavailable, isPending, modal, refresh, error, hasConflict]);
 
     return (
       <AlertDialog
@@ -130,11 +133,6 @@ export const TakeShiftModal = NiceModal.create(
             I understand that once I take this shift, I can’t give it back or
             request coverage for it.
           </label>
-          {hasConflict && (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              This shift overlaps with another shift on your schedule.
-            </p>
-          )}
           {error && (
             <p role="alert" className="text-sm">
               Couldn’t refresh this request. Try again before taking the shift.
@@ -149,13 +147,7 @@ export const TakeShiftModal = NiceModal.create(
             ) : (
               <Button
                 variant="outline"
-                disabled={
-                  loading ||
-                  unavailable ||
-                  hasConflict ||
-                  !available ||
-                  !committed
-                }
+                disabled={loading || unavailable || !available || !committed}
                 pending={isPending}
                 onClick={() =>
                   fillCoverageRequest({ coverageRequestId: item.id })

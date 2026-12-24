@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { formatShortDate } from "@/lib/date-format";
 import { createParser, useQueryState } from "nuqs";
 import {
@@ -108,6 +109,10 @@ const filterBarParser = createParser<FilterBarValues>({
 }).withDefault({});
 
 const FilterBarContext = createContext<FilterBarContextValue | null>(null);
+const FilterBarSlotContext = createContext<Record<
+  string,
+  HTMLDivElement
+> | null>(null);
 
 function useFilterBarContext() {
   const ctx = useContext(FilterBarContext);
@@ -186,20 +191,6 @@ function FilterBar({
     });
   }, []);
 
-  const setValue = useCallback(
-    (key: string, value: FilterBarValue | undefined) => {
-      void setValues((prev) => {
-        const current = prev ?? {};
-        if (value === undefined) {
-          const { [key]: _, ...rest } = current;
-          return Object.keys(rest).length > 0 ? rest : null;
-        }
-        return { ...current, [key]: value };
-      });
-    },
-    [setValues],
-  );
-
   const activeValueKeyList = useMemo(
     () =>
       Object.entries(currentValues)
@@ -219,6 +210,36 @@ function FilterBar({
     }
     return order;
   }, [manualChipOrder, activeValueKeyList]);
+
+  const setValue = useCallback(
+    (key: string, value: FilterBarValue | undefined) => {
+      void setValues((prev) => {
+        const current = prev ?? {};
+        const updated: FilterBarValues = { ...current };
+        if (value === undefined) {
+          delete updated[key];
+        } else {
+          updated[key] = value;
+        }
+
+        // Preserve canonical chipOrder in serialized URL keys so reloads keep
+        // chip insertion order even when values are selected out of order.
+        const orderedKeys = [
+          ...chipOrder,
+          ...Object.keys(updated).filter((k) => !chipOrder.includes(k)),
+        ].filter((k) => k in updated);
+
+        if (orderedKeys.length === 0) return null;
+
+        const ordered: FilterBarValues = {};
+        for (const k of orderedKeys) {
+          ordered[k] = updated[k]!;
+        }
+        return ordered;
+      });
+    },
+    [setValues, chipOrder],
+  );
 
   const visibleChips = useMemo(() => new Set(chipOrder), [chipOrder]);
 
@@ -365,11 +386,11 @@ function FilterChipShell({
   className?: string;
   children: React.ReactNode;
 }) {
-  const { chipOrder, hideChip } = useFilterBarContext();
-  const order = chipOrder.indexOf(filterKey);
+  const { hideChip } = useFilterBarContext();
+  const slotNodes = useContext(FilterBarSlotContext);
 
-  return (
-    <ButtonGroup style={{ order }} className={className}>
+  const chip = (
+    <ButtonGroup className={className}>
       {children}
       <Button
         variant="outline"
@@ -381,6 +402,11 @@ function FilterChipShell({
       </Button>
     </ButtonGroup>
   );
+
+  if (!slotNodes) return chip;
+  const slotNode = slotNodes[filterKey];
+  if (!slotNode) return null;
+  return createPortal(chip, slotNode);
 }
 
 function FilterBarTrigger({ className }: { className?: string }) {
@@ -439,6 +465,23 @@ function FilterBarTrigger({ className }: { className?: string }) {
   );
 }
 
+function FilterChipSlot({
+  slotKey,
+  onSlotChange,
+}: {
+  slotKey: string;
+  onSlotChange: (key: string, node: HTMLDivElement | null) => void;
+}) {
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      onSlotChange(slotKey, node);
+    },
+    [slotKey, onSlotChange],
+  );
+
+  return <div ref={ref} className="inline-flex empty:hidden" />;
+}
+
 function FilterBarContent({
   children,
   className,
@@ -446,20 +489,49 @@ function FilterBarContent({
   children: React.ReactNode;
   className?: string;
 }) {
-  const { expanded, visibleChips } = useFilterBarContext();
+  const { expanded, visibleChips, chipOrder } = useFilterBarContext();
   const isVisible = expanded && visibleChips.size > 0;
+  const [slotNodes, setSlotNodes] = useState<Record<string, HTMLDivElement>>(
+    {},
+  );
+
+  const registerSlot = useCallback(
+    (key: string, node: HTMLDivElement | null) => {
+      setSlotNodes((prev) => {
+        if (node) {
+          if (prev[key] === node) return prev;
+          return { ...prev, [key]: node };
+        }
+        if (!(key in prev)) return prev;
+        const { [key]: _, ...rest } = prev;
+        return rest;
+      });
+    },
+    [],
+  );
 
   return (
-    <div
-      data-slot="filter-bar-content"
-      className={cn(
-        "flex items-center gap-2 flex-wrap rounded-lg bg-muted p-1.5",
-        !isVisible && "hidden",
-        className,
-      )}
-    >
-      <div className="flex items-center gap-2 flex-wrap flex-1">{children}</div>
-    </div>
+    <FilterBarSlotContext.Provider value={slotNodes}>
+      <div
+        data-slot="filter-bar-content"
+        className={cn(
+          "flex items-center gap-2 flex-wrap rounded-lg bg-muted p-1.5",
+          !isVisible && "hidden",
+          className,
+        )}
+      >
+        <div className="flex items-center gap-2 flex-wrap flex-1">
+          {chipOrder.map((key) => (
+            <FilterChipSlot
+              key={key}
+              slotKey={key}
+              onSlotChange={registerSlot}
+            />
+          ))}
+          {children}
+        </div>
+      </div>
+    </FilterBarSlotContext.Provider>
   );
 }
 
@@ -758,7 +830,7 @@ function FilterBarDateRange({
 }
 
 function FilterBarAdd({ className }: { className?: string }) {
-  const { registry, visibleChips, chipOrder, showChip } = useFilterBarContext();
+  const { registry, visibleChips, showChip } = useFilterBarContext();
 
   const hiddenFilters = Array.from(registry.entries()).filter(
     ([key]) => !visibleChips.has(key),
@@ -778,7 +850,6 @@ function FilterBarAdd({ className }: { className?: string }) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Add filter"
-                style={{ order: chipOrder.length }}
                 className={cn(
                   "not-data-disabled:hover:bg-emphasis dark:not-data-disabled:hover:bg-emphasis data-popup-open:bg-emphasis",
                   className,
@@ -795,7 +866,7 @@ function FilterBarAdd({ className }: { className?: string }) {
 }
 
 function FilterBarClear({ className }: { className?: string }) {
-  const { clearAll, visibleChips, chipOrder } = useFilterBarContext();
+  const { clearAll, visibleChips } = useFilterBarContext();
 
   if (visibleChips.size === 0) return null;
 
@@ -805,7 +876,6 @@ function FilterBarClear({ className }: { className?: string }) {
         variant="ghost-muted"
         size="sm"
         onClick={clearAll}
-        style={{ order: chipOrder.length + 1 }}
         className={cn(
           "ml-auto not-data-disabled:hover:bg-emphasis dark:not-data-disabled:hover:bg-emphasis",
           className,

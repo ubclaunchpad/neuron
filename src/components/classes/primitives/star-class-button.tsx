@@ -55,6 +55,7 @@ export function StarClassButton({
         await apiUtils.volunteer.getClassPreference.invalidate({
           classId,
         });
+        void apiUtils.coverage.list.invalidate();
       },
     });
 

@@ -1,6 +1,6 @@
 import { AVAILABILITY_SLOTS, DAYS_PER_WEEK, SLOTS_PER_DAY } from "@/constants";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import type { Temporal } from "@/lib/temporal";
+import { Temporal } from "@/lib/temporal";
 
 /**
  * Validates that a bitstring is the correct format for availability
@@ -20,44 +20,63 @@ export function hasAnyAvailability(bitstring: string | undefined): boolean {
   );
 }
 
+const THIRTY_MINUTES_NS = 30n * 60n * 1_000_000_000n;
+// Cap sampling to slightly over one week so even pathological multi-week shifts
+// (including a fall-back DST week) stay bounded while hitting every weekly slot.
+const MAX_AVAILABILITY_SAMPLE_STEPS = AVAILABILITY_SLOTS + 4;
+
+function getWeeklySlotIndex(
+  instant: Temporal.Instant,
+  timeZone: string,
+): number {
+  const local = instant.toZonedDateTimeISO(timeZone);
+  // Temporal dayOfWeek is 1 (Mon) .. 7 (Sun), matching DAY_LABELS (Mon = 0 .. Sun = 6).
+  const day = local.dayOfWeek - 1;
+  const minutes = local.hour * 60 + local.minute;
+  return day * SLOTS_PER_DAY + Math.floor(minutes / 30);
+}
+
 /**
- * Computes the 0-based weekly slot start index (Mon 00:00 = 0 .. Sun 23:30 = 335)
- * and number of 30-minute slots covered by [startAt, endAt) in the given timezone.
+ * Returns the distinct 0-based weekly slot indexes (Mon 00:00 = 0 .. Sun 23:30 = 335)
+ * occupied by [startAt, endAt) in the given timezone.
+ *
+ * Sampling actual instants (every 30 minutes plus the final instant before endAt)
+ * handles week wraparound, unaligned boundaries, and spring-forward / fall-back
+ * daylight-saving transitions accurately.
  */
-export function getShiftAvailabilitySlotRange(
+export function getShiftAvailabilitySlots(
   startAt: Temporal.Instant,
   endAt: Temporal.Instant,
   timeZone: string = NEURON_TIMEZONE,
-): { startSlot: number; slotCount: number } {
-  const localStart = startAt.toZonedDateTimeISO(timeZone);
-  const localEnd = endAt.toZonedDateTimeISO(timeZone);
+): number[] {
+  if (Temporal.Instant.compare(endAt, startAt) <= 0) {
+    return [];
+  }
 
-  // Temporal dayOfWeek is 1 (Mon) .. 7 (Sun), matching DAY_LABELS (Mon = 0 .. Sun = 6).
-  const startDay = localStart.dayOfWeek - 1;
-  const startMinutes = localStart.hour * 60 + localStart.minute;
-  const startSlot = startDay * SLOTS_PER_DAY + Math.floor(startMinutes / 30);
+  const slots = new Set<number>();
+  const endNs = endAt.epochNanoseconds;
+  let currentNs = startAt.epochNanoseconds;
 
-  const endDay = localEnd.dayOfWeek - 1;
-  const endHasSubMinute =
-    localEnd.second > 0 ||
-    localEnd.millisecond > 0 ||
-    localEnd.microsecond > 0 ||
-    localEnd.nanosecond > 0;
-  const endMinutes =
-    localEnd.hour * 60 + localEnd.minute + (endHasSubMinute ? 1 : 0);
-  const endSlotRaw = endDay * SLOTS_PER_DAY + Math.ceil(endMinutes / 30);
+  for (
+    let step = 0;
+    step < MAX_AVAILABILITY_SAMPLE_STEPS && currentNs < endNs;
+    step++
+  ) {
+    slots.add(
+      getWeeklySlotIndex(
+        Temporal.Instant.fromEpochNanoseconds(currentNs),
+        timeZone,
+      ),
+    );
+    currentNs += THIRTY_MINUTES_NS;
+  }
 
-  const rawCount =
-    endSlotRaw > startSlot
-      ? endSlotRaw - startSlot
-      : endSlotRaw < startSlot
-        ? AVAILABILITY_SLOTS - startSlot + endSlotRaw
-        : 1;
+  // Always include the last instant strictly inside [startAt, endAt) so partial
+  // trailing slots and fall-back transitions are captured accurately.
+  const lastInstant = Temporal.Instant.fromEpochNanoseconds(endNs - 1n);
+  slots.add(getWeeklySlotIndex(lastInstant, timeZone));
 
-  return {
-    startSlot,
-    slotCount: Math.min(AVAILABILITY_SLOTS, Math.max(1, rawCount)),
-  };
+  return Array.from(slots);
 }
 
 /**
@@ -73,18 +92,12 @@ export function doesShiftMatchAvailability(
     return false;
   }
 
-  const { startSlot, slotCount } = getShiftAvailabilitySlotRange(
-    startAt,
-    endAt,
-    timeZone,
-  );
-  const doubled = bitstring + bitstring;
-  for (let i = 0; i < slotCount; i++) {
-    if (doubled[startSlot + i] !== "1") {
-      return false;
-    }
+  const slots = getShiftAvailabilitySlots(startAt, endAt, timeZone);
+  if (slots.length === 0) {
+    return false;
   }
-  return true;
+
+  return slots.every((slot) => bitstring[slot] === "1");
 }
 
 function assertValidDayIndex(dayIndex: number): void {

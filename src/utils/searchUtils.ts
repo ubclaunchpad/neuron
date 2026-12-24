@@ -22,7 +22,7 @@ export const buildSimilarityExpression = (
   }
 
   const term = (column: AnyColumn) =>
-    sql<number>`similarity(LOWER(${column}), LOWER(${queryInput}))`;
+    sql<number>`similarity(LOWER(COALESCE(${column}, '')), LOWER(${queryInput}))`;
 
   let expression = term(columns[0]!);
   for (const column of columns.slice(1)) {
@@ -45,7 +45,7 @@ export const buildSearchCondition = (
   }
 
   const term = (column: AnyColumn) =>
-    sql`similarity(LOWER(${column}), LOWER(${queryInput})) > ${minThreshold}`;
+    sql`similarity(LOWER(COALESCE(${column}, '')), LOWER(${queryInput})) > ${minThreshold}`;
 
   let expression = term(columns[0]!);
   for (const column of columns.slice(1)) {

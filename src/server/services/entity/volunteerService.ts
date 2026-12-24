@@ -59,6 +59,7 @@ export class VolunteerService implements IVolunteerService {
 
   private static readonly SEARCH_FIELDS = [
     volunteerUserView.name,
+    volunteerUserView.preferredName,
     volunteerUserView.lastName,
     volunteerUserView.email,
   ];

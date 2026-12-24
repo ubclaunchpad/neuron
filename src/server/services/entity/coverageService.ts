@@ -997,13 +997,15 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      // Lock the covering volunteer row after shift + coverageRequest to serialize
-      // concurrent overlapping cover attempts by the same volunteer without deadlocks.
+      // Lock the covering volunteer row with FOR NO KEY UPDATE after shift +
+      // coverageRequest to serialize concurrent overlapping cover attempts by
+      // the same volunteer without conflicting with FK KEY SHARE locks taken
+      // by class/schedule edits (e.g. volunteer_to_schedule inserts).
       await tx
         .select({ userId: volunteer.userId })
         .from(volunteer)
         .where(eq(volunteer.userId, coveredByVolunteerUserId))
-        .for("update");
+        .for("no key update");
 
       const hasOverlap = await hasVolunteerScheduleConflict(tx, {
         volunteerUserId: coveredByVolunteerUserId,

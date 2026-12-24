@@ -14,7 +14,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
-import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
+import { SLOTS_PER_DAY } from "@/constants";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
@@ -100,6 +100,7 @@ export function volunteerScheduleConflictExists(
                         volunteerUserId,
                       ),
                       eq(conflictCrOut.status, CoverageStatus.resolved),
+                      isNotNull(conflictCrOut.coveredByVolunteerUserId),
                     ),
                   ),
               ),
@@ -156,16 +157,29 @@ export function shiftMatchesAvailabilitySql(
     return sql<boolean>`false`;
   }
 
-  const doubled = availabilityBits + availabilityBits;
-  const localStart = sql`(${shiftStartAt} AT TIME ZONE ${timeZone})`;
-  const localEnd = sql`(${shiftEndAt} AT TIME ZONE ${timeZone})`;
+  // Sample actual instants every 30 minutes across [shiftStartAt, shiftEndAt)
+  // plus the final microsecond before shiftEndAt (capped at ~1 week) so week
+  // wraparound and DST transitions match `doesShiftMatchAvailability`.
+  const sampleLocal = sql`(sample_points.ts AT TIME ZONE ${timeZone})`;
+  const sampleSlot = sql`((EXTRACT(ISODOW FROM ${sampleLocal})::int - 1) * ${SLOTS_PER_DAY} + (EXTRACT(HOUR FROM ${sampleLocal})::int * 60 + EXTRACT(MINUTE FROM ${sampleLocal})::int) / 30)`;
 
-  const startSlot = sql`((EXTRACT(ISODOW FROM ${localStart})::int - 1) * ${SLOTS_PER_DAY} + (EXTRACT(HOUR FROM ${localStart})::int * 60 + EXTRACT(MINUTE FROM ${localStart})::int) / 30)`;
-  const endMinutes = sql`(EXTRACT(HOUR FROM ${localEnd})::int * 60 + EXTRACT(MINUTE FROM ${localEnd})::int + CASE WHEN EXTRACT(SECOND FROM ${localEnd}) > 0 THEN 1 ELSE 0 END)`;
-  const endSlotRaw = sql`((EXTRACT(ISODOW FROM ${localEnd})::int - 1) * ${SLOTS_PER_DAY} + (${endMinutes} + 29) / 30)`;
-  const slotCount = sql`LEAST(${AVAILABILITY_SLOTS}, GREATEST(1, CASE WHEN ${endSlotRaw} > ${startSlot} THEN ${endSlotRaw} - ${startSlot} WHEN ${endSlotRaw} < ${startSlot} THEN (${AVAILABILITY_SLOTS} - ${startSlot}) + ${endSlotRaw} ELSE 1 END))`;
-
-  return sql<boolean>`substring(${doubled}, ${startSlot} + 1, ${slotCount}) = repeat('1', ${slotCount})`;
+  return sql<boolean>`(
+    ${shiftEndAt} > ${shiftStartAt}
+    AND NOT EXISTS (
+      SELECT 1
+      FROM (
+        SELECT ts
+        FROM generate_series(
+          ${shiftStartAt},
+          LEAST(${shiftEndAt} - interval '1 microsecond', ${shiftStartAt} + interval '7 days 2 hours'),
+          interval '30 minutes'
+        ) AS ts
+        UNION ALL
+        SELECT ${shiftEndAt} - interval '1 microsecond'
+      ) AS sample_points
+      WHERE substring(${availabilityBits}, ${sampleSlot} + 1, 1) <> '1'
+    )
+  )`;
 }
 
 // Attendance is authoritative, including a check-in recorded before class starts.

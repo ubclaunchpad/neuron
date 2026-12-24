@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
       POSTGRES_DB: neuron
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -33,7 +33,7 @@ services:
         "${REDIS_PASSWORD}",
       ]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
 
@@ -53,7 +53,7 @@ services:
       - miniodata:/data
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35
     restart: unless-stopped
     environment:
       # The app always authenticates to SMTP, over plaintext locally.
@@ -64,13 +64,15 @@ services:
       - "127.0.0.1:8025:8025" # Inbox
 
   bugsink:
-    image: bugsink/bugsink:latest
+    # Optional: `pnpm dev:up` must not depend on it.
+    profiles: ["bugsink"]
+    image: bugsink/bugsink:2.7
     restart: unless-stopped
     environment:
       SECRET_KEY: ${BUGSINK_SECRET_KEY}
       CREATE_SUPERUSER: admin@example.com:admin
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - bugsinkdata:/data
 

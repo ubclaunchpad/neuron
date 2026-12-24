@@ -13,7 +13,7 @@
     "db:studio": "drizzle-kit studio",
     "dev:email": "docker compose -f docker-compose.email.yaml up --build",
     "dev:up": "docker compose --env-file .env -f docker-compose.dev.yaml up -d --wait",
-    "dev:down": "docker compose -f docker-compose.dev.yaml down",
+    "dev:down": "docker compose -f docker-compose.dev.yaml --profile \"*\" down",
     "dev:redis:clear": "docker compose -f docker-compose.dev.yaml exec redis redis-cli FLUSHALL",
     "dev": "next dev --turbo",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,mdx}\" --cache",

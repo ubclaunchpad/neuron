@@ -33,9 +33,9 @@ services, the first admin, and worktrees; update it when any of them change.
 Every checkout shares one Docker stack and, by default, one database:
 
 - Never run `docker compose down -v` or delete its volumes unless asked.
-- Before starting a branch that adds migrations, give it
-  [its own database](docs/operations/development.md#worktrees). The server
-  migrates on startup.
+- Before starting a branch that changes migrations, background jobs, or emails,
+  give it [its own database](docs/operations/development.md#worktrees). Servers
+  migrate on startup and run any job queued in their database.
 - Stop only servers you started. Other checkouts may be running their own.
 
 ## Ways to hurt yourself

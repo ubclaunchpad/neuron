@@ -21,9 +21,15 @@ pnpm dev
 Open <http://localhost:3000>. The defaults in [.env.example](../../.env.example)
 work as they are and are for local use only.
 
-If you already have a `.env`, compare it with `.env.example` after pulling.
-[src/env.js](../../src/env.js) validates it at startup and names anything
-missing or malformed.
+### Upgrade an older setup
+
+- Compare your `.env` with `.env.example`. [src/env.js](../../src/env.js) names
+  most missing or malformed values at startup, but not a `FILES_BASE_URL`
+  without `http://`, which only breaks images.
+- The containers used to be named after the checkout folder. If yours is not
+  `neuron`, `pnpm dev:up` fails because the old ones still hold the ports. Stop
+  them with `docker compose -p <old-folder> -f docker-compose.dev.yaml down`.
+  Your old data stays in that project's volumes; the new stack starts empty.
 
 ### Create the first admin
 
@@ -37,7 +43,7 @@ the first admin has to be promoted by hand:
    docker compose -f docker-compose.dev.yaml exec -T postgres psql -U postgres neuron <<'SQL'
    WITH admin AS (
      UPDATE "user" SET role = 'admin', status = 'active', email_verified = true
-     WHERE email = 'you@example.com'
+     WHERE email = lower('you@example.com')
      RETURNING id
    )
    DELETE FROM volunteer USING admin WHERE volunteer.user_id = admin.id;
@@ -46,35 +52,45 @@ the first admin has to be promoted by hand:
 
 3. Log in.
 
-`DELETE 1` means it worked; `DELETE 0` means no volunteer has that email. The
-volunteer profile is removed because admins must not have one.
+`DELETE 1` means it worked. `DELETE 0` means no volunteer has that email, or
+they are already an admin. The volunteer profile is removed because admins must
+not have one.
 
-Create other accounts through the app: invite them from Members, or sign up,
-follow the link in the local inbox, and approve them as the admin.
+Create other accounts through the app: invite them from Member Management, or
+sign up, follow the link in the local inbox, and approve them as the admin.
 
 ## Local services
 
 `pnpm dev:up` starts [docker-compose.dev.yaml](../../docker-compose.dev.yaml)
-and returns once Postgres accepts connections. `pnpm dev:down` stops it and
-keeps the data.
+and returns once the services are ready. `pnpm dev:down` stops it and keeps the
+data. Services only accept connections from your machine.
 
-| Service  | Purpose             | Address                                                                |
-| -------- | ------------------- | ---------------------------------------------------------------------- |
-| Postgres | Database, job queue | `localhost:5432`                                                       |
-| Redis    | Cache               | `localhost:6379`; `pnpm dev:redis:clear` empties it                    |
-| MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*`                     |
-| Mailpit  | Catches all email   | <http://localhost:8025>                                                |
-| Bugsink  | Error tracking      | <http://localhost:8000>, login `admin@example.com` / `admin`; optional |
+| Service  | Purpose             | Address                                             |
+| -------- | ------------------- | --------------------------------------------------- |
+| Postgres | Database, job queue | `localhost:5432`                                    |
+| Redis    | Cache               | `localhost:6379`; `pnpm dev:redis:clear` empties it |
+| MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*`  |
+| Mailpit  | Catches all email   | <http://localhost:8025>                             |
 
 To delete all local data and start again:
 
 ```sh
-docker compose -f docker-compose.dev.yaml down -v
+docker compose -f docker-compose.dev.yaml --profile "*" down -v
 ```
 
-Container passwords are set when a volume is first created. Changing
-`DATABASE_PASSWORD` later does not change the database, so either keep the old
-value or delete the data.
+Postgres sets its password when its volume is first created. Changing
+`DATABASE_PASSWORD` later does not change it, so either keep the old value or
+delete the data.
+
+### Error tracking
+
+Bugsink is optional and does not start with the others. To collect errors:
+
+1. Run
+   `docker compose -f docker-compose.dev.yaml --profile bugsink up -d --wait`.
+2. Log in at <http://localhost:8000> with `admin@example.com` / `admin`. Volumes
+   created before this login existed keep their old one.
+3. Create a project, set `SENTRY_DSN` to its DSN, and restart the app.
 
 ## Email templates
 
@@ -88,8 +104,8 @@ This previews the templates in `src/server/emails/templates` at
 `pnpm dev:up`; only the logo needs the app running. Use Mailpit instead to see
 the emails the app actually sends.
 
-Press Ctrl+C to stop it. Only one checkout can run it at a time. After changing
-dependencies, restart it.
+Press Ctrl+C to stop it. Starting it in another checkout replaces the one that
+is running. After changing dependencies, restart it.
 
 `react-email` and `@react-email/ui` are pinned because they must be the same
 version. Upgrade them together.
@@ -133,10 +149,14 @@ NEURON_BASE_URL="http://localhost:3001"
 BETTER_AUTH_URL="http://localhost:3001"
 ```
 
-Then start it with `PORT=3001 pnpm dev`. `PORT` has no effect inside `.env`.
+Then start it with `PORT=3001 pnpm dev`. `PORT` has no effect inside `.env`. Use
+a separate browser profile for it: browsers share cookies across ports, so
+logging in to one server logs you out of the other.
 
-If the branch adds a migration, also give it its own database. Otherwise the
-migration lands in the database your other checkouts use:
+Give the branch its own database if it adds a migration or changes background
+jobs or emails. A migration would otherwise land in the database your other
+checkouts use, and servers sharing a database pick up each other's jobs, running
+them with their own code:
 
 ```sh
 docker compose -f docker-compose.dev.yaml exec postgres createdb -U postgres neuron_my_branch

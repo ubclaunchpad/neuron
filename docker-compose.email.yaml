@@ -1,0 +1,21 @@
+# React Email preview server, run with `pnpm dev:email`. It needs no other
+# service, so it is separate from docker-compose.dev.yaml.
+name: neuron-email
+
+services:
+  email:
+    build:
+      context: .
+      target: deps
+    init: true
+    command:
+      ["pnpm", "exec", "email", "dev", "--dir", "src/server/emails/templates"]
+    environment:
+      # The templates load the logo from the running app.
+      NEURON_BASE_URL: ${NEURON_BASE_URL:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:${EMAIL_PORT:-3002}:3000"
+    volumes:
+      - ./src:/app/src:ro
+      - ./public:/app/public:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro

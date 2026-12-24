@@ -76,6 +76,24 @@ Container passwords are set when a volume is first created. Changing
 `DATABASE_PASSWORD` later does not change the database, so either keep the old
 value or delete the data.
 
+## Email templates
+
+```sh
+pnpm dev:email
+```
+
+This previews the templates in `src/server/emails/templates` at
+<http://localhost:3002>, and open pages update as you edit. It runs from its own
+[docker-compose.email.yaml](../../docker-compose.email.yaml) and does not need
+`pnpm dev:up`; only the logo needs the app running. Use Mailpit instead to see
+the emails the app actually sends.
+
+Press Ctrl+C to stop it. Only one checkout can run it at a time. After changing
+dependencies, restart it.
+
+`react-email` and `@react-email/ui` are pinned because they must be the same
+version. Upgrade them together.
+
 ## Database changes
 
 The server applies pending migrations when it starts, so `pnpm dev` is enough

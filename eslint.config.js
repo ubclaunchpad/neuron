@@ -231,7 +231,7 @@ export default tseslint.config(
     files: frontend,
     ignores: ["src/app/api/**"],
     plugins: { shadcn, "neuron-ui": neuronUi },
-    settings: { shadcn: { note: "See docs/internals/web-ui.md." } },
+    settings: { shadcn: { note: "See docs/internals/03_web-ui.md." } },
   },
   ...Object.entries(gates).map(([name, value]) => ({
     files: frontend,

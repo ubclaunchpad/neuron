@@ -9,6 +9,9 @@
 
 Decisions, constraints, and traps that the source alone does not explain.
 
-- [Web UI](internals/web-ui.md)
+- [Glossary](internals/00_glossary.md)
+- [Architecture](internals/01_architecture.md)
+- [Schedule lifecycle](internals/02_schedule-lifecycle.md)
+- [Web UI](internals/03_web-ui.md)
 
 Conventions, required checks, and PR rules are in [AGENTS.md](../AGENTS.md).

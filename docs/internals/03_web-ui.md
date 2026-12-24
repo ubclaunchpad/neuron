@@ -3,17 +3,17 @@
 ## Primitives
 
 Controls come from [`src/components/ui`](../../src/components/ui), and those
-exports own their look. Pick a `variant` or `size`; do not restyle one with
-`className`. If none fits and the look is a generic concept, add a variant in
-the owning component; a look used by one feature stays in that feature's own
-component. Layout classes (width, flex, margin, position) belong on the parent.
+exports own their look. Pick a `variant` or `size`. Add a variant to the owner
+when several features need the same treatment. Keep a feature-specific look
+in that feature's own component. Layout classes for width, flex, margin and
+position belong on the parent. Keep visual overrides out of `className`.
 `shadcn/no-restyle` fails lint on violations.
 
 Do not style a raw `<button>`, `<input>`, `<select>`, or `<textarea>` to
 imitate a primitive, and do not add `unstyled` escape hatches or recreate the
 removed `src/components/primitives` folder. Raw elements are right when the
-control is different by design: semantic interactive rows, swatches, or custom
-surfaces with distinct geometry or behavior. Preserve keyboard and accessible
+control needs distinct geometry or behavior, as with interactive rows,
+swatches and custom surfaces. Preserve keyboard and accessible
 semantics on those surfaces.
 
 ## Styles
@@ -28,7 +28,7 @@ using semantic tokens so themes stay coherent.
 - Reserve inline `style={{ ... }}` for runtime values and CSS variables, never
   static values a class covers. Fix appearance conflicts in the owner rather
   than using `!` overrides.
-- Use `lucide-react` for standard UI icons; omit explicit sizes inside
+- Use `lucide-react` for standard UI icons. Omit explicit sizes inside
   [Button](../../src/components/ui/button.tsx) and `Badge` so their SVG rules
   size icons. Use Lucide for sidebar navigation and preserve brand artwork.
 - Inspect canonical typography, tokens, and control states on `/dev/ui` in
@@ -46,45 +46,62 @@ The schedule item row is the reference.
 - [schedule-item-row.tsx](../../src/components/ui/schedule-item-row.tsx)
   exports small, named slots. Slots own their classes, accept `className`,
   spread remaining props, merge classes with [cn](../../src/lib/utils.ts), and
-  set a distinct `data-slot`. State and variants live on the root; embedded
+  set a distinct `data-slot`. State and variants live on the root. Embedded
   controls render [Button](../../src/components/ui/button.tsx).
 - [shift-item.tsx](../../src/components/schedule/shift-item.tsx) composes the
   slots and owns only domain state, permissions, and callbacks.
 
 Prefer composition through named child slots over props that accept entire UI
 sections such as `controls`, `heading`, or `summary`. Let callers express order
-and optional content in JSX; keep state and behavior in the owning component.
+and optional content in JSX. Keep state and behavior in the owning component.
 
 Build new UI the same way. Compose or extend a shared component instead of
-copying its markup and classes; when call sites repeat a pattern or treatment,
+copying its markup and classes. When call sites repeat a pattern or treatment,
 promote it into a variant or slot in `src/components/ui`.
 
 ## Base UI and overlays
 
-- **Base UI, not Radix**: prefer Base UI's `render` prop (for example,
-  `render={<Link href={...} />}`) and `data-open`, `data-closed`,
-  `data-active`, and `data-pressed` attributes rather than Radix
-  `data-[state=*]` selectors. [base-ui-compat.ts](../../src/lib/base-ui-compat.ts)
-  exists only for legacy `asChild` callers; do not add new shims.
-- **Forms and dialogs**: wire forms through
-  [src/components/form](../../src/components/form) and `Field`/`FieldSet`/`FieldGroup`
-  so controls own their spacing, labels, and validation states. Use `Dialog`
-  for forms and details and [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx)
-  for confirmations (confirm inline inside an open dialog rather than stacking
-  a second modal; avoid new `NiceModal` wrappers unless global imperative
-  triggering is required). Use `Tooltip`/`SimpleTooltip` instead of native
-  `title` tooltips.
-- **Focus**: let Base UI manage focus containment, dismissal, and restoration.
-  Keep navigation mounted while detail content loads or changes; key only
-  record-specific content.
+Use Base UI's `render` prop to compose a trigger with a link or another control.
+Style states through `data-open`, `data-closed`, `data-active` and `data-pressed`.
+[base-ui-compat.ts](../../src/lib/base-ui-compat.ts) supports legacy `asChild`
+callers. Avoid new compatibility shims and Radix state selectors.
+
+Wire forms through [form adapters](../../src/components/form) and `Field`,
+`FieldSet` and `FieldGroup` so controls own their spacing, labels and validation
+states. Use `Tooltip` or `SimpleTooltip` for help in place of native `title` tooltips.
+
+Use `Dialog` for forms and details and [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx)
+for confirmations. Prefer inline confirmation inside an open dialog. Reserve
+`NiceModal` wrappers for actions that need a shared imperative trigger.
+Let Base UI manage focus containment, dismissal and restoration. Keep navigation
+mounted while detail content loads or changes. Key only record-specific content.
+
+## Editing and review
+
+The [class editor](../../src/components/classes/edit/class-form-shell.tsx) keeps the
+form's initial values and the server revision together. A background refetch can
+bring back newer data while someone is editing. Using that revision with the old
+form would let the save overwrite changes the editor never saw.
+
+Match [schedule changes](../../src/components/classes/edit/schedule-changes.ts)
+by saved ID after parsing the form values. Removing Monday moves Wednesday to
+a different array index. Converting an interval from `"1"` to `1` also changes its
+form representation. Neither change should replace Wednesday's schedule.
+
+The class and term editors share [shift review](../../src/components/classes/review-shifts.tsx).
+Show the server's local dates, times and consequences. Returning to the form or
+failing a review keeps the input. A retry asks for a fresh preview. See
+[review and commit](./01_architecture.md#review-and-commit) for what the server
+checks and [reading the schedule](./01_architecture.md#reading-the-schedule)
+for which views need refreshing.
 
 ## Enforcement
 
 [eslint.config.js](../../eslint.config.js) enforces class ownership, import
 boundaries, and local syntax rules.
 [eslint-legacy-ui-allowlist.json](../../eslint-legacy-ui-allowlist.json) tracks
-legacy exceptions and may only shrink, never grow—fix violations in their
-owner rather than moving them to evade the ratchet.
+legacy exceptions and may only shrink. Fix violations in their owner. Moving
+code to escape an allowlist check leaves the same problem elsewhere.
 
 ## React Compiler
 
@@ -95,11 +112,11 @@ detected ref access during render, effect-driven state updates, impure
 rendering, and mutation violations errors.
 
 Prefer compiler-managed memoization over manual `useMemo` or `useCallback`.
-Derive state during render and act in event handlers; do not introduce new
-`react-hooks/*` warnings. Avoid `"use memo"` to work around hook ordering—move
+Derive state during render and act in event handlers. Avoid new
+`react-hooks/*` warnings. Avoid `"use memo"` to work around hook ordering. Move
 plain uses before the hook or inline the helper so the compiler can form a
 cache scope. A `use*` helper that calls no hooks is treated as a plain function
-without hook memoization; read its source hook inside the helper or drop the
+without hook memoization. Read its source hook inside the helper or drop the
 `use` prefix.
 
 Lint misses some bailouts, including `try`/`finally` and `throw` inside `try`,

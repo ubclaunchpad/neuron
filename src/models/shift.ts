@@ -94,6 +94,7 @@ export const coverageStatusPriority: Record<CoverageStatusType, number> = {
   [CoverageStatus.open]: 0,
   [CoverageStatus.resolved]: 1,
   [CoverageStatus.withdrawn]: 2,
+  [CoverageStatus.cancelled]: 3,
 };
 
 function getPersonalCoverage(

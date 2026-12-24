@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { isDashboardCheckInShift } from "@/components/dashboard/check-in-status";
+import {
+  CHECK_IN_LOOKAHEAD_HOURS,
+  isDashboardCheckInShift,
+} from "@/components/dashboard/check-in-status";
 
 const startAt = Temporal.Instant.from("2026-12-21T18:00Z");
 const shift: ListShiftWithPersonalStatus = {
@@ -41,7 +44,9 @@ describe("Dashboard check-in eligibility", () => {
     expect(isDashboardCheckInShift({ ...shift, endAt: at(10) }, at(10))).toBe(
       false,
     );
-    expect(isDashboardCheckInShift(shift, at(-720))).toBe(false);
+    expect(
+      isDashboardCheckInShift(shift, at(-CHECK_IN_LOOKAHEAD_HOURS * 60)),
+    ).toBe(false);
   });
   it("keeps checked-in and excused confirmations until the shift ends", () => {
     for (const status of ["present", "late", "excused"] as const) {

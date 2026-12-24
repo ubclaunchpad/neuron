@@ -7,13 +7,16 @@ import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation"
 import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
-import { ListErrorState } from "@/components/ui/list-state";
+import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import Link from "next/link";
-import { isDashboardCheckInShift } from "./check-in-status";
+import {
+  CHECK_IN_LOOKAHEAD_HOURS,
+  isDashboardCheckInShift,
+} from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { Check, CheckCircle2Icon, Clock, LoaderCircle } from "lucide-react";
+import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
@@ -218,17 +221,20 @@ export function DashboardCheckInWidget() {
     return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
   }
 
-  if (query.isError) {
-    return <ListErrorState onRetry={() => void query.refetch()} />;
-  }
-
-  if (!relevantShift) {
+  if (query.isError || !relevantShift) {
     return (
-      <div className="h-full min-h-40 border bg-card rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
-        <Clock className="size-7 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">
-          No upcoming shifts today
-        </p>
+      <div className="flex h-full min-h-40 flex-col justify-center rounded-xl border bg-card p-4">
+        {query.isError ? (
+          <ListErrorState onRetry={() => void query.refetch()} />
+        ) : (
+          // This tile has no heading, so its empty state must name what it
+          // tracks. It only looks CHECK_IN_LOOKAHEAD_HOURS ahead, so it must not
+          // claim anything about the rest of the day.
+          <ListEmptyState title="No check-in due">
+            Your next check-in will appear here when a shift is within{" "}
+            {CHECK_IN_LOOKAHEAD_HOURS} hours.
+          </ListEmptyState>
+        )}
       </div>
     );
   }

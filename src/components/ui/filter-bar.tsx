@@ -35,10 +35,12 @@ import {
 } from "@/components/ui/command";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ListErrorState } from "@/components/ui/list-state";
 import {
   Popover,
   PopoverContent,
@@ -58,7 +60,12 @@ export type FilterBarValues = Record<string, FilterBarValue>;
 export type FilterBarAsyncOptionsQuery = (
   search: string,
   enabled: boolean,
-) => InfiniteQueryLike<FilterOption> & { isLoading?: boolean };
+) => InfiniteQueryLike<FilterOption> & {
+  isLoading?: boolean;
+  isError?: boolean;
+  isFetching?: boolean;
+  refetch?: () => Promise<unknown> | void;
+};
 
 export function isFilterValueActive(val: FilterBarValue | undefined): boolean {
   if (Array.isArray(val)) return val.length > 0;
@@ -603,10 +610,12 @@ function FilterBarAsyncOptionsList({
 
   return (
     <InfiniteCommandList query={query}>
-      {query.isLoading ? (
+      {query.isLoading || (query.isError && query.isFetching) ? (
         <div className="flex items-center justify-center py-6">
           <Spinner />
         </div>
+      ) : query.isError ? (
+        <ListErrorState onRetry={() => void query.refetch?.()} />
       ) : (
         <FilterBarOptionItems
           options={Array.from(optionMap.values())}
@@ -678,8 +687,68 @@ function FilterBarMultiSelect({
         )
       : (options ?? []);
 
+  const isSearchable = searchable || Boolean(useOptionsQuery);
   const firstName = value[0]?.label;
   const extraCount = value.length - 1;
+
+  const triggerContent = (
+    <>
+      {Icon && <Icon />}
+      {label}
+      {firstName && (
+        <Badge variant="filter" color="emphasis">
+          {firstName}
+        </Badge>
+      )}
+      {extraCount > 0 && (
+        <Badge variant="filter" color="emphasis">
+          +{extraCount}
+        </Badge>
+      )}
+      <ChevronDown className="opacity-50" />
+    </>
+  );
+
+  // Use Base UI's DropdownMenu for non-searchable filters so arrow keys,
+  // Enter/Space, Escape, and focus management work without a CommandInput.
+  if (!isSearchable) {
+    return (
+      <FilterChipShell
+        filterKey={filterKey}
+        label={label}
+        className={className}
+      >
+        <DropdownMenu
+          open={isOpen}
+          onOpenChange={(o) => setOpenKey(o ? filterKey : null)}
+        >
+          <DropdownMenuTrigger
+            render={<Button variant="outline" size="sm" className="gap-1.5" />}
+          >
+            {triggerContent}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-55" align="start">
+            {filteredStaticOptions.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                {resolvedEmptyMessage}
+              </div>
+            ) : (
+              filteredStaticOptions.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.value}
+                  checked={selectedValues.has(option.value)}
+                  closeOnClick={!multiple}
+                  onCheckedChange={() => toggleOption(option)}
+                >
+                  {option.label}
+                </DropdownMenuCheckboxItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </FilterChipShell>
+    );
+  }
 
   return (
     <FilterChipShell filterKey={filterKey} label={label} className={className}>
@@ -693,19 +762,7 @@ function FilterBarMultiSelect({
         <PopoverTrigger
           render={<Button variant="outline" size="sm" className="gap-1.5" />}
         >
-          {Icon && <Icon />}
-          {label}
-          {firstName && (
-            <Badge variant="filter" color="emphasis">
-              {firstName}
-            </Badge>
-          )}
-          {extraCount > 0 && (
-            <Badge variant="filter" color="emphasis">
-              +{extraCount}
-            </Badge>
-          )}
-          <ChevronDown className="opacity-50" />
+          {triggerContent}
         </PopoverTrigger>
         <PopoverContent
           padding="none"
@@ -713,15 +770,13 @@ function FilterBarMultiSelect({
           align="start"
         >
           <Command shouldFilter={false}>
-            {(searchable || useOptionsQuery) && (
-              <CommandInput
-                placeholder={
-                  searchPlaceholder ?? `Search ${label.toLowerCase()}...`
-                }
-                value={search}
-                onValueChange={setSearch}
-              />
-            )}
+            <CommandInput
+              placeholder={
+                searchPlaceholder ?? `Search ${label.toLowerCase()}...`
+              }
+              value={search}
+              onValueChange={setSearch}
+            />
             {useOptionsQuery ? (
               <FilterBarAsyncOptionsList
                 useOptionsQuery={useOptionsQuery}

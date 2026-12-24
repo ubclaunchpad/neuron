@@ -53,6 +53,7 @@ function useVolunteerFilterOptions(search: string, enabled: boolean) {
     { search: search.trim() || undefined, perPage: 20 },
     {
       enabled,
+      meta: { suppressToast: true },
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
       placeholderData: (prev) => prev,
       select: (data) => ({

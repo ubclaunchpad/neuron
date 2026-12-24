@@ -4,7 +4,10 @@ import {
   buildFilterInput,
   hasActiveCoverageFilters,
 } from "@/components/coverage/filters/utils";
-import { resolveCoverageTab } from "@/components/coverage/filters/hooks/use-coverage-tab";
+import {
+  getCoverageTabForRequest,
+  resolveCoverageTab,
+} from "@/components/coverage/filters/hooks/use-coverage-tab";
 import { escapeLikePattern } from "@/server/services/entity/coverageQueries";
 
 const FIXED_NOW = Temporal.Instant.from("2026-05-01T18:00:00Z");
@@ -25,6 +28,100 @@ describe("resolveCoverageTab", () => {
     expect(resolveCoverageTab("my-requests", true).tab).toBe("upcoming");
     expect(resolveCoverageTab("resolved", true).tab).toBe("resolved");
     expect(resolveCoverageTab("withdrawn", true).tab).toBe("withdrawn");
+  });
+});
+
+describe("getCoverageTabForRequest", () => {
+  it("routes volunteers to involvement-matching tabs", () => {
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: false,
+        status: "open",
+        phase: "open",
+        started: false,
+        isRequester: true,
+        isCoverer: false,
+      }),
+    ).toBe("my-requests");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: false,
+        status: "resolved",
+        phase: "resolved",
+        started: false,
+        isRequester: false,
+        isCoverer: true,
+      }),
+    ).toBe("covering");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: false,
+        status: "resolved",
+        phase: "resolved",
+        started: true,
+        isRequester: false,
+        isCoverer: true,
+      }),
+    ).toBe("past");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: false,
+        status: "open",
+        phase: "open",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("available");
+  });
+
+  it("keeps admin status-based tabs", () => {
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: true,
+        status: "open",
+        phase: "open",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("upcoming");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: true,
+        status: "resolved",
+        phase: "resolved",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("resolved");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: true,
+        status: "withdrawn",
+        phase: "withdrawn",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("withdrawn");
+
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: true,
+        status: "open",
+        phase: "cancelled",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("past");
   });
 });
 

@@ -7,6 +7,7 @@ import {
   coverageBadges,
 } from "@/components/coverage/detail-status";
 import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
+import { getCoverageTabForRequest } from "@/components/coverage/filters/hooks/use-coverage-tab";
 import {
   Ban,
   CheckCircle2,
@@ -396,8 +397,10 @@ function ShiftRequest({
   timeZone?: string;
 }) {
   const { user } = useAuth();
+  const canViewAll = usePermission({ permission: { shifts: ["view-all"] } });
   const who = request.requestingVolunteer;
   const mine = who.id === user?.id;
+  const covering = request.coveredByVolunteer?.id === user?.id;
   const name = who.name + " " + who.lastName;
   const phase = coveragePhase(
     request.status,
@@ -407,14 +410,14 @@ function ShiftRequest({
     request.requesterCheckedIn,
   );
   const badge = coverageBadges[phase];
-  const tab =
-    phase === "checked-in" || phase === "cancelled"
-      ? "past"
-      : request.status === "open"
-        ? started
-          ? "past"
-          : "upcoming"
-        : request.status;
+  const tab = getCoverageTabForRequest({
+    canViewAll,
+    status: request.status,
+    phase,
+    started,
+    isRequester: mine,
+    isCoverer: covering,
+  });
   const category = CoverageRequestCategoryEnum.safeParse(request.category);
   return (
     <div className="flex flex-col gap-2">

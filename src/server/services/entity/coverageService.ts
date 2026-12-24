@@ -179,8 +179,24 @@ export class CoverageService implements ICoverageService {
       | typeof coverageRequest.coveredByVolunteerUserId,
     pattern: string,
     aliasPrefix: string,
+    includePreferredName: boolean,
   ): SQL<unknown> {
     const u = aliasedTable(user, `${aliasPrefix}_user`);
+    const baseNameConditions = [
+      sql`${u.name} ILIKE ${pattern} ESCAPE '\\'`,
+      sql`${u.lastName} ILIKE ${pattern} ESCAPE '\\'`,
+      sql`(${u.name} || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
+    ];
+
+    if (!includePreferredName) {
+      return exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(u)
+          .where(and(eq(u.id, userIdCol), or(...baseNameConditions))),
+      );
+    }
+
     const v = aliasedTable(volunteer, `${aliasPrefix}_vol`);
     return exists(
       this.db
@@ -191,9 +207,7 @@ export class CoverageService implements ICoverageService {
           and(
             eq(u.id, userIdCol),
             or(
-              sql`${u.name} ILIKE ${pattern} ESCAPE '\\'`,
-              sql`${u.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-              sql`(${u.name} || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
+              ...baseNameConditions,
               sql`COALESCE(${v.preferredName}, '') ILIKE ${pattern} ESCAPE '\\'`,
               sql`(COALESCE(${v.preferredName}, '') || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
             ),
@@ -300,7 +314,7 @@ export class CoverageService implements ICoverageService {
     const unavailable = or(eq(shift.canceled, true), requesterCheckedIn)!;
 
     const scheduleConflictExpr =
-      canFillCoverage && !canViewAll
+      canFillCoverage && !canViewAll && excludeConflicts
         ? volunteerScheduleConflictExists(this.db, {
             volunteerUserId: viewerUserId,
             excludeShiftId: shift.id,
@@ -310,7 +324,10 @@ export class CoverageService implements ICoverageService {
         : undefined;
 
     const availabilityMatchExpr =
-      canFillCoverage && !canViewAll && viewerHasAvailability
+      canFillCoverage &&
+      !canViewAll &&
+      matchesAvailability &&
+      viewerHasAvailability
         ? shiftMatchesAvailabilitySql(
             viewerAvailability,
             shift.startAt,
@@ -448,11 +465,13 @@ export class CoverageService implements ICoverageService {
           coverageRequest.requestingVolunteerUserId,
           pattern,
           "search_req",
+          canViewUsers,
         ),
         this.volunteerMatchesSearch(
           coverageRequest.coveredByVolunteerUserId,
           pattern,
           "search_cov",
+          canViewUsers,
         ),
         exists(
           this.db
@@ -519,12 +538,6 @@ export class CoverageService implements ICoverageService {
         totalRecords: sql<number>`count(*) over()`.mapWith(Number),
         coverageRequest: coverageRequest,
         requesterCheckedIn: requesterCheckedIn.mapWith(Boolean),
-        hasScheduleConflict: scheduleConflictExpr
-          ? scheduleConflictExpr.mapWith(Boolean)
-          : sql<boolean>`false`.mapWith(Boolean),
-        matchesAvailability: availabilityMatchExpr
-          ? availabilityMatchExpr.mapWith(Boolean)
-          : sql<boolean | null>`NULL`,
         shift: {
           id: shift.id,
           canceled: shift.canceled,
@@ -559,6 +572,42 @@ export class CoverageService implements ICoverageService {
 
     if (rows.length === 0) {
       return { data: [], total: 0, nextCursor: null };
+    }
+
+    // Compute schedule conflicts post-LIMIT for just the returned open candidate
+    // shifts so closed/past/own rows and pre-LIMIT window scans avoid extra SQL work.
+    const conflictingShiftIds = new Set<string>();
+    if (canFillCoverage && !canViewAll && !excludeConflicts) {
+      const candidateShiftIds = uniqueDefined(
+        rows
+          .filter(
+            (row) =>
+              row.coverageRequest.status === CoverageStatus.open &&
+              !row.shift.canceled &&
+              !row.requesterCheckedIn &&
+              row.coverageRequest.requestingVolunteerUserId !== viewerUserId,
+          )
+          .map((row) => row.shift.id),
+      );
+      if (candidateShiftIds.length > 0) {
+        const conflictingRows = await this.db
+          .select({ shiftId: shift.id })
+          .from(shift)
+          .where(
+            and(
+              inArray(shift.id, candidateShiftIds),
+              volunteerScheduleConflictExists(this.db, {
+                volunteerUserId: viewerUserId,
+                excludeShiftId: shift.id,
+                shiftStartAt: shift.startAt,
+                shiftEndAt: shift.endAt,
+              }),
+            ),
+          );
+        for (const r of conflictingRows) {
+          conflictingShiftIds.add(r.shiftId);
+        }
+      }
     }
 
     // Batch load instructors by schedule
@@ -645,6 +694,14 @@ export class CoverageService implements ICoverageService {
         volunteers: volunteersByShift.get(row.shift.id) ?? [],
       };
 
+      const isOpenCoverCandidate =
+        canFillCoverage &&
+        !canViewAll &&
+        row.coverageRequest.status === CoverageStatus.open &&
+        !row.shift.canceled &&
+        !row.requesterCheckedIn &&
+        row.coverageRequest.requestingVolunteerUserId !== viewerUserId;
+
       const coverageModel = buildCoverageRequest(
         row.coverageRequest,
         embeddedShift,
@@ -653,9 +710,17 @@ export class CoverageService implements ICoverageService {
         row.requesterCheckedIn,
         canFillCoverage && !canViewAll
           ? {
-              hasScheduleConflict: row.hasScheduleConflict,
+              hasScheduleConflict:
+                isOpenCoverCandidate && conflictingShiftIds.has(row.shift.id),
               matchesAvailability: viewerHasAvailability
-                ? Boolean(row.matchesAvailability)
+                ? isOpenCoverCandidate &&
+                  (matchesAvailability
+                    ? true
+                    : doesShiftMatchAvailability(
+                        viewerAvailability,
+                        row.shift.startAt,
+                        row.shift.endAt,
+                      ))
                 : null,
             }
           : undefined,

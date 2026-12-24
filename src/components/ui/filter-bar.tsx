@@ -63,6 +63,7 @@ export type FilterBarAsyncOptionsQuery = (
 ) => InfiniteQueryLike<FilterOption> & {
   isLoading?: boolean;
   isError?: boolean;
+  isFetchNextPageError?: boolean;
   isFetching?: boolean;
   refetch?: () => Promise<unknown> | void;
 };
@@ -103,14 +104,50 @@ type FilterBarContextValue = {
   activeFilterCount: number;
 };
 
-const filterBarParser = createParser<FilterBarValues>({
-  parse: (query) => {
-    try {
-      return JSON.parse(decodeURIComponent(query)) as FilterBarValues;
-    } catch {
-      return null;
+export function parseFilterBarValues(raw: string): FilterBarValues | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeURIComponent(raw));
+  } catch {
+    return null;
+  }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return null;
+  }
+
+  const sanitized: FilterBarValues = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (Array.isArray(value)) {
+      const validOptions = value.filter(
+        (item): item is FilterOption =>
+          typeof item === "object" &&
+          item !== null &&
+          !Array.isArray(item) &&
+          typeof (item as Record<string, unknown>).label === "string" &&
+          typeof (item as Record<string, unknown>).value === "string",
+      );
+      if (validOptions.length > 0) {
+        sanitized[key] = validOptions;
+      }
+    } else if (typeof value === "object" && value !== null) {
+      const record = value as Record<string, unknown>;
+      const from = typeof record.from === "string" ? record.from : undefined;
+      const to = typeof record.to === "string" ? record.to : undefined;
+      if (from !== undefined || to !== undefined) {
+        sanitized[key] = {
+          ...(from !== undefined ? { from } : {}),
+          ...(to !== undefined ? { to } : {}),
+        };
+      }
     }
-  },
+  }
+
+  return sanitized;
+}
+
+const filterBarParser = createParser<FilterBarValues>({
+  parse: parseFilterBarValues,
   serialize: (value) => encodeURIComponent(JSON.stringify(value)),
   eq: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 }).withDefault({});
@@ -201,24 +238,24 @@ function FilterBar({
   const activeValueKeyList = useMemo(
     () =>
       Object.entries(currentValues)
-        .filter(([, val]) => isFilterValueActive(val))
+        .filter(([key, val]) => registry.has(key) && isFilterValueActive(val))
         .map(([key]) => key),
-    [currentValues],
+    [currentValues, registry],
   );
 
   const chipOrder = useMemo(() => {
     const order: string[] = [];
     const seen = new Set<string>();
     for (const key of [...manualChipOrder, ...activeValueKeyList]) {
-      if (!seen.has(key)) {
+      if (registry.has(key) && !seen.has(key)) {
         seen.add(key);
         order.push(key);
       }
     }
     return order;
-  }, [manualChipOrder, activeValueKeyList]);
+  }, [manualChipOrder, activeValueKeyList, registry]);
 
-  const setValue = useCallback(
+  const updateUrlValue = useCallback(
     (key: string, value: FilterBarValue | undefined) => {
       void setValues((prev) => {
         const current = prev ?? {};
@@ -248,13 +285,32 @@ function FilterBar({
     [setValues, chipOrder],
   );
 
+  const setValue = useCallback(
+    (key: string, value: FilterBarValue | undefined) => {
+      if (value === undefined && chipOrder.includes(key)) {
+        // Keep the chip mounted and bar expanded when unchecking the last option
+        // inside an open menu (including URL-restored chips not yet in manualChipOrder).
+        setManualChipOrder((prev) => {
+          const next = [...prev];
+          for (const k of chipOrder) {
+            if (!next.includes(k)) next.push(k);
+          }
+          return next;
+        });
+        setExpandedOverride(true);
+      }
+      updateUrlValue(key, value);
+    },
+    [chipOrder, updateUrlValue],
+  );
+
   const visibleChips = useMemo(() => new Set(chipOrder), [chipOrder]);
 
   const clearAll = useCallback(() => {
     void setValues(null);
     setManualChipOrder([]);
     setOpenKey(null);
-    setExpandedOverride(false);
+    setExpandedOverride(null);
   }, [setValues]);
 
   const showChip = useCallback(
@@ -277,9 +333,9 @@ function FilterBar({
     (key: string) => {
       setManualChipOrder((prev) => prev.filter((k) => k !== key));
       setOpenKey((current) => (current === key ? null : current));
-      setValue(key, undefined);
+      updateUrlValue(key, undefined);
     },
-    [setValue],
+    [updateUrlValue],
   );
 
   const activeFilterCount = activeValueKeyList.length;
@@ -608,21 +664,44 @@ function FilterBarAsyncOptionsList({
     optionMap.set(option.value, option);
   }
 
+  const options = Array.from(optionMap.values());
+  const handleRetry = () => {
+    if (query.isFetchNextPageError) {
+      void query.fetchNextPage();
+    } else {
+      void query.refetch?.();
+    }
+  };
+
   return (
     <InfiniteCommandList query={query}>
-      {query.isLoading || (query.isError && query.isFetching) ? (
+      {query.isLoading ||
+      (query.isError && query.isFetching && options.length === 0) ? (
         <div className="flex items-center justify-center py-6">
           <Spinner />
         </div>
-      ) : query.isError ? (
-        <ListErrorState onRetry={() => void query.refetch?.()} />
+      ) : query.isError && options.length === 0 ? (
+        <ListErrorState onRetry={handleRetry} />
       ) : (
-        <FilterBarOptionItems
-          options={Array.from(optionMap.values())}
-          selectedValues={selectedValues}
-          emptyMessage={emptyMessage}
-          onSelect={onSelect}
-        />
+        <>
+          <FilterBarOptionItems
+            options={options}
+            selectedValues={selectedValues}
+            emptyMessage={emptyMessage}
+            onSelect={onSelect}
+          />
+          {query.isError && (
+            <div
+              role="status"
+              className="flex flex-col items-center gap-2 border-t px-3 py-2 text-center text-xs text-muted-foreground"
+            >
+              <span>Couldn’t load more results.</span>
+              <Button variant="outline" size="sm" onClick={handleRetry}>
+                Try again
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </InfiniteCommandList>
   );
@@ -663,7 +742,8 @@ function FilterBarMultiSelect({
   if (!isVisible && search) setSearch("");
   if (!isVisible) return null;
 
-  const value = (values[filterKey] as FilterOption[] | undefined) ?? [];
+  const rawValue = values[filterKey];
+  const value = Array.isArray(rawValue) ? rawValue : [];
   const selectedValues = new Set(value.map((v) => v.value));
 
   const toggleOption = (option: FilterOption) => {
@@ -822,9 +902,15 @@ function FilterBarDateRange({
 
   if (!isVisible) return null;
 
-  const value = (values[filterKey] as DateRangeValue | undefined) ?? {};
-  const fromDate = value.from ? new Date(value.from) : undefined;
-  const toDate = value.to ? new Date(value.to) : undefined;
+  const rawValue = values[filterKey];
+  const value: DateRangeValue =
+    rawValue && !Array.isArray(rawValue) ? rawValue : {};
+  const parsedFrom = value.from ? new Date(value.from) : undefined;
+  const parsedTo = value.to ? new Date(value.to) : undefined;
+  const fromDate =
+    parsedFrom && !Number.isNaN(parsedFrom.getTime()) ? parsedFrom : undefined;
+  const toDate =
+    parsedTo && !Number.isNaN(parsedTo.getTime()) ? parsedTo : undefined;
   const dateLabel =
     fromDate && toDate
       ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`

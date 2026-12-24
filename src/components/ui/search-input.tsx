@@ -29,7 +29,7 @@ export function SearchInput({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [internalQuery, setInternalQuery] = useState(query);
-  const [debouncedQuery, isDebouncing, setDebouncedInstantly] =
+  const [debouncedQuery, rawIsDebouncing, setDebouncedInstantly] =
     useDebouncedValue(internalQuery, 250);
 
   // Publish only debounced changes; new parent props must not replay stale input.
@@ -43,9 +43,15 @@ export function SearchInput({
   const [previousQuery, setPreviousQuery] = useState(query);
   if (previousQuery !== query) {
     setPreviousQuery(query);
-    setInternalQuery(query);
+    // Ignore async echoes of our own published debouncedQuery so keystrokes
+    // typed while URL state settles are not overwritten.
+    if (query !== debouncedQuery) {
+      setInternalQuery(query);
+    }
   }
 
+  // Only show the debounce spinner when local edits differ from the synced URL query.
+  const isDebouncing = rawIsDebouncing && internalQuery !== query;
   const hasText = internalQuery.length > 0;
 
   return (

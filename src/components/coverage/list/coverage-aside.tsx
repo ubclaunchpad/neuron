@@ -97,15 +97,19 @@ export function CoverageAsideById({
   const hasComments = !!request && "comments" in request && !!request.comments;
   const showNavigation = !!onSelectCoverage && orderedIds.length > 0;
   const isMyRequest = !!request && user?.id === request.requestingVolunteer.id;
+  const isOnShift =
+    !!request && request.shift.volunteers.some((v) => v.id === user?.id);
   const showScheduleConflict =
     !!request &&
     phase === "open" &&
     !isMyRequest &&
+    !isOnShift &&
     request.hasScheduleConflict === true;
   const showMatchesAvailability =
     !!request &&
     phase === "open" &&
     !isMyRequest &&
+    !isOnShift &&
     !request.hasScheduleConflict &&
     request.matchesAvailability === true;
 
@@ -259,9 +263,7 @@ export function CoverageAsideById({
                     </WithPermission>
                   }
                   action={
-                    !request.shift.volunteers.some(
-                      (v) => v.id === user?.id,
-                    ) && (
+                    !isOnShift && (
                       <WithPermission
                         permissions={{ permission: { coverage: ["fill"] } }}
                       >

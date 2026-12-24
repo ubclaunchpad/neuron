@@ -66,7 +66,11 @@ function useCoveragePageValue({
     [tab, filters, search, canViewAll, canPreferClasses, canFillCoverage],
   );
 
-  const hasActiveFilters = hasActiveCoverageFilters(filters, search);
+  const hasActiveFilters = hasActiveCoverageFilters(filters, search, {
+    canViewAll,
+    canPreferClasses,
+    canFillCoverage,
+  });
 
   const infiniteQuery = clientApi.coverage.list.useInfiniteQuery(filterInput, {
     meta: { suppressToast: true },

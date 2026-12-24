@@ -8,6 +8,7 @@ import {
   getCoverageTabForRequest,
   resolveCoverageTab,
 } from "@/components/coverage/filters/hooks/use-coverage-tab";
+import { parseFilterBarValues } from "@/components/ui/filter-bar";
 import { escapeLikePattern } from "@/server/services/entity/coverageQueries";
 
 const FIXED_NOW = Temporal.Instant.from("2026-05-01T18:00:00Z");
@@ -248,6 +249,76 @@ describe("hasActiveCoverageFilters", () => {
         "",
       ),
     ).toBe(true);
+  });
+
+  it("ignores role-inaccessible filter keys when permissions are supplied", () => {
+    expect(
+      hasActiveCoverageFilters(
+        { categories: [{ label: "Health", value: "health" }] },
+        "",
+        { canViewAll: false, canPreferClasses: true, canFillCoverage: true },
+      ),
+    ).toBe(false);
+
+    expect(
+      hasActiveCoverageFilters(
+        { preferredClasses: [{ label: "Only preferred", value: "only" }] },
+        "",
+        { canViewAll: true, canPreferClasses: false, canFillCoverage: false },
+      ),
+    ).toBe(false);
+  });
+
+  it("drops malformed timestamps, non-array options, and invalid enums/UUIDs without throwing", () => {
+    const input = buildFilterInput(
+      "available",
+      {
+        classes: [{ label: "Bad", value: "not-a-uuid" }],
+        dateRange: { from: "not-a-date", to: "also-invalid" },
+        locations: [{ label: "Unknown", value: "Mars" }],
+        preferredClasses: [{ label: "Bad", value: "invalid" }],
+      },
+      {
+        canViewAll: false,
+        canPreferClasses: true,
+        canFillCoverage: true,
+        now: FIXED_NOW,
+      },
+    );
+
+    expect(input).toEqual({
+      involvement: "available",
+      status: "open",
+      from: FIXED_NOW,
+      sortOrder: "asc",
+    });
+  });
+});
+
+describe("parseFilterBarValues", () => {
+  it("sanitizes malformed JSON payloads from URL params", () => {
+    expect(parseFilterBarValues("not-json")).toBeNull();
+    expect(parseFilterBarValues(encodeURIComponent("[]"))).toBeNull();
+    expect(parseFilterBarValues(encodeURIComponent("null"))).toBeNull();
+    expect(
+      parseFilterBarValues(
+        encodeURIComponent(
+          JSON.stringify({
+            preferredClasses: true,
+            locations: [
+              { label: "Online", value: "MeetingLink" },
+              { label: 123, value: "bad" },
+              null,
+            ],
+            dateRange: { from: "2026-05-01T00:00:00Z", to: 42 },
+            badRange: { from: 123 },
+          }),
+        ),
+      ),
+    ).toEqual({
+      locations: [{ label: "Online", value: "MeetingLink" }],
+      dateRange: { from: "2026-05-01T00:00:00Z" },
+    });
   });
 });
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -11,6 +10,82 @@ import {
   InputGroupInput,
 } from "./input-group";
 import { Spinner } from "./spinner";
+
+export type SearchInputState = {
+  syncedQuery: string;
+  draft: string;
+  isDirty: boolean;
+  pendingPublished: string[];
+};
+
+export function createSearchInputState(query: string): SearchInputState {
+  return {
+    syncedQuery: query,
+    draft: query,
+    isDirty: false,
+    pendingPublished: [],
+  };
+}
+
+export function reconcileExternalQuery(
+  state: SearchInputState,
+  nextQuery: string,
+): SearchInputState {
+  if (state.syncedQuery === nextQuery) return state;
+
+  const ackIndex = state.pendingPublished.indexOf(nextQuery);
+  if (ackIndex !== -1) {
+    return {
+      ...state,
+      syncedQuery: nextQuery,
+      pendingPublished: state.pendingPublished.slice(ackIndex + 1),
+    };
+  }
+
+  return createSearchInputState(nextQuery);
+}
+
+export function applyLocalSearchInput(
+  state: SearchInputState,
+  nextDraft: string,
+): SearchInputState {
+  const latestCommitted = state.pendingPublished.at(-1) ?? state.syncedQuery;
+  return {
+    ...state,
+    draft: nextDraft,
+    isDirty: nextDraft !== latestCommitted,
+  };
+}
+
+export function markSearchPublished(
+  state: SearchInputState,
+  published: string,
+): SearchInputState {
+  return {
+    ...state,
+    isDirty: state.draft !== published,
+    pendingPublished: [...state.pendingPublished, published],
+  };
+}
+
+export function clearSearchState(state: SearchInputState): {
+  state: SearchInputState;
+  shouldPublish: boolean;
+} {
+  const latestCommitted = state.pendingPublished.at(-1) ?? state.syncedQuery;
+  const shouldPublish = latestCommitted !== "";
+  return {
+    shouldPublish,
+    state: {
+      ...state,
+      draft: "",
+      isDirty: false,
+      pendingPublished: shouldPublish
+        ? [...state.pendingPublished, ""]
+        : state.pendingPublished,
+    },
+  };
+}
 
 export function SearchInput({
   query,
@@ -28,31 +103,27 @@ export function SearchInput({
   "aria-label"?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [internalQuery, setInternalQuery] = useState(query);
-  const [debouncedQuery, rawIsDebouncing, setDebouncedInstantly] =
-    useDebouncedValue(internalQuery, 250);
+  const [state, setState] = useState(() => createSearchInputState(query));
 
-  // Publish only debounced changes; new parent props must not replay stale input.
-  const publishQuery = useEffectEvent((nextQuery: string) => {
-    if (query !== nextQuery) onQueryChange(nextQuery);
-  });
-  useEffect(() => {
-    publishQuery(debouncedQuery);
-  }, [debouncedQuery]);
-
-  const [previousQuery, setPreviousQuery] = useState(query);
-  if (previousQuery !== query) {
-    setPreviousQuery(query);
-    // Ignore async echoes of our own published debouncedQuery so keystrokes
-    // typed while URL state settles are not overwritten.
-    if (query !== debouncedQuery) {
-      setInternalQuery(query);
-    }
+  if (state.syncedQuery !== query) {
+    setState(reconcileExternalQuery(state, query));
   }
 
-  // Only show the debounce spinner when local edits differ from the synced URL query.
-  const isDebouncing = rawIsDebouncing && internalQuery !== query;
-  const hasText = internalQuery.length > 0;
+  const emitQuery = useEffectEvent((nextQuery: string) => {
+    onQueryChange(nextQuery);
+  });
+
+  useEffect(() => {
+    if (!state.isDirty) return;
+    const valueToPublish = state.draft;
+    const timer = setTimeout(() => {
+      emitQuery(valueToPublish);
+      setState((prev) => markSearchPublished(prev, valueToPublish));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [state.draft, state.isDirty]);
+
+  const hasText = state.draft.length > 0;
 
   return (
     <InputGroup
@@ -62,7 +133,7 @@ export function SearchInput({
       {...rest}
     >
       <InputGroupAddon align="inline-start" className="py-0">
-        {isDebouncing ? (
+        {state.isDirty ? (
           <span className="shrink-0 opacity-50">
             <Spinner />
           </span>
@@ -73,8 +144,11 @@ export function SearchInput({
 
       <InputGroupInput
         ref={inputRef}
-        value={internalQuery}
-        onChange={(e) => setInternalQuery(e.currentTarget.value)}
+        value={state.draft}
+        onChange={(e) => {
+          const nextValue = e.currentTarget.value;
+          setState((prev) => applyLocalSearchInput(prev, nextValue));
+        }}
         aria-label={ariaLabel}
         placeholder={placeholder}
       />
@@ -86,9 +160,9 @@ export function SearchInput({
             size="icon-xs"
             aria-label="Clear search"
             onClick={() => {
-              // Reset both and keep focus in the search box.
-              setInternalQuery("");
-              setDebouncedInstantly("");
+              const { state: cleared, shouldPublish } = clearSearchState(state);
+              setState(cleared);
+              if (shouldPublish) onQueryChange("");
               inputRef.current?.focus();
             }}
           >

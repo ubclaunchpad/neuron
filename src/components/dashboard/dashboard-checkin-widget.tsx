@@ -2,17 +2,12 @@
 
 import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
 import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
-import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import Link from "next/link";
-import {
-  CHECK_IN_LOOKAHEAD_HOURS,
-  isDashboardCheckInShift,
-} from "./check-in-status";
+import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
@@ -161,7 +156,11 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   );
 }
 
-function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
+export function DashboardCheckInWidget({
+  shift,
+}: {
+  shift: ListShiftWithPersonalStatus;
+}) {
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
 
@@ -189,7 +188,11 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   );
 }
 
-export function DashboardCheckInWidget() {
+/**
+ * The shift the dashboard should offer a check-in countdown or action for, or
+ * undefined while none is coming up (or the shifts query has no data yet).
+ */
+export function useDashboardCheckInShift() {
   const now = useCurrentTime();
   const { rangeStart, rangeEnd } = useMemo(() => {
     const tz = Temporal.Now.timeZoneId();
@@ -204,40 +207,18 @@ export function DashboardCheckInWidget() {
     };
   }, [now]);
 
-  const { shifts, query } = useShiftRange({
+  const { shifts } = useShiftRange({
     start: rangeStart,
     end: rangeEnd,
     enabled: true,
   });
 
   // Find the earliest upcoming shift within 12 hours or currently active
-  const relevantShift = useMemo(() => {
-    return (shifts as ListShiftWithPersonalStatus[]).find((s) =>
-      isDashboardCheckInShift(s, now),
-    );
-  }, [shifts, now]);
-
-  if (query.isLoading) {
-    return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
-  }
-
-  if (query.isError || !relevantShift) {
-    return (
-      <div className="flex h-full min-h-40 flex-col justify-center rounded-xl border bg-card p-4">
-        {query.isError ? (
-          <ListErrorState onRetry={() => void query.refetch()} />
-        ) : (
-          // This tile has no heading, so its empty state must name what it
-          // tracks. It only looks CHECK_IN_LOOKAHEAD_HOURS ahead, so it must not
-          // claim anything about the rest of the day.
-          <ListEmptyState title="No check-in due">
-            Your next check-in will appear here when a shift is within{" "}
-            {CHECK_IN_LOOKAHEAD_HOURS} hours.
-          </ListEmptyState>
-        )}
-      </div>
-    );
-  }
-
-  return <CountdownCard shift={relevantShift} />;
+  return useMemo(
+    () =>
+      (shifts as ListShiftWithPersonalStatus[]).find((s) =>
+        isDashboardCheckInShift(s, now),
+      ),
+    [shifts, now],
+  );
 }

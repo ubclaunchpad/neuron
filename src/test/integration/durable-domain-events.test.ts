@@ -508,9 +508,15 @@ describe("durable transactional domain events", () => {
       ).rejects.toThrow("You cannot request coverage for a shift you took.");
       mockSession.setAsAdmin({ id: adminId });
       await shifts.cancelShift({ shiftId, cancelReason: "Snow" });
-      expect((await coverage.getCoverageRequestById(second)).status).toBe(
-        "resolved",
-      );
+      expect(await coverage.getCoverageRequestById(first)).toMatchObject({
+        status: "cancelled",
+        requesterCheckedIn: true,
+      });
+      expect(await coverage.getCoverageRequestById(second)).toMatchObject({
+        status: "cancelled",
+        requestingVolunteer: { id: volunteer2Id },
+        coveringVolunteer: { id: volunteer3Id },
+      });
       expect(
         (await shifts.getShiftById(shiftId, volunteer3Id)).cancelReason,
       ).toBe("Snow");
@@ -581,14 +587,14 @@ describe("durable transactional domain events", () => {
       );
       await shifts.cancelShift({ shiftId, cancelReason: "Weather" });
       expect(await coverage.getCoverageRequestById(id)).toMatchObject({
-        status: "open",
+        status: "cancelled",
         shift: { canceled: true },
       });
       const past = await coverage.listCoverageRequests({
         to: Temporal.Now.instant(),
         includeUnavailableBeforeStart: true,
       });
-      expect(past.data.map((r) => r.id)).toContain(id);
+      expect(past.data.map((r) => r.id)).not.toContain(id);
       for (const viewer of [adminId, volunteer1Id, instructorId]) {
         expect((await shifts.getShiftById(shiftId, viewer)).cancelReason).toBe(
           "Weather",
@@ -602,11 +608,7 @@ describe("durable transactional domain events", () => {
       expect((await coverage.getCoverageRequestById(id)).shift.canceled).toBe(
         true,
       );
-      expect(
-        (await coverage.listCoverageRequests({})).data.find(
-          (item) => item.id === id,
-        )?.shift.canceled,
-      ).toBe(true);
+      expect((await coverage.listCoverageRequests({})).data).toEqual([]);
       await expect(
         coverage.cancelCoverageRequest(volunteer1Id, id),
       ).rejects.toThrow("cancelled shift");
@@ -1825,9 +1827,19 @@ describe("durable transactional domain events", () => {
       const [cancelJob] = await findNotificationJobs({
         idempotencyKey: `shift-cancelled-${shiftId}`,
       });
-      expect(cancelJob).toBeDefined();
+      expect(cancelJob).toBeUndefined();
+      // A pre-existing intent must still be suppressed at delivery.
+      const visible = await createPublishedClassWithShift();
+      await container
+        .resolve("shiftService")
+        .cancelShift({ shiftId: visible.shiftId, cancelReason: "Weather" });
+      const [queued] = await findNotificationJobs({
+        shiftId: visible.shiftId,
+        type: "shift.cancelled",
+      });
+      await termService.unpublishTerm(visible.termId);
       await processNotificationJob.handler(
-        cancelJob!.data as ProcessNotificationPayload,
+        queued!.data as ProcessNotificationPayload,
         context,
       );
       expect(
@@ -2129,7 +2141,13 @@ describe("durable transactional domain events", () => {
         .from(notification)
         .where(eq(notification.type, "shift.cancelled"));
       expect(canceled.map((row) => row.userId).sort()).toEqual(
-        [adminId, instructorId, volunteer2Id, volunteer3Id].sort(),
+        [
+          adminId,
+          instructorId,
+          volunteer1Id,
+          volunteer2Id,
+          volunteer3Id,
+        ].sort(),
       );
       mockSession.setAsVolunteer({
         id: volunteer4Id,
@@ -2146,7 +2164,31 @@ describe("durable transactional domain events", () => {
         .select()
         .from(coverageRequest)
         .where(eq(coverageRequest.id, openRequestId));
-      expect(closed?.status).toBe("open");
+      expect(closed).toMatchObject({ status: "cancelled", version: 2 });
+      expect(
+        await db.query.coverageRequest.findFirst({
+          where: eq(coverageRequest.id, requestId),
+        }),
+      ).toMatchObject({
+        status: "cancelled",
+        version: 3,
+        coveredByVolunteerUserId: volunteer3Id,
+      });
+      const emails = await findEmailJobs({ shiftId, type: "shift.cancelled" });
+      expect(emails).toHaveLength(5);
+      for (const job of emails)
+        await sendEmailJob.handler(job.data as SendEmailPayload, context);
+      expect(emailService.sentEmails.map((e) => e.to)).toEqual(
+        expect.arrayContaining([
+          `vol1-${volunteer1Id}@test.com`,
+          `vol2-${volunteer2Id}@test.com`,
+          `vol3-${volunteer3Id}@test.com`,
+        ]),
+      );
+      for (const email of emailService.sentEmails) {
+        expect(email.text).toContain("coverage");
+        expect(email.text).not.toContain("Exam");
+      }
     });
 
     it("drops a reminder if cancellation commits before fan-out", async () => {
@@ -2425,6 +2467,9 @@ describe("durable transactional domain events", () => {
     });
   });
 
+  // Exercise the database cascades directly. Application deletion now
+  // protects published history, but queued jobs still have to tolerate
+  // records removed by maintenance outside the application.
   describe("parent deletion", () => {
     it("serializes deletion with an active cancellation-notice fan-out", async () => {
       const { classId, shiftId } = await createPublishedClassWithShift();
@@ -2458,7 +2503,10 @@ describe("durable transactional domain events", () => {
       const payload = job!.data as ProcessNotificationPayload;
       const dispatch = processNotificationJob.handler(payload, context);
       await locked;
-      const deletion = container.resolve("classService").deleteClass(classId);
+      const deletion = db
+        .delete(course)
+        .where(eq(course.id, classId))
+        .execute();
       try {
         await vi.waitFor(async () => {
           const [row] = await db.execute<{ blocked: boolean }>(
@@ -2513,13 +2561,13 @@ describe("durable transactional domain events", () => {
 
         switch (parent) {
           case "shift":
-            await container.resolve("shiftService").deleteShift({ shiftId });
+            await db.delete(shift).where(eq(shift.id, shiftId));
             break;
           case "class":
-            await container.resolve("classService").deleteClass(classId);
+            await db.delete(course).where(eq(course.id, classId)).execute();
             break;
           case "term":
-            await container.resolve("termService").deleteTerm(termId);
+            await db.delete(term).where(eq(term.id, termId));
             break;
         }
         expect(

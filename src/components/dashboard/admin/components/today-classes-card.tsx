@@ -35,11 +35,9 @@ function isRosterShift(shift: ListShift): shift is ListShiftWithRosterStatus {
 const dateOptions = { timeZone: NEURON_TIMEZONE };
 
 function shiftStatusBadge(
-  canceled: boolean,
   state: ReturnType<typeof shiftTiming>,
   hasOpenCoverage: boolean,
 ) {
-  if (canceled) return { label: "Cancelled", color: "error" } as const;
   if (state.finished) return { label: "Complete", color: "success" } as const;
   if (state.started) return { label: "In progress", color: "warning" } as const;
   if (hasOpenCoverage)
@@ -99,18 +97,12 @@ export function TodayClassesCard({
                 (request) =>
                   request.status === "open" && !request.requesterCheckedIn,
               ) ?? false;
-            const badge = shiftStatusBadge(
-              shift.canceled,
-              state,
-              hasOpenCoverage,
-            );
-            const description = shift.canceled
-              ? undefined
-              : summary
-                ? state.started
-                  ? formatRosterAttendanceSummary(summary)
-                  : `${summary.activeCount} ${summary.activeCount === 1 ? "volunteer" : "volunteers"} assigned`
-                : (shift.classDescription ?? undefined);
+            const badge = shiftStatusBadge(state, hasOpenCoverage);
+            const description = summary
+              ? state.started
+                ? formatRosterAttendanceSummary(summary)
+                : `${summary.activeCount} ${summary.activeCount === 1 ? "volunteer" : "volunteers"} assigned`
+              : (shift.classDescription ?? undefined);
 
             return (
               <ScheduleItemRow

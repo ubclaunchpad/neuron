@@ -84,7 +84,7 @@ function CancelShiftForm({
         ) : (
           <ConfirmDialog
             title="Cancel this shift?"
-            description={`This will cancel ${shiftLabel} and notify the assigned volunteers. This action cannot be undone.`}
+            description={`This removes ${shiftLabel} from the schedule and cancels open and filled coverage. Attendance stays on the original shift. Assigned staff, requesters and covering volunteers will be emailed if the term is visible. This cannot be undone.`}
             confirmLabel="Cancel shift"
             cancelLabel="Keep shift"
             confirmVariant="destructive"

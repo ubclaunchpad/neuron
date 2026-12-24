@@ -168,7 +168,7 @@ export function CoverageAsideById({
                 role="status"
                 className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
               >
-                Class cancelled
+                Shift cancelled
               </p>
             )}
             {showScheduleConflict && (

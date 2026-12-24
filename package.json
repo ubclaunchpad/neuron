@@ -12,7 +12,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "dev:email": "email dev --dir src/server/emails/templates",
-    "dev:up": "docker compose --env-file .env -f docker-compose.dev.yaml up -d",
+    "dev:up": "docker compose --env-file .env -f docker-compose.dev.yaml up -d --wait",
     "dev:down": "docker compose -f docker-compose.dev.yaml down",
     "dev:redis:clear": "docker compose -f docker-compose.dev.yaml exec redis redis-cli FLUSHALL",
     "dev": "next dev --turbo",

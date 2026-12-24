@@ -1,3 +1,7 @@
+# Fixed so every checkout and worktree shares one stack; the default is the
+# checkout's folder name, which would start a second stack on the same ports.
+name: neuron
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -10,6 +14,12 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the image's first-run init server only listens on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   redis:
     image: redis:7-alpine
@@ -42,12 +52,23 @@ services:
     volumes:
       - miniodata:/data
 
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      # The app always authenticates to SMTP, over plaintext locally.
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # Inbox
+
   bugsink:
     image: bugsink/bugsink:latest
     restart: unless-stopped
     environment:
       SECRET_KEY: ${BUGSINK_SECRET_KEY}
-      CREATE_SUPERUSER: admin:admin
+      CREATE_SUPERUSER: admin@example.com:admin
     ports:
       - "8000:8000"
     volumes:

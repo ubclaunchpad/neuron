@@ -448,7 +448,7 @@ function FilterChipShell({
   const slotNodes = useContext(FilterBarSlotContext);
 
   const chip = (
-    <ButtonGroup className={className}>
+    <ButtonGroup className={cn("min-w-0 max-w-full", className)}>
       {children}
       <Button
         variant="outline"
@@ -535,7 +535,9 @@ function FilterChipSlot({
     [slotKey, onSlotChange],
   );
 
-  return <div ref={ref} className="inline-flex empty:hidden" />;
+  return (
+    <div ref={ref} className="inline-flex min-w-0 max-w-full empty:hidden" />
+  );
 }
 
 function FilterBarContent({
@@ -761,14 +763,14 @@ function FilterBarMultiSelect({
   const triggerContent = (
     <>
       {Icon && <Icon />}
-      {label}
+      <span className="shrink-0">{label}</span>
       {firstName && (
-        <Badge variant="filter" color="emphasis">
-          {firstName}
+        <Badge variant="filter" color="emphasis" className="min-w-0">
+          <span className="truncate">{firstName}</span>
         </Badge>
       )}
       {extraCount > 0 && (
-        <Badge variant="filter" color="emphasis">
+        <Badge variant="filter" color="emphasis" className="shrink-0">
           +{extraCount}
         </Badge>
       )}
@@ -790,7 +792,13 @@ function FilterBarMultiSelect({
           onOpenChange={(o) => setOpenKey(o ? filterKey : null)}
         >
           <DropdownMenuTrigger
-            render={<Button variant="outline" size="sm" className="gap-1.5" />}
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-w-0 shrink gap-1.5"
+              />
+            }
           >
             {triggerContent}
           </DropdownMenuTrigger>
@@ -827,7 +835,13 @@ function FilterBarMultiSelect({
         }}
       >
         <PopoverTrigger
-          render={<Button variant="outline" size="sm" className="gap-1.5" />}
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 shrink gap-1.5"
+            />
+          }
         >
           {triggerContent}
         </PopoverTrigger>
@@ -919,13 +933,19 @@ function FilterBarDateRange({
         onOpenChange={(o) => setOpenKey(o ? filterKey : null)}
       >
         <PopoverTrigger
-          render={<Button variant="outline" size="sm" className="gap-1.5" />}
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 shrink gap-1.5"
+            />
+          }
         >
           <Icon />
-          {label}
+          <span className="shrink-0">{label}</span>
           {dateLabel && (
-            <Badge variant="filter" color="emphasis">
-              {dateLabel}
+            <Badge variant="filter" color="emphasis" className="min-w-0">
+              <span className="truncate">{dateLabel}</span>
             </Badge>
           )}
           <ChevronDown className="opacity-50" />

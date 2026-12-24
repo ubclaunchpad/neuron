@@ -1,0 +1,129 @@
+# Development
+
+## First checkout
+
+Install:
+
+- [Node.js 26](https://nodejs.org/en/download)
+- [pnpm 10](https://pnpm.io/installation); it switches itself to the version
+  pinned in [package.json](../../package.json)
+- [Docker](https://docs.docker.com/desktop/), running
+
+From the repository root:
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm dev:up
+pnpm dev
+```
+
+Open <http://localhost:3000>. The defaults in [.env.example](../../.env.example)
+work as they are and are for local use only.
+
+If you already have a `.env`, compare it with `.env.example` after pulling.
+[src/env.js](../../src/env.js) validates it at startup and names anything
+missing or malformed.
+
+### Create the first admin
+
+New accounts are unverified volunteers, and only an admin can approve them, so
+the first admin has to be promoted by hand:
+
+1. Sign up at <http://localhost:3000/auth/signup>.
+2. Put your email in this command and run it:
+
+   ```sh
+   docker compose -f docker-compose.dev.yaml exec -T postgres psql -U postgres neuron <<'SQL'
+   WITH admin AS (
+     UPDATE "user" SET role = 'admin', status = 'active', email_verified = true
+     WHERE email = 'you@example.com'
+     RETURNING id
+   )
+   DELETE FROM volunteer USING admin WHERE volunteer.user_id = admin.id;
+   SQL
+   ```
+
+3. Log in.
+
+`DELETE 1` means it worked; `DELETE 0` means no volunteer has that email. The
+volunteer profile is removed because admins must not have one.
+
+Create other accounts through the app: invite them from Members, or sign up,
+follow the link in the local inbox, and approve them as the admin.
+
+## Local services
+
+`pnpm dev:up` starts [docker-compose.dev.yaml](../../docker-compose.dev.yaml)
+and returns once Postgres accepts connections. `pnpm dev:down` stops it and
+keeps the data.
+
+| Service  | Purpose             | Address                                                                |
+| -------- | ------------------- | ---------------------------------------------------------------------- |
+| Postgres | Database, job queue | `localhost:5432`                                                       |
+| Redis    | Cache               | `localhost:6379`; `pnpm dev:redis:clear` empties it                    |
+| MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*`                     |
+| Mailpit  | Catches all email   | <http://localhost:8025>                                                |
+| Bugsink  | Error tracking      | <http://localhost:8000>, login `admin@example.com` / `admin`; optional |
+
+To delete all local data and start again:
+
+```sh
+docker compose -f docker-compose.dev.yaml down -v
+```
+
+Container passwords are set when a volume is first created. Changing
+`DATABASE_PASSWORD` later does not change the database, so either keep the old
+value or delete the data.
+
+## Database changes
+
+The server applies pending migrations when it starts, so `pnpm dev` is enough
+after pulling.
+
+After editing `src/server/db/schema`, run `pnpm db:generate`, review the SQL,
+commit it, and restart the server. Avoid `pnpm db:push`: it changes tables
+without recording a migration, so the next startup fails trying to apply it.
+
+`pnpm db:studio` opens a database browser.
+
+## Checks and tests
+
+[AGENTS.md](../../AGENTS.md#verification-and-prs) lists the checks CI requires.
+
+Integration tests erase their database on every run. They use `neuron_test`,
+separate from your development data. Create it once, then run them:
+
+```sh
+pnpm test:db:create
+pnpm test:integration
+```
+
+[test-env.ts](../../src/test/test-env.ts) documents how to point them at another
+database. Every worktree shares `neuron_test`, so run one suite at a time.
+
+## Worktrees
+
+All checkouts share one set of containers. In a new worktree, copy `.env` from
+your main checkout, run `pnpm install`, and start the app.
+
+To run a second server alongside the first, change the port in that worktree's
+`.env`, because auth rejects requests from any other origin:
+
+```sh
+NEURON_BASE_URL="http://localhost:3001"
+BETTER_AUTH_URL="http://localhost:3001"
+```
+
+Then start it with `PORT=3001 pnpm dev`. `PORT` has no effect inside `.env`.
+
+If the branch adds a migration, also give it its own database. Otherwise the
+migration lands in the database your other checkouts use:
+
+```sh
+docker compose -f docker-compose.dev.yaml exec postgres createdb -U postgres neuron_my_branch
+```
+
+Set the database name at the end of `DATABASE_URL` to match. The new database is
+empty, so [create an admin](#create-the-first-admin) in it, replacing `neuron`
+in the command.

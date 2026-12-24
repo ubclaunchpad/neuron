@@ -22,7 +22,21 @@ Standard UI icons come from `lucide-react`.
   before importing one into client code.
 
 Internal docs by area: [Web UI](docs/internals/web-ui.md).
+[docs/README.md](docs/README.md) indexes everything else.
 This map describes ownership; follow source imports for specific implementations.
+
+## Running the app
+
+Follow the [development runbook](docs/operations/development.md) for setup,
+services, the first admin, and worktrees; update it when any of them change.
+
+Every checkout shares one Docker stack and, by default, one database:
+
+- Never run `docker compose down -v` or delete its volumes unless asked.
+- Before starting a branch that adds migrations, give it
+  [its own database](docs/operations/development.md#worktrees). The server
+  migrates on startup.
+- Stop only servers you started. Other checkouts may be running their own.
 
 ## Ways to hurt yourself
 

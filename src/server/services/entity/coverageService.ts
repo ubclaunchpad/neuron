@@ -313,28 +313,6 @@ export class CoverageService implements ICoverageService {
     );
     const unavailable = or(eq(shift.canceled, true), requesterCheckedIn)!;
 
-    const scheduleConflictExpr =
-      canFillCoverage && !canViewAll && excludeConflicts
-        ? volunteerScheduleConflictExists(this.db, {
-            volunteerUserId: viewerUserId,
-            excludeShiftId: shift.id,
-            shiftStartAt: shift.startAt,
-            shiftEndAt: shift.endAt,
-          })
-        : undefined;
-
-    const availabilityMatchExpr =
-      canFillCoverage &&
-      !canViewAll &&
-      matchesAvailability &&
-      viewerHasAvailability
-        ? shiftMatchesAvailabilitySql(
-            viewerAvailability,
-            shift.startAt,
-            shift.endAt,
-          )
-        : undefined;
-
     // Build WHERE conditions
     const whereConditions: SQL<unknown>[] = [];
 
@@ -419,15 +397,30 @@ export class CoverageService implements ICoverageService {
     }
 
     // Optional volunteer schedule-fit filters
-    if (excludeConflicts && scheduleConflictExpr) {
-      whereConditions.push(not(scheduleConflictExpr));
+    if (excludeConflicts && canFillCoverage && !canViewAll) {
+      whereConditions.push(
+        not(
+          volunteerScheduleConflictExists(this.db, {
+            volunteerUserId: viewerUserId,
+            excludeShiftId: shift.id,
+            shiftStartAt: shift.startAt,
+            shiftEndAt: shift.endAt,
+          }),
+        ),
+      );
     }
 
     if (matchesAvailability && canFillCoverage && !canViewAll) {
-      if (!availabilityMatchExpr) {
+      if (!viewerHasAvailability) {
         return { data: [], total: 0, nextCursor: null };
       }
-      whereConditions.push(availabilityMatchExpr);
+      whereConditions.push(
+        shiftMatchesAvailabilitySql(
+          viewerAvailability,
+          shift.startAt,
+          shift.endAt,
+        ),
+      );
     }
 
     // Admin-only filters (already permission-checked above)
@@ -574,20 +567,20 @@ export class CoverageService implements ICoverageService {
       return { data: [], total: 0, nextCursor: null };
     }
 
+    const isOpenCoverCandidate = (row: (typeof rows)[number]) =>
+      canFillCoverage &&
+      !canViewAll &&
+      row.coverageRequest.status === CoverageStatus.open &&
+      !row.shift.canceled &&
+      !row.requesterCheckedIn &&
+      row.coverageRequest.requestingVolunteerUserId !== viewerUserId;
+
     // Compute schedule conflicts post-LIMIT for just the returned open candidate
     // shifts so closed/past/own rows and pre-LIMIT window scans avoid extra SQL work.
     const conflictingShiftIds = new Set<string>();
     if (canFillCoverage && !canViewAll && !excludeConflicts) {
       const candidateShiftIds = uniqueDefined(
-        rows
-          .filter(
-            (row) =>
-              row.coverageRequest.status === CoverageStatus.open &&
-              !row.shift.canceled &&
-              !row.requesterCheckedIn &&
-              row.coverageRequest.requestingVolunteerUserId !== viewerUserId,
-          )
-          .map((row) => row.shift.id),
+        rows.filter(isOpenCoverCandidate).map((row) => row.shift.id),
       );
       if (candidateShiftIds.length > 0) {
         const conflictingRows = await this.db
@@ -694,13 +687,7 @@ export class CoverageService implements ICoverageService {
         volunteers: volunteersByShift.get(row.shift.id) ?? [],
       };
 
-      const isOpenCoverCandidate =
-        canFillCoverage &&
-        !canViewAll &&
-        row.coverageRequest.status === CoverageStatus.open &&
-        !row.shift.canceled &&
-        !row.requesterCheckedIn &&
-        row.coverageRequest.requestingVolunteerUserId !== viewerUserId;
+      const openCoverCandidate = isOpenCoverCandidate(row);
 
       const coverageModel = buildCoverageRequest(
         row.coverageRequest,
@@ -711,9 +698,9 @@ export class CoverageService implements ICoverageService {
         canFillCoverage && !canViewAll
           ? {
               hasScheduleConflict:
-                isOpenCoverCandidate && conflictingShiftIds.has(row.shift.id),
+                openCoverCandidate && conflictingShiftIds.has(row.shift.id),
               matchesAvailability: viewerHasAvailability
-                ? isOpenCoverCandidate &&
+                ? openCoverCandidate &&
                   (matchesAvailability
                     ? true
                     : doesShiftMatchAvailability(

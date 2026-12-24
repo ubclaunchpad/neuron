@@ -68,18 +68,39 @@ export type FilterBarAsyncOptionsQuery = (
   refetch?: () => Promise<unknown> | void;
 };
 
-export function isFilterValueActive(val: FilterBarValue | undefined): boolean {
+function isFilterValueActive(val: FilterBarValue | undefined): boolean {
   if (Array.isArray(val)) return val.length > 0;
   if (val && typeof val === "object")
     return Boolean(val.from) || Boolean(val.to);
   return false;
 }
 
-export function hasActiveFilterBarValues(values: FilterBarValues): boolean {
-  return Object.values(values).some(isFilterValueActive);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const EMPTY_FILTER_VALUES: FilterBarValues = {};
+function mergeKeyOrder(base: readonly string[], extras: readonly string[]) {
+  const next = [...base];
+  for (const key of extras) {
+    if (!next.includes(key)) next.push(key);
+  }
+  return next;
+}
+
+function parseValidDate(raw: string | undefined): Date | undefined {
+  if (!raw) return undefined;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function getHiddenFilters(
+  registry: Map<string, FilterRegistration>,
+  visibleChips: Set<string>,
+) {
+  return Array.from(registry.entries()).filter(
+    ([key]) => !visibleChips.has(key),
+  );
+}
 
 type FilterRegistration = {
   label: string;
@@ -111,29 +132,21 @@ export function parseFilterBarValues(raw: string): FilterBarValues | null {
   } catch {
     return null;
   }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
+  if (!isRecord(parsed)) return null;
 
   const sanitized: FilterBarValues = {};
   for (const [key, value] of Object.entries(parsed)) {
     if (Array.isArray(value)) {
       const validOptions = value.filter(
         (item): item is FilterOption =>
-          typeof item === "object" &&
-          item !== null &&
-          !Array.isArray(item) &&
-          typeof (item as Record<string, unknown>).label === "string" &&
-          typeof (item as Record<string, unknown>).value === "string",
+          isRecord(item) &&
+          typeof item.label === "string" &&
+          typeof item.value === "string",
       );
-      if (validOptions.length > 0) {
-        sanitized[key] = validOptions;
-      }
-    } else if (typeof value === "object" && value !== null) {
-      const record = value as Record<string, unknown>;
-      const from = typeof record.from === "string" ? record.from : undefined;
-      const to = typeof record.to === "string" ? record.to : undefined;
+      if (validOptions.length > 0) sanitized[key] = validOptions;
+    } else if (isRecord(value)) {
+      const from = typeof value.from === "string" ? value.from : undefined;
+      const to = typeof value.to === "string" ? value.to : undefined;
       if (from !== undefined || to !== undefined) {
         sanitized[key] = {
           ...(from !== undefined ? { from } : {}),
@@ -142,7 +155,6 @@ export function parseFilterBarValues(raw: string): FilterBarValues | null {
       }
     }
   }
-
   return sanitized;
 }
 
@@ -168,7 +180,7 @@ function useFilterBarContext() {
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
   const [values] = useQueryState(queryKey, filterBarParser);
-  return values ?? EMPTY_FILTER_VALUES;
+  return values;
 }
 
 function useFilterChip(filterKey: string, meta: FilterRegistration) {
@@ -201,7 +213,6 @@ function FilterBar({
   className?: string;
 }) {
   const [values, setValues] = useQueryState(queryKey, filterBarParser);
-  const currentValues = values ?? EMPTY_FILTER_VALUES;
 
   const [registry, setRegistry] = useState<Map<string, FilterRegistration>>(
     () => new Map(),
@@ -237,29 +248,24 @@ function FilterBar({
 
   const activeValueKeyList = useMemo(
     () =>
-      Object.entries(currentValues)
+      Object.entries(values)
         .filter(([key, val]) => registry.has(key) && isFilterValueActive(val))
         .map(([key]) => key),
-    [currentValues, registry],
+    [values, registry],
   );
 
-  const chipOrder = useMemo(() => {
-    const order: string[] = [];
-    const seen = new Set<string>();
-    for (const key of [...manualChipOrder, ...activeValueKeyList]) {
-      if (registry.has(key) && !seen.has(key)) {
-        seen.add(key);
-        order.push(key);
-      }
-    }
-    return order;
-  }, [manualChipOrder, activeValueKeyList, registry]);
+  const chipOrder = useMemo(
+    () =>
+      mergeKeyOrder(manualChipOrder, activeValueKeyList).filter((key) =>
+        registry.has(key),
+      ),
+    [manualChipOrder, activeValueKeyList, registry],
+  );
 
   const updateUrlValue = useCallback(
     (key: string, value: FilterBarValue | undefined) => {
       void setValues((prev) => {
-        const current = prev ?? {};
-        const updated: FilterBarValues = { ...current };
+        const updated: FilterBarValues = { ...prev };
         if (value === undefined) {
           delete updated[key];
         } else {
@@ -268,10 +274,10 @@ function FilterBar({
 
         // Preserve canonical chipOrder in serialized URL keys so reloads keep
         // chip insertion order even when values are selected out of order.
-        const orderedKeys = [
-          ...chipOrder,
-          ...Object.keys(updated).filter((k) => !chipOrder.includes(k)),
-        ].filter((k) => k in updated);
+        const orderedKeys = mergeKeyOrder(
+          chipOrder,
+          Object.keys(updated),
+        ).filter((k) => k in updated);
 
         if (orderedKeys.length === 0) return null;
 
@@ -290,13 +296,7 @@ function FilterBar({
       if (value === undefined && chipOrder.includes(key)) {
         // Keep the chip mounted and bar expanded when unchecking the last option
         // inside an open menu (including URL-restored chips not yet in manualChipOrder).
-        setManualChipOrder((prev) => {
-          const next = [...prev];
-          for (const k of chipOrder) {
-            if (!next.includes(k)) next.push(k);
-          }
-          return next;
-        });
+        setManualChipOrder((prev) => mergeKeyOrder(prev, chipOrder));
         setExpandedOverride(true);
       }
       updateUrlValue(key, value);
@@ -315,14 +315,9 @@ function FilterBar({
 
   const showChip = useCallback(
     (key: string) => {
-      setManualChipOrder((prev) => {
-        const next = [...prev];
-        for (const activeKey of activeValueKeyList) {
-          if (!next.includes(activeKey)) next.push(activeKey);
-        }
-        if (!next.includes(key)) next.push(key);
-        return next;
-      });
+      setManualChipOrder((prev) =>
+        mergeKeyOrder(prev, [...activeValueKeyList, key]),
+      );
       setOpenKey(key);
       setExpandedOverride(true);
     },
@@ -347,7 +342,7 @@ function FilterBar({
 
   const contextValue = useMemo<FilterBarContextValue>(
     () => ({
-      values: currentValues,
+      values,
       setValue,
       clearAll,
       registry,
@@ -364,7 +359,7 @@ function FilterBar({
       activeFilterCount,
     }),
     [
-      currentValues,
+      values,
       setValue,
       clearAll,
       registry,
@@ -482,9 +477,7 @@ function FilterBarTrigger({ className }: { className?: string }) {
     expanded,
   } = useFilterBarContext();
 
-  const hiddenFilters = Array.from(registry.entries()).filter(
-    ([key]) => !visibleChips.has(key),
-  );
+  const hiddenFilters = getHiddenFilters(registry, visibleChips);
 
   if (activeFilterCount > 0 || hiddenFilters.length === 0) {
     return (
@@ -583,16 +576,10 @@ function FilterBarContent({
           className,
         )}
       >
-        <div className="flex items-center gap-2 flex-wrap flex-1">
-          {chipOrder.map((key) => (
-            <FilterChipSlot
-              key={key}
-              slotKey={key}
-              onSlotChange={registerSlot}
-            />
-          ))}
-          {children}
-        </div>
+        {chipOrder.map((key) => (
+          <FilterChipSlot key={key} slotKey={key} onSlotChange={registerSlot} />
+        ))}
+        {children}
       </div>
     </FilterBarSlotContext.Provider>
   );
@@ -905,12 +892,8 @@ function FilterBarDateRange({
   const rawValue = values[filterKey];
   const value: DateRangeValue =
     rawValue && !Array.isArray(rawValue) ? rawValue : {};
-  const parsedFrom = value.from ? new Date(value.from) : undefined;
-  const parsedTo = value.to ? new Date(value.to) : undefined;
-  const fromDate =
-    parsedFrom && !Number.isNaN(parsedFrom.getTime()) ? parsedFrom : undefined;
-  const toDate =
-    parsedTo && !Number.isNaN(parsedTo.getTime()) ? parsedTo : undefined;
+  const fromDate = parseValidDate(value.from);
+  const toDate = parseValidDate(value.to);
   const dateLabel =
     fromDate && toDate
       ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
@@ -973,9 +956,7 @@ function FilterBarDateRange({
 function FilterBarAdd({ className }: { className?: string }) {
   const { registry, visibleChips, showChip } = useFilterBarContext();
 
-  const hiddenFilters = Array.from(registry.entries()).filter(
-    ([key]) => !visibleChips.has(key),
-  );
+  const hiddenFilters = getHiddenFilters(registry, visibleChips);
 
   if (hiddenFilters.length === 0) return null;
 

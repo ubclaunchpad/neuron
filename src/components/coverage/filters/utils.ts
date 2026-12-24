@@ -1,11 +1,10 @@
 import { z } from "zod";
 import { Temporal } from "@/lib/temporal";
-import {
-  isFilterValueActive,
-  type DateRangeValue,
-  type FilterBarValue,
-  type FilterBarValues,
-  type FilterOption,
+import type {
+  DateRangeValue,
+  FilterBarValue,
+  FilterBarValues,
+  FilterOption,
 } from "@/components/ui/filter-bar";
 import type { CoverageTab } from "@/components/coverage/constants";
 import { LocationTypeEnum, type LocationType } from "@/models/api/class";
@@ -62,36 +61,112 @@ function parseValidValues<T extends string>(
   return result;
 }
 
+function extractCoverageFilters(
+  filters: FilterBarValues,
+  search: string | undefined,
+  permissions: CoverageFilterPermissions,
+): CoverageFilterValues {
+  const {
+    canViewAll = false,
+    canPreferClasses = false,
+    canFillCoverage = false,
+  } = permissions;
+
+  const dateRange = getDateRange(filters.dateRange);
+  const parsedFrom = tryParseInstant(dateRange?.from);
+  const parsedTo = tryParseInstant(dateRange?.to);
+  const extracted: CoverageFilterValues = {};
+
+  if (parsedFrom) extracted.from = parsedFrom;
+  if (parsedTo) extracted.to = parsedTo;
+
+  const courseIds = parseValidValues(
+    getOptionArray(filters.classes),
+    uuidSchema,
+  );
+  if (courseIds.length > 0) extracted.courseIds = courseIds;
+
+  const locationTypes = parseValidValues<LocationType>(
+    getOptionArray(filters.locations),
+    LocationTypeEnum,
+  );
+  if (locationTypes.length > 0) extracted.locationTypes = locationTypes;
+
+  const classCategories = getOptionArray(filters.classCategories)
+    .map((c) => c.value)
+    .filter((v) => v.length > 0);
+  if (classCategories.length > 0) extracted.classCategories = classCategories;
+
+  const trimmedSearch = search?.trim();
+  if (trimmedSearch) extracted.search = trimmedSearch;
+
+  if (canPreferClasses) {
+    const parsedPreferred = PreferredClassFilterEnum.safeParse(
+      getOptionArray(filters.preferredClasses)[0]?.value,
+    );
+    if (parsedPreferred.success) {
+      extracted.preferredClasses = parsedPreferred.data;
+    }
+  }
+
+  if (canFillCoverage && !canViewAll) {
+    const fitValues = new Set(
+      getOptionArray(filters.scheduleFit).map((s) => s.value),
+    );
+    if (fitValues.has("no-conflicts")) extracted.excludeConflicts = true;
+    if (fitValues.has("matches-availability")) {
+      extracted.matchesAvailability = true;
+    }
+  }
+
+  if (canViewAll) {
+    const categories = parseValidValues<CoverageRequestCategory>(
+      getOptionArray(filters.categories),
+      CoverageRequestCategoryEnum,
+    );
+    if (categories.length > 0) extracted.categories = categories;
+
+    const requestingVolunteerIds = parseValidValues(
+      getOptionArray(filters.requestedBy),
+      uuidSchema,
+    );
+    if (requestingVolunteerIds.length > 0) {
+      extracted.requestingVolunteerIds = requestingVolunteerIds;
+    }
+
+    const coveringVolunteerIds = parseValidValues(
+      getOptionArray(filters.coveredBy),
+      uuidSchema,
+    );
+    if (coveringVolunteerIds.length > 0) {
+      extracted.coveringVolunteerIds = coveringVolunteerIds;
+    }
+  }
+
+  return extracted;
+}
+
 export function hasActiveCoverageFilters(
   filters: FilterBarValues,
   search?: string,
   permissions?: CoverageFilterPermissions,
 ): boolean {
-  if (Boolean(search?.trim())) return true;
-
-  const allowedKeys = new Set([
-    "classes",
-    "dateRange",
-    "locations",
-    "classCategories",
-  ]);
-  if (!permissions || permissions.canPreferClasses) {
-    allowedKeys.add("preferredClasses");
-  }
+  const effectivePermissions: CoverageFilterPermissions = permissions ?? {
+    canViewAll: true,
+    canPreferClasses: true,
+    canFillCoverage: true,
+  };
   if (
-    !permissions ||
-    (permissions.canFillCoverage && !permissions.canViewAll)
+    !permissions &&
+    getOptionArray(filters.scheduleFit).some(
+      (s) => s.value === "no-conflicts" || s.value === "matches-availability",
+    )
   ) {
-    allowedKeys.add("scheduleFit");
+    return true;
   }
-  if (!permissions || permissions.canViewAll) {
-    allowedKeys.add("categories");
-    allowedKeys.add("requestedBy");
-    allowedKeys.add("coveredBy");
-  }
-
-  return Object.entries(filters).some(
-    ([key, val]) => allowedKeys.has(key) && isFilterValueActive(val),
+  return (
+    Object.keys(extractCoverageFilters(filters, search, effectivePermissions))
+      .length > 0
   );
 }
 
@@ -100,27 +175,8 @@ export function buildFilterInput(
   filters: FilterBarValues,
   options: BuildFilterInputOptions = {},
 ): CoverageFilterValues {
-  const {
-    search,
-    canViewAll = false,
-    canPreferClasses = false,
-    canFillCoverage = false,
-    now = Temporal.Now.instant(),
-  } = options;
-
-  const classes = getOptionArray(filters.classes);
-  const dateRange = getDateRange(filters.dateRange);
-  const locations = getOptionArray(filters.locations);
-  const classCategories = getOptionArray(filters.classCategories);
-  const preferredClasses = getOptionArray(filters.preferredClasses);
-  const scheduleFit = getOptionArray(filters.scheduleFit);
-  const categories = getOptionArray(filters.categories);
-  const requestedBy = getOptionArray(filters.requestedBy);
-  const coveredBy = getOptionArray(filters.coveredBy);
-
-  const parsedFrom = tryParseInstant(dateRange?.from);
-  const parsedTo = tryParseInstant(dateRange?.to);
-  const courseIds = parseValidValues(classes, uuidSchema);
+  const { search, now = Temporal.Now.instant(), ...permissions } = options;
+  const activeFilters = extractCoverageFilters(filters, search, permissions);
   const input: CoverageFilterValues = {};
 
   switch (tab) {
@@ -151,7 +207,7 @@ export function buildFilterInput(
       break;
     case "past":
       input.to = now;
-      input.includeUnavailableBeforeStart = !parsedTo;
+      input.includeUnavailableBeforeStart = !activeFilters.to;
       input.sortOrder = "desc";
       break;
     case "withdrawn":
@@ -160,62 +216,5 @@ export function buildFilterInput(
       break;
   }
 
-  if (parsedFrom) input.from = parsedFrom;
-  if (parsedTo) input.to = parsedTo;
-  if (courseIds.length > 0) input.courseIds = courseIds;
-
-  const locationTypes = parseValidValues<LocationType>(
-    locations,
-    LocationTypeEnum,
-  );
-  if (locationTypes.length > 0) {
-    input.locationTypes = locationTypes;
-  }
-
-  const validClassCategories = classCategories
-    .map((c) => c.value)
-    .filter((v) => v.length > 0);
-  if (validClassCategories.length > 0) {
-    input.classCategories = validClassCategories;
-  }
-
-  const trimmedSearch = search?.trim();
-  if (trimmedSearch) {
-    input.search = trimmedSearch;
-  }
-
-  if (canPreferClasses && preferredClasses.length > 0) {
-    const parsedPreferred = PreferredClassFilterEnum.safeParse(
-      preferredClasses[0]?.value,
-    );
-    if (parsedPreferred.success) {
-      input.preferredClasses = parsedPreferred.data;
-    }
-  }
-
-  if (canFillCoverage && !canViewAll && scheduleFit.length > 0) {
-    const fitValues = new Set(scheduleFit.map((s) => s.value));
-    if (fitValues.has("no-conflicts")) input.excludeConflicts = true;
-    if (fitValues.has("matches-availability")) input.matchesAvailability = true;
-  }
-
-  if (canViewAll) {
-    const validCategories = parseValidValues<CoverageRequestCategory>(
-      categories,
-      CoverageRequestCategoryEnum,
-    );
-    if (validCategories.length > 0) {
-      input.categories = validCategories;
-    }
-    const validRequestedBy = parseValidValues(requestedBy, uuidSchema);
-    if (validRequestedBy.length > 0) {
-      input.requestingVolunteerIds = validRequestedBy;
-    }
-    const validCoveredBy = parseValidValues(coveredBy, uuidSchema);
-    if (validCoveredBy.length > 0) {
-      input.coveringVolunteerIds = validCoveredBy;
-    }
-  }
-
-  return input;
+  return { ...input, ...activeFilters };
 }

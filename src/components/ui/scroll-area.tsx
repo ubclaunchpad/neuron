@@ -28,7 +28,7 @@ function ScrollArea({
       className={cn(
         "relative flex flex-col overflow-hidden",
         scrollShadow &&
-          "-mr-3 -ml-1 pr-3 pl-1 before:pointer-events-none before:absolute before:-top-2.5 before:right-2 before:left-0 before:z-10 before:h-2.5 before:opacity-0 before:shadow-scroll-top before:transition-opacity before:duration-150 before:content-[''] data-[overflow-y-start]:before:opacity-100 after:pointer-events-none after:absolute after:right-2 after:-bottom-2.5 after:left-0 after:z-10 after:h-2.5 after:opacity-0 after:shadow-scroll-bottom after:transition-opacity after:duration-150 after:content-[''] data-[overflow-y-end]:after:opacity-100",
+          "-my-1 -mr-4 -ml-1 pr-3 before:pointer-events-none before:absolute before:-top-2.5 before:right-3 before:left-0 before:z-10 before:h-2.5 before:opacity-0 before:shadow-scroll-top before:transition-opacity before:duration-150 before:content-[''] data-[overflow-y-start]:before:opacity-100 after:pointer-events-none after:absolute after:right-3 after:-bottom-2.5 after:left-0 after:z-10 after:h-2.5 after:opacity-0 after:shadow-scroll-bottom after:transition-opacity after:duration-150 after:content-[''] data-[overflow-y-end]:after:opacity-100",
         className,
       )}
       {...props}
@@ -45,8 +45,9 @@ function ScrollArea({
         {scrollShadow ? (
           // Base UI sets inline `minWidth: "fit-content"` on Content; `!` overrides
           // it so truncated/nowrap children shrink within the viewport instead of
-          // overflowing horizontally.
-          <ScrollAreaPrimitive.Content className="min-w-0!">
+          // overflowing horizontally. `p-1` reserves room inside the clipping
+          // viewport for outward selection and focus rings, offset by `-my-1 -ml-1 -mr-4` on Root.
+          <ScrollAreaPrimitive.Content className="min-w-0! p-1">
             {children}
           </ScrollAreaPrimitive.Content>
         ) : (

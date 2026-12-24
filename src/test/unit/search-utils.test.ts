@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { user } from "@/server/db/schema";
+import { user, volunteerUserView } from "@/server/db/schema";
 import {
   buildSearchCondition,
   buildSimilarityExpression,
@@ -42,6 +42,24 @@ describe("searchUtils", () => {
     );
     expect(dialect.sqlToQuery(cond).sql.match(/"user"\."name"/g)).toHaveLength(
       1,
+    );
+  });
+
+  it("coalesces nullable columns such as preferredName so similarity stays non-null", () => {
+    const expr = buildSimilarityExpression(
+      [volunteerUserView.name, volunteerUserView.preferredName],
+      "sam",
+    );
+    const cond = buildSearchCondition(
+      [volunteerUserView.name, volunteerUserView.preferredName],
+      "sam",
+    );
+
+    expect(dialect.sqlToQuery(expr).sql).toContain(
+      `COALESCE("vw_volunteer_user"."preferred_name", '')`,
+    );
+    expect(dialect.sqlToQuery(cond).sql).toContain(
+      `COALESCE("vw_volunteer_user"."preferred_name", '')`,
     );
   });
 });

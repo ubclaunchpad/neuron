@@ -1,10 +1,17 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { randomUUID } from "crypto";
+import { asValue } from "awilix";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { env } from "@/env";
+import * as schema from "@/server/db/schema";
 import { shift, user, volunteer, term, course } from "@/server/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { IClassService } from "@/server/services/entity/classService";
+import { createTestContainer } from "../test-container";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -603,6 +610,170 @@ describe("CoverageService", () => {
       scope.mockSession.setAsVolunteer({ id: volunteer1Id });
       const result = await coverageService.listCoverageRequests({});
       expect(result.data.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe("overlap hard block and concurrency", () => {
+    it("blocks fulfilling an overlapping shift while allowing an adjacent back-to-back shift", async () => {
+      // Base shift is 10:00-11:00 on defaultShiftDate.
+      // Create an overlapping class (10:30-11:30) and an adjacent class (11:00-12:00).
+      const overlappingClassId = await classService.createClass({
+        termId: createdTermIds[0]!,
+        name: `Overlapping Class ${randomUUID()}`,
+        lowerLevel: 1,
+        upperLevel: 2,
+        category: "literacy",
+        schedules: [
+          {
+            localStartTime: Temporal.PlainTime.from("10:30:00"),
+            localEndTime: Temporal.PlainTime.from("11:30:00"),
+            volunteerUserIds: [volunteer2Id],
+            preferredVolunteerCount: 1,
+            instructorUserIds: [instructorId],
+            rule: { type: "single", extraDates: [defaultShiftDate] },
+          },
+        ],
+      });
+      const adjacentClassId = await classService.createClass({
+        termId: createdTermIds[0]!,
+        name: `Adjacent Class ${randomUUID()}`,
+        lowerLevel: 1,
+        upperLevel: 2,
+        category: "literacy",
+        schedules: [
+          {
+            localStartTime: Temporal.PlainTime.from("11:00:00"),
+            localEndTime: Temporal.PlainTime.from("12:00:00"),
+            volunteerUserIds: [volunteer2Id],
+            preferredVolunteerCount: 1,
+            instructorUserIds: [instructorId],
+            rule: { type: "single", extraDates: [defaultShiftDate] },
+          },
+        ],
+      });
+      createdClassIds.push(overlappingClassId, adjacentClassId);
+      await classService.publishClass(overlappingClassId);
+      await classService.publishClass(adjacentClassId);
+
+      const [overlappingShift] = await scope.db
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.courseId, overlappingClassId));
+      const [adjacentShift] = await scope.db
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.courseId, adjacentClassId));
+
+      const req1 = await coverageService.createCoverageRequest(volunteer1Id, {
+        shiftId,
+        category: "emergency",
+        details: "10-11 shift",
+      });
+      const reqOverlap = await coverageService.createCoverageRequest(
+        volunteer2Id,
+        {
+          shiftId: overlappingShift!.id,
+          category: "emergency",
+          details: "10:30-11:30 shift",
+        },
+      );
+      const reqAdjacent = await coverageService.createCoverageRequest(
+        volunteer2Id,
+        {
+          shiftId: adjacentShift!.id,
+          category: "emergency",
+          details: "11-12 shift",
+        },
+      );
+
+      // Volunteer3 covers 10-11 -> overlapping 10:30-11:30 must be rejected, adjacent 11-12 allowed
+      await coverageService.fulfillCoverageRequest(volunteer3Id, req1);
+
+      await expect(
+        coverageService.fulfillCoverageRequest(volunteer3Id, reqOverlap),
+      ).rejects.toMatchObject({
+        code: NeuronErrorCodes.BAD_REQUEST,
+      });
+
+      // getCoverageRequestById exposes conflict metadata for volunteer3
+      scope.mockSession.setAsVolunteer({ id: volunteer3Id });
+      const overlapDetail =
+        await coverageService.getCoverageRequestById(reqOverlap);
+      expect(overlapDetail.hasScheduleConflict).toBe(true);
+
+      scope.mockSession.setAsAdmin();
+      await expect(
+        coverageService.fulfillCoverageRequest(volunteer3Id, reqAdjacent),
+      ).resolves.toBeUndefined();
+    });
+
+    it("serializes simultaneous overlapping fulfillCoverageRequest calls so only one succeeds", async () => {
+      const overlappingClassId = await classService.createClass({
+        termId: createdTermIds[0]!,
+        name: `Concurrent Overlap ${randomUUID()}`,
+        lowerLevel: 1,
+        upperLevel: 2,
+        category: "literacy",
+        schedules: [
+          {
+            localStartTime: Temporal.PlainTime.from("10:30:00"),
+            localEndTime: Temporal.PlainTime.from("11:30:00"),
+            volunteerUserIds: [volunteer2Id],
+            preferredVolunteerCount: 1,
+            instructorUserIds: [instructorId],
+            rule: { type: "single", extraDates: [defaultShiftDate] },
+          },
+        ],
+      });
+      createdClassIds.push(overlappingClassId);
+      await classService.publishClass(overlappingClassId);
+
+      const [overlappingShift] = await scope.db
+        .select({ id: shift.id })
+        .from(shift)
+        .where(eq(shift.courseId, overlappingClassId));
+
+      const reqA = await coverageService.createCoverageRequest(volunteer1Id, {
+        shiftId,
+        category: "emergency",
+        details: "Shift A",
+      });
+      const reqB = await coverageService.createCoverageRequest(volunteer2Id, {
+        shiftId: overlappingShift!.id,
+        category: "emergency",
+        details: "Shift B",
+      });
+
+      // Use a dedicated 2-connection pool so both transactions execute truly concurrently.
+      const concurrentConn = postgres(env.DATABASE_URL, {
+        max: 2,
+        onnotice: () => {},
+      });
+      const concurrentDb = drizzle({ client: concurrentConn, schema });
+      const c1 = createTestContainer();
+      const c2 = createTestContainer();
+      c1.register({ db: asValue(concurrentDb) });
+      c2.register({ db: asValue(concurrentDb) });
+      const svc1 = c1.resolve<ICoverageService>("coverageService");
+      const svc2 = c2.resolve<ICoverageService>("coverageService");
+
+      try {
+        const results = await Promise.allSettled([
+          svc1.fulfillCoverageRequest(volunteer3Id, reqA),
+          svc2.fulfillCoverageRequest(volunteer3Id, reqB),
+        ]);
+
+        const fulfilled = results.filter((r) => r.status === "fulfilled");
+        const rejected = results.filter((r) => r.status === "rejected");
+
+        expect(fulfilled).toHaveLength(1);
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]!.reason).toMatchObject({
+          code: NeuronErrorCodes.BAD_REQUEST,
+        });
+      } finally {
+        await concurrentConn.end();
+      }
     });
   });
 });

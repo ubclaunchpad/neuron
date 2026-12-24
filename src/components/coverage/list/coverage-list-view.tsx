@@ -12,6 +12,7 @@ export function CoverageListView() {
   const now = useCurrentTime();
   const {
     dayGroups,
+    hasActiveFilters,
     handleScroll,
     isLoading,
     isError,
@@ -33,7 +34,11 @@ export function CoverageListView() {
             hasNextPage={hasNextPage}
             showMonthOnChange
             renderSkeleton={() => <CoverageItemSkeleton />}
-            emptyMessage="No coverage requests found."
+            emptyMessage={
+              hasActiveFilters
+                ? "No coverage requests match your filters."
+                : "No coverage requests found."
+            }
             renderItem={(item) => (
               <CoverageItem key={item.id} coverageRequest={item} now={now} />
             )}

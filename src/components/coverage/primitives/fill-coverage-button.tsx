@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import NiceModal from "@ebay/nice-modal-react";
 import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { CoverageStatus } from "@/models/api/coverage";
 import {
   TakeShiftModal,
@@ -12,9 +13,11 @@ import {
 export function FillCoverageButton({
   item,
   className,
+  tooltipAlign,
 }: {
   item: CoverageToTake;
   className?: string;
+  tooltipAlign?: React.ComponentProps<typeof SimpleTooltip>["align"];
 }) {
   if (
     item.status !== CoverageStatus.open ||
@@ -22,14 +25,26 @@ export function FillCoverageButton({
     item.requesterCheckedIn
   )
     return null;
+
+  const hasConflict = Boolean(item.hasScheduleConflict);
+
   return (
-    <Button
-      variant="outline"
-      className={className}
-      onClick={() => void NiceModal.show(TakeShiftModal, { item })}
+    <SimpleTooltip
+      align={tooltipAlign}
+      content={
+        hasConflict ? "Overlaps with another shift on your schedule" : undefined
+      }
     >
-      <Plus aria-hidden />
-      Cover
-    </Button>
+      <Button
+        variant="outline"
+        className={className}
+        disabled={hasConflict}
+        focusableWhenDisabled={hasConflict}
+        onClick={() => void NiceModal.show(TakeShiftModal, { item })}
+      >
+        <Plus aria-hidden />
+        Cover
+      </Button>
+    </SimpleTooltip>
   );
 }

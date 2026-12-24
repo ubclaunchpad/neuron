@@ -1,7 +1,5 @@
 "use client";
 
-import { SimpleTooltip } from "@/components/ui/tooltip";
-
 import type * as React from "react";
 import {
   createContext,
@@ -11,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { formatShortDate } from "@/lib/date-format";
 import { createParser, useQueryState } from "nuqs";
 import {
@@ -21,13 +20,9 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Command,
@@ -36,14 +31,76 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  InfiniteCommandList,
 } from "@/components/ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ListErrorState } from "@/components/ui/list-state";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import type { InfiniteQueryLike } from "@/components/ui/searchable-select";
+import { Spinner } from "@/components/ui/spinner";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };
 export type DateRangeValue = { from?: string; to?: string };
-export type FilterBarValues = Record<string, FilterOption[] | DateRangeValue>;
+export type FilterBarValue = FilterOption[] | DateRangeValue;
+export type FilterBarValues = Record<string, FilterBarValue>;
 
-const EMPTY_FILTER_VALUES: FilterBarValues = {};
+export type FilterBarAsyncOptionsQuery = (
+  search: string,
+  enabled: boolean,
+) => InfiniteQueryLike<FilterOption> & {
+  isLoading?: boolean;
+  isError?: boolean;
+  isFetchNextPageError?: boolean;
+  isFetching?: boolean;
+  refetch?: () => Promise<unknown> | void;
+};
+
+function isFilterValueActive(val: FilterBarValue | undefined): boolean {
+  if (Array.isArray(val)) return val.length > 0;
+  if (val && typeof val === "object")
+    return Boolean(val.from) || Boolean(val.to);
+  return false;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function mergeKeyOrder(base: readonly string[], extras: readonly string[]) {
+  const next = [...base];
+  for (const key of extras) {
+    if (!next.includes(key)) next.push(key);
+  }
+  return next;
+}
+
+function parseValidDate(raw: string | undefined): Date | undefined {
+  if (!raw) return undefined;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function getHiddenFilters(
+  registry: Map<string, FilterRegistration>,
+  visibleChips: Set<string>,
+) {
+  return Array.from(registry.entries()).filter(
+    ([key]) => !visibleChips.has(key),
+  );
+}
 
 type FilterRegistration = {
   label: string;
@@ -51,22 +108,14 @@ type FilterRegistration = {
 };
 
 type FilterBarContextValue = {
-  // URL state
   values: FilterBarValues;
-  setValue: (
-    key: string,
-    value: FilterOption[] | DateRangeValue | undefined,
-  ) => void;
-  clearValue: (key: string) => void;
+  setValue: (key: string, value: FilterBarValue | undefined) => void;
   clearAll: () => void;
-
-  // Registry
   registry: Map<string, FilterRegistration>;
   register: (key: string, meta: FilterRegistration) => void;
   unregister: (key: string) => void;
-
-  // UI visibility
   visibleChips: Set<string>;
+  chipOrder: string[];
   showChip: (key: string) => void;
   hideChip: (key: string) => void;
   openKey: string | null;
@@ -76,20 +125,50 @@ type FilterBarContextValue = {
   activeFilterCount: number;
 };
 
-const filterBarParser = createParser<FilterBarValues>({
-  parse: (query) => {
-    try {
-      const decoded = decodeURIComponent(query);
-      return JSON.parse(decoded) as FilterBarValues;
-    } catch {
-      return null;
+export function parseFilterBarValues(raw: string): FilterBarValues | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeURIComponent(raw));
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+
+  const sanitized: FilterBarValues = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (Array.isArray(value)) {
+      const validOptions = value.filter(
+        (item): item is FilterOption =>
+          isRecord(item) &&
+          typeof item.label === "string" &&
+          typeof item.value === "string",
+      );
+      if (validOptions.length > 0) sanitized[key] = validOptions;
+    } else if (isRecord(value)) {
+      const from = typeof value.from === "string" ? value.from : undefined;
+      const to = typeof value.to === "string" ? value.to : undefined;
+      if (from !== undefined || to !== undefined) {
+        sanitized[key] = {
+          ...(from !== undefined ? { from } : {}),
+          ...(to !== undefined ? { to } : {}),
+        };
+      }
     }
-  },
+  }
+  return sanitized;
+}
+
+const filterBarParser = createParser<FilterBarValues>({
+  parse: parseFilterBarValues,
   serialize: (value) => encodeURIComponent(JSON.stringify(value)),
   eq: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 }).withDefault({});
 
 const FilterBarContext = createContext<FilterBarContextValue | null>(null);
+const FilterBarSlotContext = createContext<Record<
+  string,
+  HTMLDivElement
+> | null>(null);
 
 function useFilterBarContext() {
   const ctx = useContext(FilterBarContext);
@@ -101,7 +180,27 @@ function useFilterBarContext() {
 
 export function useFilterBarValues(queryKey: string): FilterBarValues {
   const [values] = useQueryState(queryKey, filterBarParser);
-  return values ?? EMPTY_FILTER_VALUES;
+  return values;
+}
+
+function useFilterChip(filterKey: string, meta: FilterRegistration) {
+  const ctx = useFilterBarContext();
+  const { register, unregister, visibleChips, openKey, setOpenKey } = ctx;
+  const { label, icon } = meta;
+
+  useEffect(() => {
+    register(filterKey, { label, icon });
+    return () => unregister(filterKey);
+  }, [filterKey, label, icon, register, unregister]);
+
+  const isVisible = visibleChips.has(filterKey);
+  const isOpen = openKey === filterKey;
+
+  useEffect(() => {
+    if (!isVisible && isOpen) setOpenKey(null);
+  }, [isVisible, isOpen, setOpenKey]);
+
+  return { ...ctx, isVisible, isOpen };
 }
 
 function FilterBar({
@@ -114,17 +213,17 @@ function FilterBar({
   className?: string;
 }) {
   const [values, setValues] = useQueryState(queryKey, filterBarParser);
-  const currentValues = values ?? EMPTY_FILTER_VALUES;
 
   const [registry, setRegistry] = useState<Map<string, FilterRegistration>>(
     () => new Map(),
   );
-
-  const [manualVisibleChips, setManualVisibleChips] = useState<Set<string>>(
-    new Set(),
-  );
+  const [manualChipOrder, setManualChipOrder] = useState<string[]>([]);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  // null follows whether active URL filters exist (auto-open on reload);
+  // explicit clicks on FilterBarTrigger / showChip / clearAll take over.
+  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(
+    null,
+  );
 
   const register = useCallback((key: string, meta: FilterRegistration) => {
     setRegistry((prev) => {
@@ -147,100 +246,110 @@ function FilterBar({
     });
   }, []);
 
-  const setValue = useCallback(
-    (key: string, value: FilterOption[] | DateRangeValue | undefined) => {
-      void setValues((prev) => {
-        const current = prev ?? {};
-        if (value === undefined) {
-          const { [key]: _, ...rest } = current;
-          return Object.keys(rest).length > 0 ? rest : null;
-        }
-        return { ...current, [key]: value };
-      });
-    },
-    [setValues],
+  const activeValueKeyList = useMemo(
+    () =>
+      Object.entries(values)
+        .filter(([key, val]) => registry.has(key) && isFilterValueActive(val))
+        .map(([key]) => key),
+    [values, registry],
   );
 
-  const clearValue = useCallback(
-    (key: string) => {
+  const chipOrder = useMemo(
+    () =>
+      mergeKeyOrder(manualChipOrder, activeValueKeyList).filter((key) =>
+        registry.has(key),
+      ),
+    [manualChipOrder, activeValueKeyList, registry],
+  );
+
+  const updateUrlValue = useCallback(
+    (key: string, value: FilterBarValue | undefined) => {
       void setValues((prev) => {
-        const current = prev ?? {};
-        const { [key]: _, ...rest } = current;
-        return Object.keys(rest).length > 0 ? rest : null;
+        const updated: FilterBarValues = { ...prev };
+        if (value === undefined) {
+          delete updated[key];
+        } else {
+          updated[key] = value;
+        }
+
+        // Preserve canonical chipOrder in serialized URL keys so reloads keep
+        // chip insertion order even when values are selected out of order.
+        const orderedKeys = mergeKeyOrder(
+          chipOrder,
+          Object.keys(updated),
+        ).filter((k) => k in updated);
+
+        if (orderedKeys.length === 0) return null;
+
+        const ordered: FilterBarValues = {};
+        for (const k of orderedKeys) {
+          ordered[k] = updated[k]!;
+        }
+        return ordered;
       });
     },
-    [setValues],
+    [setValues, chipOrder],
   );
+
+  const setValue = useCallback(
+    (key: string, value: FilterBarValue | undefined) => {
+      if (value === undefined && chipOrder.includes(key)) {
+        // Keep the chip mounted and bar expanded when unchecking the last option
+        // inside an open menu (including URL-restored chips not yet in manualChipOrder).
+        setManualChipOrder((prev) => mergeKeyOrder(prev, chipOrder));
+        setExpandedOverride(true);
+      }
+      updateUrlValue(key, value);
+    },
+    [chipOrder, updateUrlValue],
+  );
+
+  const visibleChips = useMemo(() => new Set(chipOrder), [chipOrder]);
 
   const clearAll = useCallback(() => {
     void setValues(null);
-    setManualVisibleChips(new Set());
+    setManualChipOrder([]);
     setOpenKey(null);
-    setExpanded(false);
+    setExpandedOverride(null);
   }, [setValues]);
 
-  const showChip = useCallback((key: string) => {
-    setManualVisibleChips((prev) => {
-      const next = new Set(prev);
-      next.add(key);
-      return next;
-    });
-    setOpenKey(key);
-    setExpanded(true);
-  }, []);
+  const showChip = useCallback(
+    (key: string) => {
+      setManualChipOrder((prev) =>
+        mergeKeyOrder(prev, [...activeValueKeyList, key]),
+      );
+      setOpenKey(key);
+      setExpandedOverride(true);
+    },
+    [activeValueKeyList],
+  );
 
   const hideChip = useCallback(
     (key: string) => {
-      setManualVisibleChips((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
+      setManualChipOrder((prev) => prev.filter((k) => k !== key));
       setOpenKey((current) => (current === key ? null : current));
-      clearValue(key);
+      updateUrlValue(key, undefined);
     },
-    [clearValue],
+    [updateUrlValue],
   );
 
+  const activeFilterCount = activeValueKeyList.length;
+  const expanded = expandedOverride ?? activeFilterCount > 0;
+
   const toggleExpanded = useCallback(() => {
-    setExpanded((prev) => !prev);
-  }, []);
-
-  const activeValueKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const [key, val] of Object.entries(currentValues)) {
-      if (Array.isArray(val) && val.length > 0) {
-        keys.add(key);
-      } else if (
-        val &&
-        typeof val === "object" &&
-        !Array.isArray(val) &&
-        (val.from || val.to)
-      ) {
-        keys.add(key);
-      }
-    }
-    return keys;
-  }, [currentValues]);
-
-  const visibleChips = useMemo(() => {
-    const next = new Set(activeValueKeys);
-    for (const key of manualVisibleChips) next.add(key);
-    return next;
-  }, [activeValueKeys, manualVisibleChips]);
-
-  const activeFilterCount = activeValueKeys.size;
+    setExpandedOverride((prev) => !(prev ?? activeFilterCount > 0));
+  }, [activeFilterCount]);
 
   const contextValue = useMemo<FilterBarContextValue>(
     () => ({
-      values: currentValues,
+      values,
       setValue,
-      clearValue,
       clearAll,
       registry,
       register,
       unregister,
       visibleChips,
+      chipOrder,
       showChip,
       hideChip,
       openKey,
@@ -250,14 +359,14 @@ function FilterBar({
       activeFilterCount,
     }),
     [
-      currentValues,
+      values,
       setValue,
-      clearValue,
       clearAll,
       registry,
       register,
       unregister,
       visibleChips,
+      chipOrder,
       showChip,
       hideChip,
       openKey,
@@ -297,6 +406,67 @@ function FilterBarRow({
   );
 }
 
+function FilterBarHiddenMenu({
+  hiddenFilters,
+  onSelect,
+  trigger,
+}: {
+  hiddenFilters: [string, FilterRegistration][];
+  onSelect: (key: string) => void;
+  trigger: React.ReactNode;
+}) {
+  return (
+    <DropdownMenu>
+      {trigger}
+      <DropdownMenuContent className="w-52" align="start" finalFocus={false}>
+        {hiddenFilters.map(([key, meta]) => {
+          const Icon = meta.icon;
+          return (
+            <DropdownMenuItem key={key} onSelect={() => onSelect(key)}>
+              {Icon && <Icon />}
+              {meta.label}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function FilterChipShell({
+  filterKey,
+  label,
+  className,
+  children,
+}: {
+  filterKey: string;
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const { hideChip } = useFilterBarContext();
+  const slotNodes = useContext(FilterBarSlotContext);
+
+  const chip = (
+    <ButtonGroup className={cn("min-w-0 max-w-full", className)}>
+      {children}
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label={`Remove ${label} filter`}
+        onClick={() => hideChip(filterKey)}
+      >
+        <X />
+      </Button>
+    </ButtonGroup>
+  );
+
+  if (!slotNodes) return chip;
+  const slotNode = slotNodes[filterKey];
+  if (!slotNode) return null;
+  return createPortal(chip, slotNode);
+}
+
 function FilterBarTrigger({ className }: { className?: string }) {
   const {
     activeFilterCount,
@@ -306,9 +476,10 @@ function FilterBarTrigger({ className }: { className?: string }) {
     toggleExpanded,
     expanded,
   } = useFilterBarContext();
-  const [open, setOpen] = useState(false);
 
-  if (activeFilterCount > 0) {
+  const hiddenFilters = getHiddenFilters(registry, visibleChips);
+
+  if (activeFilterCount > 0 || hiddenFilters.length === 0) {
     return (
       <Button
         variant="outline"
@@ -319,71 +490,53 @@ function FilterBarTrigger({ className }: { className?: string }) {
       >
         <ListFilter />
         Filter
-        <Badge variant="filter" color="emphasis">
-          {activeFilterCount}
-        </Badge>
-      </Button>
-    );
-  }
-
-  const hiddenFilters = Array.from(registry.entries()).filter(
-    ([key]) => !visibleChips.has(key),
-  );
-
-  if (hiddenFilters.length === 0) {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        className={cn("gap-1.5", className)}
-        aria-expanded={expanded}
-        onClick={toggleExpanded}
-      >
-        <ListFilter />
-        Filter
+        {activeFilterCount > 0 && (
+          <Badge variant="filter" color="emphasis">
+            {activeFilterCount}
+          </Badge>
+        )}
       </Button>
     );
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("gap-1.5", className)}
+    <FilterBarHiddenMenu
+      hiddenFilters={hiddenFilters}
+      onSelect={showChip}
+      trigger={
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className={cn("gap-1.5", className)}
+            />
+          }
         >
           <ListFilter />
           Filter
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="w-45 p-1"
-        align="start"
-        onCloseAutoFocus={(event) => event.preventDefault()}
-      >
-        <div className="flex flex-col">
-          {hiddenFilters.map(([key, meta]) => {
-            const Icon = meta.icon;
-            return (
-              <Button
-                key={key}
-                variant="ghost"
-                size="sm"
-                className="justify-start gap-2"
-                onClick={() => {
-                  showChip(key);
-                  setOpen(false);
-                }}
-              >
-                {Icon && <Icon />}
-                {meta.label}
-              </Button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </DropdownMenuTrigger>
+      }
+    />
+  );
+}
+
+function FilterChipSlot({
+  slotKey,
+  onSlotChange,
+}: {
+  slotKey: string;
+  onSlotChange: (key: string, node: HTMLDivElement | null) => void;
+}) {
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      onSlotChange(slotKey, node);
+    },
+    [slotKey, onSlotChange],
+  );
+
+  return (
+    <div ref={ref} className="inline-flex min-w-0 max-w-full empty:hidden" />
   );
 }
 
@@ -394,102 +547,286 @@ function FilterBarContent({
   children: React.ReactNode;
   className?: string;
 }) {
-  const { expanded, visibleChips } = useFilterBarContext();
-
+  const { expanded, visibleChips, chipOrder } = useFilterBarContext();
   const isVisible = expanded && visibleChips.size > 0;
+  const [slotNodes, setSlotNodes] = useState<Record<string, HTMLDivElement>>(
+    {},
+  );
+
+  const registerSlot = useCallback(
+    (key: string, node: HTMLDivElement | null) => {
+      setSlotNodes((prev) => {
+        if (node) {
+          if (prev[key] === node) return prev;
+          return { ...prev, [key]: node };
+        }
+        if (!(key in prev)) return prev;
+        const { [key]: _, ...rest } = prev;
+        return rest;
+      });
+    },
+    [],
+  );
 
   return (
-    <div
-      data-slot="filter-bar-content"
-      className={cn(
-        "flex items-center gap-2 flex-wrap",
-        !isVisible && "hidden",
-        className,
-      )}
-    >
-      <div className="flex items-center gap-2 flex-wrap flex-1">{children}</div>
-    </div>
+    <FilterBarSlotContext.Provider value={slotNodes}>
+      <div
+        data-slot="filter-bar-content"
+        className={cn(
+          "flex items-center gap-2 flex-wrap rounded-lg bg-muted p-1.5",
+          !isVisible && "hidden",
+          className,
+        )}
+      >
+        {chipOrder.map((key) => (
+          <FilterChipSlot key={key} slotKey={key} onSlotChange={registerSlot} />
+        ))}
+        {children}
+      </div>
+    </FilterBarSlotContext.Provider>
   );
 }
+
+function FilterBarOptionItems({
+  options,
+  selectedValues,
+  emptyMessage,
+  onSelect,
+}: {
+  options: readonly FilterOption[];
+  selectedValues: Set<string>;
+  emptyMessage: string;
+  onSelect: (option: FilterOption) => void;
+}) {
+  return (
+    <>
+      <CommandEmpty>{emptyMessage}</CommandEmpty>
+      <CommandGroup>
+        {options.map((option) => (
+          <CommandItem
+            key={option.value}
+            value={option.value}
+            onSelect={() => onSelect(option)}
+          >
+            <Check
+              className={cn(
+                "size-4",
+                selectedValues.has(option.value) ? "opacity-100" : "opacity-0",
+              )}
+            />
+            {option.label}
+          </CommandItem>
+        ))}
+      </CommandGroup>
+    </>
+  );
+}
+
+function FilterBarAsyncOptionsList({
+  useOptionsQuery,
+  search,
+  enabled,
+  selectedOptions,
+  selectedValues,
+  emptyMessage,
+  onSelect,
+}: {
+  useOptionsQuery: FilterBarAsyncOptionsQuery;
+  search: string;
+  enabled: boolean;
+  selectedOptions: FilterOption[];
+  selectedValues: Set<string>;
+  emptyMessage: string;
+  onSelect: (option: FilterOption) => void;
+}) {
+  const [debouncedSearch] = useDebouncedValue(search, 250);
+  const query = useOptionsQuery(debouncedSearch, enabled);
+
+  const fetchedOptions = (query.data?.pages ?? []).flatMap((page) => page.data);
+  const optionMap = new Map<string, FilterOption>();
+  if (!debouncedSearch.trim()) {
+    for (const selected of selectedOptions) {
+      optionMap.set(selected.value, selected);
+    }
+  }
+  for (const option of fetchedOptions) {
+    optionMap.set(option.value, option);
+  }
+
+  const options = Array.from(optionMap.values());
+  const handleRetry = () => {
+    if (query.isFetchNextPageError) {
+      void query.fetchNextPage();
+    } else {
+      void query.refetch?.();
+    }
+  };
+
+  return (
+    <InfiniteCommandList query={query}>
+      {query.isLoading ||
+      (query.isError && query.isFetching && options.length === 0) ? (
+        <div className="flex items-center justify-center py-6">
+          <Spinner />
+        </div>
+      ) : query.isError && options.length === 0 ? (
+        <ListErrorState onRetry={handleRetry} />
+      ) : (
+        <>
+          <FilterBarOptionItems
+            options={options}
+            selectedValues={selectedValues}
+            emptyMessage={emptyMessage}
+            onSelect={onSelect}
+          />
+          {query.isError && (
+            <div
+              role="status"
+              className="flex flex-col items-center gap-2 border-t px-3 py-2 text-center text-xs text-muted-foreground"
+            >
+              <span>Couldn’t load more results.</span>
+              <Button variant="outline" size="sm" onClick={handleRetry}>
+                Try again
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </InfiniteCommandList>
+  );
+}
+
+type FilterBarMultiSelectProps = {
+  filterKey: string;
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  multiple?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyMessage?: string;
+  className?: string;
+} & (
+  | { options: readonly FilterOption[]; useOptionsQuery?: never }
+  | { options?: never; useOptionsQuery: FilterBarAsyncOptionsQuery }
+);
 
 function FilterBarMultiSelect({
   filterKey,
   label,
   icon: Icon,
   options,
+  useOptionsQuery,
   multiple = false,
   searchable = true,
   searchPlaceholder,
   emptyMessage,
   className,
-}: {
-  filterKey: string;
-  label: string;
-  icon?: React.ComponentType<{ className?: string }>;
-  options: FilterOption[];
-  multiple?: boolean;
-  searchable?: boolean;
-  searchPlaceholder?: string;
-  emptyMessage?: string;
-  className?: string;
-}) {
-  const {
-    values,
-    setValue,
-    register,
-    unregister,
-    visibleChips,
-    hideChip,
-    openKey,
-    setOpenKey,
-  } = useFilterBarContext();
-
+}: FilterBarMultiSelectProps) {
+  const { values, setValue, setOpenKey, isVisible, isOpen } = useFilterChip(
+    filterKey,
+    { label, icon: Icon },
+  );
   const [search, setSearch] = useState("");
 
-  const value = (values[filterKey] as FilterOption[] | undefined) ?? [];
-
-  // Register with provider
-  useEffect(() => {
-    register(filterKey, { label, icon: Icon });
-    return () => unregister(filterKey);
-  }, [filterKey, label, Icon, register, unregister]);
-
-  const isVisible = visibleChips.has(filterKey);
-  const isOpen = openKey === filterKey;
-
   if (!isVisible && search) setSearch("");
-  useEffect(() => {
-    if (!isVisible && isOpen) setOpenKey(null);
-  }, [isVisible, isOpen, setOpenKey]);
-
   if (!isVisible) return null;
 
+  const rawValue = values[filterKey];
+  const value = Array.isArray(rawValue) ? rawValue : [];
   const selectedValues = new Set(value.map((v) => v.value));
 
   const toggleOption = (option: FilterOption) => {
     if (selectedValues.has(option.value)) {
       const next = value.filter((v) => v.value !== option.value);
       setValue(filterKey, next.length > 0 ? next : undefined);
-    } else {
+    } else if (multiple) {
       setValue(filterKey, [...value, option]);
+    } else {
+      setValue(filterKey, [option]);
     }
-
-    if (!multiple) {
-      setOpenKey(null);
-    }
+    if (!multiple) setOpenKey(null);
   };
 
-  const filtered = search
-    ? options.filter((o) =>
-        o.label.toLowerCase().includes(search.toLowerCase()),
-      )
-    : options;
+  const resolvedEmptyMessage =
+    emptyMessage ?? `No ${label.toLowerCase()} found.`;
+  const filteredStaticOptions =
+    options && search
+      ? options.filter((o) =>
+          o.label.toLowerCase().includes(search.toLowerCase()),
+        )
+      : (options ?? []);
 
+  const isSearchable = searchable || Boolean(useOptionsQuery);
   const firstName = value[0]?.label;
   const extraCount = value.length - 1;
 
+  const triggerContent = (
+    <>
+      {Icon && <Icon />}
+      <span className="shrink-0">{label}</span>
+      {firstName && (
+        <Badge variant="filter" color="emphasis" className="min-w-0">
+          <span className="truncate">{firstName}</span>
+        </Badge>
+      )}
+      {extraCount > 0 && (
+        <Badge variant="filter" color="emphasis" className="shrink-0">
+          +{extraCount}
+        </Badge>
+      )}
+      <ChevronDown className="opacity-50" />
+    </>
+  );
+
+  // Use Base UI's DropdownMenu for non-searchable filters so arrow keys,
+  // Enter/Space, Escape, and focus management work without a CommandInput.
+  if (!isSearchable) {
+    return (
+      <FilterChipShell
+        filterKey={filterKey}
+        label={label}
+        className={className}
+      >
+        <DropdownMenu
+          open={isOpen}
+          onOpenChange={(o) => setOpenKey(o ? filterKey : null)}
+        >
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-w-0 shrink gap-1.5"
+              />
+            }
+          >
+            {triggerContent}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-55" align="start">
+            {filteredStaticOptions.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                {resolvedEmptyMessage}
+              </div>
+            ) : (
+              filteredStaticOptions.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.value}
+                  checked={selectedValues.has(option.value)}
+                  closeOnClick={!multiple}
+                  onCheckedChange={() => toggleOption(option)}
+                >
+                  {option.label}
+                </DropdownMenuCheckboxItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </FilterChipShell>
+    );
+  }
+
   return (
-    <div className={cn("flex items-center", className)}>
+    <FilterChipShell filterKey={filterKey} label={label} className={className}>
       <Popover
         open={isOpen}
         onOpenChange={(o) => {
@@ -497,74 +834,54 @@ function FilterBarMultiSelect({
           if (!o) setSearch("");
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-r-none border-r-0 gap-1.5"
-          >
-            {Icon && <Icon />}
-            {label}
-            {firstName && (
-              <Badge variant="filter" color="emphasis">
-                {firstName}
-              </Badge>
-            )}
-            {extraCount > 0 && (
-              <Badge variant="filter" color="emphasis">
-                +{extraCount}
-              </Badge>
-            )}
-            <ChevronDown className="opacity-50" />
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 shrink gap-1.5"
+            />
+          }
+        >
+          {triggerContent}
         </PopoverTrigger>
-        <PopoverContent className="w-55 p-0" align="start">
+        <PopoverContent
+          padding="none"
+          className={useOptionsQuery ? "w-60" : "w-55"}
+          align="start"
+        >
           <Command shouldFilter={false}>
-            {searchable && (
-              <CommandInput
-                placeholder={
-                  searchPlaceholder ?? `Search ${label.toLowerCase()}...`
-                }
-                value={search}
-                onValueChange={setSearch}
+            <CommandInput
+              placeholder={
+                searchPlaceholder ?? `Search ${label.toLowerCase()}...`
+              }
+              value={search}
+              onValueChange={setSearch}
+            />
+            {useOptionsQuery ? (
+              <FilterBarAsyncOptionsList
+                useOptionsQuery={useOptionsQuery}
+                search={search}
+                enabled={isOpen}
+                selectedOptions={value}
+                selectedValues={selectedValues}
+                emptyMessage={resolvedEmptyMessage}
+                onSelect={toggleOption}
               />
+            ) : (
+              <CommandList>
+                <FilterBarOptionItems
+                  options={filteredStaticOptions}
+                  selectedValues={selectedValues}
+                  emptyMessage={resolvedEmptyMessage}
+                  onSelect={toggleOption}
+                />
+              </CommandList>
             )}
-            <CommandList>
-              <CommandEmpty>
-                {emptyMessage ?? `No ${label.toLowerCase()} found.`}
-              </CommandEmpty>
-              <CommandGroup>
-                {filtered.map((option) => (
-                  <CommandItem
-                    key={option.value}
-                    value={option.value}
-                    onSelect={() => toggleOption(option)}
-                  >
-                    <Check
-                      className={cn(
-                        "size-4",
-                        selectedValues.has(option.value)
-                          ? "opacity-100"
-                          : "opacity-0",
-                      )}
-                    />
-                    {option.label}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
           </Command>
         </PopoverContent>
       </Popover>
-      <Button
-        variant="outline"
-        size="sm"
-        className="rounded-l-none px-1.5"
-        onClick={() => hideChip(filterKey)}
-      >
-        <X />
-      </Button>
-    </div>
+    </FilterChipShell>
   );
 }
 
@@ -579,37 +896,18 @@ function FilterBarDateRange({
   icon?: React.ComponentType<{ className?: string }>;
   className?: string;
 }) {
-  const {
-    values,
-    setValue,
-    register,
-    unregister,
-    visibleChips,
-    hideChip,
-    openKey,
-    setOpenKey,
-  } = useFilterBarContext();
-
-  const value = (values[filterKey] as DateRangeValue | undefined) ?? {};
-  const fromDate = value.from ? new Date(value.from) : undefined;
-  const toDate = value.to ? new Date(value.to) : undefined;
-
-  // Register with provider
-  useEffect(() => {
-    register(filterKey, { label, icon: Icon });
-    return () => unregister(filterKey);
-  }, [filterKey, label, Icon, register, unregister]);
-
-  const isVisible = visibleChips.has(filterKey);
-  const isOpen = openKey === filterKey;
-  useEffect(() => {
-    if (!isVisible) {
-      if (isOpen) setOpenKey(null);
-    }
-  }, [isVisible, isOpen, setOpenKey]);
+  const { values, setValue, setOpenKey, isVisible, isOpen } = useFilterChip(
+    filterKey,
+    { label, icon: Icon },
+  );
 
   if (!isVisible) return null;
 
+  const rawValue = values[filterKey];
+  const value: DateRangeValue =
+    rawValue && !Array.isArray(rawValue) ? rawValue : {};
+  const fromDate = parseValidDate(value.from);
+  const toDate = parseValidDate(value.to);
   const dateLabel =
     fromDate && toDate
       ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
@@ -629,28 +927,34 @@ function FilterBarDateRange({
   };
 
   return (
-    <div className={cn("flex items-center", className)}>
+    <FilterChipShell filterKey={filterKey} label={label} className={className}>
       <Popover
         open={isOpen}
         onOpenChange={(o) => setOpenKey(o ? filterKey : null)}
       >
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-r-none border-r-0 gap-1.5"
-          >
-            <Icon />
-            {label}
-            {dateLabel && (
-              <Badge variant="filter" color="emphasis">
-                {dateLabel}
-              </Badge>
-            )}
-            <ChevronDown className="opacity-50" />
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-0 shrink gap-1.5"
+            />
+          }
+        >
+          <Icon />
+          <span className="shrink-0">{label}</span>
+          {dateLabel && (
+            <Badge variant="filter" color="emphasis" className="min-w-0">
+              <span className="truncate">{dateLabel}</span>
+            </Badge>
+          )}
+          <ChevronDown className="opacity-50" />
         </PopoverTrigger>
-        <PopoverContent className="w-auto overflow-hidden p-0" align="start">
+        <PopoverContent
+          padding="none"
+          className="w-auto overflow-hidden"
+          align="start"
+        >
           <Calendar
             mode="range"
             selected={
@@ -665,69 +969,41 @@ function FilterBarDateRange({
           />
         </PopoverContent>
       </Popover>
-      <Button
-        variant="outline"
-        size="sm"
-        className="rounded-l-none px-1.5"
-        onClick={() => hideChip(filterKey)}
-      >
-        <X />
-      </Button>
-    </div>
+    </FilterChipShell>
   );
 }
 
 function FilterBarAdd({ className }: { className?: string }) {
   const { registry, visibleChips, showChip } = useFilterBarContext();
-  const [open, setOpen] = useState(false);
 
-  const hiddenFilters = Array.from(registry.entries()).filter(
-    ([key]) => !visibleChips.has(key),
-  );
+  const hiddenFilters = getHiddenFilters(registry, visibleChips);
 
   if (hiddenFilters.length === 0) return null;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <SimpleTooltip content={"Add Filter"}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Add filter"
-            className={className}
+    <FilterBarHiddenMenu
+      hiddenFilters={hiddenFilters}
+      onSelect={showChip}
+      trigger={
+        <SimpleTooltip content="Add Filter">
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add filter"
+                className={cn(
+                  "not-data-disabled:hover:bg-emphasis dark:not-data-disabled:hover:bg-emphasis data-popup-open:bg-emphasis",
+                  className,
+                )}
+              />
+            }
           >
             <Plus />
-          </Button>
-        </PopoverTrigger>
-      </SimpleTooltip>
-      <PopoverContent
-        className="w-45 p-1"
-        align="start"
-        onCloseAutoFocus={(event) => event.preventDefault()}
-      >
-        <div className="flex flex-col">
-          {hiddenFilters.map(([key, meta]) => {
-            const Icon = meta.icon;
-            return (
-              <Button
-                key={key}
-                variant="ghost"
-                size="sm"
-                className="justify-start gap-2"
-                onClick={() => {
-                  showChip(key);
-                  setOpen(false);
-                }}
-              >
-                {Icon && <Icon />}
-                {meta.label}
-              </Button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+          </DropdownMenuTrigger>
+        </SimpleTooltip>
+      }
+    />
   );
 }
 
@@ -737,12 +1013,15 @@ function FilterBarClear({ className }: { className?: string }) {
   if (visibleChips.size === 0) return null;
 
   return (
-    <SimpleTooltip content={"Clear Filters"}>
+    <SimpleTooltip content="Clear Filters">
       <Button
         variant="ghost-muted"
         size="sm"
         onClick={clearAll}
-        className={cn("ml-auto", className)}
+        className={cn(
+          "ml-auto not-data-disabled:hover:bg-emphasis dark:not-data-disabled:hover:bg-emphasis",
+          className,
+        )}
       >
         <X />
         Clear

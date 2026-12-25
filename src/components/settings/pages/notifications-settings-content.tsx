@@ -75,9 +75,9 @@ export function NotificationsSettingsContent() {
       <CardHeader>
         <CardTitle>Email Notifications</CardTitle>
         <CardDescription>
-          These preferences only affect optional emails. Assignment changes and
-          cancellations for shifts you staff, request coverage for or cover
-          always reach you by email.
+          These preferences control optional emails. You can’t opt out of
+          volunteer assignment emails or cancellation notices for shifts you
+          staff, request coverage for or cover.
         </CardDescription>
       </CardHeader>
       <CardContent>

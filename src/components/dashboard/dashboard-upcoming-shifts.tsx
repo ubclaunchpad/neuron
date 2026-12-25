@@ -55,7 +55,9 @@ export function DashboardUpcomingShifts() {
   const upcomingShifts = useMemo(
     () =>
       shifts
-        .filter((s) => Temporal.Instant.compare(s.endAt, now) >= 0)
+        .filter(
+          (s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0,
+        )
         .slice(0, 7),
     [shifts, now],
   );

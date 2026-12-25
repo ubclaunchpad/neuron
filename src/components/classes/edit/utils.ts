@@ -15,6 +15,8 @@ export function classToFormValues(
 ): ClassEditSchemaInput {
   return {
     name: c?.name ?? "",
+    changeFrom: null,
+    endedSchedules: [],
     description: c?.description ?? "",
     locationType: c?.locationType ?? LocationType.MeetingLink,
     location: c?.location ?? "",
@@ -40,6 +42,8 @@ export function classToFormValues(
           label: `${i.name} ${i.lastName}`,
           email: i.email,
         })),
+        // A later last day can bring a stored date into range. Only the list
+        // and review filter these dates down to actual meetings.
         rule: scheduleRuleToFormValues(s.rule),
         effectiveStart: s.effectiveStart,
         effectiveEnd: s.effectiveEnd,

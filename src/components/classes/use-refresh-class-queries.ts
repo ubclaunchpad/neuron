@@ -8,6 +8,7 @@ export function useRefreshClassQueries() {
   return () =>
     Promise.all([
       apiUtils.class.invalidate(),
+      apiUtils.term.invalidate(),
       apiUtils.shift.invalidate(),
       apiUtils.coverage.invalidate(),
       queryClient.invalidateQueries({ queryKey: ["shift-range"] }),

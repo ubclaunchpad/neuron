@@ -7,6 +7,8 @@ export type Holiday = {
 };
 
 export type Term = {
+  revision: number;
+  hasPublishedClasses?: boolean;
   id: string;
   name: string;
   startDate: string;
@@ -17,6 +19,7 @@ export type Term = {
 
 export function buildTerm(termDB: TermDB & { blackouts?: BlackoutDB[] }): Term {
   return {
+    revision: termDB.revision,
     id: termDB.id,
     name: termDB.name,
     startDate: termDB.startDate,

@@ -85,8 +85,8 @@ export function ClassCard({
             <TypographySmall className="mb-4">
               {classData.schedules.length > 0 ? (
                 <>
-                  {classData.schedules.slice(0, 2).map((schedule, idx) => (
-                    <span key={idx} className="block">
+                  {classData.schedules.slice(0, 2).map((schedule) => (
+                    <span key={schedule.id} className="block">
                       {formatScheduleRecurrence(schedule.rule, {
                         style: "short",
                       })}{" "}
@@ -95,14 +95,19 @@ export function ClassCard({
                         schedule.localStartTime,
                         schedule.localEndTime,
                       )}
+                      {schedule.period && (
+                        <span className="block">{schedule.period}</span>
+                      )}
                     </span>
                   ))}
                   {classData.schedules.length > 2 && (
                     <span>+{classData.schedules.length - 2} more</span>
                   )}
                 </>
+              ) : classData.published ? (
+                "No upcoming schedules"
               ) : (
-                <>No schedules</>
+                "No schedules yet"
               )}
             </TypographySmall>
           </div>

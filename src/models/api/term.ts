@@ -1,10 +1,11 @@
+import { ShiftImpact } from "./schedule";
 import { z } from "zod";
 
 export const TermIdInput = z.object({
   termId: z.uuid(),
 });
 
-const Holiday = z.object({
+const Holiday = z.strictObject({
   startsOn: z.iso.date(),
   endsOn: z.iso.date(),
 });
@@ -34,9 +35,11 @@ export const UpdateTermInput = z.object({
   name: z.string().min(1),
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  reviewed: ShiftImpact.optional(),
+  revision: z.int().nonnegative().optional(),
   addedHolidays: z.array(Holiday).default([]),
   updatedHolidays: z.array(UpdatedHoliday).default([]),
-  deletedHolidays: z.array(z.string()).default([]),
+  deletedHolidays: z.array(z.uuid()).default([]),
   // Publishing alongside an edit needs terms:publish; see CreateTermInput.
   published: z.literal(true).optional(),
 });

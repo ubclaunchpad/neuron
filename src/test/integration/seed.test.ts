@@ -74,11 +74,18 @@ describe("development seed", () => {
     expect(inProgress).not.toHaveLength(0);
 
     const requests = await scope.db
-      .selectDistinct({ status: coverageRequest.status })
-      .from(coverageRequest);
+      .selectDistinct({
+        status: coverageRequest.status,
+        canceled: shift.canceled,
+      })
+      .from(coverageRequest)
+      .innerJoin(shift, eq(shift.id, coverageRequest.shiftId));
     expect(requests.map(({ status }) => status).sort()).toEqual(
       [...CoverageStatus.values].sort(),
     );
+    for (const { status, canceled } of requests) {
+      expect(canceled).toBe(status === CoverageStatus.cancelled);
+    }
 
     const attendance = await scope.db
       .selectDistinct({ status: shiftAttendance.status })

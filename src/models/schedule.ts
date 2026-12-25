@@ -32,6 +32,8 @@ export type Schedule = {
   holidays?: { from: string; to: string }[];
   id: string;
   durationMinutes: number;
+  window?: { label: string; ended: boolean; dates?: string[] };
+  endedFrom?: string;
   effectiveStart?: string;
   effectiveEnd?: string;
   rule: ScheduleRule;
@@ -54,6 +56,7 @@ export function buildSchedule(
       scheduleDB.blackouts?.map((h) => ({ from: h.startsOn, to: h.endsOn })) ??
       [],
     durationMinutes: scheduleDB.durationMinutes,
+    endedFrom: scheduleDB.endedFrom ?? undefined,
     effectiveStart: scheduleDB.effectiveStart ?? undefined,
     effectiveEnd: scheduleDB.effectiveEnd ?? undefined,
     volunteers: volunteers,
@@ -63,17 +66,26 @@ export function buildSchedule(
   } as const;
 }
 
+function scheduleTimes(s: Schedule) {
+  const localStartTime = s.rule.localStartTime;
+  return {
+    localStartTime,
+    localEndTime: Temporal.PlainTime.from(localStartTime)
+      .add({ minutes: s.durationMinutes })
+      .toString(),
+  };
+}
+
 export function getSingleSchedule(s: Schedule) {
   const { tzid, ...restRule } = s.rule;
 
   return {
     id: s.id,
     holidays: s.holidays ?? [],
-    localStartTime: s.rule.localStartTime,
-    localEndTime: Temporal.PlainTime.from(s.rule.localStartTime)
-      .add(Temporal.Duration.from({ minutes: s.durationMinutes }))
-      .toString(),
-    tzid: tzid,
+    ...scheduleTimes(s),
+    tzid,
+    window: s.window,
+    endedFrom: s.endedFrom,
     effectiveStart: s.effectiveStart,
     effectiveEnd: s.effectiveEnd,
     rule: restRule,
@@ -83,19 +95,18 @@ export function getSingleSchedule(s: Schedule) {
   } as const;
 }
 
+// Cards display only live dates. Keep the stored rule on the detail response
+// so the editor can distinguish a change from an untouched schedule.
 export function getEmbeddedSchedule(s: Schedule) {
-  const { tzid, ...restRule } = s.rule;
-
+  const { tzid: _tzid, localStartTime: _start, ...rule } = s.rule;
   return {
     id: s.id,
-    localStartTime: s.rule.localStartTime,
-    localEndTime: Temporal.PlainTime.from(s.rule.localStartTime)
-      .add(Temporal.Duration.from({ minutes: s.durationMinutes }))
-      .toString(),
-    tzid: tzid,
-    effectiveStart: s.effectiveStart,
-    effectiveEnd: s.effectiveEnd,
-    rule: restRule,
+    ...scheduleTimes(s),
+    period: s.window?.label,
+    rule:
+      rule.type === "single" && s.window?.dates
+        ? { ...rule, extraDates: s.window.dates }
+        : rule,
   } as const;
 }
 

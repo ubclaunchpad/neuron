@@ -52,10 +52,20 @@ export const ScheduleRule = z.discriminatedUnion("type", [
 ]);
 export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
+export const ShiftImpact = z.object({
+  effectiveFrom: z.iso.date().optional(),
+  // Detect changed handoffs and check-ins even when the date and counts match.
+  activity: z.array(z.string()).optional(),
+  cancel: z.array(z.string()),
+  create: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+export type ShiftImpact = z.infer<typeof ShiftImpact>;
+
 const scheduleHolidays = z
   .array(
     z
-      .object({ from: z.iso.date(), to: z.iso.date() })
+      .strictObject({ from: z.iso.date(), to: z.iso.date() })
       .refine((h) => h.from <= h.to, {
         path: ["to"],
         message: "End date cannot precede start date.",
@@ -63,7 +73,7 @@ const scheduleHolidays = z
   )
   .optional();
 
-export const CreateSchedule = z.object({
+export const CreateSchedule = z.strictObject({
   holidays: scheduleHolidays,
   localStartTime: z.iso.time().transform(toPlainTime),
   localEndTime: z.iso.time().transform(toPlainTime),

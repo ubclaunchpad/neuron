@@ -79,6 +79,19 @@ describe("getCoverageTabForRequest", () => {
     ).toBe("available");
   });
 
+  it("routes cancelled requests to history even if the displayed phase is stale", () => {
+    expect(
+      getCoverageTabForRequest({
+        canViewAll: true,
+        status: "cancelled",
+        phase: "open",
+        started: false,
+        isRequester: false,
+        isCoverer: false,
+      }),
+    ).toBe("past");
+  });
+
   it("keeps admin status-based tabs", () => {
     expect(
       getCoverageTabForRequest({

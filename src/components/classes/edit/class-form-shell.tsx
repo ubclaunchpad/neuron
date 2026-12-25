@@ -40,7 +40,6 @@ export function ClassEditShell({
   queryTermId: string | null;
   isLoading: boolean;
 }) {
-  const isEditing = !!editingClass;
   const publicConfig = usePublicConfig();
   const initial = classToFormValues(editingClass, publicConfig);
   const termId =
@@ -55,14 +54,11 @@ export function ClassEditShell({
   return (
     <ClassFormProvider
       initial={initial}
+      editingClass={editingClass}
       onSubmit={onSubmit}
-      isEditing={isEditing}
-      editingClassId={editingClass?.id}
       termId={termId}
-      isClassPublished={isEditing && (editingClass?.published ?? false)}
     >
       <ClassEditorLayout
-        isEditing={isEditing}
         isLoading={isLoading}
         isSaved={isSaved}
         pending={pending}
@@ -72,19 +68,17 @@ export function ClassEditShell({
 }
 
 function ClassEditorLayout({
-  isEditing,
   isLoading,
   isSaved,
   pending,
 }: {
-  isEditing: boolean;
   isLoading: boolean;
   isSaved: boolean;
   pending: "save" | "publish" | null;
 }) {
   const {
     form: { control },
-    isClassPublished,
+    editingClass,
   } = useClassForm();
   const { isDirty } = useFormState({ control });
   const guard = useUnsavedChangesGuard(
@@ -118,15 +112,15 @@ function ClassEditorLayout({
       <PageLayoutHeader border="scroll">
         <PageLayoutHeaderContent showBackButton onBack={guard.onBack}>
           <PageLayoutHeaderTitle>
-            {isEditing ? "Edit Class" : "Create Class"}
+            {editingClass ? "Edit Class" : "Create Class"}
           </PageLayoutHeaderTitle>
           {!isLoading && (
             <>
               <Badge
                 variant="compact"
-                color={isClassPublished ? "success" : "warning"}
+                color={editingClass?.published ? "success" : "warning"}
               >
-                {isClassPublished ? "Published" : "Draft"}
+                {editingClass?.published ? "Published" : "Draft"}
               </Badge>
               <ClassFormActions isSaved={isSaved} pending={pending} />
             </>

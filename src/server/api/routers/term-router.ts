@@ -48,6 +48,12 @@ export const termRouter = createTRPCRouter({
       const id = await ctx.termService.createTerm(input);
       return id;
     }),
+  preview: authorizedProcedure({ permission: { terms: ["create"] } })
+    .input(UpdateTermInput)
+    .mutation(({ ctx, input }) => {
+      assertCanPublish(ctx, input.published);
+      return ctx.termService.previewTerm(input);
+    }),
   update: authorizedProcedure({ permission: { terms: ["create"] } })
     .input(UpdateTermInput)
     .mutation(async ({ input, ctx }) => {

@@ -27,7 +27,8 @@ import {
   TermFormProvider,
   type TermSubmitOptions,
 } from "./term-form-provider";
-import { toFormValues, type TermEditSchemaOutput } from "./schema";
+import { termEditState, type TermEditSchemaOutput } from "./schema";
+import { ReviewShifts } from "../../../review-shifts";
 import { TermFormSkeleton } from "@/components/classes/list/content/term-form-skeleton";
 
 export const TermFormDialog = NiceModal.create(
@@ -46,20 +47,37 @@ export const TermFormDialog = NiceModal.create(
     const queryClient = useQueryClient();
     const editing = !!editingId;
 
-    const { data: termData, isError: isTermError } =
-      clientApi.term.byId.useQuery(
-        { termId: editingId ?? "" },
-        { enabled: !!editing },
-      );
+    const {
+      data: cachedTerm,
+      isFetchedAfterMount,
+      isError: isTermError,
+    } = clientApi.term.byId.useQuery(
+      { termId: editingId ?? "" },
+      { enabled: editing, staleTime: 0 },
+    );
+
+    // A refetch must not reset unsaved holidays or move the edit onto a newer
+    // calendar. Unpublish keeps this dialog open and changes only visibility.
+    // NiceModal may reuse this instance before the close animation finishes.
+    const [snapshot, setSnapshot] = useState<typeof cachedTerm>();
+    const baseline = snapshot?.id === editingId ? snapshot : undefined;
+    const termData =
+      isFetchedAfterMount && !isTermError && cachedTerm?.id === editingId
+        ? cachedTerm
+        : baseline;
+    if (snapshot && !baseline) setSnapshot(undefined);
+    else if (termData && !baseline) setSnapshot(termData);
+    const { initial, revision } = termEditState(baseline, termData);
 
     const { mutateAsync: createTerm } = clientApi.term.create.useMutation();
+    const { mutateAsync: previewTerm } = clientApi.term.preview.useMutation();
     const { mutateAsync: updateTerm } = clientApi.term.update.useMutation();
 
     /** Saves the form, publishing in the same transaction when asked. */
     const saveTerm = async (
       data: TermEditSchemaOutput,
       publish: boolean,
-    ): Promise<string> => {
+    ): Promise<string | undefined> => {
       if (!editingId) {
         return createTerm({
           name: data.name,
@@ -73,21 +91,33 @@ export const TermFormDialog = NiceModal.create(
         });
       }
 
-      const { holidays, ...updateData } = data;
+      const { holidays, id: _id, ...updateData } = data;
       const { added, edited, deletedIds } = diffEntityArray(
-        termData?.holidays ?? [],
+        baseline?.holidays ?? [],
         holidays.map((h) => ({ id: h.id, startsOn: h.from, endsOn: h.to })),
         "id",
       );
-      await updateTerm({
+      const input = {
+        revision,
         id: editingId,
-        addedHolidays: added,
+        addedHolidays: added.map(({ startsOn, endsOn }) => ({
+          startsOn,
+          endsOn,
+        })),
         updatedHolidays: edited,
         deletedHolidays: deletedIds,
         ...updateData,
         // Saving a published term never unpublishes it.
-        published: publish || undefined,
-      });
+        published: publish ? (true as const) : undefined,
+      };
+      const impact =
+        added.length || edited.length ? await previewTerm(input) : undefined;
+      if (
+        impact?.cancel.length &&
+        !(await NiceModal.show(ReviewShifts, { impact, publish }))
+      )
+        return;
+      await updateTerm({ ...input, reviewed: impact });
       return editingId;
     };
 
@@ -105,7 +135,7 @@ export const TermFormDialog = NiceModal.create(
         // the dialog keeps the input. Nothing was written, so a retry is
         // safe.
         const saved = await tryCatch(saveTerm(data, publish));
-        if (saved.hasError) return;
+        if (saved.hasError || !saved.data) return;
 
         toast.success(
           publish
@@ -137,7 +167,6 @@ export const TermFormDialog = NiceModal.create(
 
     const submitting = saving;
     const published = editing && (termData?.published ?? false);
-    const initial = toFormValues(editing ? termData : undefined);
 
     return (
       <Dialog

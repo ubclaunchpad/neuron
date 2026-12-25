@@ -20,7 +20,6 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
         // field's label → control → helper rhythm instead.
         "flex min-w-0 flex-col gap-3",
         "has-[>[data-slot=field-legend][data-variant=label]]:gap-2",
-        "has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
         className,
       )}
       {...props}

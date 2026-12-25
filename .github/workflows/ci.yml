@@ -20,10 +20,12 @@ env:
 jobs:
   checks:
     # GitHub matches the main branch filter against the entire stack.
-    # Run CI when this PR directly targets the stack base, even after earlier merges.
+    # Run CI on the lowest unmerged PR, and on the top PR, which contains the whole
+    # stack, so merging the stack at once never lands untested code.
     if: &run-ci >-
       github.event.pull_request.stack == null ||
-      github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref
+      github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -118,3 +120,19 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'type=gha,mode=max' || '' }}
+
+  ci-passed:
+    # Require this check on main instead of the individual jobs. A skipped matrix job
+    # never reports its expanded names (Lint, Typecheck, ...), so requiring those
+    # would block the middle PRs of a stack forever.
+    # always() is needed because GitHub counts a skipped required check as passing.
+    if: always()
+    name: CI passed
+    needs: [checks, test-integration, docker-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

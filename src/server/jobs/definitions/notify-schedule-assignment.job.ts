@@ -1,3 +1,8 @@
+import {
+  formatDate,
+  formatDateRange,
+  formatShortDate,
+} from "@/lib/date-format";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { and, eq, gte, not, sql } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
@@ -19,6 +24,8 @@ const assignmentChange = z.object({
   volunteerUserId: z.uuid(),
   change: z.enum(["added", "removed", "changed"]),
   removedFrom: z.iso.date().optional(),
+  changedFrom: z.iso.date().optional(),
+  displacedDates: z.array(z.iso.date()).optional(),
 });
 export type ScheduleAssignmentChange = z.infer<typeof assignmentChange>;
 
@@ -37,6 +44,8 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
           tx,
           parsed.scheduleId,
           parsed.volunteerUserId,
+          // A successor may itself have ended before this removal was delivered.
+          parsed.change === "removed",
         );
         const volunteer = await lockUserForShare(tx, parsed.volunteerUserId);
         if (
@@ -82,12 +91,18 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         volunteerName: delivery.volunteerName,
         className: delivery.className,
         scheduleDescription: parsed.removedFrom
-          ? `Your assignment ends before ${parsed.removedFrom}. Earlier shifts are unchanged.`
+          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))}. Earlier shifts are unchanged.`
           : describeSchedule(
               delivery.rrule,
               delivery.durationMinutes,
               delivery.dates,
             ),
+        changedFrom:
+          parsed.changedFrom &&
+          formatDate(Temporal.PlainDate.from(parsed.changedFrom)),
+        cancelledDates: parsed.displacedDates?.map((date) =>
+          formatShortDate(Temporal.PlainDate.from(date)),
+        ),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,
@@ -116,10 +131,8 @@ function describeSchedule(
   const startTime = Temporal.PlainTime.from(rule.localStartTime);
   const endTime = startTime.add({ minutes: durationMinutes });
   const period =
-    rule.type !== "single"
-      ? dates.length === 1
-        ? ` (${dates[0]!})`
-        : ` (${dates[0]!} – ${dates.at(-1)!})`
-      : "";
+    rule.type === "single"
+      ? ""
+      : ` (${formatDateRange(Temporal.PlainDate.from(dates[0]!), Temporal.PlainDate.from(dates.at(-1)!))})`;
   return `${formatScheduleRecurrence(rule)}, ${formatTimeRange(rule.localStartTime, endTime.toString())}${period}`;
 }

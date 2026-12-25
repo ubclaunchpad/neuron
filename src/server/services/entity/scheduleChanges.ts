@@ -223,19 +223,22 @@ export async function planCancellations(
       impact.cancel.push([description, ...counts].join(" · "));
     }
   }
+  live.sort((a, b) => a.date.localeCompare(b.date));
   return {
+    displacedDates: live.map(({ date }) => date),
     canceledDates: rows.filter((row) => row.canceled).map((row) => row.date),
     async apply(
       service: IShiftService,
-      replacement?: { from: string; volunteerIds: string[] },
+      batch?: { from: string; excludeUserIds?: string[] },
     ) {
-      const summary = replacement && {
-        volunteerIds: replacement.volunteerIds,
+      const summary = batch && {
+        excludeUserIds: batch.excludeUserIds,
         summary: {
-          from: replacement.from,
-          shifts: live
-            .map(({ date, startAt }) => ({ date, time: formatTime(startAt) }))
-            .sort((a, b) => a.date.localeCompare(b.date)),
+          from: batch.from,
+          shifts: live.map(({ date, startAt }) => ({
+            date,
+            time: formatTime(startAt),
+          })),
         },
       };
       for (const [i, row] of live.entries()) {

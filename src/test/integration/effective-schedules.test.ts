@@ -829,19 +829,12 @@ describe("effective schedules", () => {
       (await rows(c.id)).find((s) => s.id === manual!.id)?.cancelReason,
     ).toBe("Cancelled independently");
   });
-  it("rejects a last-day extension that would generate a shift at the current instant", async () => {
+  it("directs admins to add a schedule when extending a naturally expired one", async () => {
     const c = await create([
       { ...single(startDate, cutoff), effectiveEnd: "2099-09-30" },
     ]);
-    const today = Temporal.PlainDate.from(cutoff);
-    vi.spyOn(Temporal.Now, "plainDateISO").mockReturnValue(today);
-    vi.spyOn(Temporal.Now, "instant").mockReturnValue(
-      today
-        .toZonedDateTime({
-          timeZone: NEURON_TIMEZONE,
-          plainTime: base.localStartTime,
-        })
-        .toInstant(),
+    vi.spyOn(Temporal.Now, "plainDateISO").mockReturnValue(
+      Temporal.PlainDate.from(cutoff),
     );
     const edit = UpdateClass.parse({
       id: c.id,
@@ -849,8 +842,8 @@ describe("effective schedules", () => {
       changeFrom: cutoff,
       updatedSchedules: [{ id: c.schedules[0]!.id, effectiveEnd: cutoff }],
     });
-    await expect(classes.previewClass(edit)).rejects.toThrow("passed");
-    await expect(classes.updateClass(edit)).rejects.toThrow("passed");
+    await expect(classes.previewClass(edit)).rejects.toThrow("add a new one");
+    await expect(classes.updateClass(edit)).rejects.toThrow("add a new one");
     expect((await rows(c.id)).map((s) => s.date)).toEqual([startDate]);
   });
 
@@ -871,6 +864,7 @@ describe("effective schedules", () => {
         updatedSchedules: [{ id: c.schedules[0]!.id, localStartTime }],
       });
     await expect(change("09:45")).rejects.toThrow("passed");
+    await expect(change("09:55")).rejects.toThrow("passed");
     await change("10:30");
     expect((await rows(c.id)).map((s) => s.canceled).sort()).toEqual([
       false,
@@ -1162,6 +1156,40 @@ describe("effective schedules", () => {
       true,
     ]);
   });
+  it.each([true, false])(
+    "requires a fresh review when a term holiday races a replacement (holiday first = %s)",
+    async (holidayFirst) => {
+      const c = await create([single(cutoff)]);
+      const replace = await prepare({
+        id: c.id,
+        revision: c.revision,
+        changeFrom: cutoff,
+        updatedSchedules: [{ id: c.schedules[0]!.id, localStartTime: "10:30" }],
+      });
+      const request = UpdateTermInput.parse({
+        id: termId,
+        name: "Fall",
+        addedHolidays: [{ startsOn: cutoff, endsOn: cutoff }],
+      });
+      const reviewed = await terms.previewTerm(request);
+      const holiday = () => terms.updateTerm({ ...request, reviewed });
+      const other = await interleave(
+        sql`select id from shift where class_id=${c.id} for update`,
+        holidayFirst ? holiday : replace,
+        holidayFirst ? replace : holiday,
+      );
+      expect(other).toMatchObject({
+        status: "rejected",
+        reason: { message: expect.stringContaining("affected shifts changed") },
+      });
+      expect((await rows(c.id)).filter((s) => !s.canceled)).toHaveLength(
+        holidayFirst ? 0 : 1,
+      );
+      expect((await terms.getTerm(termId)).holidays).toHaveLength(
+        holidayFirst ? 1 : 0,
+      );
+    },
+  );
   it.each([true, false])(
     "orders publication and term holidays while the first transaction is blocked (publish first = %s)",
     async (publishFirst) => {

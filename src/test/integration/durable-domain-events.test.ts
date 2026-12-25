@@ -457,6 +457,56 @@ describe("durable transactional domain events", () => {
       expect(await findNotificationJobs({ shiftId })).toEqual([]);
     });
 
+    it.each(["end", "shorten"])(
+      "sends a single summary per schedule to staff and admins on %s",
+      async (action) => {
+        const dates = ["15", "22", "29"].map(
+          (day) => `${fixtureYear}-07-${day}`,
+        );
+        const { classId, scheduleId } = await createPublishedClassWithShift({
+          dates,
+        });
+        deferNotificationJobs({ email: true });
+        const classes = container.cradle.classService;
+        const input = UpdateClass.parse({
+          id: classId,
+          revision: (await classes.getClass(classId)).revision,
+          changeFrom: dates[0],
+          ...(action === "end"
+            ? { endedSchedules: [scheduleId] }
+            : {
+                updatedSchedules: [
+                  { id: scheduleId, effectiveEnd: `${fixtureYear}-07-14` },
+                ],
+              }),
+        });
+        await classes.updateClass({
+          ...input,
+          reviewed: await classes.previewClass(input),
+        });
+        const jobs = await findNotificationJobs({ type: "shift.cancelled" });
+        expect(jobs).toHaveLength(1);
+        const payload = jobs[0]!.data as ProcessNotificationPayload;
+        expect(payload.context.scheduleChange).toMatchObject({
+          from: dates[0],
+          shifts: dates.map((date) => ({ date })),
+        });
+        await processNotificationJob.handler(payload, {
+          container,
+          cradle: container.cradle,
+        });
+        const emails = await findEmailJobs({ type: "shift.cancelled" });
+        expect(
+          emails
+            .map(
+              (job) =>
+                (job.data as SendEmailPayload).notification?.recipientUserId,
+            )
+            .sort(),
+        ).toEqual([adminId, instructorId, volunteer1Id].sort());
+      },
+    );
+
     it("groups a multi-date replacement and sends personal notices by membership", async () => {
       const dates = ["15", "22", "29"].map((day) => `${fixtureYear}-07-${day}`);
       const { classId, scheduleId } = await createPublishedClassWithShift({
@@ -607,6 +657,7 @@ describe("durable transactional domain events", () => {
           personal.map((e) => e.notification!.recipientUserId).sort(),
         ).toEqual([volunteer1Id, coverers[i]!].sort());
         for (const email of personal) {
+          expect(email.text).toContain("The class schedule has changed.");
           expect(email.text).toContain("coverage");
           expect(email.text).not.toContain("Private reason");
           await sendEmailJob.handler(email, context);

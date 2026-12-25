@@ -413,18 +413,21 @@ export class ClassService implements IClassService {
           "ending",
         );
         if (!preview) {
-          await plan.apply(
-            this.shiftService,
-            volunteerIds ? { from, volunteerIds } : undefined,
-          );
+          await plan.apply(this.shiftService, {
+            from,
+            excludeUserIds: volunteerIds,
+          });
           await tx
             .update(schedule)
             .set({ endedFrom: from })
             .where(eq(schedule.id, scheduleId));
         }
-        return [
-          ...new Set([...old.excludedDates, ...plan.canceledDates]),
-        ].filter((d) => d >= from);
+        return {
+          excludedDates: [
+            ...new Set([...old.excludedDates, ...plan.canceledDates]),
+          ].filter((d) => d >= from),
+          displacedDates: plan.displacedDates,
+        };
       };
       const add = async (
         next: PreparedSchedule,
@@ -432,10 +435,12 @@ export class ClassService implements IClassService {
           excludedDates = [],
           recurrenceAnchor,
           previousVolunteers = [],
+          displacedDates,
         }: {
           excludedDates?: string[];
           recurrenceAnchor?: string;
           previousVolunteers?: string[];
+          displacedDates?: string[];
         } = {},
       ) => {
         const start = next.effectiveStart;
@@ -471,14 +476,16 @@ export class ClassService implements IClassService {
           recurrenceAnchor,
         });
         await this.materialize(tx, scheduleId, next.durationMinutes, dates);
-        for (const volunteerUserId of next.volunteerUserIds)
+        for (const volunteerUserId of next.volunteerUserIds) {
+          const continuing = previousVolunteers.includes(volunteerUserId);
           assignments.push({
             scheduleId,
             volunteerUserId,
-            change: previousVolunteers.includes(volunteerUserId)
-              ? "changed"
-              : "added",
+            change: continuing ? "changed" : "added",
+            changedFrom: continuing ? start : undefined,
+            displacedDates: continuing ? displacedDates : undefined,
           });
+        }
         for (const volunteerUserId of previousVolunteers) {
           if (!next.volunteerUserIds.includes(volunteerUserId))
             assignments.push({
@@ -524,6 +531,21 @@ export class ClassService implements IClassService {
         )
           continue;
         changed = true;
+        if (row.published) {
+          const expired =
+            (old.effectiveEnd ?? calendar.endDate) <
+            Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
+          const stopped =
+            old.endedFrom &&
+            !(await tx.query.schedule.findFirst({
+              columns: { id: true },
+              where: and(eq(schedule.id, old.id), hasRemainingSchedule(tx)),
+            }));
+          if (expired || stopped)
+            invalid(
+              "This schedule has ended. Edit an upcoming schedule or add a new one.",
+            );
+        }
         if (row.published && edit.timingChanged) {
           const from = cutoff();
           if (
@@ -543,7 +565,7 @@ export class ClassService implements IClassService {
                 "Save holidays that start before the effective date separately, then change the schedule.",
               );
             assertValidDateRange(from, edit.data.effectiveEnd, calendar);
-            const excludedDates = await stop(old.id, from, volunteers);
+            const history = await stop(old.id, from, volunteers);
             await add(
               {
                 ...edit.data,
@@ -555,7 +577,7 @@ export class ClassService implements IClassService {
                 instructorUserIds: nextInstructors.ids,
               },
               {
-                excludedDates,
+                ...history,
                 recurrenceAnchor: edit.patternChanged
                   ? undefined
                   : (old.recurrenceAnchor ??
@@ -586,7 +608,8 @@ export class ClassService implements IClassService {
               impact,
               "ending",
             );
-            if (!preview) await plan.apply(this.shiftService);
+            if (!preview)
+              await plan.apply(this.shiftService, { from: firstAffected });
           } else if (newEnd > oldEnd) {
             const previous = await tx
               .select({ date: shift.date })
@@ -618,20 +641,6 @@ export class ClassService implements IClassService {
               await this.materialize(tx, old.id, old.durationMinutes, dates);
           }
         }
-        if (
-          row.published &&
-          (old.endedFrom ||
-            (old.effectiveEnd ?? calendar.endDate) <
-              Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString()) &&
-          !(
-            await tx
-              .select({ id: schedule.id })
-              .from(schedule)
-              .where(and(eq(schedule.id, old.id), hasRemainingSchedule(tx)))
-              .limit(1)
-          ).length
-        )
-          invalid("This schedule has ended. Edit its successor.");
         if (row.published && edit.holidaysChanged && edit.holidays.length) {
           const plan = await planCancellations(
             tx,

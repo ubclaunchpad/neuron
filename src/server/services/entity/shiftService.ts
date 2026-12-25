@@ -54,7 +54,7 @@ import {
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
-  ReplacementNotice,
+  ScheduleNotice,
 } from "@/server/services/notificationEventService";
 import { term } from "@/server/db/schema/course";
 import {
@@ -119,7 +119,7 @@ export interface IShiftService {
   cancelShift(
     input: CancelShiftInput,
     tx?: Transaction,
-    replacement?: ReplacementNotice,
+    batch?: ScheduleNotice,
   ): Promise<void>;
   assertValidShift(
     volunteerId: string,
@@ -876,7 +876,7 @@ export class ShiftService implements IShiftService {
   async cancelShift(
     { shiftId, cancelReason }: CancelShiftInput,
     outerTx?: Transaction,
-    replacement?: ReplacementNotice,
+    batch?: ScheduleNotice,
   ): Promise<void> {
     const run = async (tx: Transaction) => {
       const [shiftRow] = await tx
@@ -976,12 +976,12 @@ export class ShiftService implements IShiftService {
         participants.add(request.requester);
         if (request.coverer) participants.add(request.coverer);
       }
-      if (replacement === "included" && !participants.size) return;
+      if (batch === "included" && !participants.size) return;
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
-          replacement,
+          batch,
           participants: [...participants],
           coverageCancelled: closed.length > 0,
           className: courseRow.name,

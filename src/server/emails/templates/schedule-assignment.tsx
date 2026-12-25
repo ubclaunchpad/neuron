@@ -8,6 +8,8 @@ interface ScheduleAssignmentEmailProps {
   className: string;
   scheduleDescription: string;
   scheduleUrl: string;
+  changedFrom?: string;
+  cancelledDates?: string[];
   change: "added" | "removed" | "changed";
 }
 
@@ -17,6 +19,8 @@ export function ScheduleAssignmentEmail({
   scheduleDescription,
   scheduleUrl,
   change,
+  changedFrom,
+  cancelledDates,
 }: ScheduleAssignmentEmailProps) {
   const isAdded = change === "added";
   const changed = change === "changed";
@@ -48,7 +52,8 @@ export function ScheduleAssignmentEmail({
         {changed
           ? "Your volunteer schedule has changed for"
           : `You have been ${isAdded ? "added to" : "removed from"} the following volunteer schedule for`}{" "}
-        <strong className="text-foreground">{className}</strong>.
+        <strong className="text-foreground">{className}</strong>
+        {changedFrom && ` from ${changedFrom}`}.
       </Text>
       <Section className="my-4 rounded-lg bg-muted p-4">
         <Text className="m-0 text-sm font-medium text-foreground">
@@ -57,6 +62,12 @@ export function ScheduleAssignmentEmail({
         <Text className="m-0 mt-1 text-sm text-muted-foreground">
           {scheduleDescription}
         </Text>
+        {!!cancelledDates?.length && (
+          <Text className="m-0 mt-2 text-sm text-muted-foreground">
+            Cancelled shifts on your previous schedule:{" "}
+            {cancelledDates.join("; ")}.
+          </Text>
+        )}
       </Section>
       <Section className="my-4 text-center">
         <Button
@@ -83,4 +94,6 @@ ScheduleAssignmentEmail.PreviewProps = {
     "Mondays, 11:00 a.m. – noon (October 4 – October 25, 2027)",
   scheduleUrl: new URL("/schedule", baseUrl).toString(),
   change: "changed",
+  changedFrom: "October 1, 2027",
+  cancelledDates: ["Oct 4, 2027", "Oct 11, 2027"],
 } satisfies ScheduleAssignmentEmailProps;

@@ -151,6 +151,7 @@ export async function lockScheduleAssignmentForShare(
   tx: Transaction,
   scheduleId: string,
   volunteerUserId: string,
+  includeEnded = false,
 ) {
   // Explicit statements keep lock order independent of the query plan.
   const [owner] = await tx
@@ -180,7 +181,12 @@ export async function lockScheduleAssignmentForShare(
     .from(term)
     .innerJoin(course, eq(course.termId, term.id))
     .innerJoin(schedule, eq(schedule.courseId, course.id))
-    .where(and(eq(schedule.id, scheduleId), hasRemainingSchedule(tx)))
+    .where(
+      and(
+        eq(schedule.id, scheduleId),
+        includeEnded ? undefined : hasRemainingSchedule(tx),
+      ),
+    )
     .for("share", { of: schedule });
 
   const [assignment] = await tx

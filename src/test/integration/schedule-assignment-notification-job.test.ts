@@ -173,9 +173,51 @@ describe("schedule assignment notification job", () => {
     expect(mail.sentEmails).toHaveLength(2);
     expect(mail.sentEmails[0]?.text).toContain("On Jul 15, 10–11AM");
     expect(mail.sentEmails[1]?.text).toContain("On Jul 22, 9–11AM");
+    expect(mail.sentEmails[1]?.text).toContain(`July 22, ${year}`);
+    expect(mail.sentEmails[1]?.text).toContain(
+      "Cancelled shifts on your previous schedule",
+    );
     expect(mail.sentEmails[1]?.subject).toBe(
       "Schedule changed: Assignment class",
     );
+  });
+
+  it("delivers a pending removal even if the successor ends before the worker runs", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    await update([volunteerId], []);
+    const changeFrom = `${year}-07-15`;
+    const input = updateInput([], [volunteerId]);
+    const replacement = {
+      ...input,
+      revision: (await classes.getClass(classId)).revision,
+      changeFrom,
+      updatedSchedules: [
+        {
+          ...input.updatedSchedules[0]!,
+          localStartTime: Temporal.PlainTime.from("09:00"),
+        },
+      ],
+    };
+    await classes.updateClass({
+      ...replacement,
+      reviewed: await classes.previewClass(replacement),
+    });
+    const removal = latest();
+    expect(removal.change).toBe("removed");
+    const end = {
+      ...updateInput([], []),
+      revision: (await classes.getClass(classId)).revision,
+      changeFrom,
+      endedSchedules: [removal.scheduleId],
+      updatedSchedules: [],
+    };
+    await classes.updateClass({
+      ...end,
+      reviewed: await classes.previewClass(end),
+    });
+    await execute(removal);
+    expect(mail.sentEmails).toHaveLength(1);
+    expect(mail.sentEmails[0]?.text).toContain(`ends before July 15, ${year}`);
   });
 
   it("omits elapsed dates and suppresses an empty assignment at delivery", async () => {

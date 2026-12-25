@@ -9,6 +9,7 @@ export const CoverageStatusEnum = z.enum([
   "open",
   "withdrawn",
   "resolved",
+  "cancelled",
 ] as const);
 export type CoverageStatus = z.infer<typeof CoverageStatusEnum>;
 export const CoverageStatus = createStringEnum(CoverageStatusEnum);

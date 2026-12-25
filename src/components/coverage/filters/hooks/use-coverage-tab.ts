@@ -42,7 +42,12 @@ export function getCoverageTabForRequest({
   isCoverer: boolean;
 }): CoverageTab {
   if (canViewAll) {
-    if (phase === "checked-in" || phase === "cancelled") return "past";
+    if (
+      status === "cancelled" ||
+      phase === "checked-in" ||
+      phase === "cancelled"
+    )
+      return "past";
     if (status === "open") return started ? "past" : "upcoming";
     return status;
   }

@@ -36,10 +36,11 @@ You need [Node.js 26](https://nodejs.org/en/download), [pnpm 10](https://pnpm.io
 pnpm install
 cp .env.example .env
 pnpm dev:up
+pnpm db:seed
 pnpm dev
 ```
 
-Open <http://localhost:3000> and [create the first admin](./docs/operations/development.md#create-the-first-admin).
+Open <http://localhost:3000> and log in as `admin@neuron.local` with the password `password123`. There are [instructor and volunteer accounts](./docs/operations/development.md#development-data) too.
 
 `pnpm dev:up` starts the local services, including an inbox at <http://localhost:8025> that catches every email the app sends. To preview email templates as you edit them, run `pnpm dev:email`.
 

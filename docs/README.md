@@ -3,7 +3,7 @@
 ## Runbooks
 
 - [Development](operations/development.md): first checkout, local services,
-  the first admin account, migrations, tests, and worktrees.
+  development data, migrations, tests, and worktrees.
 
 ## Internals
 

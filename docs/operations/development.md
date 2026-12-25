@@ -15,11 +15,13 @@ From the repository root:
 pnpm install
 cp .env.example .env
 pnpm dev:up
+pnpm db:seed
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The defaults in [.env.example](../../.env.example)
-work as they are and are for local use only.
+Open <http://localhost:3000> and log in with a
+[seeded account](#development-data). The defaults in
+[.env.example](../../.env.example) work as they are and are for local use only.
 
 ### Upgrade an older setup
 
@@ -42,10 +44,39 @@ work as they are and are for local use only.
 - Redis is no longer used. After stopping the old containers, delete its data
   with `docker volume rm <project>_redisdata`.
 
-### Create the first admin
+### Development data
 
-New accounts are unverified volunteers, and only an admin can approve them, so
-the first admin has to be promoted by hand:
+`pnpm db:seed` fills an empty database with invented people, classes, and
+shifts. Every account uses the password `password123`:
+
+| Account                   | Use it for                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `admin@neuron.local`      | Attendance alerts, pending verifications, unpublished classes, and all coverage requests |
+| `instructor@neuron.local` | A teaching schedule                                                                      |
+| `volunteer@neuron.local`  | Checking in, claiming shifts, and a coverage request in every state                      |
+
+Dates are relative to when you seed. Except around midnight, a class is in
+progress with check-in open for about 15 minutes, so seed again when you need
+today's data to be current:
+
+```sh
+pnpm db:seed --reset
+```
+
+Stop `pnpm dev` first, because its background jobs could act on half-finished
+data. `--reset` deletes every row in the database. Uploaded photos and queued
+background jobs stay. The command refuses to run unless the database, storage,
+and app URLs all point at your machine, but it cannot tell when one of them is a
+tunnel to somewhere else.
+
+The repository is public. When you extend the
+[data](../../scripts/seed/data.ts), keep the people and text invented, and use
+only photos with no identifiable people that we may redistribute.
+
+### Create an admin without seeding
+
+To start from an empty database instead, promote the first admin by hand. New
+accounts are unverified volunteers, and only an admin can approve them.
 
 1. Sign up at <http://localhost:3000/auth/signup>.
 2. Put your email in this command and run it:
@@ -175,5 +206,4 @@ docker compose -f docker-compose.dev.yaml exec -T postgres createdb -U postgres 
 ```
 
 Set the database name at the end of `DATABASE_URL` to match. The new database is
-empty, so [create an admin](#create-the-first-admin) in it, replacing `neuron`
-in the command.
+empty, so run `pnpm db:seed`.

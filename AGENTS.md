@@ -17,6 +17,7 @@ Standard UI icons come from `lucide-react`.
 - `src/server/db`: schema, queries, and migrations; `jobs` and `emails`:
   background work and message delivery.
 - `src/models`: domain types and transformations shared across boundaries.
+- `scripts`: development tooling, never imported by the app.
 - `src/trpc`: client/server query plumbing and provider integration.
 - `src/lib`: shared infrastructure and focused helpers; check runtime assumptions
   before importing one into client code.
@@ -28,11 +29,12 @@ This map describes ownership; follow source imports for specific implementations
 ## Running the app
 
 Follow the [development runbook](docs/operations/development.md) for setup,
-services, the first admin, and worktrees; update it when any of them change.
+services, development data, and worktrees; update it when any of them change.
 
 Every checkout shares one Docker stack and, by default, one database:
 
-- Never run `docker compose down -v` or delete its volumes unless asked.
+- Never run `docker compose down -v`, delete its volumes, or run
+  `pnpm db:seed --reset` against the default database unless asked.
 - Before starting a branch that changes migrations, background jobs, or emails,
   give it [its own database](docs/operations/development.md#worktrees). Servers
   migrate on startup and run any job queued in their database.

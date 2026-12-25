@@ -3,6 +3,17 @@ import { z } from "zod";
 
 const port = z.coerce.number().int().min(0).max(65535);
 
+// Without a scheme, "localhost:9000" would otherwise pass as a URL.
+const httpUrl = z.url({
+  protocol: /^https?$/,
+  error: "Must be a URL starting with http:// or https://",
+});
+
+/** @param {string | undefined} url */
+const isLocal = (url) =>
+  !url ||
+  ["localhost", "127.0.0.1", "[::1]"].includes(URL.parse(url)?.hostname ?? "");
+
 export const env = createEnv({
   /**
    * Server-side env vars
@@ -12,8 +23,17 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
-    BETTER_AUTH_SECRET: z.string().min(32),
-    NEURON_BASE_URL: z.url(),
+    BETTER_AUTH_SECRET: z
+      .string()
+      .min(32)
+      .refine(
+        (secret) =>
+          !secret.startsWith("local-development-only") ||
+          (isLocal(process.env.NEURON_BASE_URL) &&
+            isLocal(process.env.BETTER_AUTH_URL)),
+        "This is the public example secret. Generate one with ./gen-pass.sh.",
+      ),
+    NEURON_BASE_URL: httpUrl,
     SMTP_HOST: z.string(),
     SMTP_PORT: port,
     SMTP_USER: z.string(),
@@ -26,7 +46,7 @@ export const env = createEnv({
     MINIO_PORT: port.optional(),
     MINIO_BUCKET: z.string(),
     MINIO_USE_SSL: z.string().transform((val) => val === "true"),
-    FILES_BASE_URL: z.url(),
+    FILES_BASE_URL: httpUrl,
     FILES_BUCKET: z.string(),
 
     // Sentry / Bugsink

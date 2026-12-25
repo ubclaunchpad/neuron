@@ -144,14 +144,14 @@ export async function isClassImageReferenced(
 }
 
 /**
- * Lock term -> course -> schedule with FOR SHARE and inspect the volunteer's
+ * Lock term -> course -> schedule with FOR SHARE and inspect the recipient's
  * current schedule assignment.
  */
 export async function lockScheduleAssignmentForShare(
   tx: Transaction,
   scheduleId: string,
-  volunteerUserId: string,
-  includeEnded = false,
+  userId: string,
+  { includeEnded = false, instructor = false } = {},
 ) {
   // Explicit statements keep lock order independent of the query plan.
   const [owner] = await tx
@@ -189,15 +189,14 @@ export async function lockScheduleAssignmentForShare(
     )
     .for("share", { of: schedule });
 
+  const roster = instructor ? instructorToSchedule : volunteerToSchedule;
+  const member = instructor
+    ? instructorToSchedule.instructorUserId
+    : volunteerToSchedule.volunteerUserId;
   const [assignment] = await tx
-    .select({ volunteerUserId: volunteerToSchedule.volunteerUserId })
-    .from(volunteerToSchedule)
-    .where(
-      and(
-        eq(volunteerToSchedule.scheduleId, scheduleId),
-        eq(volunteerToSchedule.volunteerUserId, volunteerUserId),
-      ),
-    )
+    .select({ userId: member })
+    .from(roster)
+    .where(and(eq(roster.scheduleId, scheduleId), eq(member, userId)))
     .limit(1);
 
   return {

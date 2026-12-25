@@ -3,8 +3,7 @@ import {
   formatDateRange,
   formatShortDate,
 } from "@/lib/date-format";
-import { NEURON_TIMEZONE } from "@/lib/constants";
-import { and, eq, gte, not, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, not, sql } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
 import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
@@ -19,14 +18,21 @@ import type { RegisteredJob } from "../types";
 export const NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME =
   "jobs.notify-schedule-assignment" as const;
 
-const assignmentChange = z.object({
-  scheduleId: z.uuid(),
-  volunteerUserId: z.uuid(),
-  change: z.enum(["added", "removed", "changed"]),
-  removedFrom: z.iso.date().optional(),
-  changedFrom: z.iso.date().optional(),
-  displacedDates: z.array(z.iso.date()).optional(),
-});
+const assignmentChange = z
+  .object({
+    scheduleId: z.uuid(),
+    addedDates: z.array(z.iso.date()).optional(),
+    change: z.enum(["added", "removed", "changed"]),
+    removedFrom: z.iso.date().optional(),
+    changedFrom: z.iso.date().optional(),
+    displacedDates: z.array(z.iso.date()).optional(),
+  })
+  .and(
+    z.union([
+      z.object({ volunteerUserId: z.uuid() }),
+      z.object({ instructorUserId: z.uuid() }),
+    ]),
+  );
 export type ScheduleAssignmentChange = z.infer<typeof assignmentChange>;
 
 export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange> =
@@ -35,6 +41,13 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
     retryOpts: { retryLimit: 3, retryDelay: 30, retryBackoff: true },
     async handler(payload, { cradle }) {
       const parsed = assignmentChange.parse(payload);
+      const userId =
+        "instructorUserId" in parsed
+          ? parsed.instructorUserId
+          : parsed.volunteerUserId;
+      // A later change can invalidate the assignment but never the cancellations
+      // it was carrying. The old roster was excluded from the summary.
+      const hasCancellations = !!parsed.displacedDates?.length;
       const delivery = await cradle.db.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
         // Lock term -> course -> schedule -> user, matching class saves and
@@ -43,16 +56,18 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         const { details, isAssigned } = await lockScheduleAssignmentForShare(
           tx,
           parsed.scheduleId,
-          parsed.volunteerUserId,
-          // A successor may itself have ended before this removal was delivered.
-          parsed.change === "removed",
+          userId,
+          {
+            includeEnded: parsed.change === "removed" || hasCancellations,
+            instructor: "instructorUserId" in parsed,
+          },
         );
-        const volunteer = await lockUserForShare(tx, parsed.volunteerUserId);
+        const recipient = await lockUserForShare(tx, userId);
         if (
           !details?.classPublished ||
           !details.termPublished ||
-          volunteer?.status !== UserStatus.active ||
-          (parsed.change !== "removed") !== isAssigned
+          recipient?.status !== UserStatus.active ||
+          (!hasCancellations && (parsed.change !== "removed") !== isAssigned)
         ) {
           return null;
         }
@@ -66,19 +81,18 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
               and(
                 eq(shift.scheduleId, parsed.scheduleId),
                 not(shift.canceled),
-                gte(
-                  shift.date,
-                  Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString(),
-                ),
+                gt(shift.startAt, Temporal.Now.instant()),
+                parsed.addedDates && inArray(shift.date, parsed.addedDates),
               ),
             )
             .orderBy(shift.date)
         ).map((row) => row.date);
-        if (!dates.length && parsed.change === "added") return null;
+        if (!dates.length && parsed.change !== "removed" && !hasCancellations)
+          return null;
         return {
-          dates,
-          to: volunteer.email,
-          volunteerName: volunteer.name,
+          dates: isAssigned || parsed.change === "removed" ? dates : [],
+          to: recipient.email,
+          volunteerName: recipient.name,
           className: details.className,
           rrule: details.rrule,
           durationMinutes: details.durationMinutes,
@@ -92,11 +106,14 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         className: delivery.className,
         scheduleDescription: parsed.removedFrom
           ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))}. Earlier shifts are unchanged.`
-          : describeSchedule(
-              delivery.rrule,
-              delivery.durationMinutes,
-              delivery.dates,
-            ),
+          : !delivery.dates.length
+            ? "Check your current schedule for any later changes."
+            : describeSchedule(
+                delivery.rrule,
+                delivery.durationMinutes,
+                delivery.dates,
+                !!parsed.addedDates,
+              ),
         changedFrom:
           parsed.changedFrom &&
           formatDate(Temporal.PlainDate.from(parsed.changedFrom)),
@@ -124,12 +141,18 @@ function describeSchedule(
   rruleString: string,
   durationMinutes: number,
   dates: string[],
+  addedDates: boolean,
 ) {
-  if (!dates.length) return "There are no remaining shifts on this schedule.";
   const rule = buildScheduleRuleFromRRule(rruleString);
   if (rule.type === "single") rule.extraDates = dates;
   const startTime = Temporal.PlainTime.from(rule.localStartTime);
   const endTime = startTime.add({ minutes: durationMinutes });
+  if (addedDates) {
+    const days = dates
+      .map((d) => formatShortDate(Temporal.PlainDate.from(d)))
+      .join("; ");
+    return `New shifts: ${days}, ${formatTimeRange(rule.localStartTime, endTime.toString())}`;
+  }
   const period =
     rule.type === "single"
       ? ""

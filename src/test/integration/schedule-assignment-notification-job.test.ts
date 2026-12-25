@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UpdateClass, type UpdateClassInput } from "@/models/api/class";
 import { env } from "@/env";
 import {
   course,
@@ -182,52 +183,65 @@ describe("schedule assignment notification job", () => {
     );
   });
 
-  it("delivers a pending removal even if the successor ends before the worker runs", async () => {
-    scope.mockSession.setAsAdmin({ id: volunteerId });
-    await update([volunteerId], []);
-    const changeFrom = `${year}-07-15`;
-    const input = updateInput([], [volunteerId]);
-    const replacement = {
-      ...input,
-      revision: (await classes.getClass(classId)).revision,
-      changeFrom,
-      updatedSchedules: [
-        {
-          ...input.updatedSchedules[0]!,
-          localStartTime: Temporal.PlainTime.from("09:00"),
-        },
-      ],
-    };
-    await classes.updateClass({
-      ...replacement,
-      reviewed: await classes.previewClass(replacement),
-    });
-    const removal = latest();
-    expect(removal.change).toBe("removed");
-    const end = {
-      ...updateInput([], []),
-      revision: (await classes.getClass(classId)).revision,
-      changeFrom,
-      endedSchedules: [removal.scheduleId],
-      updatedSchedules: [],
-    };
-    await classes.updateClass({
-      ...end,
-      reviewed: await classes.previewClass(end),
-    });
-    await execute(removal);
-    expect(mail.sentEmails).toHaveLength(1);
-    expect(mail.sentEmails[0]?.text).toContain(`ends before July 15, ${year}`);
-  });
+  it.each(["replace", "end", "unassign", "remove then end"])(
+    "keeps the original cancellations when a later edit runs first (%s)",
+    async (action) => {
+      scope.mockSession.setAsAdmin({ id: volunteerId });
+      await update([volunteerId], []);
+      const changeFrom = `${year}-07-15`;
+      async function save(patch: Partial<UpdateClassInput>) {
+        const request = UpdateClass.parse({
+          id: classId,
+          revision: (await classes.getClass(classId)).revision,
+          changeFrom,
+          ...patch,
+        });
+        await classes.updateClass({
+          ...request,
+          reviewed: await classes.previewClass(request),
+        });
+      }
+      await save({
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            localStartTime: "09:00",
+            removedVolunteerUserIds:
+              action === "remove then end" ? [volunteerId] : [],
+          },
+        ],
+      });
+      const pending = latest();
+      scheduleId = pending.scheduleId;
+      if (action === "replace")
+        await save({
+          updatedSchedules: [{ id: scheduleId, localStartTime: "08:00" }],
+        });
+      else if (action === "unassign") await update([], [volunteerId]);
+      else await save({ endedSchedules: [scheduleId] });
 
-  it("omits elapsed dates and suppresses an empty assignment at delivery", async () => {
+      await execute(pending);
+      expect(mail.sentEmails).toHaveLength(1);
+      const text = mail.sentEmails[0]!.text;
+      if (action === "remove then end") {
+        expect(text).toContain(`ends before July 15, ${year}`);
+      } else {
+        expect(text).toContain("Cancelled shifts on your previous schedule");
+        expect(text).toContain(`Jul 15, ${year}`);
+        expect(text).toContain(`Jul 22, ${year}`);
+        expect(text).not.toContain("9–11AM");
+      }
+    },
+  );
+
+  it("omits started shifts and suppresses an empty assignment at delivery", async () => {
     await update([volunteerId], []);
-    const today = vi
-      .spyOn(Temporal.Now, "plainDateISO")
-      .mockReturnValue(Temporal.PlainDate.from(`${year}-07-20`));
+    const now = vi
+      .spyOn(Temporal.Now, "instant")
+      .mockReturnValue(Temporal.Instant.from(`${year}-07-15T17:00Z`));
     await execute();
     expect(mail.sentEmails[0]?.text).toContain("On Jul 22, 10–11AM");
-    today.mockReturnValue(Temporal.PlainDate.from(`${year}-07-23`));
+    now.mockReturnValue(Temporal.Instant.from(`${year}-07-22T19:00Z`));
     await execute();
     expect(mail.sentEmails).toHaveLength(1);
   });

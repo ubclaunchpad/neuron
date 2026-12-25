@@ -27,6 +27,11 @@ import {
   volunteer,
   volunteerToSchedule,
 } from "@/server/db/schema";
+import {
+  notifyScheduleAssignmentJob,
+  NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+  type ScheduleAssignmentChange,
+} from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import { checkShiftNotificationsJob } from "@/server/jobs/definitions/check-shift-notifications.job";
 import {
   enqueueShiftNotificationChecksJob,
@@ -163,7 +168,8 @@ describe("durable transactional domain events", () => {
         send(
           name,
           data,
-          name === "jobs.process-notification" ||
+          name === NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME ||
+            name === "jobs.process-notification" ||
             (email && name === "jobs.send-email")
             ? { ...options, startAfter: 3600 }
             : options,
@@ -507,6 +513,113 @@ describe("durable transactional domain events", () => {
       },
     );
 
+    it.each([true, false])(
+      "emails only newly added shifts to staff on extension (visible = %s)",
+      async (publishTerm) => {
+        const day = `${fixtureYear}-09-01`;
+        const { classId, scheduleId } = await createPublishedClassWithShift({
+          dates: [`${fixtureYear}-07-15`, day, `${fixtureYear}-09-08`],
+          publishTerm,
+        });
+        deferNotificationJobs();
+        const classes = container.cradle.classService;
+        const extend = async (effectiveEnd: string) => {
+          const input = UpdateClass.parse({
+            id: classId,
+            revision: (await classes.getClass(classId)).revision,
+            changeFrom: day,
+            updatedSchedules: [{ id: scheduleId, effectiveEnd }],
+          });
+          await classes.updateClass({
+            ...input,
+            reviewed: await classes.previewClass(input),
+          });
+        };
+        await extend(`${fixtureYear}-09-10`);
+        await extend(`${fixtureYear}-09-11`); // No additional meeting.
+        const pending = await boss().findJobs(
+          NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+        );
+        expect(pending).toHaveLength(publishTerm ? 2 : 0);
+        if (!publishTerm) return;
+        // A later change must not advertise a meeting cancelled before delivery.
+        await extend(day);
+        for (const entry of pending)
+          await notifyScheduleAssignmentJob.handler(
+            entry.data as ScheduleAssignmentChange,
+            { container, cradle: container.cradle },
+          );
+        expect(emailService.sentEmails.map((e) => e.to).sort()).toEqual(
+          [
+            `vol1-${volunteer1Id}@test.com`,
+            `inst-${instructorId}@test.com`,
+          ].sort(),
+        );
+        for (const { text } of emailService.sentEmails) {
+          expect(text).toContain(`Sep 1, ${fixtureYear}`);
+          expect(text).not.toContain("Sep 8");
+          expect(text).not.toContain("Jul 15");
+        }
+      },
+    );
+
+    it("sends one assignment per person when staffing changes with new meetings", async () => {
+      const changeFrom = `${fixtureYear}-09-01`;
+      const { classId, scheduleId } = await createPublishedClassWithShift({
+        dates: [`${fixtureYear}-07-15`, changeFrom],
+      });
+      deferNotificationJobs();
+      const classes = container.cradle.classService;
+      const input = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        changeFrom,
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            effectiveEnd: changeFrom,
+            addedVolunteerUserIds: [volunteer2Id],
+            removedVolunteerUserIds: [volunteer1Id],
+            removedInstructorUserIds: [instructorId],
+          },
+        ],
+        addedSchedules: [
+          {
+            effectiveEnd: changeFrom,
+            localStartTime: "12:00",
+            localEndTime: "13:00",
+            preferredVolunteerCount: 1,
+            rule: { type: "single", extraDates: [changeFrom] },
+            instructorUserIds: [instructorId],
+          },
+        ],
+      });
+      await classes.updateClass({
+        ...input,
+        reviewed: await classes.previewClass(input),
+      });
+      const pending = await boss().findJobs(
+        NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
+      );
+      expect(pending).toHaveLength(3);
+      expect(pending.map((job) => job.data)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            volunteerUserId: volunteer1Id,
+            change: "removed",
+          }),
+          expect.objectContaining({
+            volunteerUserId: volunteer2Id,
+            change: "added",
+          }),
+          expect.objectContaining({
+            instructorUserId: instructorId,
+            addedDates: [changeFrom],
+          }),
+        ]),
+      );
+    });
+
     it("groups a multi-date replacement and sends personal notices by membership", async () => {
       const dates = ["15", "22", "29"].map((day) => `${fixtureYear}-07-${day}`);
       const { classId, scheduleId } = await createPublishedClassWithShift({
@@ -526,14 +639,7 @@ describe("durable transactional domain events", () => {
           },
         ],
       });
-      const send = boss().send.bind(boss());
-      vi.spyOn(boss(), "send").mockImplementation(
-        (
-          name: string,
-          data?: object | null,
-          options?: Parameters<PgBoss["send"]>[2],
-        ) => send(name, data, { ...options, startAfter: 3600 }),
-      );
+      deferNotificationJobs({ email: true });
       await classes.updateClass({
         ...request,
         reviewed: await classes.previewClass(request),

@@ -435,11 +435,13 @@ export class ClassService implements IClassService {
           excludedDates = [],
           recurrenceAnchor,
           previousVolunteers = [],
+          previousInstructors = [],
           displacedDates,
         }: {
           excludedDates?: string[];
           recurrenceAnchor?: string;
           previousVolunteers?: string[];
+          previousInstructors?: string[];
           displacedDates?: string[];
         } = {},
       ) => {
@@ -476,6 +478,18 @@ export class ClassService implements IClassService {
           recurrenceAnchor,
         });
         await this.materialize(tx, scheduleId, next.durationMinutes, dates);
+        // Existing instructors get the cancellation summary for the old schedule.
+        if (dates.length) {
+          const addedDates = dates.map((dt) => dt.toPlainDate().toString());
+          for (const instructorUserId of next.instructorUserIds)
+            if (!previousInstructors.includes(instructorUserId))
+              assignments.push({
+                scheduleId,
+                instructorUserId,
+                change: "changed",
+                addedDates,
+              });
+        }
         for (const volunteerUserId of next.volunteerUserIds) {
           const continuing = previousVolunteers.includes(volunteerUserId);
           assignments.push({
@@ -584,6 +598,9 @@ export class ClassService implements IClassService {
                     old.effectiveStart ??
                     calendar.startDate),
                 previousVolunteers: volunteers,
+                previousInstructors: history.displacedDates.length
+                  ? instructors
+                  : [],
               },
             );
             continue;
@@ -637,8 +654,26 @@ export class ClassService implements IClassService {
               holidays: await allHolidays(edit.holidays),
               excluded,
             });
-            if (!preview)
+            if (!preview && dates.length) {
               await this.materialize(tx, old.id, old.durationMinutes, dates);
+              const addedDates = dates.map((dt) => dt.toPlainDate().toString());
+              // Staff changes below already enqueue newly assigned volunteers.
+              for (const volunteerUserId of nextVolunteers.ids)
+                if (volunteers.includes(volunteerUserId))
+                  assignments.push({
+                    scheduleId: old.id,
+                    volunteerUserId,
+                    change: "changed",
+                    addedDates,
+                  });
+              for (const instructorUserId of nextInstructors.ids)
+                assignments.push({
+                  scheduleId: old.id,
+                  instructorUserId,
+                  change: "changed",
+                  addedDates,
+                });
+            }
           }
         }
         if (row.published && edit.holidaysChanged && edit.holidays.length) {
@@ -1136,7 +1171,11 @@ export class ClassService implements IClassService {
 
     const changes = new Map<string, ScheduleAssignmentChange>();
     for (const assignment of assignments) {
-      const key = `${assignment.scheduleId}:${assignment.volunteerUserId}`;
+      const userId =
+        "instructorUserId" in assignment
+          ? assignment.instructorUserId
+          : assignment.volunteerUserId;
+      const key = `${assignment.scheduleId}:${userId}`;
       // Insert then remove in one save is a net-zero change.
       if (changes.has(key)) changes.delete(key);
       else changes.set(key, assignment);

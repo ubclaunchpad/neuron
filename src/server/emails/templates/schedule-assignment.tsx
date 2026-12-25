@@ -50,7 +50,7 @@ export function ScheduleAssignmentEmail({
       </Text>
       <Text className="text-base leading-relaxed text-muted-foreground">
         {changed
-          ? "Your volunteer schedule has changed for"
+          ? "Your schedule has changed for"
           : `You have been ${isAdded ? "added to" : "removed from"} the following volunteer schedule for`}{" "}
         <strong className="text-foreground">{className}</strong>
         {changedFrom && ` from ${changedFrom}`}.

@@ -82,11 +82,15 @@ The [class editor](../../src/components/classes/edit/class-form-shell.tsx) keeps
 form's initial values and the server revision together. A background refetch can
 bring back newer data while someone is editing. Using that revision with the old
 form would let the save overwrite changes the editor never saw.
+When switching classes or terms in a mounted editor, fetch the selected record even if it
+was just cached. A refetch on mount alone misses a change of ID.
 
 Match [schedule changes](../../src/components/classes/edit/schedule-changes.ts)
 by saved ID after parsing the form values. Removing Monday moves Wednesday to
 a different array index. Converting an interval from `"1"` to `1` also changes its
 form representation. Neither change should replace Wednesday's schedule.
+Ask for an effective date when a published schedule is added, ended or rescheduled.
+Attach a range error to the last day because the start date is hidden after publication.
 
 The class and term editors share [shift review](../../src/components/classes/review-shifts.tsx).
 Show the server's local dates, times and consequences. Returning to the form or

@@ -22,6 +22,11 @@ The [occurrence rules](../../src/server/services/entity/scheduleRule.ts) include
 exclude holidays from either calendar. Explicit dates are exactly the listed dates within those
 bounds, counted once each. The yearly rule used to store them must never invent anniversaries.
 
+Before adopting these rules on an existing calendar, check for live future shifts outside the
+current bounds or on holidays. For schedules repeating every few weeks with an inherited start,
+compare the first stored meeting with the current term start. An earlier term edit may have
+shifted the pattern. Publication preserves existing shift IDs and cannot repair that drift.
+
 ## Replacing or ending a schedule
 
 One save uses one effective date, today or later in Vancouver. Suppose a published class moves
@@ -87,12 +92,16 @@ resubmitting an unchanged time must leave the stored rule intact.
 Staffing belongs to a schedule version. There is no per-shift roster snapshot. For an individual
 shift, [resolved coverage](../../src/server/services/entity/shiftQueries.ts) substitutes the
 covering volunteer. A replacement sends one assignment email per volunteer on a visible schedule.
-The message distinguishes a continuing assignment from a new one or a removal. Instructors
-and admins receive one summary for the displaced meetings on that schedule. Each meeting with
-coverage or early attendance also sends a date-specific cancellation to its participants.
+Continuing volunteers see the effective date and the meetings being cancelled. Instructors
+and admins receive one summary for the displaced meetings on that schedule.
+
+Ending or shortening a schedule sends one summary per affected schedule to its staff and
+admins. Ending Monday, Wednesday and Friday can produce three summaries even if twelve
+meetings are cancelled. Each meeting with coverage or early attendance also sends a
+date-specific cancellation to its participants.
 This reaches both sides of a handoff even when the substitute has no schedule assignment.
 Direct participants always get email. Admins monitoring other people's schedules can opt out.
-Independent endings, holidays and manual cancellations keep individual shift notices.
+Holidays and manual cancellations keep individual shift notices.
 A hidden term creates no cancellation notices, including when the same save publishes it. See the
 [delivery checks](./01_architecture.md#work-after-commit).
 

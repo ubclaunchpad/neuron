@@ -50,6 +50,10 @@ the editor shows the result. Two things can change while the review is open.
   dates, both times, coverage versions and attendance. The editors wait for a fresh read
   before capturing their starting revision. Later background refreshes leave unsaved edits intact.
 
+Deploy the review requirement with both editors. Even adding a holiday can cancel a shift.
+An older editor cannot submit the review for that cancellation. Reload an open editor after
+deployment before making those changes.
+
 The server checks schedule and holiday IDs against the owning class or term. If the same ID
 appears in both the edits and deletions, reject the whole request. Applying the operations in
 array order would make the result depend on how the client assembled the request.
@@ -86,19 +90,22 @@ exercise this boundary with pg-boss.
   suppress reminders for cancelled shifts. Before sending email, they also check that the
   recipient still belongs to the effective roster.
 - The [assignment worker](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
-  checks publication, membership and recipient status again. It uses surviving shift dates to
-  describe the assignment and releases database locks before contacting the mail server.
+  checks publication, membership and recipient status again. A removal still matters if the
+  successor has already ended by delivery time. For additions and changes the worker checks
+  that the schedule is still current. It releases database locks before contacting the mail server.
 - A class image can still be in use elsewhere. The [cleanup worker](../../src/server/jobs/definitions/delete-image.job.ts)
   checks class and user references again before deleting the old file.
 
 ## Reading the schedule
 
-The [class list](../../src/models/class.ts) omits ended versions. Class details keep them with
-their [effective windows](../../src/server/services/entity/scheduleEdit.ts). A future cutoff alone
+The [class list](../../src/models/class.ts) omits ended versions. A published class with none
+left shows “No upcoming schedules”. Class details keep past versions with their
+[effective windows](../../src/server/services/entity/scheduleEdit.ts). A future cutoff alone
 cannot establish that work remains. A pending version may already have lost all its shifts.
 [Coverage eligibility](../../src/server/services/entity/coverageQueries.ts) and class notifications
-exclude superseded assignments and schedules past their last day. For explicit dates, display the surviving shifts. Reading
-the original rule here would show meetings that were cancelled or excluded by a holiday.
+exclude superseded assignments and schedules past their last day. Lists show only surviving
+explicit dates. The editor needs the full rule so an admin extending the last day can see which
+dates might come into range. The preview applies both calendars and existing cancellations.
 
 The [list query](../../src/server/services/entity/classService.ts) skips staffing and holiday
 details. Active recurring schedules need no shift lookup. One grouped query handles exceptions
@@ -108,7 +115,8 @@ stopped recurring schedule.
 Filter out cancelled shifts in [schedule windows](../../src/server/services/entity/shiftService.ts)
 and [coverage lists](../../src/server/services/entity/coverageService.ts) before pagination.
 The calendar and dashboard then show the replacement alone. Direct lookups still resolve
-historical links and enforce the viewer's existing access to cancellation reasons.
+historical links. Both the requester and the covering volunteer can see who cancelled their
+meeting and why, even after the handoff closes.
 [Class saves](../../src/components/classes/use-refresh-class-queries.ts) and
 [term saves](../../src/components/classes/list/content/term-form/term-form-provider.tsx)
 refresh class, term, shift and coverage queries. The calendar also caches months under

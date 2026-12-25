@@ -8,8 +8,6 @@ import {
   type AwilixContainer,
 } from "awilix";
 import { registerDb, type Drizzle } from "../db";
-// import { registerCacheClient, type CacheClient } from "../db/cache";
-// import { CacheService, type ICacheService } from "../services/cacheService";
 import { EmailService, type IEmailService } from "../services/emailService";
 import {
   ClassService,
@@ -53,7 +51,6 @@ export type NeuronCradle = {
   container: NeuronContainer;
 
   db: Drizzle;
-  // cacheClient: CacheClient;
 
   // current request info
   session?: Session;
@@ -64,7 +61,6 @@ export type NeuronCradle = {
   imageService: IImageService;
   emailService: IEmailService;
   classService: IClassService;
-  // cacheService: ICacheService;
   userService: IUserService;
   volunteerService: IVolunteerService;
   termService: ITermService;
@@ -92,7 +88,6 @@ const createRootContainer = (): NeuronContainer => {
   });
 
   registerDb(container);
-  //registerCacheClient(container);
   registerServices(container);
 
   return container;
@@ -118,7 +113,6 @@ const registerServices = (container: NeuronContainer) => {
     notificationEventService: asClass<INotificationEventService>(
       NotificationEventService,
     ).scoped(),
-    // cacheService: asClass<ICacheService>(CacheService).scoped(),
   });
 };
 

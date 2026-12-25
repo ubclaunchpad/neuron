@@ -39,6 +39,9 @@ work as they are and are for local use only.
   If the project is not `neuron`, the new stack starts empty. Your old data
   stays in the old project's volumes.
 
+- Redis is no longer used. After stopping the old containers, delete its data
+  with `docker volume rm <project>_redisdata`.
+
 ### Create the first admin
 
 New accounts are unverified volunteers, and only an admin can approve them, so
@@ -76,7 +79,6 @@ data. Services only accept connections from your machine.
 | Service  | Purpose             | Address                                            |
 | -------- | ------------------- | -------------------------------------------------- |
 | Postgres | Database, job queue | `localhost:5432`                                   |
-| Redis    | Not used yet        | `localhost:6379`                                   |
 | MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*` |
 | Mailpit  | Catches all email   | <http://localhost:8025>                            |
 

@@ -24,20 +24,19 @@ work as they are and are for local use only.
 ### Upgrade an older setup
 
 - Compare your `.env` with `.env.example`. [src/env.js](../../src/env.js) names
-  most missing or malformed values at startup, but not a `FILES_BASE_URL`
-  without `http://`, which only breaks images.
-- The containers used to be named after the checkout folder. If yours is not
-  `neuron`, `pnpm dev:up` fails because the old ones still hold the ports. Stop
-  them with the command below. Your old data stays in that project's volumes,
-  and the new stack starts empty.
-
-  ```sh
-  docker compose -p <old-folder> -f docker-compose.dev.yaml --profile "*" down --remove-orphans
-  ```
-
+  missing or malformed values at startup.
 - To use the local inbox, copy the `SMTP_*` and `MAIL_FROM` values from
   `.env.example`. Until then the app keeps sending email through your old
   settings.
+- Stop the old containers once before running `pnpm dev:up`. Find their project
+  in `docker compose ls -a`; it is named after your checkout folder:
+
+  ```sh
+  docker compose -p <project> -f docker-compose.dev.yaml --profile "*" down --remove-orphans
+  ```
+
+  If the project is not `neuron`, the new stack starts empty. Your old data
+  stays in the old project's volumes.
 
 ### Create the first admin
 
@@ -168,7 +167,7 @@ checkouts use, and servers sharing a database pick up each other's jobs, running
 them with their own code:
 
 ```sh
-docker compose -f docker-compose.dev.yaml exec postgres createdb -U postgres neuron_my_branch
+docker compose -f docker-compose.dev.yaml exec -T postgres createdb -U postgres neuron_my_branch
 ```
 
 Set the database name at the end of `DATABASE_URL` to match. The new database is

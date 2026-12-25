@@ -12,7 +12,15 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
-    BETTER_AUTH_SECRET: z.string().min(32),
+    BETTER_AUTH_SECRET: z
+      .string()
+      .min(32)
+      .refine(
+        (secret) =>
+          !secret.startsWith("local-development-only") ||
+          process.env.NEURON_BASE_URL?.startsWith("http://localhost"),
+        "This is the public example secret. Generate one with ./gen-pass.sh.",
+      ),
     NEURON_BASE_URL: z.url(),
     SMTP_HOST: z.string(),
     SMTP_PORT: port,
@@ -26,7 +34,8 @@ export const env = createEnv({
     MINIO_PORT: port.optional(),
     MINIO_BUCKET: z.string(),
     MINIO_USE_SSL: z.string().transform((val) => val === "true"),
-    FILES_BASE_URL: z.url(),
+    // Without a scheme, "localhost:9000" parses as a URL but breaks images.
+    FILES_BASE_URL: z.url({ protocol: /^https?$/ }),
     FILES_BUCKET: z.string(),
 
     // Sentry / Bugsink

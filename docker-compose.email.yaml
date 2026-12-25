@@ -27,5 +27,4 @@ services:
       - "127.0.0.1:${EMAIL_PORT:-3002}:${EMAIL_PORT:-3002}"
     volumes:
       - ./src:/app/src:ro
-      - ./public:/app/public:ro
       - ./tsconfig.json:/app/tsconfig.json:ro

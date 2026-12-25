@@ -267,9 +267,10 @@ async function seedShiftHistory(
   const notifications: (typeof notification.$inferInsert)[] = [];
 
   for (const request of coverage) {
+    const isCancelled = request.status === CoverageStatus.cancelled;
     const target = occurrence(
       (s) =>
-        !cancelled.includes(s) &&
+        cancelled.includes(s) === isCancelled &&
         s.className === request.className &&
         s.roster.includes(request.requester),
       request.occurrence,

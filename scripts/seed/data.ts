@@ -1,6 +1,9 @@
 import type { CreateSchedule } from "@/models/api/schedule";
 import type { CLASS_CATEGORIES } from "@/components/classes/constants";
-import type { CoverageRequestCategory } from "@/models/api/coverage";
+import type {
+  CoverageRequestCategory,
+  CoverageStatus,
+} from "@/models/api/coverage";
 import type { z } from "zod";
 
 // Everything here is invented except the venues, which are public places. The
@@ -587,9 +590,9 @@ export function buildTerms(now: Temporal.ZonedDateTime): SeedTerm[] {
 export type SeedCoverage = {
   requester: VolunteerKey;
   className: string;
-  /** Which of the requester's shifts for the class: 0 is the next, -1 the last. */
+  /** Count matching shifts (cancelled for cancelled requests, otherwise active). */
   occurrence: number;
-  status: "open" | "resolved" | "withdrawn";
+  status: CoverageStatus;
   category: CoverageRequestCategory;
   details: string;
   comments?: string;
@@ -632,6 +635,14 @@ export const coverage: SeedCoverage[] = [
     category: "transportation",
     details: "My train was cancelled.",
     coveredBy: "jordan.blake",
+  },
+  {
+    requester: "volunteer",
+    className: "Autumn Walks",
+    occurrence: -1,
+    status: "cancelled",
+    category: "conflict",
+    details: "I have a morning appointment.",
   },
   {
     requester: "ethan.nakamura",
@@ -697,6 +708,11 @@ export const coverage: SeedCoverage[] = [
 
 /** Cancelled occurrences, counted across the class like coverage above. */
 export const cancellations = [
+  {
+    className: "Autumn Walks",
+    occurrence: -1,
+    reason: "The trail was closed due to flooding.",
+  },
   {
     className: "Rhythm Circle",
     occurrence: 2,

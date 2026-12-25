@@ -37,7 +37,7 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
-    .where(eq(shift.id, shiftId))
+    .where(and(eq(shift.id, shiftId), eq(course.published, true)))
     .for("share", { of: shift });
   return row;
 }
@@ -215,6 +215,7 @@ export async function findDueShiftReminders(
     .where(
       and(
         eq(term.published, true),
+        eq(course.published, true),
         eq(shift.canceled, false),
         gt(shift.startAt, now),
         lte(shift.startAt, deadline),
@@ -251,6 +252,7 @@ export async function findDueShiftNoCheckins(
     .where(
       and(
         eq(term.published, true),
+        eq(course.published, true),
         eq(shift.canceled, false),
         gt(shift.endAt, earliest),
         lte(shift.endAt, deadline),

@@ -59,6 +59,7 @@ export const UpdateClass = z
     subcategory: z.string().nullish(),
     lowerLevel: z.int().nullish(),
     upperLevel: z.int().nullish(),
+    revision: z.int().nonnegative().optional(),
     addedSchedules: z.array(CreateSchedule).default([]),
     updatedSchedules: z.array(UpdateSchedule).default([]),
     deletedSchedules: z.array(z.uuid()).default([]),

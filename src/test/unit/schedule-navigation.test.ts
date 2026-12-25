@@ -97,7 +97,7 @@ describe("schedule range before the calendar mounts", () => {
     const range = getScheduleDateRange(
       Temporal.PlainDate.from("2026-12-30"),
       "week",
-      { dayCount: 3, timeZone },
+      { dayCount: 4, timeZone },
     );
     expect(
       range.end
@@ -105,7 +105,7 @@ describe("schedule range before the calendar mounts", () => {
         .toZonedDateTimeISO(timeZone)
         .toPlainDate()
         .toString(),
-    ).toBe("2027-01-02");
+    ).toBe("2027-01-03");
   });
 
   it("uses local midnight boundaries across the spring DST transition", () => {
@@ -160,10 +160,10 @@ describe("week window", () => {
 
   it.each([
     [1300, 7],
-    [980, 7],
-    [979, 5],
-    [699, 3],
-    [419, 2],
+    [840, 7],
+    [839, 4],
+    [480, 4],
+    [479, 2],
     [307, 2],
     [120, 2],
   ])("fits a %ipx grid with %i days", (width, expected) => {
@@ -172,31 +172,31 @@ describe("week window", () => {
 
   it.each([
     [7, "2026-12-20"],
-    [5, "2026-12-24"],
-    [3, "2026-12-24"],
+    [4, "2026-12-24"],
+    [2, "2026-12-24"],
   ])("first loads %i days from %s", (dayCount, expected) => {
     expect(startAfter(thursday, null, [dayCount])).toBe(expected);
   });
 
   it("keeps the first day when removing columns leaves the focus visible", () => {
     const window = { ...pinned("2026-12-23", "2026-12-24") };
-    expect(startAfter(window.date, window, [7, 5, 3])).toBe("2026-12-23");
+    expect(startAfter(window.date, window, [7, 4, 2])).toBe("2026-12-23");
   });
 
   it("moves just far enough to keep the focused shift visible", () => {
     const window = pinned("2026-12-20", "2026-12-25");
-    expect(startAfter(window.date, window, [7, 5, 3])).toBe("2026-12-23");
+    expect(startAfter(window.date, window, [7, 4, 2])).toBe("2026-12-24");
   });
 
   it("restores the original week when the columns return", () => {
-    expect(startAfter(thursday, null, [7, 5, 3, 5, 7])).toBe("2026-12-20");
+    expect(startAfter(thursday, null, [7, 4, 2, 4, 7])).toBe("2026-12-20");
     const slid = pinned("2026-12-23", "2026-12-28");
-    expect(startAfter(slid.date, slid, [7, 3, 7])).toBe("2026-12-23");
+    expect(startAfter(slid.date, slid, [7, 2, 7])).toBe("2026-12-23");
   });
 
   it("keeps a slid position when more columns first become available", () => {
     const slid = pinned("2026-12-23");
-    expect(startAfter(slid.date, slid, [3, 7])).toBe("2026-12-23");
+    expect(startAfter(slid.date, slid, [2, 7])).toBe("2026-12-23");
   });
 
   it("keeps the focused shift visible when the default week would leave it", () => {

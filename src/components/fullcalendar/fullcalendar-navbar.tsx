@@ -26,7 +26,7 @@ export function FullCalendarControls({
   onStep,
   onToday,
 }: {
-  /** What one step covers, e.g. "month" or "3 days". */
+  /** What one step covers, e.g. "month" or "4 days". */
   stepLabel: string;
   onStep: (direction: -1 | 1) => void;
   onToday: () => void;

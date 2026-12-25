@@ -2,8 +2,8 @@ import { Temporal } from "./temporal";
 
 export const DAYS_PER_WEEK = 7;
 
-const MIN_DAY_COLUMN_WIDTH_PX = 140;
-const WEEK_DAY_COUNTS = [DAYS_PER_WEEK, 5, 3, 2] as const;
+const MIN_DAY_COLUMN_WIDTH_PX = 120;
+const WEEK_DAY_COUNTS = [DAYS_PER_WEEK, 4, 2] as const;
 
 /** How many days of the week view fit; it never shrinks to a single day. */
 export function getWeekDayCount(gridWidth: number) {
@@ -14,7 +14,7 @@ export function getWeekDayCount(gridWidth: number) {
   );
 }
 
-/** What the week view shows at this size, e.g. "Week" or "3 days". */
+/** What the week view shows at this size, e.g. "Week" or "4 days". */
 export function formatWeekLabel(dayCount: number) {
   return dayCount === DAYS_PER_WEEK ? "Week" : `${dayCount} days`;
 }

@@ -22,10 +22,30 @@ The [occurrence rules](../../src/server/services/entity/scheduleRule.ts) include
 exclude holidays from either calendar. Explicit dates are exactly the listed dates within those
 bounds, counted once each. The yearly rule used to store them must never invent anniversaries.
 
-Before adopting these rules on an existing calendar, check for live future shifts outside the
-current bounds or on holidays. For schedules repeating every few weeks with an inherited start,
+## Checking an existing calendar
+
+Before rollout, check for live future shifts outside the current bounds or on holidays.
+For schedules repeating every few weeks with an inherited start,
 compare the first stored meeting with the current term start. An earlier term edit may have
 shifted the pattern. Publication preserves existing shift IDs and cannot repair that drift.
+
+This read-only query lists candidates for a recurrence check. Include cancelled meetings
+when finding the first date because a cancellation does not change the week pattern.
+Compare the stored dates with the proposed dates in the preview before saving a time change.
+If the weeks differ, confirm the intended pattern with the administrator.
+
+```sql
+SELECT s.id, t.start_date, min(m.date) AS first_meeting, s.rrule
+FROM schedule s
+JOIN course c ON c.id = s.course_id
+JOIN term t ON t.id = c.term_id
+JOIN shift m ON m.schedule_id = s.id
+WHERE c.published AND s.effective_start IS NULL
+  AND s.rrule LIKE '%FREQ=WEEKLY%'
+  AND substring(s.rrule FROM 'INTERVAL=([0-9]+)')::integer > 1
+GROUP BY s.id, t.start_date
+HAVING bool_or(NOT m.canceled AND m.start_at > now());
+```
 
 ## Replacing or ending a schedule
 
@@ -66,9 +86,10 @@ A new check-in or handoff after the preview requires another review.
 [Cancellation](../../src/server/services/entity/shiftService.ts) keeps the meeting and its
 attendance, including early check-ins. It changes open and resolved coverage to `cancelled`,
 preserves the requester and any covering volunteer, and increments the request version.
-Withdrawn requests stay withdrawn. This happens under the shift lock in the same transaction
-as the change and its notification jobs. A replacement starts with its own roster and no
-attendance or coverage. A volunteer needing coverage for it makes a new request.
+The shift lock covers these changes and their notification jobs in one transaction.
+Withdrawn requests stay withdrawn. If a volunteer withdrew a request and tried again, show
+the cancelled request ahead of the earlier withdrawal. A replacement starts with its own
+roster and no attendance or coverage. A volunteer needing coverage makes a new request.
 
 Capture existing cancellations before cancelling the shifts displaced by a replacement. Suppose
 October 8 was already cancelled and October 15 was still scheduled. Moving the class from 10 AM
@@ -94,6 +115,11 @@ shift, [resolved coverage](../../src/server/services/entity/shiftQueries.ts) sub
 covering volunteer. A replacement sends one assignment email per volunteer on a visible schedule.
 Continuing volunteers see the effective date and the meetings being cancelled. Instructors
 and admins receive one summary for the displaced meetings on that schedule.
+
+For a visible class, adding a schedule or extending its last day emails assigned instructors
+and volunteers when there are new meetings. A volunteer added in the same save gets a single assignment email.
+A later cancellation can remove dates from a pending extension email. See the
+[delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
 
 Ending or shortening a schedule sends one summary per affected schedule to its staff and
 admins. Ending Monday, Wednesday and Friday can produce three summaries even if twelve

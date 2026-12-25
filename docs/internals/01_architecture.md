@@ -90,9 +90,11 @@ exercise this boundary with pg-boss.
   suppress reminders for cancelled shifts. Before sending email, they also check that the
   recipient still belongs to the effective roster.
 - The [assignment worker](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
-  checks publication, membership and recipient status again. A removal still matters if the
-  successor has already ended by delivery time. For additions and changes the worker checks
-  that the schedule is still current. It releases database locks before contacting the mail server.
+  checks publication, membership and recipient status again. It describes only unstarted,
+  live shifts. An extension email lists only the new dates that still qualify. A removal or a
+  cancellation on the previous schedule still matters when a successor ends before delivery.
+  If the volunteer has since left the successor, send the cancelled dates without advertising
+  that assignment. Release database locks before contacting the mail server.
 - A class image can still be in use elsewhere. The [cleanup worker](../../src/server/jobs/definitions/delete-image.job.ts)
   checks class and user references again before deleting the old file.
 
@@ -104,7 +106,8 @@ left shows “No upcoming schedules”. Class details keep past versions with th
 cannot establish that work remains. A pending version may already have lost all its shifts.
 [Coverage eligibility](../../src/server/services/entity/coverageQueries.ts) and class notifications
 exclude superseded assignments and schedules past their last day. Lists show only surviving
-explicit dates. The editor needs the full rule so an admin extending the last day can see which
+explicit dates. An explicit schedule with no upcoming meetings stays editable until its
+window closes. The editor needs the full rule so an admin extending the last day can see which
 dates might come into range. The preview applies both calendars and existing cancellations.
 
 The [list query](../../src/server/services/entity/classService.ts) skips staffing and holiday

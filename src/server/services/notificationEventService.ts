@@ -5,6 +5,8 @@ import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/covera
 import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
 
 interface ShiftCancelledParams {
+  participants?: string[];
+  coverageCancelled?: boolean;
   shiftId: string;
   className: string;
   shiftDate: string;
@@ -106,28 +108,38 @@ export class NotificationEventService implements INotificationEventService {
     params: ShiftCancelledParams,
     tx?: Transaction,
   ): Promise<void> {
+    const { shiftId, participants = [], coverageCancelled } = params;
+    const context = {
+      shiftId,
+      className: params.className,
+      shiftDate: params.shiftDate,
+      cancelReason: params.cancelReason,
+      cancelledByName: params.cancelledByName,
+    };
+    const coverageNote =
+      "Any coverage you requested or accepted for this shift is cancelled. It does not transfer to another shift.";
     const recipients = await getShiftNotificationRecipients(
       tx ?? this.db,
-      params.shiftId,
+      shiftId,
     );
+    const roster = recipients.map((recipient) => recipient.userId);
     await this.notificationService.notify({
       type: "shift.cancelled",
       audience: [
         {
           kind: "users",
-          userIds: recipients.map((recipient) => recipient.userId),
+          userIds: [...new Set([...roster, ...participants])],
         },
         { kind: "role", role: "admin" },
       ],
       context: {
-        shiftId: params.shiftId,
-        className: params.className,
-        shiftDate: params.shiftDate,
-        cancelReason: params.cancelReason,
-        cancelledByName: params.cancelledByName,
+        ...context,
+        cancelReason: coverageCancelled
+          ? [context.cancelReason, coverageNote].filter(Boolean).join(" ")
+          : context.cancelReason,
       },
       actorId: params.cancelledByUserId,
-      idempotencyKey: `shift-cancelled-${params.shiftId}`,
+      idempotencyKey: `shift-cancelled-${shiftId}`,
       transaction: tx,
     });
   }

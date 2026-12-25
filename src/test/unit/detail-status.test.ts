@@ -131,6 +131,8 @@ describe("coverage request lifecycle", () => {
     ["open", false, true, "cancelled"],
     ["resolved", true, true, "resolved"],
     ["withdrawn", true, true, "withdrawn"],
+    ["cancelled", false, true, "cancelled"],
+    ["cancelled", true, false, "cancelled"],
   ] as const)(
     "%s with started=%s and cancelled=%s becomes %s",
     (status, started, cancelled, expected) => {

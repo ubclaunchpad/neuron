@@ -93,7 +93,7 @@ export function CoverageTimeline({
           <CoverageStep state="next" title="Covered" />
         </>
       )}
-      {phase === "resolved" && (
+      {(phase === "resolved" || (phase === "cancelled" && cover)) && (
         <CoverageStep
           state="done"
           title={
@@ -133,7 +133,7 @@ export function CoverageTimeline({
           detail="The class started without a replacement."
         />
       )}
-      {cancelled && <CoverageStep state="stopped" title="Class cancelled" />}
+      {cancelled && <CoverageStep state="stopped" title="Shift cancelled" />}
     </Timeline>
   );
 }

@@ -37,6 +37,7 @@ export function CoverageItem({
 }) {
   const { user } = useAuth();
   const { openAsideFor, selectedCoverageId } = useCoveragePage();
+  if (coverageRequest.shift.canceled) return null;
   const { startAt, endAt } = coverageRequest.shift;
   const isSelected = selectedCoverageId === coverageRequest.id;
 

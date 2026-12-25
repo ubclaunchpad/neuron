@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { ShiftReviewSummary } from "@/components/classes/review-shifts";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ClassFormProvider } from "@/components/classes/edit/class-form-provider";
 import { ClassSchedulesSection } from "@/components/classes/edit/content/class-schedules-sections";
@@ -84,6 +85,24 @@ const data: SingleClass = {
   schedules: [base, history],
 };
 const initial = classToFormValues(data, null);
+it("reviews only affected shifts and explains an empty change", () => {
+  const summary = (
+    cancel: string[],
+    create: string[],
+    skipped: string[] = [],
+  ) =>
+    renderToStaticMarkup(
+      createElement(ShiftReviewSummary, {
+        impact: { cancel, create, skipped },
+      }),
+    );
+  expect(summary(["Monday"], [])).not.toContain("Create");
+  expect(summary([], ["Tuesday"])).not.toContain("Cancel");
+  expect(summary(["Monday"], ["Tuesday"])).toContain("Create 1 shift");
+  const empty = summary([], [], ["Wednesday"]);
+  expect(empty).toContain("No shifts will be created or cancelled");
+  expect(empty).toContain("Keep cancelled 1 shift");
+});
 it("renders the class editor's effective date, one pair of live actions and read-only history", () => {
   const html = renderToStaticMarkup(
     createElement(

@@ -59,14 +59,15 @@ export const TermFormDialog = NiceModal.create(
 
     // A refetch must not reset unsaved holidays or move the edit onto a newer
     // calendar. Unpublish keeps this dialog open and changes only visibility.
-    const [baseline, setBaseline] = useState<typeof cachedTerm>();
+    // NiceModal may reuse this instance before the close animation finishes.
+    const [snapshot, setSnapshot] = useState<typeof cachedTerm>();
+    const baseline = snapshot?.id === editingId ? snapshot : undefined;
     const termData =
-      isFetchedAfterMount && !isTermError
+      isFetchedAfterMount && !isTermError && cachedTerm?.id === editingId
         ? cachedTerm
-        : baseline?.id === editingId
-          ? baseline
-          : undefined;
-    if (termData && termData.id !== baseline?.id) setBaseline(termData);
+        : baseline;
+    if (snapshot && !baseline) setSnapshot(undefined);
+    else if (termData && !baseline) setSnapshot(termData);
     const initial = toFormValues(baseline);
     const revision =
       termData && !diff(initial, toFormValues(termData)).length

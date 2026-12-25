@@ -11,6 +11,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+import { formatDate } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import type { ShiftImpact } from "@/models/api/schedule";
 
 export const ReviewShifts = NiceModal.create(
@@ -35,11 +37,12 @@ export const ReviewShifts = NiceModal.create(
             <AlertDialogTitle>Review shift changes</AlertDialogTitle>
             <AlertDialogDescription>
               {impact.effectiveFrom &&
-                `Schedule changes start on ${impact.effectiveFrom}. `}
+                `Schedule changes start on ${formatDate(Temporal.PlainDate.from(impact.effectiveFrom))}. `}
               Times are local to Vancouver. Started shifts stay unchanged.
-              Cancelled shifts leave the schedule. Affected staff receive email
-              for visible schedules. Holiday edits apply immediately. Removing a
-              holiday won’t restore shifts.
+              Cancelled shifts leave the schedule. Holiday edits apply
+              immediately. Removing a holiday won’t restore shifts.
+              {!!(impact.cancel.length || impact.create.length) &&
+                " Affected volunteers and instructors receive email for visible schedules."}
               {!!impact.activity?.length && (
                 <strong className="mt-2 block">
                   Saving cancels open and filled coverage on these shifts. Both
@@ -50,13 +53,7 @@ export const ReviewShifts = NiceModal.create(
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="max-h-60 space-y-3 overflow-auto text-sm">
-            <ShiftDates label="Cancel" dates={impact.cancel} />
-            <ShiftDates label="Create" dates={impact.create} />
-            {!!impact.skipped.length && (
-              <ShiftDates label="Keep cancelled" dates={impact.skipped} />
-            )}
-          </div>
+          <ShiftReviewSummary impact={impact} />
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => finish(false)}>
               Back to editing
@@ -71,21 +68,33 @@ export const ReviewShifts = NiceModal.create(
   },
 );
 
+export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
+  return (
+    <div className="max-h-60 space-y-3 overflow-auto text-sm">
+      {!impact.cancel.length && !impact.create.length && (
+        <p>No shifts will be created or cancelled.</p>
+      )}
+      <ShiftDates label="Cancel" dates={impact.cancel} />
+      <ShiftDates label="Create" dates={impact.create} />
+      <ShiftDates label="Keep cancelled" dates={impact.skipped} />
+    </div>
+  );
+}
+
 function ShiftDates({ label, dates }: { label: string; dates: string[] }) {
+  if (!dates.length) return null;
   return (
     <div>
       <strong>
         {label} {dates.length} {dates.length === 1 ? "shift" : "shifts"}
       </strong>
-      {dates.length > 0 && (
-        <p>
-          {[...dates].sort().map((date, index) => (
-            <span className="block" key={index}>
-              {date}
-            </span>
-          ))}
-        </p>
-      )}
+      <p>
+        {[...dates].sort().map((date, index) => (
+          <span className="block" key={index}>
+            {date}
+          </span>
+        ))}
+      </p>
     </div>
   );
 }

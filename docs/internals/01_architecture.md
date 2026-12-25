@@ -7,7 +7,7 @@ today's rules would lose manual cancellations and could detach attendance from i
 
 ## Ownership boundaries
 
-- **Web UI.** Next.js routes gate access to pages. The [class editor](../../src/components/classes/edit/class-form-shell.tsx)
+- **Web UI.** Next.js routes gate access to pages. The [class editor](../../src/components/classes/edit/class-edit-view.tsx)
   and [term editor](../../src/components/classes/list/content/term-form/term-form-dialog.tsx)
   own unsaved input and the revision it came from. They ask the server for the consequences of a
   change. See [Web UI](./03_web-ui.md#editing-and-review).
@@ -53,6 +53,12 @@ the editor shows the result. Two things can change while the review is open.
 Deploy the review requirement with both editors. Even adding a holiday can cancel a shift.
 An older editor cannot submit the review for that cancellation. Reload an open editor after
 deployment before making those changes.
+
+Update the [assignment workers](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
+before enabling the new editors. Older workers reject schedule changes and instructor jobs.
+Before rolling back, pause new edits and let the compatible workers finish queued assignments
+and retries. Check failed jobs too. A replacement email may be a volunteer’s only notice
+that the original meetings were cancelled.
 
 The server checks schedule and holiday IDs against the owning class or term. If the same ID
 appears in both the edits and deletions, reject the whole request. Applying the operations in

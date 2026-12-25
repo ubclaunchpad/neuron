@@ -24,13 +24,33 @@ bounds, counted once each. The yearly rule used to store them must never invent 
 
 ## Checking an existing calendar
 
-Before rollout, check for live future shifts outside the current bounds or on holidays.
-For schedules repeating every few weeks with an inherited start,
-compare the first stored meeting with the current term start. An earlier term edit may have
-shifted the pattern. Publication preserves existing shift IDs and cannot repair that drift.
+Before rollout, look for future meetings on a holiday or outside the schedule’s inclusive
+bounds. Each missing bound inherits its own term date. Review any rows with an administrator
+before making changes. Publishing again preserves existing shifts.
 
-This read-only query lists candidates for a recurrence check. Include cancelled meetings
-when finding the first date because a cancellation does not change the week pattern.
+```sql
+SELECT c.id AS class_id, s.id AS schedule_id, m.id AS shift_id, m.date
+FROM shift m
+JOIN schedule s ON s.id = m.schedule_id
+JOIN course c ON c.id = s.course_id
+JOIN term t ON t.id = c.term_id
+WHERE c.published AND NOT m.canceled AND m.start_at > now()
+  AND (
+    m.date NOT BETWEEN coalesce(s.effective_start, t.start_date)
+                   AND coalesce(s.effective_end, t.end_date)
+    OR EXISTS (
+      SELECT 1 FROM blackout b
+      WHERE (b.term_id = t.id OR b.schedule_id = s.id)
+        AND m.date BETWEEN b.starts_on AND b.ends_on
+    )
+  )
+ORDER BY m.date, m.id;
+```
+
+Separately, a term start edited after publication may have shifted the pattern of a schedule
+that repeats every few weeks. This second query lists candidates with an inherited start.
+Include cancelled meetings when finding the first date because cancelling a meeting does
+not move the following weeks.
 Compare the stored dates with the proposed dates in the preview before saving a time change.
 If the weeks differ, confirm the intended pattern with the administrator.
 
@@ -112,20 +132,26 @@ resubmitting an unchanged time must leave the stored rule intact.
 
 Staffing belongs to a schedule version. There is no per-shift roster snapshot. For an individual
 shift, [resolved coverage](../../src/server/services/entity/shiftQueries.ts) substitutes the
-covering volunteer. A replacement sends one assignment email per volunteer on a visible schedule.
-Continuing volunteers see the effective date and the meetings being cancelled. Instructors
-and admins receive one summary for the displaced meetings on that schedule.
+covering volunteer. Editing staffing alone sends assignment emails to volunteers.
 
-For a visible class, adding a schedule or extending its last day emails assigned instructors
-and volunteers when there are new meetings. A volunteer added in the same save gets a single assignment email.
-A later cancellation can remove dates from a pending extension email. See the
-[delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
+When a visible schedule is replaced, continuing volunteers get the effective date and
+cancelled meetings in their assignment email. They do not get the general cancellation
+summary again in the app. Instructors and admins receive one summary for the displaced
+meetings. Newly assigned instructors, or continuing instructors when no meetings were
+displaced, get an email listing new shifts if there are any.
+
+Adding a visible schedule or extending its last day emails assigned instructors and
+volunteers when there are new meetings. A volunteer added in the same save gets a single
+assignment email. A later cancellation can remove dates from a pending extension email.
+See the [delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
 
 Ending or shortening a schedule sends one summary per affected schedule to its staff and
 admins. Ending Monday, Wednesday and Friday can produce three summaries even if twelve
-meetings are cancelled. Each meeting with coverage or early attendance also sends a
-date-specific cancellation to its participants.
-This reaches both sides of a handoff even when the substitute has no schedule assignment.
+meetings are cancelled.
+
+For replacements, endings and shorter schedules, each cancelled meeting with coverage or
+early attendance also sends a date-specific notice to its participants. This reaches both
+sides of a handoff even when the substitute has no schedule assignment.
 Direct participants always get email. Admins monitoring other people's schedules can opt out.
 Holidays and manual cancellations keep individual shift notices.
 A hidden term creates no cancellation notices, including when the same save publishes it. See the

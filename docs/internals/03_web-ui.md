@@ -78,12 +78,16 @@ mounted while detail content loads or changes. Key only record-specific content.
 
 ## Editing and review
 
-The [class editor](../../src/components/classes/edit/class-form-shell.tsx) keeps the
+The [class editor](../../src/components/classes/edit/class-edit-view.tsx) keeps the
 form's initial values and the server revision together. A background refetch can
 bring back newer data while someone is editing. Using that revision with the old
 form would let the save overwrite changes the editor never saw.
 When switching classes or terms in a mounted editor, fetch the selected record even if it
 was just cached. A refetch on mount alone misses a change of ID.
+
+The [term form](../../src/components/classes/list/content/term-form/schema.ts) stays open
+after unpublishing. It can adopt a newer revision when only visibility changed. If another
+admin changed an editable field, keep the original revision so the server detects the conflict.
 
 Match [schedule changes](../../src/components/classes/edit/schedule-changes.ts)
 by saved ID after parsing the form values. Removing Monday moves Wednesday to

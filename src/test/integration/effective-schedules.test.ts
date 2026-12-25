@@ -137,6 +137,12 @@ describe("effective schedules", () => {
     const today = vi
       .spyOn(Temporal.Now, "plainDateISO")
       .mockReturnValue(Temporal.PlainDate.from(cutoff));
+    expect(
+      (await classes.getClass(c.id)).schedules.find((s) => s.id === id)?.window,
+    ).toMatchObject({
+      ended: false,
+      label: "No upcoming meetings · September 1, 2099 – October 1, 2099",
+    });
     expect(await getClassNotificationRecipients(db, c.id)).toHaveLength(1);
     today.mockReturnValue(Temporal.PlainDate.from("2099-10-02"));
     const detail = await classes.getClass(c.id);

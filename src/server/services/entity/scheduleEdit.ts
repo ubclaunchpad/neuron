@@ -1,3 +1,4 @@
+import { formatDate, formatDateRange } from "@/lib/date-format";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import type {
   CreateScheduleInput,
@@ -142,7 +143,7 @@ export function scheduleWindow(
     return {
       ended: true,
       dates,
-      label: `Ended · No shifts before ${slot.endedFrom}`,
+      label: `Ended · No shifts before ${formatDate(Temporal.PlainDate.from(slot.endedFrom))}`,
     };
   const through =
     slot.endedFrom && slot.endedFrom <= end
@@ -151,10 +152,17 @@ export function scheduleWindow(
   const ended =
     through < today ||
     (!!slot.endedFrom && !liveDates.some((date) => date >= today));
-  const status = ended ? "Ended" : start > today ? "Upcoming" : "Current";
+  // An explicit schedule can accept more dates until its window closes.
+  const status = ended
+    ? "Ended"
+    : dates && !dates.some((date) => date >= today)
+      ? "No upcoming meetings"
+      : start > today
+        ? "Upcoming"
+        : "Current";
   return {
     dates,
     ended,
-    label: `${status} · ${start} – ${through}`,
+    label: `${status} · ${formatDateRange(Temporal.PlainDate.from(start), Temporal.PlainDate.from(through))}`,
   };
 }

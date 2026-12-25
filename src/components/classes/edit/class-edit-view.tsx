@@ -5,8 +5,8 @@ import { parseAsString, useQueryState } from "nuqs";
 import { ClassEditShell } from "@/components/classes/edit/class-form-shell";
 import { clientApi } from "@/trpc/client";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
+import type { SingleClass } from "@/models/class";
 
 export function ClassEditView() {
   const router = useRouter();
@@ -15,13 +15,15 @@ export function ClassEditView() {
   const isEditing = !!queryClassId;
 
   const {
-    data: editingClassData,
-    isPending: isLoadingEditingClass,
+    data: cachedClass,
+    isFetchedAfterMount,
     isError: isErrorFetchingClass,
   } = clientApi.class.byId.useQuery(
     { classId: queryClassId ?? "" },
     {
       enabled: isEditing,
+      // Switching IDs in this mounted editor must fetch even a cached record.
+      staleTime: 0,
       retry: false,
       meta: { suppressToast: true },
     },
@@ -32,16 +34,28 @@ export function ClassEditView() {
       enabled: !queryTermId && !isEditing,
     });
 
+  // Freeze the revision and schedule windows together only after a fresh read.
+  const [snapshot, setSnapshot] = useState<SingleClass>();
+  const editingClassData = snapshot?.id === queryClassId ? snapshot : undefined;
+  if (snapshot && !editingClassData) setSnapshot(undefined);
+  else if (
+    !snapshot &&
+    isEditing &&
+    isFetchedAfterMount &&
+    !isErrorFetchingClass &&
+    cachedClass
+  )
+    setSnapshot(cachedClass);
   const isLoading = isEditing
-    ? isLoadingEditingClass
+    ? !editingClassData
     : !queryTermId && isLoadingCurrentTerm;
 
-  // Navigate user how if class doesn't exist
+  // A failed background refresh must leave the mounted editor intact.
   useEffect(() => {
-    if (isEditing && isErrorFetchingClass) {
+    if (isEditing && isErrorFetchingClass && !editingClassData) {
       router.replace("/classes");
     }
-  }, [queryClassId, isErrorFetchingClass, router]);
+  }, [isEditing, editingClassData, isErrorFetchingClass, router]);
 
   return (
     <ClassEditShell

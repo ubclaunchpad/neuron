@@ -1,3 +1,4 @@
+import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,8 @@ import {
   formatTimeRange,
   joinWithSeparators,
 } from "@/lib/schedule-fmt";
+import { formatDate } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import NiceModal from "@ebay/nice-modal-react";
 import {
   Calendar,
@@ -55,12 +58,12 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useCallback, useState } from "react";
-import { useFieldArray } from "react-hook-form";
+import { useState } from "react";
+import { useWatch, useFieldArray } from "react-hook-form";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
-import type {
-  ScheduleEditSchemaInput,
-  ScheduleEditSchemaOutput,
+import {
+  ScheduleEditSchema,
+  type ScheduleEditSchemaOutput,
 } from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
 import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
@@ -69,10 +72,14 @@ import { clientApi } from "@/trpc/client";
 
 export function ClassSchedulesSection() {
   const {
-    form: { control, getValues },
+    form: { control, getValues, setValue },
+    editingClass,
     termId,
-    isClassPublished,
   } = useClassForm();
+  const isClassPublished = editingClass?.published ?? false;
+  const savedSchedules = new Map(editingClass?.schedules.map((s) => [s.id, s]));
+  const ending = useWatch({ control, name: "endedSchedules" }) ?? [];
+  const changeFrom = useWatch({ control, name: "changeFrom" });
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   // Usually cached by the class list; without it the dialog just shows
   // generic "Term start/end" placeholders.
@@ -93,46 +100,35 @@ export function ClassSchedulesSection() {
     keyName: "key",
   });
 
-  const handleAddSchedule = useCallback(async () => {
-    const { data: newScheduleData, hasError } =
-      await tryCatch<ScheduleEditSchemaOutput>(
-        NiceModal.show(ScheduleFormDialog, {
-          initial: buildEmptySchedule(),
-          isEditing: false,
-          termDates: term && { start: term.startDate, end: term.endDate },
-        }),
-      );
-    if (hasError) return;
-    addSchedule(scheduleOutputToFormValues(newScheduleData));
-  }, [addSchedule, term]);
+  async function openSchedule(index?: number) {
+    const initial =
+      index === undefined
+        ? buildEmptySchedule()
+        : getValues(`schedules.${index}`);
+    const saved = initial.id ? savedSchedules.get(initial.id) : undefined;
+    const result = await tryCatch<ScheduleEditSchemaOutput>(
+      NiceModal.show(ScheduleFormDialog, {
+        initial,
+        isEditing: index !== undefined,
+        published: isClassPublished,
+        ending: !!saved?.endedFrom,
+        termDates: term && {
+          start: saved ? term.startDate : (changeFrom ?? term.startDate),
+          end: term.endDate,
+        },
+      }),
+    );
+    if (result.hasError) return;
+    const values = scheduleOutputToFormValues(result.data);
+    if (index === undefined) addSchedule(values);
+    else replaceSchedule(index, values);
+  }
 
-  const handleEditSchedule = useCallback(
-    async (index: number, schedule: ScheduleEditSchemaOutput) => {
-      const { data: updatedScheduleData, hasError } =
-        await tryCatch<ScheduleEditSchemaOutput>(
-          NiceModal.show(ScheduleFormDialog, {
-            initial: scheduleOutputToFormValues(schedule),
-            isEditing: true,
-            published: isClassPublished,
-            termDates: term && { start: term.startDate, end: term.endDate },
-          }),
-        );
-      if (hasError) return;
-      replaceSchedule(index, scheduleOutputToFormValues(updatedScheduleData));
-    },
-    [replaceSchedule, term, isClassPublished],
-  );
-
-  const handleDuplicateSchedule = useCallback(
-    (index: number) => {
-      const schedule = getValues(`schedules.${index}`);
-
-      // Drop the id so this is treated as a new schedule
-      const { id, ...rest } = schedule;
-      insertSchedule(index, rest);
-    },
-    [insertSchedule, getValues],
-  );
+  function handleDuplicateSchedule(index: number) {
+    const { id: _id, ...copy } = getValues(`schedules.${index}`);
+    if (isClassPublished) copy.effectiveStart = undefined;
+    insertSchedule(index, copy);
+  }
 
   return (
     <>
@@ -140,11 +136,24 @@ export function ClassSchedulesSection() {
         <CardHeader>
           <CardTitle>Schedules</CardTitle>
           <CardDescription>
-            When this class runs. Shifts are created from each schedule.
+            {isClassPublished
+              ? "Choose one effective date for replacements, endings and additions. To switch several weekdays, end the old schedules and add separate ones. Staffing and holiday edits alone apply immediately."
+              : "Plan when this class runs. Shifts are created only when you publish."}
           </CardDescription>
         </CardHeader>
 
         <CardContent>
+          {isClassPublished && (
+            <div className="mb-4 max-w-xs">
+              <FormDateInputField
+                control={control}
+                name="changeFrom"
+                clearable
+                label="Effective date for schedule changes"
+                placeholder="Choose a date"
+              />
+            </div>
+          )}
           {schedules.length === 0 ? (
             <Empty variant="dashed">
               <EmptyHeader>
@@ -157,11 +166,7 @@ export function ClassSchedulesSection() {
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button
-                  type="button"
-                  onClick={() => handleAddSchedule()}
-                  size="sm"
-                >
+                <Button type="button" onClick={() => openSchedule()} size="sm">
                   <Plus />
                   Add a schedule
                 </Button>
@@ -172,24 +177,53 @@ export function ClassSchedulesSection() {
               <div className="@container/schedules">
                 <ItemGroup variant="divided">
                   {schedules.map((field, index) => {
-                    const schedule = getValues(
-                      `schedules.${index}`,
-                    ) as ScheduleEditSchemaOutput;
+                    const schedule = getValues(`schedules.${index}`);
+                    const parsed = ScheduleEditSchema.safeParse(schedule);
 
+                    const saved = schedule.id
+                      ? savedSchedules.get(schedule.id)
+                      : undefined;
+                    const rule = parsed.data?.rule;
+                    const displayRule =
+                      rule?.type === "single" &&
+                      saved?.rule.type === "single" &&
+                      saved.window?.dates &&
+                      JSON.stringify(rule.extraDates) ===
+                        JSON.stringify(saved.rule.extraDates)
+                        ? { ...rule, extraDates: saved.window.dates }
+                        : rule;
+                    const endingSoon = !!saved && ending.includes(saved.id);
                     return (
                       <Item key={field.key} variant="noBorder" size="sm">
                         <ItemContent>
                           <ItemTitle>
-                            {formatScheduleRecurrence(schedule.rule)} from{" "}
-                            {formatTimeRange(
-                              schedule.localStartTime,
-                              schedule.localEndTime,
-                              {
-                                rangeSeparator: " to ",
-                                meridiemSeparator: " ",
-                              },
+                            {displayRule ? (
+                              <>
+                                {formatScheduleRecurrence(displayRule, {
+                                  noDatesLongLabel: "No scheduled meetings",
+                                })}{" "}
+                                from{" "}
+                                {formatTimeRange(
+                                  schedule.localStartTime,
+                                  schedule.localEndTime,
+                                  {
+                                    rangeSeparator: " to ",
+                                    meridiemSeparator: " ",
+                                  },
+                                )}
+                              </>
+                            ) : (
+                              "Review this schedule’s fields"
                             )}
                           </ItemTitle>
+                          {isClassPublished && (
+                            <ItemDescription>
+                              {endingSoon
+                                ? `End from ${changeFrom ? formatDate(Temporal.PlainDate.from(changeFrom)) : "the selected date"} · Other edits to this schedule will be discarded`
+                                : (saved?.window?.label ??
+                                  "New independent schedule")}
+                            </ItemDescription>
+                          )}
                           <ItemDescription>
                             {schedule.instructors.length > 0
                               ? "Taught by " +
@@ -200,79 +234,120 @@ export function ClassSchedulesSection() {
                               : "No instructors assigned"}
                           </ItemDescription>
                         </ItemContent>
-                        <ItemActions>
-                          {/* Wide rows show the buttons; once the list is narrow
-                          they collapse into one menu so the text keeps room. */}
-                          <ButtonGroup className="hidden @md/schedules:flex">
-                            <SimpleTooltip content={"Remove schedule"}>
-                              <Button
-                                variant="destructive-outline"
-                                onClick={() => setRemovingIndex(index)}
-                                aria-label="Remove schedule"
-                              >
-                                <Trash2 />
-                              </Button>
-                            </SimpleTooltip>
-                            <SimpleTooltip content={"Edit schedule"}>
-                              <Button
-                                variant="outline"
-                                onClick={() =>
-                                  handleEditSchedule(index, schedule)
-                                }
-                                aria-label="Edit schedule"
-                              >
-                                <SquarePen />
-                              </Button>
-                            </SimpleTooltip>
-                            <SimpleTooltip content={"Duplicate schedule"}>
-                              <Button
-                                variant="outline"
-                                onClick={() => handleDuplicateSchedule(index)}
-                                aria-label="Duplicate schedule"
-                              >
-                                <Copy />
-                              </Button>
-                            </SimpleTooltip>
-                          </ButtonGroup>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  className="@md/schedules:hidden"
-                                  aria-label="Schedule actions"
-                                />
-                              }
-                            >
-                              <Ellipsis />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  handleEditSchedule(index, schedule)
-                                }
-                              >
-                                <SquarePen />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleDuplicateSchedule(index)}
-                              >
-                                <Copy />
-                                Duplicate
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => setRemovingIndex(index)}
-                              >
-                                <Trash2 />
-                                Remove
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </ItemActions>
+                        {!saved?.window?.ended && (
+                          <ItemActions>
+                            {isClassPublished && saved ? (
+                              <div className="flex flex-wrap gap-2">
+                                {!endingSoon && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openSchedule(index)}
+                                  >
+                                    {saved.endedFrom
+                                      ? "Edit staffing or holidays"
+                                      : "Edit or replace"}
+                                  </Button>
+                                )}
+                                {!saved.endedFrom && (
+                                  <Button
+                                    size="sm"
+                                    variant={
+                                      endingSoon
+                                        ? "outline"
+                                        : "destructive-outline"
+                                    }
+                                    onClick={() =>
+                                      setValue(
+                                        "endedSchedules",
+                                        endingSoon
+                                          ? ending.filter(
+                                              (id) => id !== saved.id,
+                                            )
+                                          : [...ending, saved.id],
+                                        { shouldDirty: true },
+                                      )
+                                    }
+                                  >
+                                    {endingSoon ? "Undo end" : "End schedule"}
+                                  </Button>
+                                )}
+                              </div>
+                            ) : (
+                              <>
+                                <ButtonGroup className="hidden @md/schedules:flex">
+                                  <SimpleTooltip content={"Remove schedule"}>
+                                    <Button
+                                      variant="destructive-outline"
+                                      onClick={() => setRemovingIndex(index)}
+                                      aria-label="Remove schedule"
+                                    >
+                                      <Trash2 />
+                                    </Button>
+                                  </SimpleTooltip>
+                                  <SimpleTooltip content={"Edit schedule"}>
+                                    <Button
+                                      variant="outline"
+                                      onClick={() => openSchedule(index)}
+                                      aria-label="Edit schedule"
+                                    >
+                                      <SquarePen />
+                                    </Button>
+                                  </SimpleTooltip>
+                                  <SimpleTooltip content={"Duplicate schedule"}>
+                                    <Button
+                                      variant="outline"
+                                      onClick={() =>
+                                        handleDuplicateSchedule(index)
+                                      }
+                                      aria-label="Duplicate schedule"
+                                    >
+                                      <Copy />
+                                    </Button>
+                                  </SimpleTooltip>
+                                </ButtonGroup>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger
+                                    render={
+                                      <Button
+                                        variant="outline"
+                                        size="icon"
+                                        className="@md/schedules:hidden"
+                                        aria-label="Schedule actions"
+                                      />
+                                    }
+                                  >
+                                    <Ellipsis />
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem
+                                      onClick={() => openSchedule(index)}
+                                    >
+                                      <SquarePen />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        handleDuplicateSchedule(index)
+                                      }
+                                    >
+                                      <Copy />
+                                      Duplicate
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant="destructive"
+                                      onClick={() => setRemovingIndex(index)}
+                                    >
+                                      <Trash2 />
+                                      Remove
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </>
+                            )}
+                          </ItemActions>
+                        )}
                       </Item>
                     );
                   })}
@@ -281,7 +356,7 @@ export function ClassSchedulesSection() {
 
               <Button
                 type="button"
-                onClick={() => handleAddSchedule()}
+                onClick={() => openSchedule()}
                 variant="outline"
                 size="sm"
                 className="mt-3"
@@ -303,8 +378,8 @@ export function ClassSchedulesSection() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this schedule?</AlertDialogTitle>
             <AlertDialogDescription>
-              It will be removed when you save the class, along with its shifts
-              and assignments.
+              This removes the planned schedule and its assignments when you
+              save.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

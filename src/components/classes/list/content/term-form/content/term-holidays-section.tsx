@@ -20,7 +20,8 @@ export function TermHolidaysSection() {
     <FieldSet>
       <FieldLegend>Holidays</FieldLegend>
       <FieldDescription>
-        No classes in this term run on these dates.
+        All schedules skip these dates. Saving cancels affected future shifts
+        and sends notices. Removing a holiday won’t restore shifts.
       </FieldDescription>
 
       <ArrayController

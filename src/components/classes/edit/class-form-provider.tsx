@@ -1,4 +1,4 @@
-import type { UpdateClassInput } from "@/models/api/class";
+import type { SingleClass } from "@/models/class";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createContext, useContext } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
@@ -12,32 +12,27 @@ import {
   type ClassSubmit,
 } from "./hooks/use-class-form-submit";
 
-const ClassFormContext = createContext<{
-  form: UseFormReturn<ClassEditSchemaInput, any, ClassEditSchemaOutput>;
+type ClassFormData = {
   initial: ClassEditSchemaInput;
-  isClassPublished: boolean;
-  isEditing: boolean;
-  editingClassId?: string;
+  editingClass?: SingleClass;
   termId?: string;
-} | null>(null);
+};
 
-export type ClassFormValues = Omit<UpdateClassInput, "id">;
+const ClassFormContext = createContext<
+  | (ClassFormData & {
+      form: UseFormReturn<ClassEditSchemaInput, unknown, ClassEditSchemaOutput>;
+    })
+  | null
+>(null);
 
 export function ClassFormProvider({
   initial,
+  editingClass,
   onSubmit,
-  isClassPublished,
-  isEditing,
-  editingClassId,
   termId,
   children,
-}: {
-  initial: ClassEditSchemaInput;
+}: ClassFormData & {
   onSubmit: ClassSubmit;
-  isClassPublished: boolean;
-  isEditing: boolean;
-  editingClassId?: string;
-  termId?: string;
   children?: React.ReactNode;
 }) {
   const form = useForm({
@@ -48,16 +43,7 @@ export function ClassFormProvider({
   });
 
   return (
-    <ClassFormContext.Provider
-      value={{
-        form,
-        initial,
-        isClassPublished,
-        isEditing,
-        editingClassId,
-        termId,
-      }}
-    >
+    <ClassFormContext.Provider value={{ form, initial, editingClass, termId }}>
       <ClassFormWrapper onSubmit={onSubmit}>{children}</ClassFormWrapper>
     </ClassFormContext.Provider>
   );
@@ -71,7 +57,7 @@ function ClassFormWrapper({
   children: React.ReactNode;
 }) {
   const { form } = useClassForm();
-  const { handleFormSubmit } = useClassFormSubmit({ onSubmit });
+  const handleFormSubmit = useClassFormSubmit(onSubmit);
   return <form onSubmit={form.handleSubmit(handleFormSubmit)}>{children}</form>;
 }
 

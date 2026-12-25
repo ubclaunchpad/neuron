@@ -51,6 +51,28 @@ describe("ScheduleEditSchema", () => {
     ]);
   });
 
+  it.each([undefined, "2026-05-01"])(
+    "flags the visible last day for a published schedule with start %s",
+    (effectiveStart) => {
+      const schema = scheduleEditSchemaFor(
+        { start: "2026-05-01", end: "2026-04-30" },
+        true,
+      );
+      const result = schema.safeParse({
+        ...schedule,
+        effectiveStart,
+        effectiveEnd: null,
+      });
+      expect(result.error?.issues[0]?.path).toEqual(["effectiveEnd"]);
+      expect(
+        schema.safeParse({
+          ...schedule,
+          effectiveStart,
+          effectiveEnd: "2026-05-01",
+        }).success,
+      ).toBe(true);
+    },
+  );
   it.each([
     ["an end before its start", "2026-03-10", "2026-03-01", "effectiveEnd"],
     ["an end before the term starts", undefined, "2025-12-01", "effectiveEnd"],

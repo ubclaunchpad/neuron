@@ -47,7 +47,7 @@ Open <http://localhost:3000> and log in as `admin@neuron.local` with the passwor
 ## Documentation
 
 - [Development runbook](./docs/operations/development.md)
-- [Web UI](./docs/internals/web-ui.md)
+- [Web UI](./docs/internals/03_web-ui.md)
 
 [All docs](./docs/README.md) has the full list.
 

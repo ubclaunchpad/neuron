@@ -12,5 +12,7 @@ export function useClassMutations() {
   const { mutateAsync: publishClass } =
     clientApi.class.publish.useMutation(options);
 
-  return { createClass, updateClass, publishClass };
+  const { mutateAsync: previewClass } =
+    clientApi.class.preview.useMutation(options);
+  return { previewClass, createClass, updateClass, publishClass };
 }

@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # Merge queue runs test each queued PR on top of the latest main.
+  merge_group:
   workflow_dispatch:
   workflow_call:
 

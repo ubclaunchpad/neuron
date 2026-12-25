@@ -96,7 +96,6 @@ export function createTestContainer(
     jobService: asValue<IJobService>(mockJobService),
     emailService: asClass<IEmailService>(MockEmailService).singleton(),
     imageService: asClass<IImageService>(MockImageService).singleton(),
-    // cacheService: asClass(CacheService).scoped(),
 
     // Real services with test DB
     classService: asClass<IClassService>(ClassService).scoped(),

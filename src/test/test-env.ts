@@ -10,7 +10,6 @@ const MOCKED_SERVICE_ENV_DEFAULTS: Record<string, string> = {
   NODE_ENV: "test",
   NEURON_BASE_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "test-only-better-auth-secret-32chars",
-  REDIS_URL: "redis://localhost:6379/0",
   MINIO_ROOT_USER: "testadmin",
   MINIO_ROOT_PASSWORD: "testpassword",
   MINIO_HOST: "localhost",

@@ -1,4 +1,6 @@
-import { sql } from "drizzle-orm";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { and, eq, gte, not, sql } from "drizzle-orm";
+import { shift } from "@/server/db/schema";
 import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
@@ -15,7 +17,8 @@ export const NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME =
 const assignmentChange = z.object({
   scheduleId: z.uuid(),
   volunteerUserId: z.uuid(),
-  change: z.enum(["added", "removed"]),
+  change: z.enum(["added", "removed", "changed"]),
+  removedFrom: z.iso.date().optional(),
 });
 export type ScheduleAssignmentChange = z.infer<typeof assignmentChange>;
 
@@ -40,11 +43,31 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
           !details?.classPublished ||
           !details.termPublished ||
           volunteer?.status !== UserStatus.active ||
-          (parsed.change === "added") !== isAssigned
+          (parsed.change !== "removed") !== isAssigned
         ) {
           return null;
         }
+        // Describe only the remaining dates that
+        // survived the cutoff, both calendars and independent cancellations.
+        const dates = (
+          await tx
+            .select({ date: shift.date })
+            .from(shift)
+            .where(
+              and(
+                eq(shift.scheduleId, parsed.scheduleId),
+                not(shift.canceled),
+                gte(
+                  shift.date,
+                  Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString(),
+                ),
+              ),
+            )
+            .orderBy(shift.date)
+        ).map((row) => row.date);
+        if (!dates.length && parsed.change === "added") return null;
         return {
+          dates,
           to: volunteer.email,
           volunteerName: volunteer.name,
           className: details.className,
@@ -58,10 +81,13 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
       const { html, text } = await renderScheduleAssignment({
         volunteerName: delivery.volunteerName,
         className: delivery.className,
-        scheduleDescription: describeSchedule(
-          delivery.rrule,
-          delivery.durationMinutes,
-        ),
+        scheduleDescription: parsed.removedFrom
+          ? `Your assignment ends before ${parsed.removedFrom}. Earlier shifts are unchanged.`
+          : describeSchedule(
+              delivery.rrule,
+              delivery.durationMinutes,
+              delivery.dates,
+            ),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,
@@ -69,17 +95,31 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         change: delivery.change,
       });
       const subject =
-        delivery.change === "added"
-          ? `New schedule assignment: ${delivery.className}`
-          : `Schedule assignment removed: ${delivery.className}`;
+        delivery.change === "changed"
+          ? `Schedule changed: ${delivery.className}`
+          : delivery.change === "added"
+            ? `New schedule assignment: ${delivery.className}`
+            : `Schedule assignment removed: ${delivery.className}`;
 
       await cradle.emailService.send(delivery.to, subject, text, html);
     },
   };
 
-function describeSchedule(rruleString: string, durationMinutes: number) {
+function describeSchedule(
+  rruleString: string,
+  durationMinutes: number,
+  dates: string[],
+) {
+  if (!dates.length) return "There are no remaining shifts on this schedule.";
   const rule = buildScheduleRuleFromRRule(rruleString);
+  if (rule.type === "single") rule.extraDates = dates;
   const startTime = Temporal.PlainTime.from(rule.localStartTime);
   const endTime = startTime.add({ minutes: durationMinutes });
-  return `${formatScheduleRecurrence(rule)}, ${formatTimeRange(rule.localStartTime, endTime.toString())}`;
+  const period =
+    rule.type !== "single"
+      ? dates.length === 1
+        ? ` (${dates[0]!})`
+        : ` (${dates[0]!} – ${dates.at(-1)!})`
+      : "";
+  return `${formatScheduleRecurrence(rule)}, ${formatTimeRange(rule.localStartTime, endTime.toString())}${period}`;
 }

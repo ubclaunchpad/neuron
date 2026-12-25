@@ -148,6 +148,48 @@ describe("schedule assignment notification job", () => {
     expect(queued()).toHaveLength(1); // No second rendered-email queue.
   });
 
+  it("describes only the live explicit dates of each version at delivery", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    await update([volunteerId], []);
+    const pending = latest();
+    const input = updateInput([], []);
+    const replacement = {
+      ...input,
+      revision: (await classes.getClass(classId)).revision,
+      changeFrom: `${year}-07-22`,
+      updatedSchedules: [
+        {
+          ...input.updatedSchedules[0]!,
+          localStartTime: Temporal.PlainTime.from("09:00"),
+        },
+      ],
+    };
+    await classes.updateClass({
+      ...replacement,
+      reviewed: await classes.previewClass(replacement),
+    });
+    await execute(pending);
+    await execute();
+    expect(mail.sentEmails).toHaveLength(2);
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 15, 10–11AM");
+    expect(mail.sentEmails[1]?.text).toContain("On Jul 22, 9–11AM");
+    expect(mail.sentEmails[1]?.subject).toBe(
+      "Schedule changed: Assignment class",
+    );
+  });
+
+  it("omits elapsed dates and suppresses an empty assignment at delivery", async () => {
+    await update([volunteerId], []);
+    const today = vi
+      .spyOn(Temporal.Now, "plainDateISO")
+      .mockReturnValue(Temporal.PlainDate.from(`${year}-07-20`));
+    await execute();
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 22, 10–11AM");
+    today.mockReturnValue(Temporal.PlainDate.from(`${year}-07-23`));
+    await execute();
+    expect(mail.sentEmails).toHaveLength(1);
+  });
+
   it("rolls back the assignment when enqueueing fails", async () => {
     vi.spyOn(jobs, "run").mockRejectedValueOnce(new Error("queue unavailable"));
     await expect(update([volunteerId], [])).rejects.toThrow(

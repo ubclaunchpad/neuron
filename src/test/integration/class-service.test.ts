@@ -220,8 +220,8 @@ describe("ClassService", () => {
     const { schedules } = await classService.getClass(classId);
     const morning = schedules.find((s) => s.holidays?.length)!;
     expect(morning.holidays).toEqual([first]);
-    const update = (holidays: (typeof first)[]) =>
-      classService.updateClass({
+    const update = async (holidays: (typeof first)[]) => {
+      const input = {
         id: classId,
         addedSchedules: [],
         deletedSchedules: [],
@@ -235,7 +235,12 @@ describe("ClassService", () => {
             removedInstructorUserIds: [],
           },
         ],
+      };
+      await classService.updateClass({
+        ...input,
+        reviewed: await classService.previewClass(input),
       });
+    };
     await update([{ from: "2099-01-12", to: "2099-01-12" }]);
     await update([]);
     const rows = await scope.db

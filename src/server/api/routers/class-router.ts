@@ -36,6 +36,11 @@ export const classRouter = createTRPCRouter({
       const id = await ctx.classService.createClass(input);
       return id;
     }),
+  preview: authorizedProcedure({ permission: { classes: ["update"] } })
+    .input(UpdateClass)
+    .mutation(({ ctx, input }) => {
+      return ctx.classService.previewClass(input);
+    }),
   update: authorizedProcedure({ permission: { classes: ["update"] } })
     .input(UpdateClass)
     .mutation(async ({ input, ctx }): Promise<void> => {

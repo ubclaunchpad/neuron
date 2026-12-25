@@ -1,3 +1,5 @@
+import { UpdateTermInput } from "@/models/api/term";
+import { UpdateClass } from "@/models/api/class";
 import { randomUUID } from "crypto";
 import { asClass, asValue, createContainer, InjectionMode } from "awilix";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -426,6 +428,349 @@ describe("durable transactional domain events", () => {
       shifts,
     };
   }
+
+  describe("effective-dated schedule jobs", () => {
+    it("keeps cancellations private when a hidden term is saved and published", async () => {
+      const { termId, shiftId } = await createPublishedClassWithShift({
+        publishTerm: false,
+      });
+      deferNotificationJobs({ email: true });
+      const terms = container.cradle.termService;
+      const day = `${fixtureYear}-07-15`;
+      const request = UpdateTermInput.parse({
+        id: termId,
+        name: "Summer",
+        published: true,
+        addedHolidays: [{ startsOn: day, endsOn: day }],
+      });
+      await expect(terms.updateTerm(request)).rejects.toThrow("Review");
+      expect((await terms.getTerm(termId)).published).toBe(false);
+      await terms.updateTerm({
+        ...request,
+        reviewed: await terms.previewTerm(request),
+      });
+      expect((await terms.getTerm(termId)).published).toBe(true);
+      expect(
+        (await db.query.shift.findFirst({ where: eq(shift.id, shiftId) }))
+          ?.canceled,
+      ).toBe(true);
+      expect(await findNotificationJobs({ shiftId })).toEqual([]);
+    });
+
+    it("groups a multi-date replacement and sends personal notices by membership", async () => {
+      const dates = ["15", "22", "29"].map((day) => `${fixtureYear}-07-${day}`);
+      const { classId, scheduleId } = await createPublishedClassWithShift({
+        dates,
+      });
+      const classes = container.cradle.classService;
+      const request = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        changeFrom: dates[0],
+        updatedSchedules: [
+          {
+            id: scheduleId,
+            localEndTime: "11:30",
+            removedVolunteerUserIds: [volunteer1Id],
+            addedVolunteerUserIds: [volunteer2Id],
+          },
+        ],
+      });
+      const send = boss().send.bind(boss());
+      vi.spyOn(boss(), "send").mockImplementation(
+        (
+          name: string,
+          data?: object | null,
+          options?: Parameters<PgBoss["send"]>[2],
+        ) => send(name, data, { ...options, startAfter: 3600 }),
+      );
+      await classes.updateClass({
+        ...request,
+        reviewed: await classes.previewClass(request),
+      });
+      const summaries = await findNotificationJobs({ type: "shift.cancelled" });
+      expect(summaries).toHaveLength(1);
+      expect(summaries[0]?.data).toMatchObject({
+        excludeUserIds: [volunteer1Id],
+        context: {
+          scheduleChange: {
+            from: dates[0],
+            shifts: dates.map((date) => ({ date, time: "10:00 a.m." })),
+          },
+        },
+      });
+      await processNotificationJob.handler(
+        summaries[0]!.data as ProcessNotificationPayload,
+        { container, cradle: container.cradle },
+      );
+      const emails = await findEmailJobs({ type: "shift.cancelled" });
+      const summary = emails
+        .map((job) => job.data as SendEmailPayload)
+        .find((email) => email.notification?.recipientUserId === instructorId);
+      const scheduleUrl = new URL("/schedule", env.NEURON_BASE_URL).toString();
+      expect(summary?.html).toContain(`href="${scheduleUrl}"`);
+      expect(summary?.text).toContain(scheduleUrl);
+      expect(summary?.text).toContain(`July 15, ${fixtureYear}`);
+      expect(summary?.text).toContain("Cancelled shifts (Vancouver time)");
+      for (const day of ["15", "22", "29"]) {
+        expect(summary?.text).toContain(
+          `Jul ${day}, ${fixtureYear} at 10:00 a.m.`,
+        );
+      }
+      const assignments = await boss().findJobs(
+        "jobs.notify-schedule-assignment",
+      );
+      expect(assignments.map((j) => j.data)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            volunteerUserId: volunteer1Id,
+            change: "removed",
+            removedFrom: dates[0],
+          }),
+          expect.objectContaining({
+            volunteerUserId: volunteer2Id,
+            change: "added",
+          }),
+        ]),
+      );
+      expect(assignments).toHaveLength(2);
+    });
+
+    it("emails both sides of each handoff on a multi-date replacement, even when routine notices are disabled", async () => {
+      const dates = ["15", "22"].map((day) => `${fixtureYear}-07-${day}`);
+      const { classId, scheduleId, shifts } =
+        await createPublishedClassWithShift({ dates });
+      const { classService: classes, coverageService: coverage } =
+        container.cradle;
+      const context = { container, cradle: container.cradle };
+      const send = boss().send.bind(boss());
+      vi.spyOn(boss(), "send").mockImplementation(
+        (
+          name: string,
+          data?: object | null,
+          options?: Parameters<PgBoss["send"]>[2],
+        ) => send(name, data, { ...options, startAfter: 3600 }),
+      );
+      await db.insert(notificationPreference).values(
+        [adminId, instructorId, volunteer1Id, volunteer2Id, volunteer3Id].map(
+          (userId) => ({
+            userId,
+            channel: "email" as const,
+            type: "shift.cancelled",
+            enabled: false,
+          }),
+        ),
+      );
+      const coverers = [volunteer2Id, volunteer3Id];
+      for (const [i, s] of shifts.entries()) {
+        const request = await coverage.createCoverageRequest(volunteer1Id, {
+          shiftId: s.id,
+          category: "health",
+          details: "Private reason",
+        });
+        await coverage.fulfillCoverageRequest(coverers[i]!, request);
+      }
+      const edit = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        changeFrom: dates[0],
+        updatedSchedules: [{ id: scheduleId, localStartTime: "09:00" }],
+      });
+      const reviewed = await classes.previewClass(edit);
+      expect(reviewed.cancel.every((s) => s.includes("filled coverage"))).toBe(
+        true,
+      );
+      await classes.updateClass({ ...edit, reviewed });
+      const jobs = await findNotificationJobs({ type: "shift.cancelled" });
+      expect(jobs).toHaveLength(3);
+      for (const job of jobs) {
+        await processNotificationJob.handler(
+          job.data as ProcessNotificationPayload,
+          context,
+        );
+        await processNotificationJob.handler(
+          job.data as ProcessNotificationPayload,
+          context,
+        );
+      }
+      const emails = await findEmailJobs({ type: "shift.cancelled" });
+      expect(emails).toHaveLength(5);
+      for (const [i, s] of shifts.entries()) {
+        const personal = emails
+          .map((job) => job.data as SendEmailPayload)
+          .filter(
+            (e) =>
+              e.notification?.context.shiftId === s.id &&
+              !e.notification.context.scheduleChange,
+          );
+        expect(
+          personal.map((e) => e.notification!.recipientUserId).sort(),
+        ).toEqual([volunteer1Id, coverers[i]!].sort());
+        for (const email of personal) {
+          expect(email.text).toContain("coverage");
+          expect(email.text).not.toContain("Private reason");
+          await sendEmailJob.handler(email, context);
+        }
+      }
+      expect(emailService.sentEmails).toHaveLength(4);
+      expect(
+        (await db.select().from(coverageRequest)).every(
+          (row) => row.status === "cancelled",
+        ),
+      ).toBe(true);
+      for (const userId of [
+        adminId,
+        instructorId,
+        volunteer1Id,
+        volunteer2Id,
+        volunteer3Id,
+      ]) {
+        const window = await container.cradle.shiftService.listWindow({
+          cursor: `${fixtureYear}-07`,
+          userId,
+          courseId: classId,
+        });
+        expect(window.shifts).toHaveLength(coverers.includes(userId) ? 0 : 2);
+        expect(window.shifts.every((s) => !s.canceled)).toBe(true);
+      }
+    });
+
+    it("rolls back cancellation jobs, shifts and staffing when successor enqueue fails, then commits exactly once", async () => {
+      const date = `${fixtureYear}-07-15`;
+      const { classId, scheduleId, shiftId } =
+        await createPublishedClassWithShift();
+      const classes = container.cradle.classService;
+      const input = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        changeFrom: date,
+        updatedSchedules: [{ id: scheduleId, localStartTime: "10:15" }],
+      });
+      const [request] = await db
+        .insert(coverageRequest)
+        .values({
+          shiftId,
+          requestingVolunteerUserId: volunteer1Id,
+          coveredByVolunteerUserId: volunteer2Id,
+          category: "other",
+          details: "Private",
+          status: "resolved",
+          version: 2,
+        })
+        .returning();
+      input.reviewed = await classes.previewClass(input);
+      const send = boss().send.bind(boss());
+      let fail = true;
+      const sent: string[] = [];
+      vi.spyOn(boss(), "send").mockImplementation(
+        async (
+          name: string,
+          data?: object | null,
+          options?: Parameters<PgBoss["send"]>[2],
+        ) => {
+          const id = await send(name, data, { ...options, startAfter: 3600 });
+          sent.push(name);
+          if (fail && name === "jobs.notify-schedule-assignment")
+            throw new Error("failed after enqueue");
+          return id;
+        },
+      );
+      await expect(classes.updateClass(input)).rejects.toThrow(
+        "failed after enqueue",
+      );
+      expect(sent).toContain("jobs.process-notification");
+      expect(
+        await db.query.coverageRequest.findFirst({
+          where: eq(coverageRequest.id, request!.id),
+        }),
+      ).toEqual(request);
+      expect(await findNotificationJobs({ shiftId })).toHaveLength(0);
+      expect(
+        await boss().findJobs("jobs.notify-schedule-assignment"),
+      ).toHaveLength(0);
+      expect((await classes.getClass(classId)).schedules).toHaveLength(1);
+      expect(
+        await db.select().from(shift).where(eq(shift.courseId, classId)),
+      ).toMatchObject([{ id: shiftId, canceled: false }]);
+      fail = false;
+      await classes.updateClass(input);
+      await expect(classes.updateClass(input)).rejects.toThrow("Reload");
+      expect(
+        await findNotificationJobs({ shiftId, type: "shift.cancelled" }),
+      ).toHaveLength(2);
+      expect(
+        await db.query.coverageRequest.findFirst({
+          where: eq(coverageRequest.id, request!.id),
+        }),
+      ).toMatchObject({
+        status: "cancelled",
+        version: 3,
+        coveredByVolunteerUserId: volunteer2Id,
+      });
+      expect(
+        await boss().findJobs("jobs.notify-schedule-assignment"),
+      ).toHaveLength(1);
+      const live = await db
+        .select()
+        .from(shift)
+        .where(and(eq(shift.courseId, classId), eq(shift.canceled, false)));
+      expect(live).toHaveLength(1);
+      expect(live[0]?.id).not.toBe(shiftId);
+    });
+    it("drops pending reminders and rolling-horizon checks after an end-only change", async () => {
+      const { classId, scheduleId, shiftId } =
+        await createPublishedClassWithShift();
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs({ email: true });
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      const [job] = await findNotificationJobs({
+        shiftId,
+        type: "shift.reminder",
+      });
+      expect(job).toBeDefined();
+      const upcoming = Temporal.Now.instant().add({ minutes: 35 });
+      await db
+        .update(shift)
+        .set({ startAt: upcoming, endAt: upcoming.add({ hours: 1 }) })
+        .where(eq(shift.id, shiftId));
+      const classes = container.cradle.classService;
+      const end = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        changeFrom: `${fixtureYear}-07-15`,
+        endedSchedules: [scheduleId],
+      });
+      await classes.updateClass({
+        ...end,
+        reviewed: await classes.previewClass(end),
+      });
+      await enqueueShiftNotificationChecksJob.handler({}, context);
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      await processNotificationJob.handler(
+        job!.data as ProcessNotificationPayload,
+        context,
+      );
+      expect(await findShiftCheckJobs(shiftId)).toHaveLength(0);
+      expect(
+        await findNotificationJobs({ shiftId, type: "shift.reminder" }),
+      ).toHaveLength(1);
+      expect(
+        await findEmailJobs({ shiftId, type: "shift.reminder" }),
+      ).toHaveLength(0);
+      expect(
+        await db
+          .select()
+          .from(notification)
+          .where(eq(notification.type, "shift.reminder")),
+      ).toHaveLength(0);
+    });
+  });
 
   describe("commit boundary", () => {
     it("derives only the checking-in volunteer's request as unavailable and prevents further claims", async () => {

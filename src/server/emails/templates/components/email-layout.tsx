@@ -67,7 +67,7 @@ const tailwindConfig = {
   },
 } satisfies TailwindConfig;
 
-const baseUrl = process.env.NEURON_BASE_URL ?? "http://localhost:3000";
+export const baseUrl = process.env.NEURON_BASE_URL ?? "http://localhost:3000";
 
 export function EmailLayout({ preview, children }: EmailLayoutProps) {
   return (

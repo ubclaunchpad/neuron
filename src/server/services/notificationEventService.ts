@@ -1,10 +1,18 @@
+import type { ScheduleChangeSummary } from "@/server/notifications/registry";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
 import { getClassInstructorUserIds } from "@/server/services/entity/classQueries";
 import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
 import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
 
+// A replacement has one roster across all displaced shifts. Volunteers receive
+// personal assignment changes and the other recipients get one summary.
+export type ReplacementNotice =
+  | "included"
+  | { summary: ScheduleChangeSummary; volunteerIds: string[] };
+
 interface ShiftCancelledParams {
+  replacement?: ReplacementNotice;
   participants?: string[];
   coverageCancelled?: boolean;
   shiftId: string;
@@ -108,7 +116,12 @@ export class NotificationEventService implements INotificationEventService {
     params: ShiftCancelledParams,
     tx?: Transaction,
   ): Promise<void> {
-    const { shiftId, participants = [], coverageCancelled } = params;
+    const {
+      shiftId,
+      replacement,
+      participants = [],
+      coverageCancelled,
+    } = params;
     const context = {
       shiftId,
       className: params.className,
@@ -118,6 +131,22 @@ export class NotificationEventService implements INotificationEventService {
     };
     const coverageNote =
       "Any coverage you requested or accepted for this shift is cancelled. It does not transfer to another shift.";
+    // The summary uses a schedule roster. A substitute or early check-in can
+    // belong to just one meeting, including a later date in the batch.
+    if (replacement && participants.length) {
+      await this.notificationService.notify({
+        type: "shift.cancelled",
+        audience: { kind: "users", userIds: participants },
+        context: {
+          ...context,
+          cancelReason: coverageCancelled ? coverageNote : context.cancelReason,
+        },
+        actorId: params.cancelledByUserId,
+        idempotencyKey: `shift-activity-cancelled-${shiftId}`,
+        transaction: tx,
+      });
+    }
+    if (replacement === "included") return;
     const recipients = await getShiftNotificationRecipients(
       tx ?? this.db,
       shiftId,
@@ -125,18 +154,23 @@ export class NotificationEventService implements INotificationEventService {
     const roster = recipients.map((recipient) => recipient.userId);
     await this.notificationService.notify({
       type: "shift.cancelled",
+      excludeUserIds: replacement?.volunteerIds,
       audience: [
         {
           kind: "users",
-          userIds: [...new Set([...roster, ...participants])],
+          userIds: replacement
+            ? roster
+            : [...new Set([...roster, ...participants])],
         },
         { kind: "role", role: "admin" },
       ],
       context: {
         ...context,
-        cancelReason: coverageCancelled
-          ? [context.cancelReason, coverageNote].filter(Boolean).join(" ")
-          : context.cancelReason,
+        scheduleChange: replacement?.summary,
+        cancelReason:
+          !replacement && coverageCancelled
+            ? [context.cancelReason, coverageNote].filter(Boolean).join(" ")
+            : context.cancelReason,
       },
       actorId: params.cancelledByUserId,
       idempotencyKey: `shift-cancelled-${shiftId}`,

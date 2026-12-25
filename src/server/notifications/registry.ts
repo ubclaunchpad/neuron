@@ -1,3 +1,6 @@
+import { env } from "@/env";
+import { formatDate, formatShortDate } from "@/lib/date-format";
+import { renderScheduleChanged } from "@/server/emails/templates/schedule-changed";
 import type { NotificationTypeDefinition } from "./types";
 import { renderShiftCancelled } from "@/server/emails/templates/shift-cancelled";
 import { renderCoverageRequested } from "@/server/emails/templates/coverage-requested";
@@ -12,7 +15,13 @@ function asSentence(value: string): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
+export interface ScheduleChangeSummary {
+  from: string;
+  shifts: { date: string; time: string }[];
+}
+
 export interface ShiftCancelledContext {
+  scheduleChange?: ScheduleChangeSummary;
   shiftId: string;
   className: string;
   shiftDate: string;
@@ -85,19 +94,32 @@ export const notificationTypes = {
     },
     applicableRoles: ["admin", "volunteer", "instructor"],
     channelDefaults: { email: true, in_app: true },
-    title: (ctx) => `Shift Cancelled: ${ctx.className}`,
+    title: (ctx) =>
+      ctx.scheduleChange
+        ? `Schedule changed: ${ctx.className}`
+        : `Shift Cancelled: ${ctx.className}`,
     body: (ctx) =>
-      `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
-    linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
+      ctx.scheduleChange
+        ? `The schedule changed from ${ctx.scheduleChange.from}. The following shifts were cancelled: ${ctx.scheduleChange.shifts.map(({ date }) => date).join(", ")}. Check the schedule for current dates and times.`
+        : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
+    linkUrl: (ctx) =>
+      ctx.scheduleChange ? "/schedule" : `/schedule?shiftId=${ctx.shiftId}`,
     sourceType: "shift",
     sourceId: (ctx) => ctx.shiftId,
     renderEmail: (ctx) =>
-      renderShiftCancelled({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        cancelReason: ctx.cancelReason,
-        cancelledByName: ctx.cancelledByName,
-      }),
+      ctx.scheduleChange
+        ? renderScheduleChanged({
+            className: ctx.className,
+            effectiveDate: formatDate(
+              Temporal.PlainDate.from(ctx.scheduleChange.from),
+            ),
+            cancelledShifts: ctx.scheduleChange.shifts.map(
+              ({ date, time }) =>
+                `${formatShortDate(Temporal.PlainDate.from(date))} at ${time}`,
+            ),
+            scheduleUrl: new URL("/schedule", env.NEURON_BASE_URL).toString(),
+          })
+        : renderShiftCancelled(ctx),
   } satisfies NotificationTypeDefinition<ShiftCancelledContext>,
 
   "coverage.requested": {

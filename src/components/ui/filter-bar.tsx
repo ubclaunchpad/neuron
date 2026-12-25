@@ -46,10 +46,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { InfiniteQueryLike } from "@/components/ui/searchable-select";
 import { Spinner } from "@/components/ui/spinner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import type { InfiniteQueryLike } from "@/hooks/use-infinite-scroll";
 import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };

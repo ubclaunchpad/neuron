@@ -1,3 +1,4 @@
+import { DAYS_PER_WEEK } from "./schedule-window";
 import { Temporal } from "./temporal";
 
 export type SchedulePeriod = "day" | "week" | "month";
@@ -12,33 +13,31 @@ export function parseScheduleDate(value: string): Temporal.PlainDate | null {
   }
 }
 
-/** The period on screen: the list shows a month and narrow weeks show a day. */
-export function getDisplayedSchedulePeriod(
-  layout: ScheduleLayout,
-  period: SchedulePeriod,
-  isNarrow: boolean,
-): SchedulePeriod {
-  if (layout === "list") return "month";
-  return period === "week" && isNarrow ? "day" : period;
-}
-
-/** FullCalendar's visible range, available before the calendar mounts. */
+/**
+ * FullCalendar's visible range, available before the calendar mounts. A week
+ * covers `dayCount` days from `date`, which is already its first visible day.
+ */
 export function getScheduleDateRange(
   date: Temporal.PlainDate,
   period: SchedulePeriod,
   {
     monthGrid = false,
+    dayCount = DAYS_PER_WEEK,
     firstDay = 0,
     timeZone = Temporal.Now.timeZoneId(),
-  }: { monthGrid?: boolean; firstDay?: number; timeZone?: string } = {},
+  }: {
+    monthGrid?: boolean;
+    dayCount?: number;
+    firstDay?: number;
+    timeZone?: string;
+  } = {},
 ) {
   const weekOffset = (day: Temporal.PlainDate) =>
     (day.dayOfWeek - firstDay + 7) % 7;
   let start = date;
   let end = date.add({ days: 1 });
   if (period === "week") {
-    start = date.subtract({ days: weekOffset(date) });
-    end = start.add({ days: 7 });
+    end = start.add({ days: dayCount });
   } else if (period === "month") {
     start = date.with({ day: 1 });
     end = start.add({ months: 1 });

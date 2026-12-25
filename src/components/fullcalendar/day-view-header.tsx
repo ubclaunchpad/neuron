@@ -4,15 +4,14 @@ import { formatWeekday } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import type { Temporal } from "@/lib/temporal";
 import { FIRST_DAY_OF_WEEK } from "./constants";
-import { useFullCalendarContext } from "./fullcalendar-context";
 
 export function DayViewHeader({
   currentDate,
+  onSelect,
 }: {
   currentDate: Temporal.PlainDate;
+  onSelect: (date: Temporal.PlainDate) => void;
 }) {
-  const { controller } = useFullCalendarContext();
-
   const offset = (currentDate.dayOfWeek - FIRST_DAY_OF_WEEK + 7) % 7;
   const weekStart = currentDate.subtract({ days: offset });
 
@@ -27,7 +26,7 @@ export function DayViewHeader({
             key={curDate.toString()}
             type="button"
             aria-current={isSelected ? "date" : undefined}
-            onClick={() => controller.gotoDate(curDate.toString())}
+            onClick={() => onSelect(curDate)}
             className={cn(
               "relative block flex-1 cursor-pointer p-2 pt-3 text-center text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
               isSelected &&

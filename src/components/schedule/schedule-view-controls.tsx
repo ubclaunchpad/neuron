@@ -1,6 +1,7 @@
 "use client";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { formatWeekLabel } from "@/lib/schedule-window";
 import { CalendarDays, Menu } from "lucide-react";
 import {
   useScheduleNavigation,
@@ -8,14 +9,14 @@ import {
   type SchedulePeriod,
 } from "./schedule-navigation-context";
 
-const PERIOD_OPTIONS = [
-  { value: "day", label: "Day" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-] as const satisfies { value: SchedulePeriod; label: string }[];
-
 export function ScheduleViewControls() {
-  const { period, layout, setPeriod, setLayout } = useScheduleNavigation();
+  const { period, layout, dayCount, setPeriod, setLayout } =
+    useScheduleNavigation();
+  const periodOptions: { value: SchedulePeriod; label: string }[] = [
+    { value: "day", label: "Day" },
+    { value: "week", label: formatWeekLabel(dayCount) },
+    { value: "month", label: "Month" },
+  ];
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -26,11 +27,10 @@ export function ScheduleViewControls() {
           size="sm"
           aria-label="Schedule date range"
           value={period}
-          onValueChange={(value) =>
-            value && void setPeriod(value as SchedulePeriod)
-          }
+          onValueChange={(value) => value && setPeriod(value as SchedulePeriod)}
         >
-          {PERIOD_OPTIONS.map(({ value, label }) => (
+          {periodOptions.map(({ value, label }) => (
+            // Speech control users say the visible text, so the name keeps it.
             <ToggleGroupItem
               key={value}
               value={value}
@@ -47,9 +47,7 @@ export function ScheduleViewControls() {
         size="sm"
         aria-label="Schedule layout"
         value={layout}
-        onValueChange={(value) =>
-          value && void setLayout(value as ScheduleLayout)
-        }
+        onValueChange={(value) => value && setLayout(value as ScheduleLayout)}
       >
         <ToggleGroupItem value="list" aria-label="List layout">
           <Menu />

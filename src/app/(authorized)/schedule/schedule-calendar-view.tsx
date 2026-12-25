@@ -147,7 +147,6 @@ export function ScheduleCalendarView() {
     <FullCalendar
       dayCount={weekDayCount}
       onGridWidthChange={setGridWidth}
-      onDaySelect={selectDate}
       onDayShift={shiftDays}
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}

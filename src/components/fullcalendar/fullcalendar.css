@@ -7,7 +7,7 @@
    of off-screen days on each side. Moving the row brings those into view, and
    the clip stays put so they never cover the time axis. --calendar-drag is set
    while the days are being dragged. */
-[data-calendar-view="timeGridDays"] :has(> [role="columnheader"]),
+[data-calendar-view^="timeGrid"] :has(> [role="columnheader"]),
 [data-calendar-view^="timeGrid"] [role="rowheader"] ~ :has(> [role="cell"]) {
   --calendar-day-shift: calc(-100% + var(--calendar-drag, 0px));
   z-index: 1;
@@ -20,14 +20,6 @@
     /* FullCalendar sizes its columns with !important. */
     flex: 0 0 calc(100% / var(--calendar-day-count)) !important;
   }
-}
-
-/* The day view's header is a week strip, which stays in place: show only the
-   one for the visible day, between its two off-screen neighbors. */
-[data-calendar-view="timeGridSingle"]
-  :has(> [role="columnheader"])
-  > :not(:nth-child(2)) {
-  display: none !important;
 }
 
 /* The days handle sideways drags themselves, so the browser only scrolls up

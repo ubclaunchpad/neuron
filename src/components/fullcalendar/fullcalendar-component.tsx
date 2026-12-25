@@ -42,7 +42,6 @@ import {
 } from "react";
 import useMeasure from "react-use-measure";
 import { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
-import { DayViewHeader } from "./day-view-header";
 import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
@@ -54,10 +53,6 @@ const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 // Context updates the event content without changing FullCalendar options,
 // which would rebuild custom views and discard their scroll position.
 const SelectedEventContext = createContext<string | null>(null);
-
-const DaySelectContext = createContext<(date: Temporal.PlainDate) => void>(
-  () => undefined,
-);
 
 type RevealRequest = { eventId: string; id: number };
 const RevealEventContext = createContext<{
@@ -106,10 +101,8 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Day]: {
     type: "timeGrid",
+    className: TIME_GRID_GUTTER_CLASS,
     nowIndicatorDotClass: "hidden!",
-    fillerClass: ({ inTableHeader }) => (inTableHeader ? "hidden!" : ""),
-    tableHeaderClass: "[&_[role=cell]]:hidden!",
-    tableBodyClass: cn(TABLE_BODY_BASE_CLASS, TIME_GRID_GUTTER_CLASS),
   },
 };
 
@@ -190,9 +183,6 @@ function findViewScroller(viewEl: HTMLElement) {
 }
 
 function getDayHeaderClass(info: DayHeaderInfo) {
-  if (info.view.type === CalendarView.Day) {
-    return "overflow-hidden [&>[aria-hidden=true]]:w-full";
-  }
   if (info.view.type === CalendarView.Month) {
     return GRID_COLUMN_BORDER;
   }
@@ -201,17 +191,11 @@ function getDayHeaderClass(info: DayHeaderInfo) {
     GRID_COLUMN_BORDER,
     info.isToday &&
       "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
-    isShadedDay(toPlainDate(info.view.calendar, info.date)) && "bg-muted",
+    // Only the week view shades every other day.
+    info.view.type === CalendarView.Week &&
+      isShadedDay(toPlainDate(info.view.calendar, info.date)) &&
+      "bg-muted",
   );
-}
-
-function DayHeaderContent({
-  currentDate,
-}: {
-  currentDate: Temporal.PlainDate;
-}) {
-  const onDaySelect = useContext(DaySelectContext);
-  return <DayViewHeader currentDate={currentDate} onSelect={onDaySelect} />;
 }
 
 function renderDayHeaderContent(info: DayHeaderInfo) {
@@ -220,13 +204,6 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
       <div className="py-2.5 text-center text-sm font-medium text-muted-foreground">
         {info.text}
       </div>
-    );
-  }
-  if (info.view.type === CalendarView.Day) {
-    return (
-      <DayHeaderContent
-        currentDate={toPlainDate(info.view.calendar, info.date)}
-      />
     );
   }
   return <WeekHeaderContent info={info} />;
@@ -330,7 +307,6 @@ type FullCalendarProps = Omit<
   dayCount?: number;
   /** Reports the width shared by a time grid's day columns. */
   onGridWidthChange?: (width: number) => void;
-  onDaySelect?: (date: Temporal.PlainDate) => void;
   /** Lets a time grid's days be dragged sideways, and moves the date after. */
   onDayShift?: (days: number) => void;
   selectedEventId?: string | null;
@@ -341,7 +317,6 @@ type FullCalendarProps = Omit<
 export function FullCalendar({
   selectedEventId = null,
   eventClick,
-  onDaySelect = noop,
   ...props
 }: FullCalendarProps) {
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
@@ -365,14 +340,12 @@ export function FullCalendar({
 
   return (
     <SelectedEventContext value={selectedEventId}>
-      <DaySelectContext value={onDaySelect}>
-        <RevealEventContext value={reveal}>
-          <FullCalendarBody
-            {...props}
-            eventClick={eventClick ? handleEventClick : undefined}
-          />
-        </RevealEventContext>
-      </DaySelectContext>
+      <RevealEventContext value={reveal}>
+        <FullCalendarBody
+          {...props}
+          eventClick={eventClick ? handleEventClick : undefined}
+        />
+      </RevealEventContext>
     </SelectedEventContext>
   );
 }
@@ -422,7 +395,7 @@ function FullCalendarBody({
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
-}: Omit<FullCalendarProps, "selectedEventId" | "onDaySelect">) {
+}: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);

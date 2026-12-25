@@ -1,5 +1,12 @@
-import type { InfiniteQueryLike } from "@/components/ui/searchable-select";
 import * as React from "react";
+
+/** The parts of an infinite query that a scrolling list needs. */
+export type InfiniteQueryLike<TItem> = {
+  data?: { pages?: { data: TItem[] }[] };
+  hasNextPage?: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => Promise<unknown> | void;
+};
 
 export function useInfiniteScroll<TItem>(
   query: InfiniteQueryLike<TItem>,

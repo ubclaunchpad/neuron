@@ -13,8 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchIcon } from "lucide-react";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
-import type { InfiniteQueryLike } from "./searchable-select";
+import {
+  useInfiniteScroll,
+  type InfiniteQueryLike,
+} from "@/hooks/use-infinite-scroll";
 import { Spinner } from "./spinner";
 
 function Command({

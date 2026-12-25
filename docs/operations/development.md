@@ -28,8 +28,16 @@ work as they are and are for local use only.
   without `http://`, which only breaks images.
 - The containers used to be named after the checkout folder. If yours is not
   `neuron`, `pnpm dev:up` fails because the old ones still hold the ports. Stop
-  them with `docker compose -p <old-folder> -f docker-compose.dev.yaml down`.
-  Your old data stays in that project's volumes; the new stack starts empty.
+  them with the command below. Your old data stays in that project's volumes,
+  and the new stack starts empty.
+
+  ```sh
+  docker compose -p <old-folder> -f docker-compose.dev.yaml --profile "*" down --remove-orphans
+  ```
+
+- To use the local inbox, copy the `SMTP_*` and `MAIL_FROM` values from
+  `.env.example`. Until then the app keeps sending email through your old
+  settings.
 
 ### Create the first admin
 
@@ -65,12 +73,12 @@ sign up, follow the link in the local inbox, and approve them as the admin.
 and returns once the services are ready. `pnpm dev:down` stops it and keeps the
 data. Services only accept connections from your machine.
 
-| Service  | Purpose             | Address                                             |
-| -------- | ------------------- | --------------------------------------------------- |
-| Postgres | Database, job queue | `localhost:5432`                                    |
-| Redis    | Cache               | `localhost:6379`; `pnpm dev:redis:clear` empties it |
-| MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*`  |
-| Mailpit  | Catches all email   | <http://localhost:8025>                             |
+| Service  | Purpose             | Address                                            |
+| -------- | ------------------- | -------------------------------------------------- |
+| Postgres | Database, job queue | `localhost:5432`                                   |
+| Redis    | Not used yet        | `localhost:6379`                                   |
+| MinIO    | Uploaded images     | <http://localhost:9001>, login from `MINIO_ROOT_*` |
+| Mailpit  | Catches all email   | <http://localhost:8025>                            |
 
 To delete all local data and start again:
 
@@ -88,6 +96,7 @@ Bugsink is optional and does not start with the others. To collect errors:
 
 1. Run
    `docker compose -f docker-compose.dev.yaml --profile bugsink up -d --wait`.
+   It fails if `BUGSINK_SECRET_KEY` is blank, as in older `.env` files.
 2. Log in at <http://localhost:8000> with `admin@example.com` / `admin`. Volumes
    created before this login existed keep their old one.
 3. Create a project, set `SENTRY_DSN` to its DSN, and restart the app.

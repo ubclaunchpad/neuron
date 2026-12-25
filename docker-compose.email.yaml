@@ -8,13 +8,23 @@ services:
       context: .
       target: deps
     init: true
+    # Same port inside and out, because the server prints its own address.
     command:
-      ["pnpm", "exec", "email", "dev", "--dir", "src/server/emails/templates"]
+      [
+        "pnpm",
+        "exec",
+        "email",
+        "dev",
+        "--port",
+        "${EMAIL_PORT:-3002}",
+        "--dir",
+        "src/server/emails/templates",
+      ]
     environment:
       # The templates load the logo from the running app.
       NEURON_BASE_URL: ${NEURON_BASE_URL:-http://localhost:3000}
     ports:
-      - "127.0.0.1:${EMAIL_PORT:-3002}:3000"
+      - "127.0.0.1:${EMAIL_PORT:-3002}:${EMAIL_PORT:-3002}"
     volumes:
       - ./src:/app/src:ro
       - ./public:/app/public:ro

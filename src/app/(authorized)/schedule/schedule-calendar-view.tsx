@@ -41,6 +41,7 @@ export function ScheduleCalendarView() {
     selectDate,
     revealDate,
     setGridWidth,
+    shiftDays,
   } = useScheduleNavigation();
   const {
     calendarShifts,
@@ -147,6 +148,7 @@ export function ScheduleCalendarView() {
       dayCount={weekDayCount}
       onGridWidthChange={setGridWidth}
       onDaySelect={selectDate}
+      onDayShift={shiftDays}
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}
       initialDate={initialDate}

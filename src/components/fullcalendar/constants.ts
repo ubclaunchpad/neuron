@@ -3,9 +3,9 @@ export const FIRST_DAY_OF_WEEK = 0;
 export const CalendarView = {
   List: "scheduleList",
   Month: "dayGridMonth",
-  // Custom view: FullCalendar's own week can only start on firstDay.
+  // Custom views: FullCalendar's own week and day cannot render extra days.
   Week: "timeGridDays",
-  Day: "timeGridDay",
+  Day: "timeGridSingle",
 } as const;
 
 export type CalendarView = (typeof CalendarView)[keyof typeof CalendarView];

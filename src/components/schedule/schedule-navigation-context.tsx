@@ -124,16 +124,22 @@ function useNavigationState() {
     },
     [isWeek, windowStart, dayCount, selectedDate, syncCalendarDate],
   );
+  const moveWindow = useCallback(
+    (days: number, options?: { history: "replace" }) => {
+      const start = windowStart.add({ days });
+      setWindowState((prev) => ({
+        ...prev,
+        window: { date: start, start, focus: start, home: null },
+      }));
+      syncCalendarDate(start, options);
+    },
+    [windowStart, syncCalendarDate],
+  );
   /** Moves by everything visible: a day, the week's columns, or a month. */
   const stepPage = useCallback(
     (direction: -1 | 1) => {
       if (isWeek) {
-        const start = windowStart.add({ days: direction * dayCount });
-        setWindowState((prev) => ({
-          ...prev,
-          window: { date: start, start, focus: start, home: null },
-        }));
-        syncCalendarDate(start);
+        moveWindow(direction * dayCount);
       } else if (displayedPeriod === "day") {
         syncCalendarDate(selectedDate.add({ days: direction }));
       } else {
@@ -144,12 +150,20 @@ function useNavigationState() {
     },
     [
       isWeek,
-      windowStart,
+      moveWindow,
       dayCount,
       displayedPeriod,
       selectedDate,
       syncCalendarDate,
     ],
+  );
+  /** Follows a drag; Back skips these rather than undoing every swipe. */
+  const shiftDays = useCallback(
+    (days: number) => {
+      if (isWeek) moveWindow(days, { history: "replace" });
+      else syncCalendarDate(selectedDate.add({ days }), { history: "replace" });
+    },
+    [isWeek, moveWindow, selectedDate, syncCalendarDate],
   );
   // Switching views follows the shift clicked in the week, if there is one.
   const switchView = useCallback(
@@ -188,6 +202,7 @@ function useNavigationState() {
       revealDate,
       setGridWidth,
       stepPage,
+      shiftDays,
       setPeriod,
       setLayout,
       showCalendarDay,
@@ -207,6 +222,7 @@ function useNavigationState() {
       revealDate,
       setGridWidth,
       stepPage,
+      shiftDays,
       setPeriod,
       setLayout,
       showCalendarDay,

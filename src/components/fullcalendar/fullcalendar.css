@@ -3,6 +3,41 @@
   margin-inline-end: 0 !important;
 }
 
+/* Each row of days is as wide as the visible ones and overflows with a screen
+   of off-screen days on each side. Moving the row brings those into view, and
+   the clip stays put so they never cover the time axis. --calendar-drag is set
+   while the days are being dragged. */
+[data-calendar-view="timeGridDays"] :has(> [role="columnheader"]),
+[data-calendar-view^="timeGrid"] [role="rowheader"] ~ :has(> [role="cell"]) {
+  --calendar-day-shift: calc(-100% + var(--calendar-drag, 0px));
+  z-index: 1;
+  transform: translateX(var(--calendar-day-shift));
+  clip-path: inset(
+    -4px var(--calendar-day-shift) -4px calc(-1 * var(--calendar-day-shift))
+  );
+
+  > * {
+    /* FullCalendar sizes its columns with !important. */
+    flex: 0 0 calc(100% / var(--calendar-day-count)) !important;
+  }
+}
+
+/* The day view's header is a week strip, which stays in place: show only the
+   one for the visible day, between its two off-screen neighbors. */
+[data-calendar-view="timeGridSingle"]
+  :has(> [role="columnheader"])
+  > :not(:nth-child(2)) {
+  display: none !important;
+}
+
+/* The days handle sideways drags themselves, so the browser only scrolls up
+   and down. Set on every element: the grid body scrolls on its own, and a
+   scroller does not take the rule from the elements around it. */
+[data-calendar-view^="timeGrid"],
+[data-calendar-view^="timeGrid"] * {
+  touch-action: pan-y;
+}
+
 /* Put day shading on the slot layer; native day/event stacking stays untouched.
    The container sets --calendar-day-count, --calendar-today-column (outside
    the grid when today is off screen), and --calendar-shade-offset (1 when the
@@ -10,13 +45,15 @@
 [data-calendar-view="timeGridDays"] [data-calendar-slot-lane] {
   --calendar-day-width: calc(100% / var(--calendar-day-count));
   --calendar-today-start: calc(
-    var(--calendar-today-column) * var(--calendar-day-width)
+    var(--calendar-today-column) * var(--calendar-day-width) +
+      var(--calendar-drag, 0px)
   );
   --calendar-today-end: calc(
     var(--calendar-today-start) + var(--calendar-day-width)
   );
   --calendar-shade-start: calc(
-    var(--calendar-shade-offset) * var(--calendar-day-width)
+    var(--calendar-shade-offset) * var(--calendar-day-width) +
+      var(--calendar-drag, 0px)
   );
   background-image:
     linear-gradient(

@@ -80,6 +80,8 @@ export function SchedulePageProvider({
   const { shifts, monthShifts, query } = useShiftRange({
     start: dateRange.start,
     end: dateRange.end,
+    // The calendar keeps a screen of days on each side to drag in.
+    overscanDays: { day: 1, week: dayCount, month: 0 }[displayedPeriod],
   });
 
   // When a shiftId is present (e.g. from URL), fetch the shift and navigate
@@ -116,8 +118,9 @@ export function SchedulePageProvider({
     [setShiftId],
   );
 
-  const isLoadingShifts = query.isLoading;
-  const isShiftsReady = query.isSuccess;
+  // The previous month's shifts stand in while another month loads.
+  const isLoadingShifts = query.isLoading || query.isPlaceholderData;
+  const isShiftsReady = query.isSuccess && !query.isPlaceholderData;
   const selectedShiftStartAt =
     monthShifts.find((shift) => shift.id === shiftId)?.startAt ??
     shiftData?.startAt ??

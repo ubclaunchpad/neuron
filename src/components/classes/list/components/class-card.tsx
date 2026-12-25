@@ -104,8 +104,10 @@ export function ClassCard({
                     <span>+{classData.schedules.length - 2} more</span>
                   )}
                 </>
+              ) : classData.published ? (
+                "No upcoming schedules"
               ) : (
-                <>No schedules</>
+                "No schedules yet"
               )}
             </TypographySmall>
           </div>

@@ -87,6 +87,7 @@ export function getEmbeddedClass(c: Class | CourseDB) {
 
 export function getListClass(c: Class) {
   return {
+    published: c.published,
     id: c.id,
     name: c.name,
     image: c.image,

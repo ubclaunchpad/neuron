@@ -171,9 +171,8 @@ describe("effective schedules", () => {
     ).rejects.toThrow("ended");
     today.mockReturnValue(Temporal.PlainDate.from("2099-11-01"));
     expect(
-      (await classes.getClassesForRequest({ term: termId })).classes[0]
-        ?.schedules,
-    ).toEqual([]);
+      (await classes.getClassesForRequest({ term: termId })).classes[0],
+    ).toMatchObject({ published: true, schedules: [] });
   });
 
   it("discards MWF drafts with no operational effects and publishes only the final Tue/Thu plan once", async () => {

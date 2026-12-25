@@ -1161,7 +1161,7 @@ describe("ClassService", () => {
           updatedSchedules: [],
           deletedSchedules: [],
         }),
-      ).rejects.toThrow("Schedules recurrances can not be changed");
+      ).rejects.toThrow("Choose an effective date");
 
       const updatedClass = await classService.getClass(classId);
       expect(updatedClass.image).toBe(oldImageKey);

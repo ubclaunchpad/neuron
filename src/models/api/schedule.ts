@@ -55,7 +55,7 @@ export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 const scheduleHolidays = z
   .array(
     z
-      .object({ from: z.iso.date(), to: z.iso.date() })
+      .strictObject({ from: z.iso.date(), to: z.iso.date() })
       .refine((h) => h.from <= h.to, {
         path: ["to"],
         message: "End date cannot precede start date.",
@@ -63,7 +63,7 @@ const scheduleHolidays = z
   )
   .optional();
 
-export const CreateSchedule = z.object({
+export const CreateSchedule = z.strictObject({
   holidays: scheduleHolidays,
   localStartTime: z.iso.time().transform(toPlainTime),
   localEndTime: z.iso.time().transform(toPlainTime),

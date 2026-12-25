@@ -31,6 +31,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: mocks }));
 
 const editingClass: SingleClass = {
+  revision: 0,
   id: "existing-class",
   termId: "term",
   name: "Original name",

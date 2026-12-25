@@ -81,7 +81,10 @@ export const TermFormDialog = NiceModal.create(
       );
       await updateTerm({
         id: editingId,
-        addedHolidays: added,
+        addedHolidays: added.map(({ startsOn, endsOn }) => ({
+          startsOn,
+          endsOn,
+        })),
         updatedHolidays: edited,
         deletedHolidays: deletedIds,
         ...updateData,

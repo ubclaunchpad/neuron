@@ -6,6 +6,7 @@ import {
 import {
   and,
   asc,
+  lte,
   gt,
   not,
   between,
@@ -16,7 +17,9 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { NEURON_TIMEZONE } from "@/lib/constants";
+import { assertOwned, assertValidDateRange, invalid } from "./scheduleChanges";
+import type { Holiday } from "@/models/api/term";
+import { prepareSchedule, resolveScheduleEdit } from "./scheduleEdit";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { Role } from "@/models/interfaces";
 import type {
@@ -24,10 +27,7 @@ import type {
   CreateClassOutput,
   UpdateClassOutput,
 } from "@/models/api/class";
-import {
-  type CreateScheduleInput,
-  type UpdateScheduleInput,
-} from "@/models/api/schedule";
+import { type UpdateScheduleInput } from "@/models/api/schedule";
 import { buildClass, type Class, type ClassResponse } from "@/models/class";
 import { buildSchedule } from "@/models/schedule";
 import { type Drizzle, type Transaction } from "@/server/db";
@@ -55,6 +55,9 @@ import type { ITermService } from "./termService";
 import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
 
+type PreparedSchedule = ReturnType<typeof prepareSchedule>;
+type ClassQuery = { where: SQL; limit?: number; offset?: number };
+
 export interface IClassService {
   getClassesForSelect(): Promise<{ id: string; name: string }[]>;
   getClassesForRequest(
@@ -67,51 +70,27 @@ export interface IClassService {
   deleteClass(classId: string): Promise<void>;
   publishClass(classId: string): Promise<void>;
   publishAllClasses(): Promise<void>;
-  retrieveFullClasses(input: {
-    where: SQL<unknown>;
-    withTotalCount?: boolean;
-    limit?: number;
-    offset?: number;
-  }): Promise<Class[]>;
+  retrieveFullClasses(input: ClassQuery): Promise<Class[]>;
 }
 
-/** Schedules can't be zero-length or run backwards; the form checks this too,
- * but partial updates only reveal the final times after merging here. */
-function assertPositiveDuration(durationMinutes: number): number {
-  if (durationMinutes <= 0) {
-    throw new NeuronError(
-      "End time must be after start time.",
-      NeuronErrorCodes.BAD_REQUEST,
-    );
+function mergeStaff(saved: string[], added: string[], removed: string[]) {
+  const current = new Set(saved);
+  const additions = new Set(added);
+  const removals = new Set(removed);
+  if (additions.size !== added.length || removals.size !== removed.length)
+    invalid("Conflicting or duplicate staff changes.");
+  for (const id of additions) {
+    if (current.has(id) && removals.has(id))
+      invalid("Conflicting or duplicate staff changes.");
+    current.add(id);
   }
-  // The column is a whole-minute smallint; seconds in API input would
-  // otherwise surface as a database error.
-  if (!Number.isInteger(durationMinutes)) {
-    throw new NeuronError(
-      "Start and end times must be whole minutes.",
-      NeuronErrorCodes.BAD_REQUEST,
-    );
-  }
-  return durationMinutes;
-}
-
-type TermDates = { startDate: string; endDate: string };
-
-/** Unset custom dates follow the term, so the range can only be checked once
- * merged with it; an inverted range would publish no shifts. */
-function assertValidDateRange(
-  effectiveStart: string | null | undefined,
-  effectiveEnd: string | null | undefined,
-  termDates: TermDates,
-): void {
-  const start = Temporal.PlainDate.from(effectiveStart ?? termDates.startDate);
-  const end = Temporal.PlainDate.from(effectiveEnd ?? termDates.endDate);
-  if (Temporal.PlainDate.compare(start, end) > 0) {
-    throw new NeuronError(
-      "A schedule's end date can't be before its start date.",
-      NeuronErrorCodes.BAD_REQUEST,
-    );
-  }
+  // Adding and removing a previously unassigned person is a no-op.
+  for (const id of removals) current.delete(id);
+  return {
+    ids: [...current],
+    changed:
+      current.size !== saved.length || saved.some((id) => !current.has(id)),
+  };
 }
 
 export class ClassService implements IClassService {
@@ -238,177 +217,250 @@ export class ClassService implements IClassService {
     const { schedules, ...dbClassCreate } = classCreate;
 
     return this.db.transaction(async (tx: Transaction) => {
+      const [calendar] = await tx
+        .select()
+        .from(term)
+        .where(eq(term.id, dbClassCreate.termId))
+        .for("share");
+      if (!calendar) invalid("Term does not exist.");
       // Insert class itself
       const [row] = await tx
         .insert(course)
         .values(dbClassCreate)
         .returning({ id: course.id });
 
-      // Insert schedules
-      await this.insertSchedules(
-        tx,
-        row!.id,
-        schedules,
-        await this.getTermDates(tx, dbClassCreate.termId),
-      );
+      for (const slot of schedules)
+        await this.insertSchedule(tx, row!.id, prepareSchedule(slot, calendar));
 
       return row!.id;
     });
   }
 
-  async updateClass(classUpdate: UpdateClassOutput): Promise<void> {
+  // Never lock a child before its parent. A term writer takes FOR UPDATE
+  // while independent classes in the same term can share this lock.
+  private async lockClass(tx: Transaction, id: string) {
+    const owner = await tx.query.course.findFirst({
+      where: eq(course.id, id),
+      columns: { termId: true },
+    });
+    if (!owner) return;
+    const [calendar] = await tx
+      .select()
+      .from(term)
+      .where(eq(term.id, owner.termId))
+      .for("share");
+    if (!calendar) return;
+    const [row] = await tx
+      .select()
+      .from(course)
+      .where(and(eq(course.id, id), eq(course.termId, calendar.id)))
+      .for("update");
+    if (row) return { row, calendar };
+  }
+
+  async updateClass(input: UpdateClassOutput): Promise<void> {
     const {
       id,
+      revision,
       addedSchedules,
       updatedSchedules,
       deletedSchedules,
-      ...dbClassUpdate
-    } = classUpdate;
-
-    await this.db.transaction(async (tx: Transaction) => {
-      const [courseTerm] = await tx
-        .select({ termId: course.termId })
-        .from(course)
-        .where(eq(course.id, id));
-
-      if (!courseTerm) {
-        throw new NeuronError(
-          "Class does not exist",
-          NeuronErrorCodes.BAD_REQUEST,
+      ...metadata
+    } = input;
+    return this.db.transaction(async (tx) => {
+      const locked = await this.lockClass(tx, id);
+      if (!locked) invalid("Class does not exist.");
+      const { row, calendar } = locked;
+      if (revision !== undefined && revision !== row.revision)
+        invalid("This class changed. Reload the editor before saving.");
+      const ids = [...deletedSchedules, ...updatedSchedules.map((s) => s.id)];
+      const schedules = ids.length
+        ? await tx.query.schedule.findMany({
+            where: and(eq(schedule.courseId, id), inArray(schedule.id, ids)),
+            with: { blackouts: true, volunteers: true, instructors: true },
+          })
+        : [];
+      const byId = new Map(schedules.map((s) => [s.id, s]));
+      assertOwned(ids, byId, "schedule");
+      if (row.published && (deletedSchedules.length || addedSchedules.length))
+        invalid("Choose an effective date to change published schedules.");
+      if (!row.published && deletedSchedules.length)
+        await this.guardDraft(tx, deletedSchedules);
+      const assignments: ScheduleAssignmentChange[] = [];
+      let changed = Boolean(addedSchedules.length || deletedSchedules.length);
+      for (const update of updatedSchedules) {
+        const old = byId.get(update.id)!;
+        const edit = resolveScheduleEdit(old, update, calendar);
+        if (!row.published && (edit.timingChanged || edit.holidaysChanged))
+          await this.guardDraft(tx, [old.id]);
+        const volunteers = old.volunteers.map((v) => v.volunteerUserId);
+        const instructors = old.instructors.map((i) => i.instructorUserId);
+        const nextVolunteers = mergeStaff(
+          volunteers,
+          update.addedVolunteerUserIds,
+          update.removedVolunteerUserIds,
         );
-      }
-
-      // Lock term before course -> schedule, matching cascading term deletion
-      // and assignment notification checks.
-      const [originalTerm] = await tx
-        .select({
-          published: term.published,
-          startDate: term.startDate,
-          endDate: term.endDate,
-        })
-        .from(term)
-        .where(eq(term.id, courseTerm.termId))
-        .for("share");
-
-      if (!originalTerm) {
-        throw new NeuronError(
-          "Term does not exist",
-          NeuronErrorCodes.BAD_REQUEST,
+        const nextInstructors = mergeStaff(
+          instructors,
+          update.addedInstructorUserIds,
+          update.removedInstructorUserIds,
         );
-      }
-
-      const originalClass = (
-        await tx.select().from(course).where(eq(course.id, id)).for("update")
-      )[0];
-
-      if (!originalClass) {
-        throw new NeuronError(
-          "Class does not exist",
-          NeuronErrorCodes.BAD_REQUEST,
-        );
-      }
-
-      // Update class itself
-      let updatedImage = originalClass.image;
-      if (Object.values(dbClassUpdate).some((value) => value !== undefined)) {
-        const row = await tx
-          .update(course)
-          .set(dbClassUpdate)
-          .where(eq(course.id, id))
-          .returning({
-            id: course.id,
-            image: course.image,
-          });
-
-        if (row.length !== 1) {
-          throw new NeuronError(
-            "Failed to update Class",
-            NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-          );
+        const staffChanged = nextVolunteers.changed || nextInstructors.changed;
+        const countChanged =
+          edit.data.preferredVolunteerCount !== old.preferredVolunteerCount;
+        if (
+          !edit.timingChanged &&
+          !edit.holidaysChanged &&
+          !staffChanged &&
+          !countChanged
+        )
+          continue;
+        changed = true;
+        if (row.published && edit.timingChanged)
+          invalid("Choose an effective date to change published schedules.");
+        if (row.published && edit.holidaysChanged && edit.holidays.length) {
+          const affected = await tx
+            .select({ shiftId: shift.id })
+            .from(shift)
+            .where(
+              and(
+                eq(shift.scheduleId, old.id),
+                lte(shift.date, edit.data.effectiveEnd ?? calendar.endDate),
+                not(shift.canceled),
+                gt(shift.startAt, Temporal.Now.instant()),
+                or(
+                  ...edit.holidays.map((h) =>
+                    between(shift.date, h.startsOn, h.endsOn),
+                  ),
+                ),
+              ),
+            )
+            .orderBy(shift.id)
+            .for("update");
+          for (const { shiftId } of affected)
+            await this.shiftService.cancelShift(
+              { shiftId, cancelReason: "This class is not held on this date." },
+              tx,
+            );
         }
-
-        updatedImage = row[0]!.image;
-      }
-
-      // Cannot add, delete, or update recurrances
-      if (
-        originalClass.published &&
-        (addedSchedules.length > 0 ||
-          deletedSchedules.length > 0 ||
-          updatedSchedules.some(
-            (s) =>
-              s.effectiveEnd !== undefined ||
-              s.effectiveStart !== undefined ||
-              s.rule !== undefined ||
-              s.localStartTime !== undefined ||
-              s.localEndTime !== undefined,
-          ))
-      ) {
-        throw new NeuronError(
-          "Schedules recurrances can not be changed for a published class.",
-          NeuronErrorCodes.BAD_REQUEST,
-        );
-      }
-
-      const termDates: TermDates = {
-        startDate: originalTerm.startDate,
-        endDate: originalTerm.endDate,
-      };
-
-      // Update schedules
-      const updatedScheduleAssignments = await this.updateSchedules(
-        tx,
-        id,
-        updatedSchedules,
-        termDates,
-      );
-
-      // Insert schedules
-      await this.insertSchedules(tx, id, addedSchedules, termDates);
-
-      // Delete schedules
-      if (deletedSchedules.length > 0) {
-        await tx
-          .delete(schedule)
-          .where(
-            and(
-              eq(schedule.courseId, id),
-              inArray(schedule.id, deletedSchedules),
-            ),
+        if (staffChanged)
+          await this.validateStaff(
+            tx,
+            update.addedVolunteerUserIds,
+            update.addedInstructorUserIds,
           );
+        if (edit.timingChanged || countChanged)
+          await tx
+            .update(schedule)
+            .set(
+              edit.timingChanged
+                ? {
+                    ...edit.data,
+                    rrule: edit.ruleChanged
+                      ? buildRRuleFromScheduleRule(edit.rule).toString()
+                      : undefined,
+                  }
+                : {
+                    preferredVolunteerCount: edit.data.preferredVolunteerCount,
+                  },
+            )
+            .where(eq(schedule.id, old.id));
+        if (edit.holidaysChanged) {
+          await tx.delete(blackout).where(eq(blackout.scheduleId, old.id));
+          await this.insertScheduleHolidays(tx, old.id, edit.holidays);
+        }
+        if (staffChanged) await this.updateStaff(tx, update, assignments);
       }
-
+      for (const slot of addedSchedules)
+        await this.insertSchedule(tx, id, prepareSchedule(slot, calendar));
+      if (deletedSchedules.length)
+        await tx.delete(schedule).where(inArray(schedule.id, deletedSchedules));
+      if (
+        changed ||
+        Object.entries(metadata).some(
+          ([key, value]) =>
+            value !== undefined && row[key as keyof typeof metadata] !== value,
+        )
+      ) {
+        await tx
+          .update(course)
+          .set({ ...metadata, revision: row.revision + 1 })
+          .where(eq(course.id, id));
+      }
       await this.enqueueScheduleAssignments(
         tx,
-        updatedScheduleAssignments,
-        originalClass.published && originalTerm.published,
+        assignments,
+        row.published && calendar.published,
       );
-
-      const oldImageKey = originalClass.image;
-      if (oldImageKey && oldImageKey !== updatedImage) {
+      if (
+        row.image &&
+        metadata.image !== undefined &&
+        metadata.image !== row.image
+      ) {
         await this.jobService.run(
           DELETE_IMAGE_JOB_NAME,
-          { imageKey: oldImageKey },
+          { imageKey: row.image },
           { transaction: tx },
         );
       }
     });
   }
 
+  private async guardDraft(tx: Transaction, ids: string[]) {
+    await tx
+      .select({ id: schedule.id })
+      .from(schedule)
+      .where(inArray(schedule.id, ids))
+      .orderBy(schedule.id)
+      .for("update");
+    if (
+      await tx.query.shift.findFirst({ where: inArray(shift.scheduleId, ids) })
+    )
+      invalid(
+        "A draft schedule already has shifts. Review its history before editing or deleting it.",
+      );
+  }
+
+  private async materialize(
+    tx: Transaction,
+    scheduleId: string,
+    minutes: number,
+    dates: Temporal.ZonedDateTime[],
+  ) {
+    for (const dt of dates) {
+      await this.shiftService.createShift(
+        {
+          scheduleId,
+          date: dt.toPlainDate(),
+          startAt: dt.toInstant(),
+          endAt: dt.add({ minutes }).toInstant(),
+        },
+        tx,
+      );
+    }
+  }
+
   async deleteClass(classId: string): Promise<void> {
     await this.db.transaction(async (tx: Transaction) => {
-      const [row] = await tx
-        .select({ image: course.image })
-        .from(course)
-        .where(eq(course.id, classId))
-        .for("update");
-
-      if (!row) {
-        throw new NeuronError(
-          "Failed to delete Class",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
+      const locked = await this.lockClass(tx, classId);
+      if (!locked) invalid("Class does not exist.");
+      const { row } = locked;
+      if (row.published)
+        invalid(
+          "Published classes retain their history. End their schedules instead.",
         );
-      }
+      const slots = await tx
+        .select({ id: schedule.id })
+        .from(schedule)
+        .where(eq(schedule.courseId, classId));
+      await this.guardDraft(
+        tx,
+        slots.map((s) => s.id),
+      );
+      if (
+        await tx.query.shift.findFirst({ where: eq(shift.courseId, classId) })
+      )
+        invalid("This draft has shift history and cannot be deleted.");
 
       await tx.delete(course).where(eq(course.id, classId));
 
@@ -432,11 +484,7 @@ export class ClassService implements IClassService {
     mode: "direct" | "bulk",
   ): Promise<void> {
     return await this.db.transaction(async (tx: Transaction) => {
-      const [publication] = await tx
-        .select({ published: course.published, termId: course.termId })
-        .from(course)
-        .where(eq(course.id, classId))
-        .for("update");
+      const publication = (await this.lockClass(tx, classId))?.row;
       if (!publication) {
         // A draft selected for the batch may be deleted before we lock it.
         if (mode === "bulk") return;
@@ -466,6 +514,7 @@ export class ClassService implements IClassService {
         const startDate = schedule.effectiveStart ?? term.startDate;
         const endDate = schedule.effectiveEnd ?? term.endDate;
 
+        assertValidDateRange(startDate, endDate, term);
         const occurrences = expandScheduleOccurrences(
           buildScheduleRuleFromRRule(schedule.rrule),
           startDate,
@@ -473,22 +522,17 @@ export class ClassService implements IClassService {
           [...term.holidays, ...schedule.blackouts],
         );
 
-        for (const dt of occurrences) {
-          await this.shiftService.createShift(
-            {
-              scheduleId: schedule.id,
-              date: dt.toPlainDate(),
-              startAt: dt.toInstant(),
-              endAt: dt.add({ minutes: schedule.durationMinutes }).toInstant(),
-            },
-            tx,
-          );
-        }
+        await this.materialize(
+          tx,
+          schedule.id,
+          schedule.durationMinutes,
+          occurrences,
+        );
       }
 
       await tx
         .update(course)
-        .set({ published: true })
+        .set({ published: true, revision: publication.revision + 1 })
         .where(eq(course.id, classId));
     });
   }
@@ -628,352 +672,149 @@ export class ClassService implements IClassService {
     );
   }
 
-  private async getTermDates(
+  private async updateStaff(
     tx: Transaction,
-    termId: string,
-  ): Promise<TermDates> {
-    const [row] = await tx
-      .select({ startDate: term.startDate, endDate: term.endDate })
-      .from(term)
-      .where(eq(term.id, termId));
-    if (!row) {
-      throw new NeuronError(
-        `Could not find Term with id ${termId}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+    update: UpdateScheduleInput,
+    assignments: ScheduleAssignmentChange[],
+  ) {
+    const {
+      id,
+      addedVolunteerUserIds,
+      removedVolunteerUserIds,
+      addedInstructorUserIds,
+      removedInstructorUserIds,
+    } = update;
+    const added = await this.addStaff(
+      tx,
+      id,
+      addedVolunteerUserIds,
+      addedInstructorUserIds,
+    );
+    for (const { volunteerUserId } of added)
+      assignments.push({ scheduleId: id, volunteerUserId, change: "added" });
+
+    // Remove volunteers from schedule
+    if (removedVolunteerUserIds.length > 0) {
+      const removedAssignments = await tx
+        .delete(volunteerToSchedule)
+        .where(
+          and(
+            eq(volunteerToSchedule.scheduleId, id),
+            inArray(
+              volunteerToSchedule.volunteerUserId,
+              removedVolunteerUserIds,
+            ),
+          ),
+        )
+        .returning({ volunteerUserId: volunteerToSchedule.volunteerUserId });
+      for (const { volunteerUserId } of removedAssignments)
+        assignments.push({
+          scheduleId: id,
+          volunteerUserId,
+          change: "removed",
+        });
     }
-    return row;
+
+    // Remove instructors from schedule
+    if (removedInstructorUserIds.length > 0) {
+      await tx
+        .delete(instructorToSchedule)
+        .where(
+          and(
+            eq(instructorToSchedule.scheduleId, id),
+            inArray(
+              instructorToSchedule.instructorUserId,
+              removedInstructorUserIds,
+            ),
+          ),
+        );
+    }
   }
 
-  private async updateSchedules(
+  private async validateStaff(
     tx: Transaction,
-    classId: string,
-    schedules: UpdateScheduleInput[],
-    termDates: TermDates,
-  ): Promise<ScheduleAssignmentChange[]> {
-    if (schedules.length === 0) return [];
-    const assignments: ScheduleAssignmentChange[] = [];
-    const originalSchedules = await tx
-      .select()
-      .from(schedule)
-      .where(
-        and(
-          eq(schedule.courseId, classId),
-          inArray(
-            schedule.id,
-            schedules.map((s) => s.id),
-          ),
-        ),
-      );
+    volunteers: string[],
+    instructors: string[],
+  ) {
+    await this.ensureUsersAreRole(tx, Role.volunteer, volunteers);
+    await this.ensureUsersAreRole(tx, Role.instructor, instructors);
+  }
 
-    if (originalSchedules.length !== schedules.length) {
-      throw new NeuronError(
-        "Failed to update schedule",
-        "INTERNAL_SERVER_ERROR",
-      );
-    }
-
-    const originalSchedulesById = new Map(
-      originalSchedules.map((s) => [s.id, s]),
-    );
-
-    // Update schedules
-    for (const updateSchedule of schedules) {
-      const {
-        id,
-        rule,
-        localStartTime,
-        localEndTime,
-        addedVolunteerUserIds,
-        removedVolunteerUserIds,
-        addedInstructorUserIds,
-        removedInstructorUserIds,
-        holidays,
-        ...scheduleUpdate
-      } = updateSchedule;
-      const originalSchedule = originalSchedulesById.get(id);
-      if (!originalSchedule) {
-        throw new NeuronError(
-          "Failed to update schedule",
-          "INTERNAL_SERVER_ERROR",
-        );
-      }
-
-      // undefined keeps the saved date; null unsets it to follow the term.
-      if (
-        scheduleUpdate.effectiveStart !== undefined ||
-        scheduleUpdate.effectiveEnd !== undefined
-      ) {
-        assertValidDateRange(
-          scheduleUpdate.effectiveStart === undefined
-            ? originalSchedule.effectiveStart
-            : scheduleUpdate.effectiveStart,
-          scheduleUpdate.effectiveEnd === undefined
-            ? originalSchedule.effectiveEnd
-            : scheduleUpdate.effectiveEnd,
-          termDates,
-        );
-      }
-
-      const originalRRruleObject = buildScheduleRuleFromRRule(
-        originalSchedule.rrule,
-      );
-      const rruleObject = buildRRuleFromScheduleRule({
-        ...originalRRruleObject,
-        ...rule,
-        localStartTime:
-          localStartTime?.toString() ?? originalRRruleObject.localStartTime,
-        tzid: NEURON_TIMEZONE,
-      });
-
-      let durationMinutes = undefined;
-      if (localStartTime || localEndTime) {
-        // This is what we have to use in case they only updated
-        const newStartTime =
-          localStartTime ??
-          Temporal.PlainTime.from(originalRRruleObject.localStartTime);
-        const newEndTime =
-          localEndTime ??
-          Temporal.PlainTime.from(originalRRruleObject.localStartTime).add(
-            Temporal.Duration.from({
-              minutes: originalSchedule.durationMinutes,
-            }),
-          );
-
-        durationMinutes = newStartTime.until(newEndTime).total("minutes");
-        assertPositiveDuration(durationMinutes);
-      }
-
-      const updated = await tx
-        .update(schedule)
-        .set({
-          durationMinutes,
-          rrule: rruleObject.toString(),
-          ...scheduleUpdate,
-        })
-        .where(eq(schedule.id, id))
-        .returning({ id: schedule.id });
-
-      if (updated.length != 1) {
-        throw new NeuronError(
-          "Failed to update schedule",
-          "INTERNAL_SERVER_ERROR",
-        );
-      }
-
-      if (holidays !== undefined) {
-        await tx.delete(blackout).where(eq(blackout.scheduleId, id));
-        await this.insertScheduleHolidays(tx, id, holidays);
-        if (holidays.length) {
-          const affected = await tx
-            .select({ shiftId: shift.id })
-            .from(shift)
-            .where(
-              and(
-                eq(shift.scheduleId, id),
-                not(shift.canceled),
-                gt(shift.startAt, Temporal.Now.instant()),
-                or(...holidays.map((h) => between(shift.date, h.from, h.to))),
-              ),
-            )
-            .orderBy(asc(shift.startAt));
-          for (const { shiftId } of affected) {
-            await this.shiftService.cancelShift(
-              { shiftId, cancelReason: "This class is not held on this date." },
-              tx,
-            );
-          }
-        }
-      }
-
-      // Insert volunteers to schedule
-      if (addedVolunteerUserIds.length > 0) {
-        await this.ensureUsersAreRole(
-          tx,
-          Role.volunteer,
-          addedVolunteerUserIds,
-        );
-        const insertedAssignments = await tx
+  private async addStaff(
+    tx: Transaction,
+    scheduleId: string,
+    volunteers: string[],
+    instructors: string[],
+  ) {
+    const added = volunteers.length
+      ? await tx
           .insert(volunteerToSchedule)
           .values(
-            addedVolunteerUserIds?.map((volunteerId) => ({
-              scheduleId: id,
-              volunteerUserId: volunteerId,
+            volunteers.map((volunteerUserId) => ({
+              scheduleId,
+              volunteerUserId,
             })),
           )
-          .onConflictDoNothing({
-            target: [
-              volunteerToSchedule.volunteerUserId,
-              volunteerToSchedule.scheduleId,
-            ],
-          })
-          .returning({
-            scheduleId: volunteerToSchedule.scheduleId,
-            volunteerUserId: volunteerToSchedule.volunteerUserId,
-          });
-        assignments.push(
-          ...insertedAssignments.map((assignment) => ({
-            ...assignment,
-            change: "added" as const,
+          .onConflictDoNothing()
+          .returning({ volunteerUserId: volunteerToSchedule.volunteerUserId })
+      : [];
+    if (instructors.length) {
+      await tx
+        .insert(instructorToSchedule)
+        .values(
+          instructors.map((instructorUserId) => ({
+            scheduleId,
+            instructorUserId,
           })),
-        );
-      }
-
-      // Remove volunteers from schedule
-      if (removedVolunteerUserIds.length > 0) {
-        const removedAssignments = await tx
-          .delete(volunteerToSchedule)
-          .where(
-            and(
-              eq(volunteerToSchedule.scheduleId, id),
-              inArray(
-                volunteerToSchedule.volunteerUserId,
-                removedVolunteerUserIds,
-              ),
-            ),
-          )
-          .returning({
-            scheduleId: volunteerToSchedule.scheduleId,
-            volunteerUserId: volunteerToSchedule.volunteerUserId,
-          });
-        assignments.push(
-          ...removedAssignments.map((assignment) => ({
-            ...assignment,
-            change: "removed" as const,
-          })),
-        );
-      }
-
-      // Insert instructors to schedule
-      if (addedInstructorUserIds.length > 0) {
-        await this.ensureUsersAreRole(
-          tx,
-          Role.instructor,
-          addedInstructorUserIds,
-        );
-        await tx
-          .insert(instructorToSchedule)
-          .values(
-            addedInstructorUserIds?.map((instructorId) => ({
-              scheduleId: id,
-              instructorUserId: instructorId,
-            })),
-          )
-          .onConflictDoNothing({
-            target: [
-              instructorToSchedule.instructorUserId,
-              instructorToSchedule.scheduleId,
-            ],
-          });
-      }
-
-      // Remove instructors from schedule
-      if (removedInstructorUserIds.length > 0) {
-        await tx
-          .delete(instructorToSchedule)
-          .where(
-            and(
-              eq(instructorToSchedule.scheduleId, id),
-              inArray(
-                instructorToSchedule.instructorUserId,
-                removedInstructorUserIds,
-              ),
-            ),
-          );
-      }
+        )
+        .onConflictDoNothing();
     }
-
-    return assignments;
+    return added;
   }
 
   private async insertScheduleHolidays(
     tx: Transaction,
     scheduleId: string,
-    holidays: NonNullable<CreateScheduleInput["holidays"]>,
+    holidays: Holiday[],
   ) {
     if (holidays.length)
       await tx.insert(blackout).values(
-        holidays.map(({ from, to }) => ({
+        holidays.map(({ startsOn, endsOn }) => ({
           scheduleId,
-          startsOn: from,
-          endsOn: to,
+          startsOn,
+          endsOn,
         })),
       );
   }
 
-  private async insertSchedules(
+  private async insertSchedule(
     tx: Transaction,
     courseId: string,
-    schedules: CreateScheduleInput[],
-    termDates: TermDates,
-  ): Promise<void> {
-    // Insert schedules
-    for (const scheduleCreate of schedules) {
-      const {
-        volunteerUserIds,
-        instructorUserIds,
-        localEndTime,
-        localStartTime,
-        rule,
-        holidays,
-        ...scheduleData
-      } = scheduleCreate;
-
-      assertValidDateRange(
-        scheduleData.effectiveStart,
-        scheduleData.effectiveEnd,
-        termDates,
+    {
+      rule,
+      holidays,
+      volunteerUserIds,
+      instructorUserIds,
+      ...fields
+    }: PreparedSchedule,
+  ) {
+    await this.validateStaff(tx, volunteerUserIds, instructorUserIds);
+    const [row] = await tx
+      .insert(schedule)
+      .values({
+        courseId,
+        ...fields,
+        rrule: buildRRuleFromScheduleRule(rule).toString(),
+      })
+      .returning({ id: schedule.id });
+    if (!row)
+      throw new NeuronError(
+        "Failed to save Class",
+        NeuronErrorCodes.INTERNAL_SERVER_ERROR,
       );
-
-      const rruleObject = buildRRuleFromScheduleRule({
-        ...rule,
-        localStartTime: localStartTime.toString(),
-        tzid: NEURON_TIMEZONE,
-      });
-
-      const row = await tx
-        .insert(schedule)
-        .values({
-          courseId,
-          durationMinutes: assertPositiveDuration(
-            localStartTime.until(localEndTime).total("minutes"),
-          ),
-          rrule: rruleObject.toString(),
-          ...scheduleData,
-        })
-        .returning({ id: schedule.id })
-        .then((rows) => rows[0]);
-
-      if (!row) {
-        throw new NeuronError(
-          "Failed to save Class",
-          NeuronErrorCodes.INTERNAL_SERVER_ERROR,
-        );
-      }
-
-      await this.insertScheduleHolidays(tx, row.id, holidays ?? []);
-      // Insert volunteers to schedule
-      if (volunteerUserIds.length > 0) {
-        await this.ensureUsersAreRole(tx, Role.volunteer, volunteerUserIds);
-        await tx.insert(volunteerToSchedule).values(
-          volunteerUserIds.map((volunteerId) => ({
-            scheduleId: row.id,
-            volunteerUserId: volunteerId,
-          })),
-        );
-      }
-
-      // Insert instructors to schedule
-      if (instructorUserIds.length > 0) {
-        await this.ensureUsersAreRole(tx, Role.instructor, instructorUserIds);
-        await tx.insert(instructorToSchedule).values(
-          instructorUserIds.map((instructorId) => ({
-            scheduleId: row.id,
-            instructorUserId: instructorId,
-          })),
-        );
-      }
-    }
+    await this.insertScheduleHolidays(tx, row.id, holidays);
+    await this.addStaff(tx, row.id, volunteerUserIds, instructorUserIds);
+    return row.id;
   }
 
   private async enqueueScheduleAssignments(
@@ -1004,14 +845,21 @@ export class ClassService implements IClassService {
     role: Role,
     userIds: string[],
   ): Promise<void> {
+    if (!userIds.length) return;
     const users = await tx
       .select({ id: user.id })
       .from(user)
       .where(and(eq(user.role, role), inArray(user.id, userIds)));
 
     if (users.length !== userIds.length) {
+      const missing = userIds.find((id) => !users.some((u) => u.id === id));
+      if (!missing) invalid(`Remove duplicate ${role} assignments.`);
+      const person = await tx.query.user.findFirst({
+        where: eq(user.id, missing),
+        columns: { name: true, lastName: true },
+      });
       throw new NeuronError(
-        `All assigned ${role}s must have the ${role} role.`,
+        `All assigned ${role}s must have the ${role} role. Remove or replace ${person ? person.name + " " + person.lastName : "the missing user"} in the schedule.`,
         NeuronErrorCodes.BAD_REQUEST,
       );
     }

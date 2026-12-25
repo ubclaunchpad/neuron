@@ -102,10 +102,6 @@ function FormLabel({
   );
 }
 
-function FormDescription({ children }: { children: React.ReactNode }) {
-  return <FieldDescription>{children}</FieldDescription>;
-}
-
 type FieldErrorsType = ComponentProps<typeof FieldError>["errors"];
 
 function FormError({
@@ -125,11 +121,4 @@ function FormError({
   return <FieldError errors={errors ?? fieldState.error} />;
 }
 
-export {
-  FormContent,
-  FormDescription,
-  FormError,
-  FormField,
-  FormFieldLayout,
-  FormLabel,
-};
+export { FormError, FormField, FormFieldLayout, FormLabel };

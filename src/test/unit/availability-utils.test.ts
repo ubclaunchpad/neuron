@@ -1,11 +1,19 @@
 import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
 import { Temporal } from "@/lib/temporal";
+import { SaveAvailabilityInput } from "@/models/api/availability";
 import {
   doesShiftMatchAvailability,
   formatAvailabilityByDay,
+  getDayRanges,
   getShiftAvailabilitySlots,
   hasAnyAvailability,
+  parseHoursPerWeek,
+  setDayRange,
 } from "@/utils/availabilityUtils";
+import {
+  isSameAnswer,
+  toDraft,
+} from "@/components/settings/pages/availability/draft";
 import { describe, expect, it } from "vitest";
 
 const emptyAvailability = "0".repeat(AVAILABILITY_SLOTS);
@@ -19,8 +27,8 @@ function withSlots(slotIndexes: number[]) {
 }
 
 describe("formatAvailabilityByDay", () => {
-  it("returns Unavailable for invalid or empty input", () => {
-    expect(formatAvailabilityByDay(undefined)).toBe("Unavailable");
+  it("tells a missing answer apart from no available hours", () => {
+    expect(formatAvailabilityByDay(undefined)).toBe("No answer");
     expect(formatAvailabilityByDay("101")).toBe("Unavailable");
     expect(formatAvailabilityByDay(emptyAvailability)).toBe("Unavailable");
   });
@@ -50,6 +58,32 @@ describe("formatAvailabilityByDay", () => {
     expect(formatted).toContain("Mon 00:00-01:00; 14:00-15:30");
     expect(formatted).toContain("Wed 18:00-19:00");
     expect(formatted).toContain("Sun None");
+  });
+});
+
+describe("day ranges", () => {
+  it("reads ranges up to the edges of a day without joining its neighbours", () => {
+    const slots = withSlots([
+      SLOTS_PER_DAY - 1,
+      SLOTS_PER_DAY,
+      SLOTS_PER_DAY + 1,
+      SLOTS_PER_DAY + 4,
+    ]);
+    expect(getDayRanges(slots, 0)).toEqual([{ start: 47, end: 48 }]);
+    expect(getDayRanges(slots, 1)).toEqual([
+      { start: 0, end: 2 },
+      { start: 4, end: 5 },
+    ]);
+    expect(getDayRanges(slots, 6)).toEqual([]);
+  });
+
+  it("sets a range on one day only", () => {
+    const range = { start: 20, end: 24 };
+    const slots = setDayRange(emptyAvailability, 6, range, true);
+    expect(slots).toHaveLength(AVAILABILITY_SLOTS);
+    expect(getDayRanges(slots, 6)).toEqual([range]);
+    expect(getDayRanges(slots, 5)).toEqual([]);
+    expect(setDayRange(slots, 6, range, false)).toBe(emptyAvailability);
   });
 });
 
@@ -207,5 +241,95 @@ describe("doesShiftMatchAvailability", () => {
     expect(
       doesShiftMatchAvailability("1".repeat(AVAILABILITY_SLOTS), t, t),
     ).toBe(false);
+  });
+});
+
+describe("parseHoursPerWeek", () => {
+  it("reads blank as no limit and digits as the limit", () => {
+    expect(parseHoursPerWeek("")).toBeNull();
+    expect(parseHoursPerWeek("  ")).toBeNull();
+    expect(parseHoursPerWeek("0")).toBe(0);
+    expect(parseHoursPerWeek(" 08 ")).toBe(8);
+    expect(parseHoursPerWeek("200")).toBe(200);
+    expect(parseHoursPerWeek(String(2 ** 31 - 1))).toBe(2 ** 31 - 1);
+  });
+
+  it("rejects anything but a whole number", () => {
+    for (const text of ["7.5", "-2", "-0", "abc", "1e3", "4 hours"]) {
+      expect(parseHoursPerWeek(text)).toBeUndefined();
+    }
+    expect(parseHoursPerWeek(String(2 ** 31))).toBeUndefined();
+  });
+});
+
+describe("availability drafts", () => {
+  const monday = setDayRange(
+    emptyAvailability,
+    0,
+    { start: 18, end: 24 },
+    true,
+  );
+
+  it("turns a saved answer into a draft, with blank hours for no limit", () => {
+    expect(toDraft(null)).toEqual({ slots: null, hoursPerWeek: "" });
+    expect(toDraft({ slots: monday, hoursPerWeek: null })).toEqual({
+      slots: monday,
+      hoursPerWeek: "",
+    });
+    expect(toDraft({ slots: monday, hoursPerWeek: 6 })).toEqual({
+      slots: monday,
+      hoursPerWeek: "6",
+    });
+  });
+
+  it("compares the answer a draft would save", () => {
+    const saved = { slots: monday, hoursPerWeek: "8" };
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "08" }, saved)).toBe(
+      true,
+    );
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "9" }, saved)).toBe(
+      false,
+    );
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "8.5" }, saved)).toBe(
+      false,
+    );
+    expect(
+      isSameAnswer({ slots: emptyAvailability, hoursPerWeek: "8" }, saved),
+    ).toBe(false);
+  });
+
+  it("ignores hours when no day is on, since they aren't saved", () => {
+    expect(
+      isSameAnswer(
+        { slots: emptyAvailability, hoursPerWeek: "8" },
+        { slots: emptyAvailability, hoursPerWeek: "" },
+      ),
+    ).toBe(true);
+  });
+
+  it("tells an unanswered term from one taken off", () => {
+    expect(
+      isSameAnswer(
+        { slots: emptyAvailability, hoursPerWeek: "" },
+        { slots: null, hoursPerWeek: "" },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("SaveAvailabilityInput", () => {
+  const input = (hoursPerWeek: number | null) => ({
+    termId: "00000000-0000-4000-8000-000000000000",
+    slots: emptyAvailability,
+    hoursPerWeek,
+  });
+
+  it("takes any whole, non-negative number of weekly hours", () => {
+    for (const hours of [null, 0, 6, 200]) {
+      expect(SaveAvailabilityInput.safeParse(input(hours)).success).toBe(true);
+    }
+    for (const hours of [-1, 2.5, 2 ** 31]) {
+      expect(SaveAvailabilityInput.safeParse(input(hours)).success).toBe(false);
+    }
   });
 });

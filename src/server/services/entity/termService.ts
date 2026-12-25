@@ -11,7 +11,18 @@ import { type Drizzle, type Transaction } from "@/server/db";
 import { blackout, term } from "@/server/db/schema/course";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
-import { and, desc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  type SQL,
+} from "drizzle-orm";
 
 // Matches the term form: a term spans at least two days. Checking here gives
 // callers a readable error instead of the chk_term_date_ok violation.
@@ -30,7 +41,7 @@ function assertEndAfterStart(startDate: string, endDate: string): void {
 }
 
 export interface ITermService {
-  getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | undefined>;
+  getCurrentTerm(nowDate?: Temporal.PlainDate): Promise<Term | null>;
   getAllTerms(): Promise<Term[]>;
   getTerms(ids: string[]): Promise<Term[]>;
   getTerm(id: string, tx?: Transaction): Promise<Term>;
@@ -72,11 +83,13 @@ export class TermService implements ITermService {
 
   async getCurrentTerm(
     nowDate: Temporal.PlainDate = Temporal.Now.plainDateISO(NEURON_TIMEZONE),
-  ): Promise<Term | undefined> {
+  ): Promise<Term | null> {
     const targetDate = nowDate.toString();
     const publishedCondition = this.publishedFilter();
 
-    // Active term if one contains today
+    // The term in progress, else the next to start, else the last to end:
+    // people are planning ahead, so an upcoming term beats a finished one.
+    // Ties break as in migration 0015, which backfilled into this term.
     const active = await this.db.query.term.findFirst({
       where: and(
         lte(term.startDate, targetDate),
@@ -84,25 +97,24 @@ export class TermService implements ITermService {
         publishedCondition,
       ),
       with: { blackouts: true },
-      orderBy: [desc(term.startDate)],
+      orderBy: [desc(term.startDate), desc(term.endDate), asc(term.id)],
     });
     if (active) return buildTerm(active);
 
-    // Most recent past term
-    const past = await this.db.query.term.findFirst({
-      where: and(lte(term.endDate, targetDate), publishedCondition),
-      orderBy: [desc(term.endDate)],
-    });
-    if (past) return buildTerm(past);
-
     const future = await this.db.query.term.findFirst({
-      where: publishedCondition,
+      where: and(gt(term.startDate, targetDate), publishedCondition),
       with: { blackouts: true },
-      orderBy: [term.startDate],
+      orderBy: [asc(term.startDate), desc(term.endDate), asc(term.id)],
     });
+    if (future) return buildTerm(future);
 
-    // Finally, the nearest future term
-    return future ? buildTerm(future) : undefined;
+    const past = await this.db.query.term.findFirst({
+      where: and(lt(term.endDate, targetDate), publishedCondition),
+      with: { blackouts: true },
+      orderBy: [desc(term.endDate), asc(term.id)],
+    });
+    // null, not undefined: React Query treats an undefined result as an error.
+    return past ? buildTerm(past) : null;
   }
 
   async getAllTerms(): Promise<Term[]> {

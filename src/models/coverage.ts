@@ -16,7 +16,7 @@ export type CoverageRequest = {
   coveringVolunteer?: Volunteer;
   /** Only populated for volunteer viewers: true when this shift overlaps another shift they are working. */
   hasScheduleConflict?: boolean;
-  /** Only populated for volunteer viewers: true/false against their weekly availability, or null when unset. */
+  /** Only populated for volunteer viewers: true/false against their availability for the shift's term, or null when they have not answered for it. */
   matchesAvailability?: boolean | null;
 };
 

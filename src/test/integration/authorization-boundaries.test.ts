@@ -12,6 +12,7 @@ import {
   term,
   user,
   volunteer,
+  volunteerAvailability,
 } from "@/server/db/schema";
 import type { IUserService } from "@/server/services/entity/userService";
 import {
@@ -145,8 +146,6 @@ describe("Authorization boundaries, active status enforcement, and session revoc
       city: string;
       province: string;
       preferredName: string;
-      availability: string;
-      preferredTimeCommitmentHours: number;
       status: UserStatus;
     }> = {},
   ): Promise<string> {
@@ -169,10 +168,22 @@ describe("Authorization boundaries, active status enforcement, and session revoc
       phoneNumber: overrides.phoneNumber ?? "6045550100",
       city: overrides.city ?? "Vancouver",
       province: overrides.province ?? "BC",
-      availability: overrides.availability ?? "0".repeat(AVAILABILITY_SLOTS),
-      preferredTimeCommitmentHours: overrides.preferredTimeCommitmentHours ?? 2,
     });
 
+    return id;
+  }
+
+  async function seedOpenTerm(): Promise<string> {
+    const id = randomUUID();
+    const today = Temporal.Now.plainDateISO();
+    await scope.db.insert(term).values({
+      id,
+      name: `Open Term ${id}`,
+      startDate: today.subtract({ days: 7 }).toString(),
+      endDate: today.add({ days: 60 }).toString(),
+      published: true,
+    });
+    createdTermIds.push(id);
     return id;
   }
 
@@ -307,10 +318,16 @@ describe("Authorization boundaries, active status enforcement, and session revoc
       const volunteerBId = await seedVolunteer({
         bio: "Original Bob bio",
         city: "Burnaby",
-        availability: secondSlotOn,
-        preferredTimeCommitmentHours: 6,
       });
       const courseId = await seedCourse();
+      const termId = await seedOpenTerm();
+
+      await scope.db.insert(volunteerAvailability).values({
+        volunteerUserId: volunteerBId,
+        termId,
+        slots: secondSlotOn,
+        hoursPerWeek: 6,
+      });
 
       // Seed Bob's class preference as true
       await scope.db.insert(coursePreference).values({
@@ -329,11 +346,22 @@ describe("Authorization boundaries, active status enforcement, and session revoc
       } as never);
 
       // Attempt to smuggle Bob's ID into availability update
-      await caller.volunteer.updateVolunteerAvailability({
+      await caller.availability.save({
         volunteerUserId: volunteerBId,
-        availability: firstSlotOn,
-        preferredTimeCommitmentHours: 10,
+        termId,
+        slots: firstSlotOn,
+        hoursPerWeek: 10,
       } as never);
+
+      // Attempt to read Bob's availability by smuggling userId
+      const aliceAvailability = await caller.availability.mine({
+        volunteerUserId: volunteerBId,
+        termId,
+      } as never);
+      expect(aliceAvailability.answer).toMatchObject({
+        slots: firstSlotOn,
+        hoursPerWeek: 10,
+      });
 
       // Attempt to read Bob's class preference by smuggling userId
       const alicePrefBefore = await caller.volunteer.getClassPreference({
@@ -367,8 +395,6 @@ describe("Authorization boundaries, active status enforcement, and session revoc
         .where(eq(volunteer.userId, volunteerAId));
       expect(aliceRow?.bio).toBe("Updated by Alice");
       expect(aliceRow?.city).toBe("Surrey");
-      expect(aliceRow?.availability).toBe(firstSlotOn);
-      expect(aliceRow?.preferredTimeCommitmentHours).toBe(10);
 
       // Verify Bob was completely untouched
       const [bobRow] = await scope.db
@@ -377,8 +403,15 @@ describe("Authorization boundaries, active status enforcement, and session revoc
         .where(eq(volunteer.userId, volunteerBId));
       expect(bobRow?.bio).toBe("Original Bob bio");
       expect(bobRow?.city).toBe("Burnaby");
-      expect(bobRow?.availability).toBe(secondSlotOn);
-      expect(bobRow?.preferredTimeCommitmentHours).toBe(6);
+
+      const [bobAvailability] = await scope.db
+        .select()
+        .from(volunteerAvailability)
+        .where(eq(volunteerAvailability.volunteerUserId, volunteerBId));
+      expect(bobAvailability).toMatchObject({
+        slots: secondSlotOn,
+        hoursPerWeek: 6,
+      });
 
       const bobPrefs = await scope.db
         .select()
@@ -386,6 +419,42 @@ describe("Authorization boundaries, active status enforcement, and session revoc
         .where(eq(coursePreference.volunteerUserId, volunteerBId));
       expect(bobPrefs).toHaveLength(1);
       expect(bobPrefs[0]?.courseId).toBe(courseId);
+    });
+
+    it("limits availability answers to volunteers and exports to admins", async () => {
+      const termId = await seedOpenTerm();
+      const caller = createCaller();
+      const answer = { termId, slots: firstSlotOn, hoursPerWeek: null };
+
+      scope.mockSession.setAsInstructor();
+      await expect(caller.availability.mine({ termId })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(caller.availability.save(answer)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(
+        caller.availability.termsNeedingAnswer(),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.availability.export({ termId }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      scope.mockSession.setAsVolunteer({ id: await seedVolunteer() });
+      await expect(
+        caller.availability.export({ termId }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      scope.mockSession.setAsAdmin();
+      await expect(caller.availability.save(answer)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(
+        caller.availability.termsNeedingAnswer(),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.availability.export({ termId }),
+      ).resolves.toBeInstanceOf(Array);
     });
 
     it("blocks non-active users across all non-active statuses on tRPC procedures", async () => {

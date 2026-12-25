@@ -47,7 +47,7 @@ export function ClassEditView() {
     <ClassEditShell
       key={editingClassData ? `edit-${editingClassData.id}` : "create"}
       editingClass={editingClassData}
-      currentTerm={currentTermData}
+      currentTerm={currentTermData ?? undefined}
       queryTermId={queryTermId}
       isLoading={isLoading}
     />

@@ -106,6 +106,13 @@
       "when": 1797973033141,
       "tag": "0014_add_unique_shift_occurrence",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798149068843,
+      "tag": "0015_term_availability",
+      "breakpoints": true
     }
   ]
 }

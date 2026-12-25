@@ -33,6 +33,7 @@ import {
   instructorUserView,
   user,
   volunteer,
+  volunteerAvailability,
   coursePreference,
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
@@ -69,10 +70,7 @@ import {
   shiftMatchesAvailabilitySql,
   volunteerScheduleConflictExists,
 } from "./coverageQueries";
-import {
-  doesShiftMatchAvailability,
-  hasAnyAvailability,
-} from "@/utils/availabilityUtils";
+import { doesShiftMatchAvailability } from "@/utils/availabilityUtils";
 
 export interface ICoverageService {
   getCoverageRequestsForShift(shiftId: string): Promise<CoverageRequest[]>;
@@ -130,15 +128,25 @@ export class CoverageService implements ICoverageService {
     this.notificationEventService = notificationEventService;
   }
 
-  private async getVolunteerAvailability(
+  /** Availability slots keyed by term; terms without an answer are absent. */
+  private async getAvailabilityByTerm(
     userId: string,
-  ): Promise<string | undefined> {
-    const [row] = await this.db
-      .select({ availability: volunteer.availability })
-      .from(volunteer)
-      .where(eq(volunteer.userId, userId))
-      .limit(1);
-    return row?.availability;
+    termIds: string[],
+  ): Promise<Map<string, string>> {
+    if (termIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        termId: volunteerAvailability.termId,
+        slots: volunteerAvailability.slots,
+      })
+      .from(volunteerAvailability)
+      .where(
+        and(
+          eq(volunteerAvailability.volunteerUserId, userId),
+          inArray(volunteerAvailability.termId, termIds),
+        ),
+      );
+    return new Map(rows.map(({ termId, slots }) => [termId, slots]));
   }
 
   private volunteerNotOnShiftConditions(
@@ -297,13 +305,6 @@ export class CoverageService implements ICoverageService {
       );
     }
 
-    // Fetch the viewer's availability once when returning volunteer schedule-fit metadata or filtering by it.
-    const viewerAvailability =
-      canFillCoverage && !canViewAll
-        ? await this.getVolunteerAvailability(viewerUserId)
-        : undefined;
-    const viewerHasAvailability = hasAnyAvailability(viewerAvailability);
-
     const requesterCheckedIn = exists(
       requesterAttendanceQuery(
         this.db,
@@ -411,14 +412,23 @@ export class CoverageService implements ICoverageService {
     }
 
     if (matchesAvailability && canFillCoverage && !canViewAll) {
-      if (!viewerHasAvailability) {
-        return { data: [], total: 0, nextCursor: null };
-      }
+      // Each shift is checked against the viewer's answer for its own term.
       whereConditions.push(
-        shiftMatchesAvailabilitySql(
-          viewerAvailability,
-          shift.startAt,
-          shift.endAt,
+        exists(
+          this.db
+            .select({ one: sql`1` })
+            .from(volunteerAvailability)
+            .where(
+              and(
+                eq(volunteerAvailability.volunteerUserId, viewerUserId),
+                eq(volunteerAvailability.termId, course.termId),
+                shiftMatchesAvailabilitySql(
+                  sql`${volunteerAvailability.slots}::text`,
+                  shift.startAt,
+                  shift.endAt,
+                ),
+              ),
+            ),
         ),
       );
     }
@@ -575,6 +585,15 @@ export class CoverageService implements ICoverageService {
       !row.requesterCheckedIn &&
       row.coverageRequest.requestingVolunteerUserId !== viewerUserId;
 
+    // Schedule-fit metadata needs the viewer's answers for the returned terms only.
+    const viewerAvailability =
+      canFillCoverage && !canViewAll
+        ? await this.getAvailabilityByTerm(
+            viewerUserId,
+            uniqueDefined(rows.map((row) => row.course.termId)),
+          )
+        : new Map<string, string>();
+
     // Compute schedule conflicts post-LIMIT for just the returned open candidate
     // shifts so closed/past/own rows and pre-LIMIT window scans avoid extra SQL work.
     const conflictingShiftIds = new Set<string>();
@@ -688,6 +707,7 @@ export class CoverageService implements ICoverageService {
       };
 
       const openCoverCandidate = isOpenCoverCandidate(row);
+      const termAvailability = viewerAvailability.get(row.course.termId);
 
       const coverageModel = buildCoverageRequest(
         row.coverageRequest,
@@ -699,16 +719,17 @@ export class CoverageService implements ICoverageService {
           ? {
               hasScheduleConflict:
                 openCoverCandidate && conflictingShiftIds.has(row.shift.id),
-              matchesAvailability: viewerHasAvailability
-                ? openCoverCandidate &&
-                  (matchesAvailability
-                    ? true
-                    : doesShiftMatchAvailability(
-                        viewerAvailability,
-                        row.shift.startAt,
-                        row.shift.endAt,
-                      ))
-                : null,
+              matchesAvailability:
+                termAvailability === undefined
+                  ? null
+                  : openCoverCandidate &&
+                    (matchesAvailability
+                      ? true
+                      : doesShiftMatchAvailability(
+                          termAvailability,
+                          row.shift.startAt,
+                          row.shift.endAt,
+                        )),
             }
           : undefined,
       );
@@ -764,26 +785,32 @@ export class CoverageService implements ICoverageService {
     });
 
     if (canFillCoverage) {
-      const [hasConflict, availability] = await Promise.all([
+      const [hasConflict, availabilityByTerm] = await Promise.all([
         hasVolunteerScheduleConflict(this.db, {
           volunteerUserId: currentUser.id,
           excludeShiftId: request.shift.id,
           shiftStartAt: request.shift.startAt,
           shiftEndAt: request.shift.endAt,
         }),
-        this.getVolunteerAvailability(currentUser.id),
+        this.getAvailabilityByTerm(currentUser.id, [
+          request.shift.class.termId,
+        ]),
       ]);
+      const termAvailability = availabilityByTerm.get(
+        request.shift.class.termId,
+      );
 
       return getListCoverageRequestBase({
         ...request,
         hasScheduleConflict: hasConflict,
-        matchesAvailability: hasAnyAvailability(availability)
-          ? doesShiftMatchAvailability(
-              availability,
-              request.shift.startAt,
-              request.shift.endAt,
-            )
-          : null,
+        matchesAvailability:
+          termAvailability === undefined
+            ? null
+            : doesShiftMatchAvailability(
+                termAvailability,
+                request.shift.startAt,
+                request.shift.endAt,
+              ),
       });
     }
 

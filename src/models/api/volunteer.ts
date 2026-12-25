@@ -1,5 +1,3 @@
-import { AVAILABILITY_SLOTS } from "@/constants";
-import { BitString } from "@/models/extensions/BitString";
 import { z } from "zod";
 
 export const GetVolunteersInput = z.object({
@@ -23,15 +21,6 @@ export const UpdateVolunteerProfileInput = z.object({
   province: z.string().optional(),
 });
 
-export const UpdateVolunteerAvailabilityInput = z.object({
-  availability: BitString(AVAILABILITY_SLOTS),
-  preferredTimeCommitmentHours: z.number().int().min(0).optional(),
-});
-
 export const AdminSignoffInput = z.object({
   signoff: z.string(),
-});
-
-export const VolunteerExportInput = z.object({
-  search: z.string().optional(),
 });

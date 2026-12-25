@@ -10,6 +10,7 @@ import {
   term,
   user,
   volunteer,
+  volunteerAvailability,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { shiftMatchesAvailabilitySql } from "@/server/services/entity/coverageQueries";
@@ -438,6 +439,121 @@ describe("CoverageService DB queries", () => {
         coveringVolunteerIds: [volunteer1Id],
       }),
     ).rejects.toMatchObject({ code: NeuronErrorCodes.FORBIDDEN });
+  });
+
+  it("matches shifts against the answer for the shift's own term", async () => {
+    const requestId = await coverageService.createCoverageRequest(
+      volunteer1Id,
+      { shiftId, category: "emergency", details: "Out" },
+    );
+    const otherTermId = await termService.createTerm({
+      name: `Later Term ${randomUUID()}`,
+      startDate: Temporal.Now.plainDateISO().add({ days: 90 }).toString(),
+      endDate: Temporal.Now.plainDateISO().add({ days: 120 }).toString(),
+      holidays: [],
+    });
+    createdTermIds.push(otherTermId);
+    const shiftTermId = createdTermIds[0]!;
+
+    const alwaysFree = "1".repeat(AVAILABILITY_SLOTS);
+    const neverFree = "0".repeat(AVAILABILITY_SLOTS);
+    const answer = (termId: string, slots: string) =>
+      scope.db
+        .insert(volunteerAvailability)
+        .values({ volunteerUserId: volunteer3Id, termId, slots })
+        .onConflictDoUpdate({
+          target: [
+            volunteerAvailability.volunteerUserId,
+            volunteerAvailability.termId,
+          ],
+          set: { slots },
+        });
+    const readMatches = async () => ({
+      list: (await coverageService.listCoverageRequests({})).data[0]
+        ?.matchesAvailability,
+      byId: (await coverageService.getCoverageRequestById(requestId))
+        .matchesAvailability,
+      filtered: (
+        await coverageService.listCoverageRequests({
+          matchesAvailability: true,
+        })
+      ).total,
+    });
+    scope.mockSession.setAsVolunteer({ id: volunteer3Id });
+
+    // An answer for another term says nothing about this shift.
+    await answer(otherTermId, alwaysFree);
+    expect(await readMatches()).toEqual({
+      list: null,
+      byId: null,
+      filtered: 0,
+    });
+
+    await answer(shiftTermId, neverFree);
+    expect(await readMatches()).toEqual({
+      list: false,
+      byId: false,
+      filtered: 0,
+    });
+
+    await answer(shiftTermId, alwaysFree);
+    await answer(otherTermId, neverFree);
+    expect(await readMatches()).toEqual({
+      list: true,
+      byId: true,
+      filtered: 1,
+    });
+
+    // With open shifts in both terms, the filter keeps each term's answer to
+    // its own shifts.
+    scope.mockSession.setAsAdmin();
+    await termService.publishTerm(otherTermId);
+    const laterClassId = await classService.createClass({
+      termId: otherTermId,
+      name: `Later Coverage Class ${randomUUID()}`,
+      lowerLevel: 1,
+      upperLevel: 2,
+      category: "literacy",
+      schedules: [
+        {
+          localStartTime: Temporal.PlainTime.from("10:00:00"),
+          localEndTime: Temporal.PlainTime.from("11:00:00"),
+          volunteerUserIds: [volunteer1Id],
+          preferredVolunteerCount: 1,
+          instructorUserIds: [instructorId],
+          rule: {
+            type: "single",
+            extraDates: [
+              Temporal.Now.plainDateISO().add({ days: 100 }).toString(),
+            ],
+          },
+        },
+      ],
+    });
+    createdClassIds.push(laterClassId);
+    await classService.publishClass(laterClassId);
+    const [laterShift] = await scope.db
+      .select({ id: shift.id })
+      .from(shift)
+      .where(eq(shift.courseId, laterClassId));
+    scope.mockSession.setAsVolunteer({ id: volunteer1Id });
+    const laterRequestId = await coverageService.createCoverageRequest(
+      volunteer1Id,
+      { shiftId: laterShift!.id, category: "emergency", details: "Out" },
+    );
+
+    scope.mockSession.setAsVolunteer({ id: volunteer3Id });
+    const matchingIds = async () =>
+      (
+        await coverageService.listCoverageRequests({
+          matchesAvailability: true,
+        })
+      ).data.map(({ id }) => id);
+    expect(await matchingIds()).toEqual([requestId]);
+
+    await answer(shiftTermId, neverFree);
+    await answer(otherTermId, alwaysFree);
+    expect(await matchingIds()).toEqual([laterRequestId]);
   });
 
   it("computes schedule conflicts for overlaps, adjacent shifts, handoffs, and deleted coverers", async () => {

@@ -13,10 +13,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useImageUrl } from "@/lib/build-image-url";
 import { Role, UserStatus } from "@/models/interfaces";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { Temporal } from "@/lib/temporal";
+import type { Term } from "@/models/term";
 import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
 import NiceModal from "@ebay/nice-modal-react";
-import { Ban, DownloadIcon, MoreHorizontalIcon, Power } from "lucide-react";
+import {
+  Ban,
+  ChevronDown,
+  DownloadIcon,
+  MoreHorizontalIcon,
+  Power,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ListItem } from "../list";
@@ -56,24 +65,19 @@ export function ViewVolunteersView({ className }: { className?: string }) {
 function ExportAvailabilityButton() {
   const { query } = useUsersViewShellContext();
   const [isExporting, setIsExporting] = useState(false);
+  const utils = clientApi.useUtils();
+  const { data: allTerms } = clientApi.term.all.useQuery();
+  // Volunteers can't answer for a draft term, so there's nothing to export.
+  const terms = allTerms?.filter(({ published }) => published);
 
-  const exportQuery = clientApi.volunteer.exportAvailability.useQuery(
-    { search: query },
-    {
-      enabled: false,
-      refetchOnWindowFocus: false,
-      // handleExport reports failures itself; skip the global error toast.
-      meta: { suppressToast: true },
-    },
-  );
-
-  const handleExport = async () => {
+  const handleExport = async (term: Term) => {
     try {
       setIsExporting(true);
-      // Without throwOnError a failed fetch resolves with no data and would
-      // be reported as an empty export.
-      const result = await exportQuery.refetch({ throwOnError: true });
-      const volunteers = result.data ?? [];
+      const volunteers = await utils.availability.export.fetch(
+        { termId: term.id, search: query },
+        // handleExport reports failures itself; skip the global error toast.
+        { meta: { suppressToast: true }, staleTime: 0 },
+      );
 
       if (volunteers.length === 0) {
         toast.info(
@@ -85,8 +89,17 @@ function ExportAvailabilityButton() {
       }
 
       const csv = buildVolunteerAvailabilityCsv(volunteers);
-      const date = new Date().toISOString().split("T")[0];
-      triggerCsvDownload(csv, `volunteers-availability-${date}.csv`);
+      // "Fall (2026)" -> "fall-2026", never "fall-2026-" or empty.
+      const termSlug =
+        term.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "term";
+      const date = Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
+      triggerCsvDownload(
+        csv,
+        `volunteers-availability-${termSlug}-${date}.csv`,
+      );
       toast.success("Availability exported.");
     } catch (error) {
       console.error(error);
@@ -97,18 +110,33 @@ function ExportAvailabilityButton() {
   };
 
   return (
-    <Button
-      variant="outline"
-      onClick={() => void handleExport()}
-      pending={isExporting}
-    >
-      <DownloadIcon />
-      Export as CSV
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={!terms?.length || isExporting}
+        render={<Button variant="outline" pending={isExporting} />}
+      >
+        <DownloadIcon />
+        Export as CSV
+        <ChevronDown />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Availability for</DropdownMenuLabel>
+          {terms?.map((term) => (
+            <DropdownMenuItem
+              key={term.id}
+              onSelect={() => void handleExport(term)}
+            >
+              <span className="truncate">{term.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-type ExportVolunteer = RouterOutputs["volunteer"]["exportAvailability"][number];
+type ExportVolunteer = RouterOutputs["availability"]["export"][number];
 
 const CSV_HEADERS = [
   "First Name",
@@ -133,8 +161,8 @@ function buildVolunteerAvailabilityCsv(volunteers: ExportVolunteer[]): string {
     volunteer.city ?? "",
     volunteer.province ?? "",
     volunteer.status ?? "",
-    volunteer.preferredTimeCommitmentHours ?? "",
-    formatAvailabilityByDay(volunteer.availability),
+    volunteer.availability?.hoursPerWeek ?? "",
+    formatAvailabilityByDay(volunteer.availability?.slots),
   ]);
 
   return [CSV_HEADERS, ...rows]

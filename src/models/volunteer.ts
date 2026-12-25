@@ -12,8 +12,6 @@ export type Volunteer = {
   phoneNumber?: string;
   city?: string;
   province?: string;
-  availability?: string;
-  preferredTimeCommitmentHours?: number;
   email: string;
   status: UserStatus;
   image?: string;
@@ -34,9 +32,6 @@ export function buildVolunteer(volunteerDB: VolunteerUserViewDB): Volunteer {
     phoneNumber: volunteerDB.phoneNumber ?? undefined,
     city: volunteerDB.city ?? undefined,
     province: volunteerDB.province ?? undefined,
-    availability: volunteerDB.availability ?? undefined,
-    preferredTimeCommitmentHours:
-      volunteerDB.preferredTimeCommitmentHours ?? undefined,
     email: volunteerDB.email,
     status: volunteerDB.status,
     image: volunteerDB.image ?? undefined,

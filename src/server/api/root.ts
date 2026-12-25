@@ -1,3 +1,4 @@
+import { availabilityRouter } from "@/server/api/routers/availability-router";
 import { bugReportRouter } from "@/server/api/routers/bug-report-router";
 import { classRouter } from "@/server/api/routers/class-router";
 import { coverageRouter } from "@/server/api/routers/coverage-router";
@@ -18,6 +19,7 @@ import { storageRouter } from "./routers/storage-router";
  */
 export const appRouter = createTRPCRouter({
   volunteer: volunteerRouter,
+  availability: availabilityRouter,
   class: classRouter,
   shift: shiftRouter,
   coverage: coverageRouter,

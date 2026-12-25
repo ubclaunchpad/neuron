@@ -48,7 +48,13 @@ export function DashboardLayout({
 
       <PageLayoutContent>
         <div className="@container/dashboard px-(--page-gutter) py-9">
-          {children}
+          {/* On wide screens a dashboard with a grid fills the viewport below
+              the header (minus py-9). Anything above the grid, such as a
+              prompt, takes its height from the grid rather than overflowing.
+              Without a grid, e.g. a welcome message, it keeps its own height. */}
+          <div className="flex flex-col @min-[56rem]/dashboard:has-data-[slot=dashboard-grid]:h-[calc(100dvh-var(--page-header-h)-4.5rem)] @min-[56rem]/dashboard:has-data-[slot=dashboard-grid]:min-h-[38rem]">
+            {children}
+          </div>
         </div>
       </PageLayoutContent>
 
@@ -68,8 +74,9 @@ export function DashboardGrid({
 }) {
   return (
     <div
+      data-slot="dashboard-grid"
       className={cn(
-        "grid min-w-0 grid-cols-1 gap-4 @min-[56rem]/dashboard:h-[calc(100dvh-var(--page-header-h)-4.5rem)] @min-[56rem]/dashboard:min-h-[38rem] @min-[56rem]/dashboard:grid-cols-2",
+        "grid min-w-0 grid-cols-1 gap-4 @min-[56rem]/dashboard:min-h-0 @min-[56rem]/dashboard:flex-1 @min-[56rem]/dashboard:grid-cols-2",
         className,
       )}
     >

@@ -1,8 +1,5 @@
 import type { ListRequestWithSearch } from "@/models/api/common";
-import type {
-  UpdateVolunteerAvailabilityInput,
-  UpdateVolunteerProfileInput,
-} from "@/models/api/volunteer";
+import type { UpdateVolunteerProfileInput } from "@/models/api/volunteer";
 import type { ListResponse } from "@/models/list-response";
 import { buildVolunteer, type Volunteer } from "@/models/volunteer";
 import { type Drizzle } from "@/server/db";
@@ -46,10 +43,6 @@ export interface IVolunteerService {
   updateVolunteerProfile(
     volunteerUserId: string,
     input: z.infer<typeof UpdateVolunteerProfileInput>,
-  ): Promise<void>;
-  updateVolunteerAvailability(
-    volunteerUserId: string,
-    input: z.infer<typeof UpdateVolunteerAvailabilityInput>,
   ): Promise<void>;
   getVolunteersForExport(search?: string): Promise<Volunteer[]>;
 }
@@ -214,24 +207,6 @@ export class VolunteerService implements IVolunteerService {
         );
       }
     });
-  }
-
-  async updateVolunteerAvailability(
-    volunteerUserId: string,
-    input: z.infer<typeof UpdateVolunteerAvailabilityInput>,
-  ): Promise<void> {
-    const [updated] = await this.db
-      .update(volunteer)
-      .set(input)
-      .where(eq(volunteer.userId, volunteerUserId))
-      .returning({ userId: volunteer.userId });
-
-    if (!updated) {
-      throw new NeuronError(
-        `Could not find Volunteer with id ${volunteerUserId}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
   }
 
   async getVolunteersForExport(search?: string): Promise<Volunteer[]> {

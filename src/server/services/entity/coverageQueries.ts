@@ -148,12 +148,17 @@ export async function hasVolunteerScheduleConflict(
  * Mirrors `doesShiftMatchAvailability` in `src/utils/availabilityUtils.ts`.
  */
 export function shiftMatchesAvailabilitySql(
-  availabilityBits: string | undefined,
+  /** The bits as a string, or a text expression such as a column cast to text. */
+  availabilityBits: string | SQLWrapper | undefined,
   shiftStartAt: SQLWrapper,
   shiftEndAt: SQLWrapper,
   timeZone: string = NEURON_TIMEZONE,
 ): SQL<boolean> {
-  if (!availabilityBits || !hasAnyAvailability(availabilityBits)) {
+  if (
+    availabilityBits === undefined ||
+    (typeof availabilityBits === "string" &&
+      !hasAnyAvailability(availabilityBits))
+  ) {
     return sql<boolean>`false`;
   }
 

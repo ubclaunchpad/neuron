@@ -281,7 +281,9 @@ export function CoverageAsideById({
               instructors={request.shift.instructors}
               volunteers={request.shift.volunteers}
               replacement={
-                request.status === "resolved" && request.coveringVolunteer
+                (request.status === "resolved" ||
+                  request.status === "cancelled") &&
+                request.coveringVolunteer
                   ? {
                       original: request.requestingVolunteer,
                       cover: request.coveringVolunteer,

@@ -517,11 +517,13 @@ describe("durable transactional domain events", () => {
         requestingVolunteer: { id: volunteer2Id },
         coveringVolunteer: { id: volunteer3Id },
       });
+      for (const viewer of [volunteer2Id, volunteer3Id]) {
+        const detail = await shifts.getShiftById(shiftId, viewer);
+        expect(detail.cancelReason).toBe("Snow");
+        expect(detail.cancelledByUser?.id).toBe(adminId);
+      }
       expect(
-        (await shifts.getShiftById(shiftId, volunteer3Id)).cancelReason,
-      ).toBe("Snow");
-      expect(
-        (await shifts.getShiftById(shiftId, volunteer2Id)).cancelReason,
+        (await shifts.getShiftById(shiftId, volunteer4Id)).cancelReason,
       ).toBeUndefined();
     });
 

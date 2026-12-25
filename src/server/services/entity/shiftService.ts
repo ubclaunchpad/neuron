@@ -779,7 +779,12 @@ export class ShiftService implements IShiftService {
       }
       if (
         !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
-        !shiftModel.instructors.some((i) => i.id === viewer.id)
+        !shiftModel.instructors.some((i) => i.id === viewer.id) &&
+        !shiftModel.coverageRequests.some(
+          (request) =>
+            request.status === CoverageStatus.cancelled &&
+            request.requestingVolunteer.id === viewer.id,
+        )
       ) {
         shiftModel.cancelReason = undefined;
         shiftModel.cancelledByUser = undefined;

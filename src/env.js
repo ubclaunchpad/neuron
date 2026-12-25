@@ -3,9 +3,16 @@ import { z } from "zod";
 
 const port = z.coerce.number().int().min(0).max(65535);
 
+// Without a scheme, "localhost:9000" would otherwise pass as a URL.
+const httpUrl = z.url({
+  protocol: /^https?$/,
+  error: "Must be a URL starting with http:// or https://",
+});
+
 /** @param {string | undefined} url */
 const isLocal = (url) =>
-  !url || ["localhost", "127.0.0.1"].includes(URL.parse(url)?.hostname ?? "");
+  !url ||
+  ["localhost", "127.0.0.1", "[::1]"].includes(URL.parse(url)?.hostname ?? "");
 
 export const env = createEnv({
   /**
@@ -26,7 +33,7 @@ export const env = createEnv({
             isLocal(process.env.BETTER_AUTH_URL)),
         "This is the public example secret. Generate one with ./gen-pass.sh.",
       ),
-    NEURON_BASE_URL: z.url(),
+    NEURON_BASE_URL: httpUrl,
     SMTP_HOST: z.string(),
     SMTP_PORT: port,
     SMTP_USER: z.string(),
@@ -39,11 +46,7 @@ export const env = createEnv({
     MINIO_PORT: port.optional(),
     MINIO_BUCKET: z.string(),
     MINIO_USE_SSL: z.string().transform((val) => val === "true"),
-    // Without a scheme, "localhost:9000" parses as a URL but breaks images.
-    FILES_BASE_URL: z.url({
-      protocol: /^https?$/,
-      error: "Must be a URL starting with http:// or https://",
-    }),
+    FILES_BASE_URL: httpUrl,
     FILES_BUCKET: z.string(),
 
     // Sentry / Bugsink

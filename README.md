@@ -30,7 +30,7 @@ Neuron keeps the program's classes, volunteers, and shifts in one place. Admins 
 
 ## Run it locally
 
-You need [Node.js 26](https://nodejs.org/en/download), [pnpm 10](https://pnpm.io/installation), and [Docker](https://docs.docker.com/desktop/), running.
+You need [Node.js 26](https://nodejs.org/en/download), [pnpm 10](https://pnpm.io/installation), and [Docker](https://docs.docker.com/get-started/get-docker/), running.
 
 ```sh
 pnpm install

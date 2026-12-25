@@ -7,7 +7,7 @@ Install:
 - [Node.js 26](https://nodejs.org/en/download)
 - [pnpm 10](https://pnpm.io/installation); it switches itself to the version
   pinned in [package.json](../../package.json)
-- [Docker](https://docs.docker.com/desktop/), running
+- [Docker](https://docs.docker.com/get-started/get-docker/), running
 
 From the repository root:
 
@@ -96,7 +96,8 @@ Bugsink is optional and does not start with the others. To collect errors:
 
 1. Run
    `docker compose --env-file .env -f docker-compose.dev.yaml --profile bugsink up -d --wait`.
-   It fails if `BUGSINK_SECRET_KEY` is blank, as in older `.env` files.
+   Older `.env` files have a blank `BUGSINK_SECRET_KEY`; copy it from
+   `.env.example` first.
 2. Log in at <http://localhost:8000> with `admin@example.com` / `admin`. Volumes
    created before this login existed keep their old one.
 3. Create a project, set `SENTRY_DSN` to its DSN, and restart the app.

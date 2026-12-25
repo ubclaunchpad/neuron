@@ -149,12 +149,14 @@ describe("ClassService", () => {
 
   async function createTermAndClass(opts?: {
     publishTerm?: boolean;
+    year?: string;
     image?: string;
   }) {
+    const year = opts?.year ?? "2026";
     const termId = await termService.createTerm({
       name: `Test Term ${randomUUID()}`,
-      startDate: "2026-06-01",
-      endDate: "2026-08-31",
+      startDate: `${year}-06-01`,
+      endDate: `${year}-08-31`,
       holidays: [],
     });
     createdTermIds.push(termId);
@@ -179,7 +181,7 @@ describe("ClassService", () => {
           instructorUserIds: [instructorId],
           rule: {
             type: "single",
-            extraDates: ["2026-07-15"],
+            extraDates: [`${year}-07-15`],
           },
         },
       ],
@@ -877,7 +879,10 @@ describe("ClassService", () => {
     });
 
     it("records only newly inserted schedule assignments", async () => {
-      const { classId } = await createTermAndClass({ publishTerm: true });
+      const { classId } = await createTermAndClass({
+        publishTerm: true,
+        year: "2099",
+      });
       const classData = await classService.getClass(classId);
       const scheduleId = classData.schedules[0]!.id;
       const addedVolunteerId = randomUUID();

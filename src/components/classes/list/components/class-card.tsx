@@ -85,8 +85,8 @@ export function ClassCard({
             <TypographySmall className="mb-4">
               {classData.schedules.length > 0 ? (
                 <>
-                  {classData.schedules.slice(0, 2).map((schedule, idx) => (
-                    <span key={idx} className="block">
+                  {classData.schedules.slice(0, 2).map((schedule) => (
+                    <span key={schedule.id} className="block">
                       {formatScheduleRecurrence(schedule.rule, {
                         style: "short",
                       })}{" "}
@@ -94,6 +94,9 @@ export function ClassCard({
                       {formatTimeRange(
                         schedule.localStartTime,
                         schedule.localEndTime,
+                      )}
+                      {schedule.period && (
+                        <span className="block">{schedule.period}</span>
                       )}
                     </span>
                   ))}

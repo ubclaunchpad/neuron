@@ -94,7 +94,9 @@ export function getListClass(c: Class) {
     subcategory: c.subcategory,
     lowerLevel: c.lowerLevel,
     upperLevel: c.upperLevel,
-    schedules: c.schedules.map(getEmbeddedSchedule),
+    schedules: c.schedules
+      .filter((s) => !s.window?.ended)
+      .map(getEmbeddedSchedule),
   } as const;
 }
 

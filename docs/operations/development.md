@@ -23,8 +23,9 @@ work as they are and are for local use only.
 
 ### Upgrade an older setup
 
-- Compare your `.env` with `.env.example`. [src/env.js](../../src/env.js) names
-  missing or malformed values at startup.
+- Compare your `.env` with `.env.example`. `FILES_BASE_URL` now needs `http://`
+  in front. [src/env.js](../../src/env.js) names missing or malformed values at
+  startup.
 - To use the local inbox, copy the `SMTP_*` and `MAIL_FROM` values from
   `.env.example`. Until then the app keeps sending email through your old
   settings.
@@ -94,7 +95,7 @@ delete the data.
 Bugsink is optional and does not start with the others. To collect errors:
 
 1. Run
-   `docker compose -f docker-compose.dev.yaml --profile bugsink up -d --wait`.
+   `docker compose --env-file .env -f docker-compose.dev.yaml --profile bugsink up -d --wait`.
    It fails if `BUGSINK_SECRET_KEY` is blank, as in older `.env` files.
 2. Log in at <http://localhost:8000> with `admin@example.com` / `admin`. Volumes
    created before this login existed keep their old one.

@@ -3,6 +3,10 @@ import { z } from "zod";
 
 const port = z.coerce.number().int().min(0).max(65535);
 
+/** @param {string | undefined} url */
+const isLocal = (url) =>
+  !url || ["localhost", "127.0.0.1"].includes(URL.parse(url)?.hostname ?? "");
+
 export const env = createEnv({
   /**
    * Server-side env vars
@@ -18,7 +22,8 @@ export const env = createEnv({
       .refine(
         (secret) =>
           !secret.startsWith("local-development-only") ||
-          process.env.NEURON_BASE_URL?.startsWith("http://localhost"),
+          (isLocal(process.env.NEURON_BASE_URL) &&
+            isLocal(process.env.BETTER_AUTH_URL)),
         "This is the public example secret. Generate one with ./gen-pass.sh.",
       ),
     NEURON_BASE_URL: z.url(),
@@ -35,7 +40,10 @@ export const env = createEnv({
     MINIO_BUCKET: z.string(),
     MINIO_USE_SSL: z.string().transform((val) => val === "true"),
     // Without a scheme, "localhost:9000" parses as a URL but breaks images.
-    FILES_BASE_URL: z.url({ protocol: /^https?$/ }),
+    FILES_BASE_URL: z.url({
+      protocol: /^https?$/,
+      error: "Must be a URL starting with http:// or https://",
+    }),
     FILES_BUCKET: z.string(),
 
     // Sentry / Bugsink

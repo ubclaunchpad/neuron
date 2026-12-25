@@ -15,6 +15,7 @@ import type {
   DayHeaderInfo,
   EventClickInfo,
   EventDisplayInfo,
+  MoreLinkInfo,
   NowIndicatorHeaderInfo,
   NowIndicatorLineInfo,
   PluginInput,
@@ -95,9 +96,11 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
       EVENT_SELECTED_RING_CLASS,
     ),
     rowEventInnerClass: "min-w-0",
+    // FullCalendar fits the events to a one-line link, so the link must not wrap.
     moreLinkClass:
-      "mx-1 my-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
-    moreLinkInnerClass: "block",
+      "mx-1 my-0.5 truncate rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+    moreLinkInnerClass: "block truncate",
+    moreLinkContent: renderMoreLinkContent,
   },
   [CalendarView.Week]: {
     type: "timeGrid",
@@ -218,6 +221,22 @@ function getDayCellClass(info: DayCellInfo) {
     "border border-(--calendar-grid-border)",
     info.isToday && "bg-primary/10",
     info.isOther && "bg-muted/25",
+  );
+}
+
+// Narrow month cells show only the count. Screen readers always get the full
+// text, which FullCalendar also shortens in small cells.
+function renderMoreLinkContent(info: MoreLinkInfo) {
+  return (
+    <>
+      <span aria-hidden className="@xl/calendar:hidden">
+        {info.numericText}
+      </span>
+      <span aria-hidden className="hidden @xl/calendar:inline">
+        {info.text}
+      </span>
+      <span className="sr-only">{info.longText}</span>
+    </>
   );
 }
 

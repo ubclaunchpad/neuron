@@ -47,6 +47,8 @@ import {
   formatTimeRange,
   joinWithSeparators,
 } from "@/lib/schedule-fmt";
+import { formatDate } from "@/lib/date-format";
+import { Temporal } from "@/lib/temporal";
 import NiceModal from "@ebay/nice-modal-react";
 import {
   Calendar,
@@ -217,7 +219,7 @@ export function ClassSchedulesSection() {
                           {isClassPublished && (
                             <ItemDescription>
                               {endingSoon
-                                ? `End from ${changeFrom ?? "the selected date"} · Other edits to this schedule will be discarded`
+                                ? `End from ${changeFrom ? formatDate(Temporal.PlainDate.from(changeFrom)) : "the selected date"} · Other edits to this schedule will be discarded`
                                 : (saved?.window?.label ??
                                   "New independent schedule")}
                             </ItemDescription>

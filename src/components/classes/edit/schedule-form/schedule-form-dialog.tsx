@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 
@@ -51,6 +51,12 @@ export const ScheduleFormDialog = NiceModal.create(
       reValidateMode: "onChange",
     });
 
+    const ruleType = useWatch({
+      control,
+      name: "rule.type",
+      defaultValue: initial.rule.type,
+    });
+
     // Reset the form on open
     useEffect(() => {
       if (modal.visible) reset(initial);
@@ -94,9 +100,14 @@ export const ScheduleFormDialog = NiceModal.create(
                       ? "Changing times or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
                       : "This separate schedule starts on the class effective date. It has its own staffing, holidays and cancellations."
                     : "Set when this schedule repeats and who staffs it."}
-                {published &&
-                  initial.rule.type === "single" &&
-                  " These are the dates in the rule. The review shows which meetings fall within the schedule and skips holidays and previously cancelled dates."}
+                {published && !ending && ruleType === "single" && (
+                  <>
+                    {" "}
+                    Holidays and previously cancelled dates won’t create shifts.
+                    {initial.id &&
+                      " To keep existing meetings and coverage, add a separate schedule or choose an effective date after the last meeting you want to keep."}
+                  </>
+                )}
               </DialogDescription>
             </DialogHeader>
 
@@ -108,7 +119,7 @@ export const ScheduleFormDialog = NiceModal.create(
                 <>
                   <ScheduleRecurrenceFields
                     control={control}
-                    initial={initial}
+                    ruleType={ruleType}
                   />
                   <div className="grid grid-cols-2 gap-x-4">
                     <FormInputField
@@ -144,6 +155,8 @@ export const ScheduleFormDialog = NiceModal.create(
                       clearable
                       name="effectiveEnd"
                       label="Last day (optional)"
+                      clearLabel="Clear last day"
+                      fallbackDate={termDates?.end}
                       placeholder="Term end"
                     />
                   ) : (

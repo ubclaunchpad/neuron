@@ -14,7 +14,10 @@ import {
 } from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
 import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
-import { toFormValues } from "@/components/classes/list/content/term-form/schema";
+import {
+  termEditState,
+  toFormValues,
+} from "@/components/classes/list/content/term-form/schema";
 import { UpdateClass } from "@/models/api/class";
 import { UpdateTermInput } from "@/models/api/term";
 import { NEURON_TIMEZONE } from "@/lib/constants";
@@ -85,6 +88,50 @@ const data: SingleClass = {
   schedules: [base, history],
 };
 const initial = classToFormValues(data, null);
+it("uses the new revision after unpublish without changing editable fields", () => {
+  const published = { ...term, published: true };
+  const refreshed = { ...term, revision: 3 };
+  expect(termEditState(published, refreshed)).toEqual({
+    initial: toFormValues(published),
+    revision: refreshed.revision,
+  });
+});
+
+it("keeps the original revision and holidays after a competing calendar edit", () => {
+  const holiday = {
+    id: randomUUID(),
+    startsOn: "2099-10-01",
+    endsOn: "2099-10-01",
+  };
+  const original = { ...term, holidays: [holiday] };
+  const refreshed = {
+    ...original,
+    revision: 3,
+    holidays: [{ ...holiday, endsOn: "2099-10-02" }],
+  };
+  expect(termEditState(original, refreshed)).toEqual({
+    initial: toFormValues(original),
+    revision: original.revision,
+  });
+});
+
+it("formats dates in chronological order without changing the reviewed payload", () => {
+  const cancel = [
+    "2027-01-05 · 13:00–14:30 · Math",
+    "2026-12-30 · 10:00–11:00 · Music · 1 open coverage request",
+  ];
+  const impact = { cancel: [...cancel], create: [], skipped: [] };
+  const html = renderToStaticMarkup(
+    createElement(ShiftReviewSummary, { impact }),
+  );
+  expect(html).toContain(
+    "Wednesday, December 30, 2026 · 10–11AM · Music · 1 open coverage request",
+  );
+  expect(html).toContain("Tuesday, January 5, 2027 · 1–2:30PM · Math");
+  expect(html.indexOf("Wednesday")).toBeLessThan(html.indexOf("Tuesday"));
+  expect(impact.cancel).toEqual(cancel);
+});
+
 it("reviews only affected shifts and explains an empty change", () => {
   const summary = (
     cancel: string[],

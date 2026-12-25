@@ -1,4 +1,5 @@
 import { HolidaysSchema } from "../../holiday-schema";
+import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
@@ -103,14 +104,20 @@ export function scheduleEditSchemaFor(
   return ScheduleEditSchema.superRefine((value, ctx): void => {
     const start = value.effectiveStart ?? termDates?.start;
     const end = value.effectiveEnd ?? termDates?.end;
-    if (!start || !end || start <= end) return;
+    if (
+      !start ||
+      !end ||
+      start <= end ||
+      !z.iso.date().safeParse(start).success
+    )
+      return;
     // Published schedules only expose the last day in this dialog.
     const flagEnd = published || !!value.effectiveEnd;
     ctx.addIssue({
       code: "custom",
       path: [flagEnd ? "effectiveEnd" : "effectiveStart"],
       message: flagEnd
-        ? `Choose a last day on or after ${start}.`
+        ? `Choose a last day on or after ${formatDate(Temporal.PlainDate.from(start))}.`
         : "Start date can't be after the term ends.",
     });
   });

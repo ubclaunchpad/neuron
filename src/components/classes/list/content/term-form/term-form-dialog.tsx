@@ -12,7 +12,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import diff from "microdiff";
 import { getMutationKey } from "@trpc/react-query";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +27,7 @@ import {
   TermFormProvider,
   type TermSubmitOptions,
 } from "./term-form-provider";
-import { toFormValues, type TermEditSchemaOutput } from "./schema";
+import { termEditState, type TermEditSchemaOutput } from "./schema";
 import { ReviewShifts } from "../../../review-shifts";
 import { TermFormSkeleton } from "@/components/classes/list/content/term-form-skeleton";
 
@@ -68,11 +67,7 @@ export const TermFormDialog = NiceModal.create(
         : baseline;
     if (snapshot && !baseline) setSnapshot(undefined);
     else if (termData && !baseline) setSnapshot(termData);
-    const initial = toFormValues(baseline);
-    const revision =
-      termData && !diff(initial, toFormValues(termData)).length
-        ? termData.revision
-        : baseline?.revision;
+    const { initial, revision } = termEditState(baseline, termData);
 
     const { mutateAsync: createTerm } = clientApi.term.create.useMutation();
     const { mutateAsync: previewTerm } = clientApi.term.preview.useMutation();
@@ -116,9 +111,7 @@ export const TermFormDialog = NiceModal.create(
         published: publish ? (true as const) : undefined,
       };
       const impact =
-        added.length || edited.length || deletedIds.length
-          ? await previewTerm(input)
-          : undefined;
+        added.length || edited.length ? await previewTerm(input) : undefined;
       if (
         impact?.cancel.length &&
         !(await NiceModal.show(ReviewShifts, { impact, publish }))

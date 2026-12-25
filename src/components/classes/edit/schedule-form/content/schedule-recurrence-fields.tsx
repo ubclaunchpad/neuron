@@ -22,18 +22,11 @@ import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 
 export function ScheduleRecurrenceFields({
   control,
-  initial,
+  ruleType,
 }: {
   control: ScheduleFormControl;
-  initial: ScheduleEditSchemaInput;
+  ruleType: ScheduleEditSchemaInput["rule"]["type"];
 }) {
-  // Watch the minimal type, needed for conditional UI
-  const ruleType = useWatch({
-    control,
-    name: "rule.type",
-    defaultValue: initial.rule.type,
-  });
-
   // Deep union to get all type combinations for errors
   const { errors } = useFormState({ control });
   const fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>> =

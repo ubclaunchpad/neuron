@@ -26,16 +26,12 @@ export function PublishClassButton({
     </>
   );
   const refresh = useRefreshClassQueries();
-  const utils = clientApi.useUtils();
   const { mutate: publishClass, isPending } =
     clientApi.class.publish.useMutation({
-      onSuccess: () => {
-        utils.class.byId.setData({ classId }, (prev) =>
-          prev ? { ...prev, published: true } : prev,
-        );
+      onSuccess: async () => {
+        await refresh();
         onSuccess();
         toast.success("Class published.");
-        void refresh();
       },
     });
 

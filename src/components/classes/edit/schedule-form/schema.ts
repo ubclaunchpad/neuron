@@ -1,4 +1,5 @@
 import { HolidaysSchema } from "../../holiday-schema";
+import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
@@ -96,32 +97,29 @@ export type TermDates = { start: string; end: string };
 
 /** Adds the date-range check, which needs the term's dates for any custom
  * date left unset. Mirrors the server's check. */
-export function scheduleEditSchemaFor(termDates: TermDates | undefined) {
+export function scheduleEditSchemaFor(
+  termDates: TermDates | undefined,
+  published = false,
+) {
   return ScheduleEditSchema.superRefine((value, ctx): void => {
     const start = value.effectiveStart ?? termDates?.start;
     const end = value.effectiveEnd ?? termDates?.end;
-    if (!start || !end) return;
     if (
-      Temporal.PlainDate.compare(
-        Temporal.PlainDate.from(start),
-        Temporal.PlainDate.from(end),
-      ) > 0
-    ) {
-      // Flag the date the user set; an unset one shows the term's date.
-      ctx.addIssue(
-        value.effectiveEnd
-          ? {
-              code: "custom",
-              path: ["effectiveEnd"],
-              message: "End date can't be before the start date.",
-            }
-          : {
-              code: "custom",
-              path: ["effectiveStart"],
-              message: "Start date can't be after the term ends.",
-            },
-      );
-    }
+      !start ||
+      !end ||
+      start <= end ||
+      !z.iso.date().safeParse(start).success
+    )
+      return;
+    // Published schedules only expose the last day in this dialog.
+    const flagEnd = published || !!value.effectiveEnd;
+    ctx.addIssue({
+      code: "custom",
+      path: [flagEnd ? "effectiveEnd" : "effectiveStart"],
+      message: flagEnd
+        ? `Choose a last day on or after ${formatDate(Temporal.PlainDate.from(start))}.`
+        : "Start date can't be after the term ends.",
+    });
   });
 }
 

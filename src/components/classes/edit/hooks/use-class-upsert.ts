@@ -1,3 +1,5 @@
+import NiceModal from "@ebay/nice-modal-react";
+import { ReviewShifts } from "../../review-shifts";
 import type { CreateClassInput, UpdateClassInput } from "@/models/api/class";
 import type { SingleClass } from "@/models/class";
 import { useRefreshClassQueries } from "../../use-refresh-class-queries";
@@ -33,7 +35,8 @@ export function useClassUpsert({
     );
   }, [isSaved, router, termId]);
 
-  const { createClass, updateClass, publishClass } = useClassMutations();
+  const { previewClass, createClass, updateClass, publishClass } =
+    useClassMutations();
   const { uploadImage } = useImageUpload();
 
   const submitHandler = async (data: ClassFormValues): Promise<string> => {
@@ -49,6 +52,7 @@ export function useClassUpsert({
     if (editingClass) {
       await updateClass({
         id: editingClass.id,
+        revision: editingClass.revision,
         ...payload,
       } satisfies UpdateClassInput);
       return editingClass.id;
@@ -56,7 +60,7 @@ export function useClassUpsert({
 
     if (!termId) throw new Error("Choose a term before saving this class.");
 
-    const createdId = await createClass({
+    return createClass({
       termId,
       name: payload.name!,
       lowerLevel: payload.lowerLevel ?? null,
@@ -69,8 +73,6 @@ export function useClassUpsert({
       locationType: payload.locationType ?? undefined,
       schedules: payload.addedSchedules,
     } satisfies CreateClassInput);
-
-    return createdId;
   };
 
   const onSubmit = async (
@@ -83,9 +85,35 @@ export function useClassUpsert({
     inFlight.current = true;
     setPending(publish ? "publish" : "save");
     let draftSaved = false;
+    let reviewed: ClassFormValues["reviewed"];
     try {
+      if (
+        editingClass?.published &&
+        (data.addedSchedules?.length ||
+          data.endedSchedules?.length ||
+          data.updatedSchedules?.length)
+      ) {
+        reviewed = await previewClass({
+          ...data,
+          id: editingClass.id,
+          revision: editingClass.revision,
+        });
+        if (
+          (reviewed.effectiveFrom ||
+            reviewed.cancel.length ||
+            reviewed.create.length ||
+            reviewed.skipped.length) &&
+          !(await NiceModal.show(ReviewShifts, { impact: reviewed }))
+        ) {
+          inFlight.current = false;
+          setPending(null);
+          return;
+        }
+      }
       const classId =
-        editingClass && !dirty ? editingClass.id : await submitHandler(data);
+        editingClass && !dirty
+          ? editingClass.id
+          : await submitHandler(reviewed ? { ...data, reviewed } : data);
       if (publish) {
         draftSaved = dirty || !editingClass;
         await publishClass({ classId });

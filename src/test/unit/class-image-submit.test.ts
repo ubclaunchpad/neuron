@@ -4,9 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SingleClass } from "@/models/class";
 import type { ClassFormValues } from "@/components/classes/edit/schema";
 import { classToFormValues } from "@/components/classes/edit/utils";
+import { ClassEditView } from "@/components/classes/edit/class-edit-view";
 import { useClassUpsert } from "@/components/classes/edit/hooks/use-class-upsert";
 
 const mocks = vi.hoisted(() => ({
+  byId: vi.fn(),
+  previewClass: vi.fn(),
+  review: vi.fn(),
   uploadImage: vi.fn(),
   createClass: vi.fn(),
   updateClass: vi.fn(),
@@ -16,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
 }));
 
+vi.mock("@ebay/nice-modal-react", () => ({
+  default: { create: (component: unknown) => component, show: mocks.review },
+}));
 vi.mock("@/hooks/use-image-upload", () => ({
   useImageUpload: () => ({ uploadImage: mocks.uploadImage }),
 }));
@@ -24,6 +31,25 @@ vi.mock("@/components/classes/edit/hooks/use-class-mutations", () => ({
 }));
 vi.mock("@/components/classes/use-refresh-class-queries", () => ({
   useRefreshClassQueries: () => mocks.refresh,
+}));
+vi.mock("nuqs", () => ({
+  parseAsString: {},
+  useQueryState: (key: string) => [key === "class" ? "existing-class" : null],
+}));
+vi.mock("@/trpc/client", () => ({
+  clientApi: {
+    class: { byId: { useQuery: mocks.byId } },
+    term: { current: { useQuery: () => ({}) } },
+  },
+}));
+vi.mock("@/components/classes/edit/class-form-shell", () => ({
+  ClassEditShell: ({
+    editingClass,
+    isLoading,
+  }: {
+    editingClass?: SingleClass;
+    isLoading: boolean;
+  }) => (isLoading ? "Loading" : `Revision ${editingClass?.revision}`),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -75,6 +101,59 @@ beforeEach(() => {
   mocks.createClass.mockResolvedValue("created-class");
 });
 
+it("opens an editor only after a fresh revision arrives, even with cached draft data", () => {
+  mocks.byId
+    .mockReturnValueOnce({ data: editingClass, isFetchedAfterMount: false })
+    .mockReturnValueOnce({
+      data: editingClass,
+      isFetchedAfterMount: true,
+      isError: true,
+    })
+    .mockReturnValue({
+      data: { ...editingClass, published: true, revision: 1 },
+      isFetchedAfterMount: true,
+    });
+  const render = () => renderToString(createElement(ClassEditView));
+  expect(render()).toBe("Loading");
+  expect(mocks.byId).toHaveBeenCalledWith(
+    { classId: editingClass.id },
+    expect.objectContaining({ staleTime: 0 }),
+  );
+  expect(render()).toBe("Loading");
+  expect(render()).toBe("Revision 1");
+});
+
+it("uses the server impact to skip empty reviews and leaves a holiday independent of the selected cutoff", async () => {
+  const submit = () =>
+    setup({ ...editingClass, published: true }).onSubmit(
+      {
+        ...values(null),
+        changeFrom: "2099-10-01",
+        updatedSchedules: [{ id: "schedule", holidays: [] }],
+      },
+      false,
+      true,
+    );
+  mocks.previewClass.mockResolvedValueOnce({
+    cancel: [],
+    create: [],
+    skipped: [],
+  });
+  await submit();
+  expect(mocks.review).not.toHaveBeenCalled();
+  expect(mocks.updateClass).toHaveBeenCalledOnce();
+  const impact = {
+    cancel: ["2099-09-15 · 10:00–11:00 · Math"],
+    create: [],
+    skipped: [],
+  };
+  mocks.previewClass.mockResolvedValueOnce(impact);
+  await submit();
+  expect(mocks.review).toHaveBeenCalledWith(expect.anything(), {
+    impact,
+  });
+});
+
 describe.each([false, true])("class images with publish=%s", (publish) => {
   it("preserves an existing storage key when the form contains its display URL", async () => {
     const data = values(formImage);
@@ -84,6 +163,7 @@ describe.each([false, true])("class images with publish=%s", (publish) => {
     expect(mocks.updateClass).toHaveBeenCalledWith({
       ...data,
       id: editingClass.id,
+      revision: editingClass.revision,
       image: editingClass.image,
     });
     expect(data.image).toBe(formImage);
@@ -141,6 +221,7 @@ describe.each([false, true])("class images with publish=%s", (publish) => {
     expect(mocks.uploadImage).not.toHaveBeenCalled();
     expect(mocks.updateClass).toHaveBeenCalledWith({
       id: editingClass.id,
+      revision: editingClass.revision,
       name: "Changed",
     });
   });
@@ -206,4 +287,41 @@ it("publishes a clean draft without an update or upload", async () => {
   expect(mocks.uploadImage).not.toHaveBeenCalled();
   expect(mocks.updateClass).not.toHaveBeenCalled();
   expect(mocks.publishClass).toHaveBeenCalledWith({ classId: editingClass.id });
+});
+
+it("keeps an edit through a preview error, backing out, and a stale save before retrying", async () => {
+  const { onSubmit } = setup({ ...editingClass, published: true });
+  const data = {
+    ...values("blob:edited"),
+    changeFrom: "2099-10-01",
+    endedSchedules: ["schedule"],
+  };
+  const impact = {
+    cancel: ["2099-10-01 · 10:00 · Math"],
+    create: [],
+    skipped: [],
+  };
+  mocks.previewClass
+    .mockRejectedValueOnce(new Error("Coverage exists"))
+    .mockResolvedValue(impact);
+  mocks.review.mockResolvedValueOnce(false).mockResolvedValue(true);
+  mocks.updateClass.mockRejectedValueOnce(new Error("Review again"));
+  const save = () => onSubmit(data, false, true);
+  await save();
+  await save();
+  expect(mocks.updateClass).not.toHaveBeenCalled();
+  expect(mocks.uploadImage).not.toHaveBeenCalled();
+  await save();
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(data.image).toBe("blob:edited");
+  await save();
+  expect(mocks.previewClass).toHaveBeenCalledTimes(4);
+  expect(mocks.updateClass).toHaveBeenLastCalledWith({
+    ...data,
+    id: editingClass.id,
+    revision: 0,
+    image: "new-cover.webp",
+    reviewed: impact,
+  });
+  expect(mocks.refresh).toHaveBeenCalledOnce();
 });

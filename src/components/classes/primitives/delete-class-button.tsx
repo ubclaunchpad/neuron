@@ -48,7 +48,7 @@ export function DeleteClassButton({
     <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
       <ConfirmDialog
         title={`Delete “${classLabel}”?`}
-        description="This will permanently delete this class, including its schedules, shifts, assignments, and coverage requests. This action cannot be undone."
+        description="This will permanently delete this class, including its draft schedules and assignments. This action cannot be undone."
         confirmLabel="Delete class"
         cancelLabel="Keep class"
         confirmVariant="destructive"

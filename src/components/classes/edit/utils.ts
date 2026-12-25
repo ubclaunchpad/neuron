@@ -15,6 +15,8 @@ export function classToFormValues(
 ): ClassEditSchemaInput {
   return {
     name: c?.name ?? "",
+    changeFrom: null,
+    endedSchedules: [],
     description: c?.description ?? "",
     locationType: c?.locationType ?? LocationType.MeetingLink,
     location: c?.location ?? "",
@@ -40,7 +42,11 @@ export function classToFormValues(
           label: `${i.name} ${i.lastName}`,
           email: i.email,
         })),
-        rule: scheduleRuleToFormValues(s.rule),
+        rule: scheduleRuleToFormValues(
+          s.rule.type === "single" && s.window?.dates?.length
+            ? { ...s.rule, extraDates: s.window.dates }
+            : s.rule,
+        ),
         effectiveStart: s.effectiveStart,
         effectiveEnd: s.effectiveEnd,
         holidays: s.holidays,

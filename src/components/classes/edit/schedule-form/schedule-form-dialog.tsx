@@ -26,6 +26,7 @@ import {
   type ScheduleEditSchemaOutput,
   type TermDates,
 } from "./schema";
+import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
 
 export const ScheduleFormDialog = NiceModal.create(
@@ -33,11 +34,13 @@ export const ScheduleFormDialog = NiceModal.create(
     initial,
     isEditing,
     published = false,
+    ending = false,
     termDates,
   }: {
     initial: ScheduleEditSchemaInput;
     isEditing?: boolean;
     published?: boolean;
+    ending?: boolean;
     termDates?: TermDates;
   }) => {
     const modal = useModal();
@@ -84,7 +87,16 @@ export const ScheduleFormDialog = NiceModal.create(
                 {isEditing ? "Edit schedule" : "New schedule"}
               </DialogTitle>
               <DialogDescription>
-                Set when this schedule repeats and who staffs it.
+                {ending
+                  ? "This schedule already has a stop date. Edit the upcoming schedule to change its times."
+                  : published
+                    ? initial.id
+                      ? "Changing times or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
+                      : "This separate schedule starts on the class effective date. It has its own staffing, holidays and cancellations."
+                    : "Set when this schedule repeats and who staffs it."}
+                {published &&
+                  initial.rule.type === "single" &&
+                  " Dates outside this schedule, holidays and cancelled dates won’t create shifts. Review the resulting dates before saving."}
               </DialogDescription>
             </DialogHeader>
 
@@ -92,39 +104,60 @@ export const ScheduleFormDialog = NiceModal.create(
                 then who staffs it. Wrapper fieldsets that only carried an
                 aria-label are gone; each control keeps its own label. */}
             <FieldGroup>
-              <ScheduleRecurrenceFields control={control} initial={initial} />
-              <div className="grid grid-cols-2 gap-x-4">
-                <FormInputField
-                  control={control}
-                  name="localStartTime"
-                  type="time"
-                  label="Start time"
-                  required
-                />
-                <FormInputField
-                  control={control}
-                  name="localEndTime"
-                  type="time"
-                  label="End time"
-                  required
-                />
-              </div>
-              <FieldSeparator />
+              {!ending && (
+                <>
+                  <ScheduleRecurrenceFields
+                    control={control}
+                    initial={initial}
+                  />
+                  <div className="grid grid-cols-2 gap-x-4">
+                    <FormInputField
+                      control={control}
+                      name="localStartTime"
+                      type="time"
+                      label="Start time"
+                      required
+                    />
+                    <FormInputField
+                      control={control}
+                      name="localEndTime"
+                      type="time"
+                      label="End time"
+                      required
+                    />
+                  </div>
+                  <FieldSeparator />
+                </>
+              )}
               <ScheduleUsersSection control={control} />
               <FieldSeparator />
               <ScheduleHolidaysSection
                 control={control}
                 published={published}
-              />{" "}
-              <FieldSeparator />
-              <ScheduleAdvancedDatesSection
-                control={control}
-                termDates={termDates}
-                defaultOpen={
-                  Boolean(initial.effectiveStart) ||
-                  Boolean(initial.effectiveEnd)
-                }
               />
+              {!ending && (
+                <>
+                  <FieldSeparator />
+                  {published ? (
+                    <FormDateInputField
+                      control={control}
+                      clearable
+                      name="effectiveEnd"
+                      label="Last day (optional)"
+                      placeholder="Term end"
+                    />
+                  ) : (
+                    <ScheduleAdvancedDatesSection
+                      control={control}
+                      termDates={termDates}
+                      defaultOpen={
+                        Boolean(initial.effectiveStart) ||
+                        Boolean(initial.effectiveEnd)
+                      }
+                    />
+                  )}
+                </>
+              )}
             </FieldGroup>
 
             <DialogFooter>

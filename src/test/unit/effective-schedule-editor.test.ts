@@ -1,0 +1,227 @@
+import { randomUUID } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { ShiftItem } from "@/components/schedule/shift-item";
+import { ClassFormProvider } from "@/components/classes/edit/class-form-provider";
+import { ClassSchedulesSection } from "@/components/classes/edit/content/class-schedules-sections";
+import { ClassEditSchema } from "@/components/classes/edit/schema";
+import { classToFormValues } from "@/components/classes/edit/utils";
+import { scheduleChanges } from "@/components/classes/edit/schedule-changes";
+import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
+import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
+import { toFormValues } from "@/components/classes/list/content/term-form/schema";
+import { UpdateClass } from "@/models/api/class";
+import { UpdateTermInput } from "@/models/api/term";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import type { SingleClass } from "@/models/class";
+
+vi.mock("@/providers/client-auth-provider", () => ({
+  useAuth: () => ({ user: { role: "admin" } }),
+}));
+vi.mock("@/components/schedule/schedule-page-context", async () => ({
+  SchedulePageContext: (await import("react")).createContext(null),
+}));
+vi.mock("@/trpc/client", () => ({
+  clientApi: { term: { byId: { useQuery: () => ({}) } } },
+}));
+
+const term = {
+  id: randomUUID(),
+  revision: 2,
+  name: "Fall",
+  startDate: "2099-09-01",
+  endDate: "2099-12-31",
+  published: false,
+  hasPublishedClasses: true,
+  holidays: [],
+};
+const base = {
+  id: randomUUID(),
+  localStartTime: "10:00:00",
+  localEndTime: "11:00:00",
+  tzid: NEURON_TIMEZONE,
+  rule: {
+    type: "weekly" as const,
+    weekday: "MO" as const,
+    interval: 1,
+    localStartTime: "10:00:00",
+  },
+  volunteers: [],
+  instructors: [],
+  holidays: [],
+  preferredVolunteerCount: 2,
+  window: { label: "Current · 2099-09-01 – 2099-12-31", ended: false },
+  effectiveStart: undefined,
+  effectiveEnd: undefined,
+  endedFrom: undefined,
+};
+const history = {
+  ...base,
+  id: randomUUID(),
+  window: { label: "Ended · 2099-09-01 – 2099-09-30", ended: true },
+  endedFrom: "2099-10-01",
+};
+const data: SingleClass = {
+  id: randomUUID(),
+  termId: term.id,
+  name: "Math",
+  category: "Literacy",
+  published: true,
+  location: undefined,
+  locationType: undefined,
+  image: undefined,
+  description: undefined,
+  lowerLevel: null,
+  upperLevel: null,
+  subcategory: undefined,
+  revision: 1,
+  createdAt: Temporal.Now.instant(),
+  updatedAt: Temporal.Now.instant(),
+  schedules: [base, history],
+};
+const initial = classToFormValues(data, null);
+it("renders the class editor's effective date, one pair of live actions and read-only history", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      ClassFormProvider,
+      {
+        initial,
+        editingClass: data,
+        onSubmit: vi.fn(),
+      },
+      createElement(ClassSchedulesSection),
+    ),
+  );
+  expect(html).toContain("Effective date for schedule changes");
+  expect(html.match(/Edit or replace/g)).toHaveLength(1);
+  expect(html.match(/End schedule/g)).toHaveLength(1);
+  expect(html).toContain(history.window.label);
+  expect(html).not.toContain("Remove schedule");
+});
+it("renders term protections even when the term itself is hidden", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      TermFormProvider,
+      {
+        initial: toFormValues(term),
+        editing: true,
+        termId: term.id,
+        submitting: false,
+        onSubmit: vi.fn(),
+      },
+      createElement(TermForm, { termData: term }),
+    ),
+  );
+  expect(html).toContain("Published classes");
+  expect(html).toContain("cancels affected future shifts");
+  expect(html).not.toContain("Delete term");
+  expect(html).toContain("disabled");
+});
+it("submits parsed changes by ID after reordering and never deletes published rows", () => {
+  const [first, second] = initial.schedules;
+  const values = ClassEditSchema.parse({
+    ...initial,
+    endedSchedules: [first!.id],
+    changeFrom: "2099-10-01",
+    schedules: [
+      { ...second, localStartTime: "09:45" },
+      { ...first, preferredVolunteerCount: 3 },
+      {
+        ...first,
+        id: undefined,
+        rule: { type: "weekly", interval: "1", weekday: "TU" },
+      },
+    ],
+  });
+  const input = UpdateClass.parse({
+    id: data.id,
+    revision: data.revision,
+    ...scheduleChanges(initial, values),
+  });
+  expect(input.updatedSchedules).toHaveLength(1);
+  expect(input.updatedSchedules[0]?.id).toBe(second!.id);
+  expect(input.updatedSchedules[0]?.rule).toBeUndefined();
+  expect(input.endedSchedules).toEqual([first!.id]);
+  expect(input.addedSchedules[0]?.rule).toMatchObject({ weekday: "TU" });
+  expect(input.deletedSchedules).toEqual([]);
+});
+it("does not convert an unchanged editor round trip into schedule edits", () => {
+  expect(
+    scheduleChanges(initial, ClassEditSchema.parse(initial)).updatedSchedules,
+  ).toEqual([]);
+});
+it("compares equivalent times, dates and holidays by meaning and edits only the surviving explicit dates", () => {
+  const dates = ["2099-10-01", "2099-10-08", "2099-10-15"];
+  const active = dates.slice(1);
+  const values = classToFormValues(
+    {
+      ...data,
+      schedules: [
+        {
+          ...base,
+          rule: {
+            type: "single",
+            localStartTime: base.localStartTime,
+            extraDates: dates,
+          },
+          window: { ...base.window, dates: active },
+          holidays: [
+            { from: "2099-09-01", to: "2099-09-01" },
+            { from: "2099-09-15", to: "2099-09-16" },
+          ],
+        },
+      ],
+    },
+    null,
+  );
+  expect(values.schedules[0]?.rule).toMatchObject({ extraDates: active });
+  const parsed = ClassEditSchema.parse(values);
+  const slot = parsed.schedules[0]!;
+  slot.localStartTime = "10:00";
+  slot.localEndTime = "11:00";
+  slot.holidays.reverse();
+  if (slot.rule.type === "single") slot.rule.extraDates.reverse();
+  expect(scheduleChanges(values, parsed).updatedSchedules).toEqual([]);
+});
+it("rejects injected IDs on new schedules and value-only holiday ranges", () => {
+  const day = "2099-10-01";
+  expect(
+    UpdateTermInput.safeParse({
+      id: term.id,
+      name: "Fall",
+      addedHolidays: [{ id: randomUUID(), startsOn: day, endsOn: day }],
+    }).success,
+  ).toBe(false);
+  expect(
+    UpdateClass.safeParse({
+      id: data.id,
+      updatedSchedules: [
+        { id: base.id, holidays: [{ id: randomUUID(), from: day, to: day }] },
+      ],
+    }).success,
+  ).toBe(false);
+});
+
+it("renders only the live replacement when a cached row is cancelled", () => {
+  const startAt = Temporal.Instant.from("2099-10-01T17:00Z");
+  for (const canceled of [true, false]) {
+    const html = renderToStaticMarkup(
+      createElement(ShiftItem, {
+        shift: {
+          id: randomUUID(),
+          className: "Math",
+          classDescription: undefined,
+          date: "2099-10-01",
+          startAt,
+          endAt: startAt.add({ hours: 1 }),
+          termPublished: true,
+          canceled,
+          status: canceled ? "cancelled" : "scheduled",
+        },
+      }),
+    );
+    if (canceled) expect(html).toBe("");
+    else expect(html).toContain("Open Math");
+  }
+});

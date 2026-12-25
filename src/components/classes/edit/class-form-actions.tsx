@@ -19,8 +19,7 @@ export function ClassFormActions({
 }) {
   const {
     form: { control },
-    isClassPublished,
-    editingClassId,
+    editingClass,
   } = useClassForm();
   const router = useRouter();
   const { isDirty, defaultValues, isSubmitting } = useFormState({ control });
@@ -29,18 +28,17 @@ export function ClassFormActions({
     name: "schedules",
     compute: (schedules) => schedules.length > 0,
   });
-  const publishLabel =
-    editingClassId && !isDirty ? "Publish" : "Save & publish";
+  const publishLabel = editingClass && !isDirty ? "Publish" : "Save & publish";
   const deleting =
     useIsMutating({ mutationKey: getMutationKey(clientApi.class.delete) }) > 0;
   const busy = deleting || isSaved || isSubmitting || pending !== null;
   return (
     <div className="self-justify-end ml-auto flex flex-wrap items-center justify-end gap-2">
-      {editingClassId && (
+      {editingClass && !editingClass.published && (
         <SimpleTooltip content="Delete class">
           <DeleteClassButton
             size="icon-sm"
-            classId={editingClassId}
+            classId={editingClass.id}
             classLabel={defaultValues?.name ?? "this class"}
             disabled={busy}
             onSuccess={() => router.push("/classes")}
@@ -51,13 +49,13 @@ export function ClassFormActions({
       <Button
         type="submit"
         size="sm"
-        variant={isClassPublished ? "default" : "outline"}
+        variant={editingClass?.published ? "default" : "outline"}
         pending={pending === "save"}
         disabled={busy || !isDirty}
       >
-        {isClassPublished ? "Save" : "Save draft"}
+        {editingClass?.published ? "Save" : "Save draft"}
       </Button>
-      {!isClassPublished && (
+      {!editingClass?.published && (
         <WithPermission permissions={{ permission: { classes: ["create"] } }}>
           {hasSchedules ? (
             <Button

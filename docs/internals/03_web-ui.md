@@ -129,6 +129,3 @@ without hook memoization. Read its source hook inside the helper or drop the
 
 Lint misses some bailouts, including `try`/`finally` and `throw` inside `try`,
 and Neuron has no compiler coverage test.
-[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
-uses `"use no memo"` with an explained `incompatible-library` suppression
-because TanStack Virtual's mutable methods must be read on each render.

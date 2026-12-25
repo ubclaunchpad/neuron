@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import type {
   Control,
   ControllerProps,
@@ -40,7 +39,6 @@ export interface FormTextareaFieldProps<
   hideErrors?: boolean;
   placeholder?: string;
   rows?: number;
-  resizable?: boolean;
   className?: string;
 }
 
@@ -55,7 +53,6 @@ function FormTextareaField<
   description,
   required,
   hideErrors,
-  resizable = false,
   rows = 3,
   className,
   ...textareaProps
@@ -74,7 +71,6 @@ function FormTextareaField<
             value={value}
             onChange={onChange}
             rows={rows}
-            className={cn(resizable && "resize-none")}
             {...textareaProps}
             {...field}
           />

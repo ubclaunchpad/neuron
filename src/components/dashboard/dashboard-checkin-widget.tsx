@@ -2,18 +2,16 @@
 
 import { formatDateTime, formatTimeRange } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
 import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
-import { ListErrorState } from "@/components/ui/list-state";
 import Link from "next/link";
 import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { Check, CheckCircle2Icon, Clock, LoaderCircle } from "lucide-react";
+import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
@@ -158,7 +156,11 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   );
 }
 
-function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
+export function DashboardCheckInWidget({
+  shift,
+}: {
+  shift: ListShiftWithPersonalStatus;
+}) {
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
 
@@ -186,7 +188,11 @@ function CountdownCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   );
 }
 
-export function DashboardCheckInWidget() {
+/**
+ * The shift the dashboard should offer a check-in countdown or action for, or
+ * undefined while none is coming up (or the shifts query has no data yet).
+ */
+export function useDashboardCheckInShift() {
   const now = useCurrentTime();
   const { rangeStart, rangeEnd } = useMemo(() => {
     const tz = Temporal.Now.timeZoneId();
@@ -201,37 +207,18 @@ export function DashboardCheckInWidget() {
     };
   }, [now]);
 
-  const { shifts, query } = useShiftRange({
+  const { shifts } = useShiftRange({
     start: rangeStart,
     end: rangeEnd,
     enabled: true,
   });
 
   // Find the earliest upcoming shift within 12 hours or currently active
-  const relevantShift = useMemo(() => {
-    return (shifts as ListShiftWithPersonalStatus[]).find((s) =>
-      isDashboardCheckInShift(s, now),
-    );
-  }, [shifts, now]);
-
-  if (query.isLoading) {
-    return <Skeleton className="h-full min-h-40 w-full rounded-xl" />;
-  }
-
-  if (query.isError) {
-    return <ListErrorState onRetry={() => void query.refetch()} />;
-  }
-
-  if (!relevantShift) {
-    return (
-      <div className="h-full min-h-40 border bg-card rounded-xl flex flex-col items-center justify-center gap-2 p-6 text-center">
-        <Clock className="size-7 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">
-          No upcoming shifts today
-        </p>
-      </div>
-    );
-  }
-
-  return <CountdownCard shift={relevantShift} />;
+  return useMemo(
+    () =>
+      (shifts as ListShiftWithPersonalStatus[]).find((s) =>
+        isDashboardCheckInShift(s, now),
+      ),
+    [shifts, now],
+  );
 }

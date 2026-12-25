@@ -1,6 +1,7 @@
 import type { Term } from "@/models/term";
 import { Temporal } from "@/lib/temporal";
 import z from "zod";
+import diff from "microdiff";
 
 import { HolidaysSchema } from "../../../holiday-schema";
 export type TermHolidaySchemaType = NonNullable<
@@ -30,6 +31,17 @@ export const TermEditSchema = z
   });
 export type TermEditSchemaInput = z.input<typeof TermEditSchema>;
 export type TermEditSchemaOutput = z.output<typeof TermEditSchema>;
+
+// Unpublishing changes the revision while the editor stays open. Only adopt
+// a fresh revision if every editable value still matches the original form.
+export function termEditState(baseline?: Term, latest?: Term) {
+  const initial = toFormValues(baseline);
+  const revision =
+    latest && !diff(initial, toFormValues(latest)).length
+      ? latest.revision
+      : baseline?.revision;
+  return { initial, revision };
+}
 
 export function toFormValues(term?: Term): TermEditSchemaInput {
   return {

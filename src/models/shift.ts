@@ -93,7 +93,9 @@ export type ShiftCoverageSummary = {
 export const coverageStatusPriority: Record<CoverageStatusType, number> = {
   [CoverageStatus.open]: 0,
   [CoverageStatus.resolved]: 1,
-  [CoverageStatus.withdrawn]: 2,
+  // An earlier withdrawal can coexist with the request cancelled by the shift.
+  [CoverageStatus.cancelled]: 2,
+  [CoverageStatus.withdrawn]: 3,
 };
 
 function getPersonalCoverage(

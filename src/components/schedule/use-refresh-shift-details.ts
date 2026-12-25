@@ -6,6 +6,7 @@ export function useRefreshShiftDetails() {
   return () =>
     Promise.all([
       api.shift.invalidate(),
+      api.class.invalidate(),
       api.coverage.invalidate(),
       queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
     ]);

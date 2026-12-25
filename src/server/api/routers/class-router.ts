@@ -5,7 +5,6 @@ import {
   UpdateClass,
 } from "@/models/api/class";
 import {
-  getListClass,
   getSingleClass,
   type ClassResponse,
   type ListClass,
@@ -23,11 +22,7 @@ export const classRouter = createTRPCRouter({
   list: authorizedProcedure({ permission: { classes: ["view"] } })
     .input(ClassRequest)
     .query(async ({ input, ctx }): Promise<ClassResponse<ListClass>> => {
-      const classes = await ctx.classService.getClassesForRequest(input);
-      return {
-        classes: classes.classes.map(getListClass),
-        term: classes.term,
-      };
+      return ctx.classService.getClassesForRequest(input);
     }),
   byId: authorizedProcedure({ permission: { classes: ["view"] } })
     .input(ClassIdInput)
@@ -40,6 +35,11 @@ export const classRouter = createTRPCRouter({
     .mutation(async ({ input, ctx }): Promise<string> => {
       const id = await ctx.classService.createClass(input);
       return id;
+    }),
+  preview: authorizedProcedure({ permission: { classes: ["update"] } })
+    .input(UpdateClass)
+    .mutation(({ ctx, input }) => {
+      return ctx.classService.previewClass(input);
     }),
   update: authorizedProcedure({ permission: { classes: ["update"] } })
     .input(UpdateClass)

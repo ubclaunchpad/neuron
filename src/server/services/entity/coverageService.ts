@@ -312,23 +312,22 @@ export class CoverageService implements ICoverageService {
         coverageRequest.requestingVolunteerUserId,
       ),
     );
-    const unavailable = or(eq(shift.canceled, true), requesterCheckedIn)!;
 
     // Build WHERE conditions
-    const whereConditions: SQL<unknown>[] = [];
+    const whereConditions: SQL<unknown>[] = [eq(shift.canceled, false)];
 
     // Optional status filter
     if (status) {
       whereConditions.push(eq(coverageRequest.status, status));
       if (status === CoverageStatus.open)
-        whereConditions.push(not(unavailable));
+        whereConditions.push(not(requesterCheckedIn));
     }
 
     // Optional volunteer involvement scope (always bound to currentUser.id)
     if (involvement === CoverageInvolvement.available) {
       whereConditions.push(
         eq(coverageRequest.status, CoverageStatus.open),
-        not(unavailable),
+        not(requesterCheckedIn),
         ne(coverageRequest.requestingVolunteerUserId, viewerUserId),
         ...this.volunteerNotOnShiftConditions(viewerUserId, "cr_avail_cover"),
       );
@@ -358,7 +357,10 @@ export class CoverageService implements ICoverageService {
         input.includeUnavailableBeforeStart
           ? or(
               before,
-              and(eq(coverageRequest.status, CoverageStatus.open), unavailable),
+              and(
+                eq(coverageRequest.status, CoverageStatus.open),
+                requesterCheckedIn,
+              ),
             )!
           : before,
       );
@@ -524,7 +526,7 @@ export class CoverageService implements ICoverageService {
           // Show open requests only if volunteer is NOT already assigned to the shift
           and(
             eq(coverageRequest.status, CoverageStatus.open),
-            not(unavailable),
+            not(requesterCheckedIn),
             ...this.volunteerNotOnShiftConditions(viewerUserId, "cr2"),
           ),
           // Always show their own requests (as requester)

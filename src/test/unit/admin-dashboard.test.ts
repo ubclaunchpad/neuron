@@ -10,6 +10,7 @@ import {
 import { shiftTiming } from "@/models/check-in";
 import { summarizeRosterAttendance } from "@/components/schedule/detail-status";
 import { Role, UserStatus } from "@/models/interfaces";
+import { getSingleShiftWithPersonalContext } from "@/models/shift";
 import type {
   ListShiftWithRosterStatus,
   Shift,
@@ -93,8 +94,31 @@ const makeShiftModel = (
   coverageRequests: [],
 });
 
+it("shows the cancelled request ahead of an earlier withdrawal", () => {
+  const volunteer = makeVolunteer("v", "Ari");
+  const shift = makeShiftModel(
+    "s",
+    base,
+    base.add({ hours: 1 }),
+    [volunteer],
+    true,
+  );
+  const request = {
+    shiftId: shift.id,
+    requestingVolunteer: volunteer,
+    requestedAt: base,
+  };
+  shift.coverageRequests = [
+    { ...request, id: "first", status: "withdrawn" },
+    { ...request, id: "second", status: "cancelled" },
+  ];
+  expect(
+    getSingleShiftWithPersonalContext(shift, volunteer.id).coverageRequest?.id,
+  ).toBe("second");
+});
+
 describe("admin dashboard helpers", () => {
-  it("sorts today's shifts as in-progress, upcoming, complete, then cancelled, breaking ties by start time", () => {
+  it("hides cancelled shifts and sorts today’s remaining shifts by state and start time", () => {
     const now = base.add({ minutes: 30 });
     const shifts = [
       makeListShift(
@@ -126,7 +150,6 @@ describe("admin dashboard helpers", () => {
       "upcoming-sooner",
       "upcoming-later",
       "complete",
-      "cancelled",
     ]);
   });
 

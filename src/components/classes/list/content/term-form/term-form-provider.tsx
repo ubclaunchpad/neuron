@@ -76,7 +76,7 @@ export function TermFormProvider({
   editing: boolean;
   termId?: string;
   published?: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 } & Omit<ComponentProps<"form">, "onSubmit">) {
   const form = useForm({
     resolver: zodResolver(TermEditSchema),

@@ -8,6 +8,7 @@ import {
 import type { Term } from "./term";
 
 export type Class = {
+  revision: number;
   id: string;
   termId: string;
   name: string;
@@ -30,6 +31,7 @@ export function buildClass(
   schedules: Schedule[] = [],
 ): Class {
   return {
+    revision: classDB.revision,
     id: classDB.id,
     termId: classDB.termId,
     name: classDB.name,
@@ -50,6 +52,7 @@ export function buildClass(
 
 export function getSingleClass(c: Class) {
   return {
+    revision: c.revision,
     id: c.id,
     termId: c.termId,
     name: c.name,
@@ -84,6 +87,7 @@ export function getEmbeddedClass(c: Class | CourseDB) {
 
 export function getListClass(c: Class) {
   return {
+    published: c.published,
     id: c.id,
     name: c.name,
     image: c.image,
@@ -91,7 +95,9 @@ export function getListClass(c: Class) {
     subcategory: c.subcategory,
     lowerLevel: c.lowerLevel,
     upperLevel: c.upperLevel,
-    schedules: c.schedules.map(getEmbeddedSchedule),
+    schedules: c.schedules
+      .filter((s) => !s.window?.ended)
+      .map(getEmbeddedSchedule),
   } as const;
 }
 

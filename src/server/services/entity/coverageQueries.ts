@@ -14,6 +14,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
+import { hasRemainingSchedule } from "./classQueries";
 import { SLOTS_PER_DAY } from "@/constants";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
@@ -250,7 +251,7 @@ export async function getEligibleCoverageVolunteerIds(
   const schedules = await db
     .select({ id: schedule.id })
     .from(schedule)
-    .where(eq(schedule.courseId, classId));
+    .where(and(eq(schedule.courseId, classId), hasRemainingSchedule(db)));
 
   const scheduleIds = schedules.map((s) => s.id);
   if (scheduleIds.length === 0) return [];

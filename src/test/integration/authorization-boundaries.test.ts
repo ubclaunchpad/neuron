@@ -116,6 +116,17 @@ describe("Authorization boundaries, active status enforcement, and session revoc
     return appRouter.createCaller(scope.container.cradle);
   }
 
+  it("requires edit permissions to preview class and term changes", async () => {
+    scope.mockSession.setAsVolunteer();
+    const caller = createCaller();
+    await expect(
+      caller.class.preview({ id: randomUUID() }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      caller.term.preview({ id: randomUUID(), name: "Fall", published: true }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("denies cancellation note edits without shift cancellation permission", async () => {
     scope.mockSession.setAsVolunteer({ id: randomUUID() });
     await expect(

@@ -149,12 +149,14 @@ describe("ClassService", () => {
 
   async function createTermAndClass(opts?: {
     publishTerm?: boolean;
+    year?: string;
     image?: string;
   }) {
+    const year = opts?.year ?? "2026";
     const termId = await termService.createTerm({
       name: `Test Term ${randomUUID()}`,
-      startDate: "2026-06-01",
-      endDate: "2026-08-31",
+      startDate: `${year}-06-01`,
+      endDate: `${year}-08-31`,
       holidays: [],
     });
     createdTermIds.push(termId);
@@ -179,7 +181,7 @@ describe("ClassService", () => {
           instructorUserIds: [instructorId],
           rule: {
             type: "single",
-            extraDates: ["2026-07-15"],
+            extraDates: [`${year}-07-15`],
           },
         },
       ],
@@ -218,8 +220,8 @@ describe("ClassService", () => {
     const { schedules } = await classService.getClass(classId);
     const morning = schedules.find((s) => s.holidays?.length)!;
     expect(morning.holidays).toEqual([first]);
-    const update = (holidays: (typeof first)[]) =>
-      classService.updateClass({
+    const update = async (holidays: (typeof first)[]) => {
+      const input = {
         id: classId,
         addedSchedules: [],
         deletedSchedules: [],
@@ -233,7 +235,12 @@ describe("ClassService", () => {
             removedInstructorUserIds: [],
           },
         ],
+      };
+      await classService.updateClass({
+        ...input,
+        reviewed: await classService.previewClass(input),
       });
+    };
     await update([{ from: "2099-01-12", to: "2099-01-12" }]);
     await update([]);
     const rows = await scope.db
@@ -877,7 +884,10 @@ describe("ClassService", () => {
     });
 
     it("records only newly inserted schedule assignments", async () => {
-      const { classId } = await createTermAndClass({ publishTerm: true });
+      const { classId } = await createTermAndClass({
+        publishTerm: true,
+        year: "2099",
+      });
       const classData = await classService.getClass(classId);
       const scheduleId = classData.schedules[0]!.id;
       const addedVolunteerId = randomUUID();
@@ -1161,7 +1171,7 @@ describe("ClassService", () => {
           updatedSchedules: [],
           deletedSchedules: [],
         }),
-      ).rejects.toThrow("Schedules recurrances can not be changed");
+      ).rejects.toThrow("Choose an effective date");
 
       const updatedClass = await classService.getClass(classId);
       expect(updatedClass.image).toBe(oldImageKey);

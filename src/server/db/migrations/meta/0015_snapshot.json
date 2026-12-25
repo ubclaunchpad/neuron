@@ -1,5 +1,5 @@
 {
-  "id": "1519dae7-5cee-47b2-8142-20f59c49f4fc",
+  "id": "39c8e098-d83a-45af-a700-4a8ee10ff9df",
   "prevId": "aa43f837-7f16-4fd6-be3a-7b11ccf2a5d9",
   "version": "7",
   "dialect": "postgresql",
@@ -596,6 +596,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "published": {
           "name": "published",
           "type": "boolean",
@@ -755,6 +762,13 @@
           "type": "date",
           "primaryKey": false,
           "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "published": {
           "name": "published",
@@ -1028,6 +1042,25 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
+        },
+        "ended_from": {
+          "name": "ended_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recurrence_anchor": {
+          "name": "recurrence_anchor",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "excluded_dates": {
+          "name": "excluded_dates",
+          "type": "date[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         },
         "rrule": {
           "name": "rrule",
@@ -1862,6 +1895,19 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "availability": {
+          "name": "availability",
+          "type": "bit(336)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'"
+        },
+        "preferred_time_commitment_hours": {
+          "name": "preferred_time_commitment_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1911,95 +1957,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.volunteer_availability": {
-      "name": "volunteer_availability",
-      "schema": "",
-      "columns": {
-        "volunteer_user_id": {
-          "name": "volunteer_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "term_id": {
-          "name": "term_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slots": {
-          "name": "slots",
-          "type": "bit(336)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hours_per_week": {
-          "name": "hours_per_week",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "volunteer_availability_term_id_index": {
-          "name": "volunteer_availability_term_id_index",
-          "columns": [
-            {
-              "expression": "term_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "volunteer_availability_volunteer_user_id_volunteer_user_id_fk": {
-          "name": "volunteer_availability_volunteer_user_id_volunteer_user_id_fk",
-          "tableFrom": "volunteer_availability",
-          "tableTo": "volunteer",
-          "columnsFrom": ["volunteer_user_id"],
-          "columnsTo": ["user_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "volunteer_availability_term_id_term_id_fk": {
-          "name": "volunteer_availability_term_id_term_id_fk",
-          "tableFrom": "volunteer_availability",
-          "tableTo": "term",
-          "columnsFrom": ["term_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "pk_volunteer_availability": {
-          "name": "pk_volunteer_availability",
-          "columns": ["volunteer_user_id", "term_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "chk_availability_hours_per_week": {
-          "name": "chk_availability_hours_per_week",
-          "value": "\"volunteer_availability\".\"hours_per_week\" >= 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.notification": {
@@ -2376,7 +2333,7 @@
     "public.coverage_status": {
       "name": "coverage_status",
       "schema": "public",
-      "values": ["open", "withdrawn", "resolved"]
+      "values": ["open", "withdrawn", "resolved", "cancelled"]
     },
     "public.role": {
       "name": "role",
@@ -2579,9 +2536,22 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "availability": {
+          "name": "availability",
+          "type": "bit(336)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'"
+        },
+        "preferred_time_commitment_hours": {
+          "name": "preferred_time_commitment_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "definition": "select \"user\".\"id\", \"user\".\"name\", \"user\".\"last_name\", \"user\".\"email\", \"user\".\"status\", \"user\".\"created_at\", \"user\".\"updated_at\", \"user\".\"email_verified\", \"user\".\"image\", \"user\".\"role\", \"volunteer\".\"preferred_name\", \"volunteer\".\"bio\", \"volunteer\".\"pronouns\", \"volunteer\".\"phone_number\", \"volunteer\".\"city\", \"volunteer\".\"province\" from \"user\" inner join \"volunteer\" on \"volunteer\".\"user_id\" = \"user\".\"id\" where \"user\".\"role\" = 'volunteer'",
+      "definition": "select \"user\".\"id\", \"user\".\"name\", \"user\".\"last_name\", \"user\".\"email\", \"user\".\"status\", \"user\".\"created_at\", \"user\".\"updated_at\", \"user\".\"email_verified\", \"user\".\"image\", \"user\".\"role\", \"volunteer\".\"preferred_name\", \"volunteer\".\"bio\", \"volunteer\".\"pronouns\", \"volunteer\".\"phone_number\", \"volunteer\".\"city\", \"volunteer\".\"province\", \"volunteer\".\"availability\", \"volunteer\".\"preferred_time_commitment_hours\" from \"user\" inner join \"volunteer\" on \"volunteer\".\"user_id\" = \"user\".\"id\" where \"user\".\"role\" = 'volunteer'",
       "name": "vw_volunteer_user",
       "schema": "public",
       "isExisting": false,

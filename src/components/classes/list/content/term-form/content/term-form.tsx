@@ -29,9 +29,16 @@ export function TermForm({
         required
       />
 
+      {termData?.hasPublishedClasses && (
+        <p className="text-sm text-muted-foreground">
+          Published classes fix these term dates. To change when a class runs,
+          edit its schedules.
+        </p>
+      )}
       <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
         <FormDateInputField
           control={form.control}
+          disabled={termData?.hasPublishedClasses}
           name="startDate"
           label="Start date"
           required
@@ -39,6 +46,7 @@ export function TermForm({
 
         <FormDateInputField
           control={form.control}
+          disabled={termData?.hasPublishedClasses}
           name="endDate"
           label="End date"
           required
@@ -49,13 +57,16 @@ export function TermForm({
 
       <TermHolidaysSection />
 
-      {editing && termId !== undefined && termData !== undefined && (
-        <TermDangerZone
-          termId={termId}
-          termData={termData}
-          onDeleted={onDeleted}
-        />
-      )}
+      {!termData?.hasPublishedClasses &&
+        editing &&
+        termId !== undefined &&
+        termData !== undefined && (
+          <TermDangerZone
+            termId={termId}
+            termData={termData}
+            onDeleted={onDeleted}
+          />
+        )}
     </FieldGroup>
   );
 }

@@ -27,6 +27,8 @@ export function ShiftItem({
   onOpen?: (shiftId: string) => void;
 }) {
   const schedulePage = useContext(SchedulePageContext);
+  if (shift.canceled) return null;
+  const title = shift.className;
   const handleOpen = onOpen ?? schedulePage?.openAsideFor ?? (() => {});
   const isSelected = schedulePage
     ? schedulePage.selectedShiftId === shift.id
@@ -35,7 +37,7 @@ export function ShiftItem({
   return (
     <ScheduleItemRow
       selected={isSelected}
-      openLabel={`Open ${shift.className}`}
+      openLabel={`Open ${title}`}
       onOpen={() => handleOpen(shift.id)}
       className={className}
     >
@@ -43,7 +45,7 @@ export function ShiftItem({
         <ScheduleItemRowAccent seed={shift.className} />
         <ScheduleItemRowTime startAt={shift.startAt} endAt={shift.endAt} />
         <ScheduleItemRowContent>
-          <ScheduleItemRowTitle>{shift.className}</ScheduleItemRowTitle>
+          <ScheduleItemRowTitle>{title}</ScheduleItemRowTitle>
           <ScheduleItemRowDescription>
             {shift.classDescription}
           </ScheduleItemRowDescription>

@@ -14,7 +14,6 @@ const nextConfig = {
     "drizzle-orm",
     "nodemailer",
     "minio",
-    "redis",
     "awilix",
   ],
   outputFileTracingIncludes: {

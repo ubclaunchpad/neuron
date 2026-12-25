@@ -173,6 +173,7 @@ export default tseslint.config(
   },
   {
     files: [
+      "scripts/**/*.ts",
       "src/server/**/*.ts",
       "src/server/**/*.tsx",
       "src/app/api/**/*.ts",
@@ -230,7 +231,7 @@ export default tseslint.config(
     files: frontend,
     ignores: ["src/app/api/**"],
     plugins: { shadcn, "neuron-ui": neuronUi },
-    settings: { shadcn: { note: "See docs/internals/web-ui.md." } },
+    settings: { shadcn: { note: "See docs/internals/03_web-ui.md." } },
   },
   ...Object.entries(gates).map(([name, value]) => ({
     files: frontend,
@@ -252,7 +253,7 @@ export default tseslint.config(
     rules: { [name]: value },
   })),
   {
-    files: ["src/**/*.{ts,tsx}", "eslint.config.js"],
+    files: ["{src,scripts}/**/*.{ts,tsx}", "eslint.config.js"],
     plugins: { "neuron-ui": neuronUi },
     rules: { "neuron-ui/require-suppression-reason": "error" },
   },

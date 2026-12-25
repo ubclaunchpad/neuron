@@ -152,7 +152,7 @@ export function useShiftRange({
 
     for (const page of shiftQuery.data) {
       for (const shift of page.shifts ?? []) {
-        if (!byId.has(shift.id)) {
+        if (!shift.canceled && !byId.has(shift.id)) {
           byId.set(shift.id, shift);
         }
       }

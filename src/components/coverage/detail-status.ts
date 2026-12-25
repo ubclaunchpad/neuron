@@ -8,7 +8,7 @@ export function coveragePhase(
   hasReplacement = true,
   requesterCheckedIn = false,
 ) {
-  if (status === "withdrawn") return status;
+  if (status === "withdrawn" || status === "cancelled") return status;
   if (status === "resolved") return hasReplacement ? "resolved" : "missing";
   if (cancelled) return "cancelled";
   if (requesterCheckedIn) return "checked-in";

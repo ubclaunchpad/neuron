@@ -1,16 +1,12 @@
 import { getEffectiveShiftVolunteers } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { formatDate } from "@/server/lib/temporal";
+import { formatDate, formatTime } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
-import type {
-  CancelShiftInput,
-  GetShiftsInput,
-  ShiftIdInput,
-} from "@/models/api/shift";
+import type { CancelShiftInput, GetShiftsInput } from "@/models/api/shift";
 import { AttendanceStatus, type Role } from "@/models/interfaces";
 import {
   buildAttendanceAlerts,
@@ -56,7 +52,10 @@ import {
   volunteerUserView,
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import type { INotificationEventService } from "@/server/services/notificationEventService";
+import type {
+  INotificationEventService,
+  ScheduleNotice,
+} from "@/server/services/notificationEventService";
 import { term } from "@/server/db/schema/course";
 import {
   and,
@@ -116,9 +115,12 @@ export interface IShiftService {
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
-  deleteShift(input: ShiftIdInput): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
-  cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
+  cancelShift(
+    input: CancelShiftInput,
+    tx?: Transaction,
+    batch?: ScheduleNotice,
+  ): Promise<void>;
   assertValidShift(
     volunteerId: string,
     shiftId: string,
@@ -455,7 +457,10 @@ export class ShiftService implements IShiftService {
 
       for (const coverage of coverageForShift) {
         if (
-          coverage.status !== CoverageStatus.resolved ||
+          (coverage.status !== CoverageStatus.resolved &&
+            !(
+              row.shift.canceled && coverage.status === CoverageStatus.cancelled
+            )) ||
           !coverage.coveredByVolunteer
         ) {
           continue;
@@ -664,6 +669,7 @@ export class ShiftService implements IShiftService {
       : this.resolveMonthWindow(cursor ?? "");
 
     const conditions: (SQL<unknown> | undefined)[] = [
+      eq(shift.canceled, false),
       gte(shift.startAt, windowStart),
       lt(shift.startAt, windowEndExclusive),
     ];
@@ -780,7 +786,12 @@ export class ShiftService implements IShiftService {
       }
       if (
         !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
-        !shiftModel.instructors.some((i) => i.id === viewer.id)
+        !shiftModel.instructors.some((i) => i.id === viewer.id) &&
+        !shiftModel.coverageRequests.some(
+          (request) =>
+            request.status === CoverageStatus.cancelled &&
+            request.requestingVolunteer.id === viewer.id,
+        )
       ) {
         shiftModel.cancelReason = undefined;
         shiftModel.cancelledByUser = undefined;
@@ -847,25 +858,6 @@ export class ShiftService implements IShiftService {
     return existing.id;
   }
 
-  async deleteShift(input: ShiftIdInput): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ id: shift.id })
-        .from(shift)
-        .where(eq(shift.id, input.shiftId))
-        .for("update");
-
-      if (!existing) {
-        throw new NeuronError(
-          `Shift with id ${input.shiftId} was not found`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
-
-      await tx.delete(shift).where(eq(shift.id, input.shiftId));
-    });
-  }
-
   async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {
     const [updated] = await this.db
       .update(shift)
@@ -884,6 +876,7 @@ export class ShiftService implements IShiftService {
   async cancelShift(
     { shiftId, cancelReason }: CancelShiftInput,
     outerTx?: Transaction,
+    batch?: ScheduleNotice,
   ): Promise<void> {
     const run = async (tx: Transaction) => {
       const [shiftRow] = await tx
@@ -917,8 +910,9 @@ export class ShiftService implements IShiftService {
       }
 
       const [courseRow] = await tx
-        .select({ name: course.name })
+        .select({ name: course.name, visible: term.published })
         .from(course)
+        .innerJoin(term, eq(course.termId, term.id))
         .where(eq(course.id, shiftRow.courseId))
         .limit(1);
 
@@ -949,12 +943,49 @@ export class ShiftService implements IShiftService {
         );
       }
 
+      // The shift lock also serializes coverage and attendance writers. Retain
+      // both sides of a filled request and invalidate queued versioned jobs.
+      const closed = await tx
+        .update(coverageRequest)
+        .set({
+          status: CoverageStatus.cancelled,
+          version: sql`${coverageRequest.version} + 1`,
+        })
+        .where(
+          and(
+            eq(coverageRequest.shiftId, shiftId),
+            inArray(coverageRequest.status, [
+              CoverageStatus.open,
+              CoverageStatus.resolved,
+            ]),
+          ),
+        )
+        .returning({
+          requester: coverageRequest.requestingVolunteerUserId,
+          coverer: coverageRequest.coveredByVolunteerUserId,
+        });
+
+      // Save & publish can make this term visible before a worker reads it.
+      if (!courseRow.visible) return;
+      const attendance = await tx
+        .select({ userId: shiftAttendance.userId })
+        .from(shiftAttendance)
+        .where(eq(shiftAttendance.shiftId, shiftId));
+      const participants = new Set(attendance.map((row) => row.userId));
+      for (const request of closed) {
+        participants.add(request.requester);
+        if (request.coverer) participants.add(request.coverer);
+      }
+      if (batch === "included" && !participants.size) return;
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
+          batch,
+          participants: [...participants],
+          coverageCancelled: closed.length > 0,
           className: courseRow.name,
-          shiftDate: formatDate(shiftRow.startAt),
+          shiftDate: `${formatDate(shiftRow.startAt)} at ${formatTime(shiftRow.startAt)} (Vancouver)`,
           cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser

@@ -19,7 +19,7 @@ import {
 } from "../helpers/test-service-scope";
 
 const availabilityMigration = readFileSync(
-  `${MigrationsFolder}/0015_term_availability.sql`,
+  `${MigrationsFolder}/0016_term_availability.sql`,
   "utf8",
 )
   .split("--> statement-breakpoint")
@@ -236,7 +236,7 @@ describe("AvailabilityService", () => {
     expect(await exported(winter)).toBeNull();
   });
 
-  describe("migration 0015", () => {
+  describe("migration 0016", () => {
     type OldTerm = {
       name: string;
       startsIn: number;
@@ -253,7 +253,7 @@ describe("AvailabilityService", () => {
         [];
       try {
         await scope.db.transaction(async (tx) => {
-          // Back to the shape before 0015. Terms go too: the migration picks
+          // Back to the shape before 0016. Terms go too: the migration picks
           // among every term.
           await tx.execute(sql`DROP TABLE "volunteer_availability"`);
           await tx.execute(

@@ -94,9 +94,11 @@ export function ClassDetailsAside() {
       time: formatTimeRange(s.localStartTime, s.localEndTime),
       dates:
         s.rule.type === "single"
-          ? formatCompressedDateList(s.rule.extraDates)
+          ? formatCompressedDateList(s.window?.dates ?? s.rule.extraDates) ||
+            "No dates"
           : weekdayLabel(s.rule.weekday, "long") + "s",
       frequency: getFrequencyLabel(s.rule),
+      period: s.window?.label,
       instructors: (s.instructors ?? []).map((i) => ({
         fullName: `${i.name} ${i.lastName}`,
         ...i,
@@ -227,6 +229,7 @@ export function ClassDetailsAside() {
                         time,
                         dates,
                         frequency,
+                        period,
                         instructors,
                         volunteers,
                       }) => (
@@ -239,6 +242,9 @@ export function ClassDetailsAside() {
                               {[frequency, time].filter(Boolean).join(" · ")}
                             </span>
                           </div>
+                          {period && (
+                            <p className="text-muted-foreground">{period}</p>
+                          )}
                           <div className="flex flex-col gap-5">
                             <AsidePeople
                               label="Instructors"
@@ -336,18 +342,22 @@ function ClassTools({
               </Button>
             </SimpleTooltip>
           </WithPermission>
-          <WithPermission permissions={{ permission: { classes: ["delete"] } }}>
-            <SimpleTooltip content="Delete class">
-              <Button
-                variant="ghost-destructive"
-                size="icon-sm"
-                aria-label="Delete class"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 />
-              </Button>
-            </SimpleTooltip>
-          </WithPermission>
+          {!published && (
+            <WithPermission
+              permissions={{ permission: { classes: ["delete"] } }}
+            >
+              <SimpleTooltip content="Delete class">
+                <Button
+                  variant="ghost-destructive"
+                  size="icon-sm"
+                  aria-label="Delete class"
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 />
+                </Button>
+              </SimpleTooltip>
+            </WithPermission>
+          )}
         </>
       ) : (
         <>
@@ -386,18 +396,20 @@ function ClassTools({
                 <Link2 />
                 Copy link
               </DropdownMenuItem>
-              <WithPermission
-                permissions={{ permission: { classes: ["delete"] } }}
-              >
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => setDeleting(true)}
+              {!published && (
+                <WithPermission
+                  permissions={{ permission: { classes: ["delete"] } }}
                 >
-                  <Trash2 />
-                  Delete class
-                </DropdownMenuItem>
-              </WithPermission>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2 />
+                    Delete class
+                  </DropdownMenuItem>
+                </WithPermission>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </>
@@ -413,7 +425,7 @@ function ClassTools({
             <AlertDialogHeader>
               <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
               <AlertDialogDescription>
-                This permanently deletes the class and all of its shifts.
+                This permanently deletes the draft class and its schedules.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

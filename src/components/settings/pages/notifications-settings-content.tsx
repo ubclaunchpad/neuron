@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/providers/client-auth-provider";
 import { useState } from "react";
 import { clientApi } from "@/trpc/client";
 import {
@@ -43,6 +44,7 @@ function NotificationsSettingsSkeleton() {
 }
 
 export function NotificationsSettingsContent() {
+  const { user } = useAuth();
   const utils = clientApi.useUtils();
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
@@ -63,7 +65,9 @@ export function NotificationsSettingsContent() {
 
   // Group by type, only show email channel preferences
   const emailPrefs = (preferences ?? []).filter(
-    (pref) => pref.channel === "email",
+    (pref) =>
+      pref.channel === "email" &&
+      (pref.type !== "shift.cancelled" || user?.role === "admin"),
   );
 
   return (
@@ -71,8 +75,9 @@ export function NotificationsSettingsContent() {
       <CardHeader>
         <CardTitle>Email Notifications</CardTitle>
         <CardDescription>
-          Manage the emails you get about activity in Neuron. You&apos;ll always
-          receive in-app notifications.
+          These preferences control optional emails. You can’t opt out of
+          volunteer assignment emails or cancellation notices for shifts you
+          staff, request coverage for or cover.
         </CardDescription>
       </CardHeader>
       <CardContent>

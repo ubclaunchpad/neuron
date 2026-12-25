@@ -23,6 +23,7 @@ export const term = pgTable(
     name: text("term_name").notNull(),
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
+    revision: integer("revision").notNull().default(0),
     published: boolean("published").notNull().default(false),
   },
   (table) => [
@@ -83,6 +84,7 @@ export const course = pgTable(
       .references(() => term.id, { onDelete: "cascade" }),
     image: text("image"),
     name: text("name").notNull(),
+    revision: integer("revision").notNull().default(0),
     published: boolean("published").notNull().default(false),
     description: text("description"),
     location: text("location"),

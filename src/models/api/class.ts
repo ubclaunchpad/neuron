@@ -1,6 +1,6 @@
 import { createStringEnum } from "@/utils/typeUtils";
 import { z } from "zod";
-import { CreateSchedule, UpdateSchedule } from "./schedule";
+import { CreateSchedule, UpdateSchedule, ShiftImpact } from "./schedule";
 
 export const LocationTypeEnum = z.enum({
   InPerson: "InPerson",
@@ -59,6 +59,10 @@ export const UpdateClass = z
     subcategory: z.string().nullish(),
     lowerLevel: z.int().nullish(),
     upperLevel: z.int().nullish(),
+    revision: z.int().nonnegative().optional(),
+    reviewed: ShiftImpact.optional(),
+    changeFrom: z.iso.date().optional(),
+    endedSchedules: z.array(z.uuid()).optional(),
     addedSchedules: z.array(CreateSchedule).default([]),
     updatedSchedules: z.array(UpdateSchedule).default([]),
     deletedSchedules: z.array(z.uuid()).default([]),

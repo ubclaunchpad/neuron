@@ -92,9 +92,9 @@ export function TermDangerZone({
                 <FieldContent className="flex-1">
                   <FieldTitle>Delete term</FieldTitle>
                   <FieldDescription>
-                    Deletes &ldquo;{termData.name}&rdquo; and all of its
-                    classes, schedules, and shifts, and the availability
-                    volunteers gave for it. This can&apos;t be undone.
+                    Deletes &ldquo;{termData.name}&rdquo; and all of its draft
+                    classes and schedules, and the availability volunteers gave
+                    for it. This can&apos;t be undone.
                   </FieldDescription>
                 </FieldContent>
                 {confirming ? (

@@ -23,6 +23,11 @@ export const schedule = pgTable(
     durationMinutes: smallint("duration_minutes").notNull(),
     effectiveStart: date("effective_start"),
     effectiveEnd: date("effective_end"),
+    // Exclusive stop, including the empty range when stopped before the first day.
+    endedFrom: date("ended_from"),
+    // Preserve the phase of interval rules across time-only replacements.
+    recurrenceAnchor: date("recurrence_anchor"),
+    excludedDates: date("excluded_dates").array().notNull().default([]),
     rrule: text("rrule").notNull(),
     preferredVolunteerCount: smallint("preferred_volunteer_count").notNull(),
   },

@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AppleMapsIcon, GoogleMapsIcon, WazeIcon } from "./map-app-icons";
 
 export function meetingUrl(value: string) {
   try {
@@ -37,17 +36,14 @@ const mapApps = (address: string) => {
   return [
     {
       name: "Google Maps",
-      icon: GoogleMapsIcon,
       href: `https://www.google.com/maps/dir/?api=1&destination=${q}`,
     },
     {
       name: "Apple Maps",
-      icon: AppleMapsIcon,
       href: `https://maps.apple.com/?daddr=${q}`,
     },
     {
       name: "Waze",
-      icon: WazeIcon,
       href: `https://waze.com/ul?q=${q}&navigate=yes`,
     },
   ];
@@ -96,12 +92,11 @@ function DirectionsMenu({ address }: { address: string }) {
         </DropdownMenuTrigger>
       </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
-        {mapApps(address).map(({ name, icon: Icon, href }) => (
+        {mapApps(address).map(({ name, href }) => (
           <DropdownMenuItem
             key={name}
             render={<a href={href} target="_blank" rel="noopener noreferrer" />}
           >
-            <Icon className="text-muted-foreground" />
             {name}
           </DropdownMenuItem>
         ))}

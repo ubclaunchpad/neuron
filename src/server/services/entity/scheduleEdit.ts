@@ -1,10 +1,11 @@
+import { formatDate, formatDateRange } from "@/lib/date-format";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import type {
   CreateScheduleInput,
   UpdateScheduleInput,
 } from "@/models/api/schedule";
 import type { ScheduleDB, BlackoutDB } from "@/server/db/schema";
-import type { ScheduleRule } from "@/models/schedule";
+import type { Schedule, ScheduleRule } from "@/models/schedule";
 import { buildScheduleRuleFromRRule } from "./scheduleRule";
 import {
   assertHolidays,
@@ -124,5 +125,44 @@ export function resolveScheduleEdit(
       preferredVolunteerCount:
         input.preferredVolunteerCount ?? saved.preferredVolunteerCount,
     },
+  };
+}
+
+// The original bounds stay intact for audit. An exclusive stop can leave
+// an empty window, including a replacement superseded before it ever ran.
+export function scheduleWindow(
+  slot: Schedule,
+  term: TermDates,
+  today: string,
+  liveDates: string[],
+) {
+  const start = slot.effectiveStart ?? term.startDate;
+  const end = slot.effectiveEnd ?? term.endDate;
+  const dates = slot.rule.type === "single" ? liveDates : undefined;
+  if (slot.endedFrom && !liveDates.length)
+    return {
+      ended: true,
+      dates,
+      label: `Ended · No shifts before ${formatDate(Temporal.PlainDate.from(slot.endedFrom))}`,
+    };
+  const through =
+    slot.endedFrom && slot.endedFrom <= end
+      ? Temporal.PlainDate.from(slot.endedFrom).subtract({ days: 1 }).toString()
+      : end;
+  const ended =
+    through < today ||
+    (!!slot.endedFrom && !liveDates.some((date) => date >= today));
+  // An explicit schedule can accept more dates until its window closes.
+  const status = ended
+    ? "Ended"
+    : dates && !dates.some((date) => date >= today)
+      ? "No upcoming meetings"
+      : start > today
+        ? "Upcoming"
+        : "Current";
+  return {
+    dates,
+    ended,
+    label: `${status} · ${formatDateRange(Temporal.PlainDate.from(start), Temporal.PlainDate.from(through))}`,
   };
 }

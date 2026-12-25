@@ -33,6 +33,12 @@ import {
 } from "@/server/db/schema";
 import { createTestContainer } from "../test-container";
 import type { MockCurrentSessionService } from "../mocks/mock-current-session-service";
+import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
+import {
+  getClassNotificationRecipients,
+  lockScheduleAssignmentForShare,
+} from "@/server/services/entity/classQueries";
+import { getListClass } from "@/models/class";
 
 const base = {
   localStartTime: "10:00",
@@ -121,6 +127,59 @@ describe("effective schedules", () => {
     });
     return terms.updateTerm(request);
   };
+
+  it("keeps natural expiry consistent for lists, staffing, coverage, recipients and delivery", async () => {
+    const c = await create([
+      { ...single(startDate), effectiveEnd: cutoff, volunteerUserIds: [actor] },
+      weekly("MO"),
+    ]);
+    const id = c.schedules.find((s) => s.rule.type === "single")!.id;
+    const today = vi
+      .spyOn(Temporal.Now, "plainDateISO")
+      .mockReturnValue(Temporal.PlainDate.from(cutoff));
+    expect(
+      (await classes.getClass(c.id)).schedules.find((s) => s.id === id)?.window,
+    ).toMatchObject({
+      ended: false,
+      label: "No upcoming meetings · September 1, 2099 – October 1, 2099",
+    });
+    expect(await getClassNotificationRecipients(db, c.id)).toHaveLength(1);
+    today.mockReturnValue(Temporal.PlainDate.from("2099-10-02"));
+    const detail = await classes.getClass(c.id);
+    expect(detail.schedules.at(-1)).toMatchObject({
+      id,
+      window: { ended: true },
+    });
+    const result = await classes.getClassesForRequest({ term: termId });
+    expect(result.classes).toEqual([getListClass(detail)]);
+    expect(result.classes[0]?.schedules).toHaveLength(1);
+    expect(await getClassNotificationRecipients(db, c.id)).toEqual([]);
+    expect(
+      await getEligibleCoverageVolunteerIds(db, {
+        classId: c.id,
+        excludeUserId: randomUUID(),
+        shiftStartAt: Temporal.Instant.from("2099-10-08T10:00Z"),
+        shiftEndAt: Temporal.Instant.from("2099-10-08T11:00Z"),
+      }),
+    ).toEqual([]);
+    expect(
+      (
+        await db.transaction((tx) =>
+          lockScheduleAssignmentForShare(tx, id, actor),
+        )
+      ).details,
+    ).toBeUndefined();
+    await expect(
+      save({
+        id: c.id,
+        updatedSchedules: [{ id, removedVolunteerUserIds: [actor] }],
+      }),
+    ).rejects.toThrow("ended");
+    today.mockReturnValue(Temporal.PlainDate.from("2099-11-01"));
+    expect(
+      (await classes.getClassesForRequest({ term: termId })).classes[0],
+    ).toMatchObject({ published: true, schedules: [] });
+  });
 
   it("discards MWF drafts with no operational effects and publishes only the final Tue/Thu plan once", async () => {
     const c = await create([weekly("MO"), weekly("WE"), weekly("FR")], false);

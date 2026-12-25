@@ -4,6 +4,7 @@ import {
   expandScheduleOccurrences,
 } from "./scheduleRule";
 import {
+  sql,
   and,
   asc,
   lte,
@@ -17,9 +18,20 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { assertOwned, assertValidDateRange, invalid } from "./scheduleChanges";
+import {
+  assertOwned,
+  assertValidDateRange,
+  invalid,
+  type TermDates,
+} from "./scheduleChanges";
+import { hasRemainingSchedule } from "./classQueries";
 import type { Holiday } from "@/models/api/term";
-import { prepareSchedule, resolveScheduleEdit } from "./scheduleEdit";
+import {
+  prepareSchedule,
+  resolveScheduleEdit,
+  scheduleWindow,
+} from "./scheduleEdit";
+import { NEURON_TIMEZONE } from "@/lib/constants";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { Role } from "@/models/interfaces";
 import type {
@@ -28,7 +40,13 @@ import type {
   UpdateClassOutput,
 } from "@/models/api/class";
 import { type UpdateScheduleInput } from "@/models/api/schedule";
-import { buildClass, type Class, type ClassResponse } from "@/models/class";
+import {
+  getListClass,
+  type ListClass,
+  buildClass,
+  type Class,
+  type ClassResponse,
+} from "@/models/class";
 import { buildSchedule } from "@/models/schedule";
 import { type Drizzle, type Transaction } from "@/server/db";
 import {
@@ -62,7 +80,7 @@ export interface IClassService {
   getClassesForSelect(): Promise<{ id: string; name: string }[]>;
   getClassesForRequest(
     listRequest: ClassRequest,
-  ): Promise<ClassResponse<Class>>;
+  ): Promise<ClassResponse<ListClass>>;
   getClasses(ids: string[]): Promise<Class[]>;
   getClass(id: string): Promise<Class>;
   createClass(classCreate: CreateClassOutput): Promise<string>;
@@ -128,56 +146,109 @@ export class ClassService implements IClassService {
     this.jobService = jobService;
   }
 
-  async getClassesForSelect(): Promise<{ id: string; name: string }[]> {
-    let query = this.db
-      .select({ id: course.id, name: course.name })
-      .from(course)
-      .$dynamic();
-
+  private visibleTermFilter() {
     if (
-      !hasPermission({
+      hasPermission({
         user: this.currentSessionService.getUser(),
         permission: { terms: ["view-unpublished"] },
       })
-    ) {
-      query = query
-        .innerJoin(term, eq(course.termId, term.id))
-        .where(eq(term.published, true));
-    }
-
-    return query.orderBy(course.name);
+    )
+      return undefined;
+    return inArray(
+      course.termId,
+      this.db
+        .select({ id: term.id })
+        .from(term)
+        .where(eq(term.published, true)),
+    );
   }
 
-  async getClassesForRequest(
-    listRequest: ClassRequest,
-  ): Promise<ClassResponse<Class>> {
-    const termId = listRequest.term;
+  async getClassesForSelect(): Promise<{ id: string; name: string }[]> {
+    return this.db
+      .select({ id: course.id, name: course.name })
+      .from(course)
+      .where(this.visibleTermFilter())
+      .orderBy(course.name);
+  }
 
-    // If term is "current", find the current term
-    let termData;
-    if (termId === "current") {
-      termData = await this.termService.getCurrentTerm();
-
-      if (!termData) {
-        throw new NeuronError(
-          "No current term found",
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
-    } else {
-      termData = await this.termService.getTerm(termId);
+  async getClassesForRequest({
+    term: termId,
+  }: ClassRequest): Promise<ClassResponse<ListClass>> {
+    const termData =
+      termId === "current"
+        ? await this.termService.getCurrentTerm()
+        : await this.termService.getTerm(termId);
+    if (!termData) {
+      throw new NeuronError(
+        "No current term found",
+        NeuronErrorCodes.NOT_FOUND,
+      );
     }
 
-    const classes = await this.retrieveFullClasses({
-      // Filter by term
-      where: eq(course.termId, termData.id),
-      withTotalCount: true,
+    // A list has no rosters or holiday editors. Avoid hydrating those relations
+    // and fetching the same term once per class.
+    const courses = await this.db.query.course.findMany({
+      where: and(eq(course.termId, termData.id), this.visibleTermFilter()),
+      orderBy: asc(course.id),
+      with: { schedules: { orderBy: asc(schedule.id) } },
     });
+    const classes = courses.map((row) =>
+      buildClass(
+        row,
+        row.schedules.map((slot) =>
+          buildSchedule(slot, buildScheduleRuleFromRRule(slot.rrule)),
+        ),
+      ),
+    );
+    await this.setWindows(classes.map((cls) => ({ cls, calendar: termData })));
+    return { classes: classes.map(getListClass), term: termData };
+  }
 
-    return {
-      classes: classes,
-      term: termData,
-    };
+  // Explicit schedules display their live dates. A stopped recurring schedule
+  // needs only its last live date. Active weekly/monthly schedules need neither.
+  private async setWindows(rows: { cls: Class; calendar: TermDates }[]) {
+    const published = rows.filter(({ cls }) => cls.published);
+    const slots = published.flatMap(({ cls }) => cls.schedules);
+    const singles = slots
+      .filter((s) => s.rule.type === "single")
+      .map((s) => s.id);
+    const stopped = slots
+      .filter((s) => s.endedFrom && s.rule.type !== "single")
+      .map((s) => s.id);
+    const dates = new Map<string, string[]>();
+    if (singles.length || stopped.length) {
+      const groups = await this.db
+        .select({
+          id: shift.scheduleId,
+          dates: sql<string[]>`coalesce(
+            json_agg(${shift.date} order by ${shift.date}) filter (where ${inArray(shift.scheduleId, singles)}),
+            json_build_array(max(${shift.date}))
+          )`,
+        })
+        .from(shift)
+        .where(
+          and(
+            not(shift.canceled),
+            inArray(shift.scheduleId, [...singles, ...stopped]),
+          ),
+        )
+        .groupBy(shift.scheduleId);
+      for (const group of groups) dates.set(group.id, group.dates);
+    }
+    const today = Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
+    for (const { cls, calendar } of published) {
+      for (const slot of cls.schedules) {
+        slot.window = scheduleWindow(
+          slot,
+          calendar,
+          today,
+          dates.get(slot.id) ?? [],
+        );
+      }
+      cls.schedules.sort(
+        (a, b) => Number(a.window?.ended) - Number(b.window?.ended),
+      );
+    }
   }
 
   async getClasses(ids: string[]): Promise<Class[]> {
@@ -199,18 +270,8 @@ export class ClassService implements IClassService {
   }
 
   async getClass(id: string): Promise<Class> {
-    const classes = await this.retrieveFullClasses({
-      where: eq(course.id, id),
-    });
-
-    if (classes.length !== 1) {
-      throw new NeuronError(
-        `Could not find Class with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    return classes[0]!;
+    const [cls] = await this.getClasses([id]);
+    return cls!;
   }
 
   async createClass(classCreate: CreateClassOutput): Promise<string> {
@@ -318,6 +379,20 @@ export class ClassService implements IClassService {
         changed = true;
         if (row.published && edit.timingChanged)
           invalid("Choose an effective date to change published schedules.");
+        if (
+          row.published &&
+          (old.endedFrom ||
+            (old.effectiveEnd ?? calendar.endDate) <
+              Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString()) &&
+          !(
+            await tx
+              .select({ id: schedule.id })
+              .from(schedule)
+              .where(and(eq(schedule.id, old.id), hasRemainingSchedule(tx)))
+              .limit(1)
+          ).length
+        )
+          invalid("This schedule has ended. Edit its successor.");
         if (row.published && edit.holidaysChanged && edit.holidays.length) {
           const affected = await tx
             .select({ shiftId: shift.id })
@@ -580,50 +655,16 @@ export class ClassService implements IClassService {
     where,
     limit,
     offset,
-  }: {
-    where: SQL<unknown>;
-    withTotalCount?: boolean;
-    limit?: number;
-    offset?: number;
-  }): Promise<Class[]> {
-    // Pre-filter course IDs using the standard query builder so that
-    // joins (e.g. on term.published) resolve correctly. Drizzle's
-    // relational findMany aliases tables, which breaks raw column refs.
-    let idsQuery = this.db
-      .select({ id: course.id })
-      .from(course)
-      .where(where)
-      .$dynamic();
-
-    if (
-      !hasPermission({
-        user: this.currentSessionService.getUser(),
-        permission: { terms: ["view-unpublished"] },
-      })
-    ) {
-      idsQuery = idsQuery
-        .innerJoin(term, eq(course.termId, term.id))
-        .where(and(where, eq(term.published, true)));
-    }
-
-    idsQuery = idsQuery.orderBy(asc(course.id));
-
-    if (limit !== undefined) {
-      idsQuery = idsQuery.limit(limit);
-    }
-
-    if (offset !== undefined) {
-      idsQuery = idsQuery.offset(offset);
-    }
-
-    const matchedIds = await idsQuery.then((q) => q.map((r) => r.id));
-    if (matchedIds.length === 0) return [];
-
+  }: ClassQuery): Promise<Class[]> {
     const courses = await this.db.query.course.findMany({
-      where: inArray(course.id, matchedIds),
-      orderBy: [asc(course.id)],
+      where: and(where, this.visibleTermFilter()),
+      orderBy: asc(course.id),
+      limit,
+      offset,
       with: {
+        term: { columns: { startDate: true, endDate: true } },
         schedules: {
+          orderBy: asc(schedule.id),
           with: {
             blackouts: true,
             volunteers: true,
@@ -632,6 +673,8 @@ export class ClassService implements IClassService {
         },
       },
     });
+
+    if (!courses.length) return [];
 
     // Get instructors and volunteers for schedules
     const instructorIds = uniqueDefined(
@@ -653,23 +696,28 @@ export class ClassService implements IClassService {
       await this.volunteerService.getVolunteers(volunteerIds),
     );
 
-    return courses.map((course) =>
+    const classes = courses.map((course) =>
       buildClass(
         course,
-        course.schedules.map((schedule) =>
-          buildSchedule(
+        course.schedules.map((schedule) => {
+          const rule = buildScheduleRuleFromRRule(schedule.rrule);
+          return buildSchedule(
             schedule,
-            buildScheduleRuleFromRRule(schedule.rrule),
+            rule,
             schedule.instructors.map(
               (ins) => instructors.get(ins.instructorUserId)!,
             ),
             schedule.volunteers.map(
               (volunteer) => volunteers.get(volunteer.volunteerUserId)!,
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
+    await this.setWindows(
+      classes.map((cls, i) => ({ cls, calendar: courses[i]!.term })),
+    );
+    return classes;
   }
 
   private async updateStaff(

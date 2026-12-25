@@ -75,8 +75,8 @@ export function NotificationsSettingsContent() {
       <CardHeader>
         <CardTitle>Email Notifications</CardTitle>
         <CardDescription>
-          Manage the emails you get about activity in Neuron. You&apos;ll always
-          receive in-app notifications and cancellation emails for shifts you
+          These preferences control optional emails. You can’t opt out of
+          volunteer assignment emails or cancellation notices for shifts you
           staff, request coverage for or cover.
         </CardDescription>
       </CardHeader>

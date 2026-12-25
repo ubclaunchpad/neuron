@@ -52,6 +52,16 @@ export const ScheduleRule = z.discriminatedUnion("type", [
 ]);
 export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
+export const ShiftImpact = z.object({
+  effectiveFrom: z.iso.date().optional(),
+  // Detect changed handoffs and check-ins even when the date and counts match.
+  activity: z.array(z.string()).optional(),
+  cancel: z.array(z.string()),
+  create: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+export type ShiftImpact = z.infer<typeof ShiftImpact>;
+
 const scheduleHolidays = z
   .array(
     z

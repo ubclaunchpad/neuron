@@ -12,7 +12,12 @@ import {
   assertOwned,
   assertValidDateRange,
   invalid,
+  emptyImpact,
+  planCancellations,
+  assertReviewed,
 } from "./scheduleChanges";
+import type { ShiftImpact } from "@/models/api/schedule";
+import type { IShiftService } from "./shiftService";
 import { shift, schedule } from "@/server/db/schema";
 import { blackout, term, course } from "@/server/db/schema/course";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
@@ -20,6 +25,9 @@ import type { ICurrentSessionService } from "@/server/services/currentSessionSer
 import {
   and,
   or,
+  gt,
+  not,
+  between,
   sql,
   desc,
   eq,
@@ -50,6 +58,7 @@ export interface ITermService {
   getAllTerms(): Promise<Term[]>;
   getTerm(id: string, tx?: Transaction): Promise<Term>;
   createTerm(input: CreateTermInput): Promise<string>;
+  previewTerm(input: UpdateTermInput): Promise<ShiftImpact>;
   updateTerm(input: UpdateTermInput): Promise<string>;
   deleteTerm(id: string): Promise<void>;
   publishTerm(id: string): Promise<void>;
@@ -57,17 +66,21 @@ export interface ITermService {
 }
 
 export class TermService implements ITermService {
+  private readonly shiftService: IShiftService;
   private readonly db: Drizzle;
   private readonly currentSessionService: ICurrentSessionService;
 
   constructor({
     db,
     currentSessionService,
+    shiftService,
   }: {
     db: Drizzle;
+    shiftService: IShiftService;
     currentSessionService: ICurrentSessionService;
   }) {
     this.db = db;
+    this.shiftService = shiftService;
     this.currentSessionService = currentSessionService;
   }
 
@@ -182,12 +195,22 @@ export class TermService implements ITermService {
   }
 
   async updateTerm(input: UpdateTermInput): Promise<string> {
+    await this.saveTerm(input, false);
+    return input.id;
+  }
+
+  previewTerm(input: UpdateTermInput) {
+    return this.saveTerm(input, true);
+  }
+
+  private async saveTerm(input: UpdateTermInput, preview: boolean) {
     const {
       addedHolidays,
       updatedHolidays,
       deletedHolidays,
       id,
       revision,
+      reviewed,
       ...termData
     } = input;
     return this.db.transaction(async (tx) => {
@@ -225,6 +248,7 @@ export class TermService implements ITermService {
           );
         }
       }
+      const impact = emptyImpact();
       const saved = await tx
         .select()
         .from(blackout)
@@ -247,6 +271,31 @@ export class TermService implements ITermService {
       }
       assertHolidays([...ranges.values(), ...addedHolidays]);
       const exclusions = [...addedHolidays, ...edits];
+      let plan;
+      if (exclusions.length) {
+        const published = tx
+          .select({ id: course.id })
+          .from(course)
+          .where(and(eq(course.termId, id), eq(course.published, true)));
+        plan = await planCancellations(
+          tx,
+          and(
+            inArray(shift.courseId, published),
+            not(shift.canceled),
+            gt(shift.startAt, Temporal.Now.instant()),
+            or(
+              ...exclusions.map((h) =>
+                between(shift.date, h.startsOn, h.endsOn),
+              ),
+            ),
+          )!,
+          impact,
+          "holiday",
+        );
+      }
+      if (preview) return impact;
+      assertReviewed(impact, reviewed);
+      await plan?.apply(this.shiftService);
       if (
         datesChanged ||
         termData.name !== stored.name ||
@@ -265,7 +314,7 @@ export class TermService implements ITermService {
         await tx.update(blackout).set(dates).where(eq(blackout.id, holidayId));
       if (deletedHolidays.length)
         await tx.delete(blackout).where(inArray(blackout.id, deletedHolidays));
-      return id;
+      return impact;
     });
   }
 

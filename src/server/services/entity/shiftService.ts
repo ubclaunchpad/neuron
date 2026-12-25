@@ -52,7 +52,10 @@ import {
   volunteerUserView,
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import type { INotificationEventService } from "@/server/services/notificationEventService";
+import type {
+  INotificationEventService,
+  ScheduleNotice,
+} from "@/server/services/notificationEventService";
 import { term } from "@/server/db/schema/course";
 import {
   and,
@@ -113,7 +116,11 @@ export interface IShiftService {
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
-  cancelShift(input: CancelShiftInput, tx?: Transaction): Promise<void>;
+  cancelShift(
+    input: CancelShiftInput,
+    tx?: Transaction,
+    batch?: ScheduleNotice,
+  ): Promise<void>;
   assertValidShift(
     volunteerId: string,
     shiftId: string,
@@ -869,6 +876,7 @@ export class ShiftService implements IShiftService {
   async cancelShift(
     { shiftId, cancelReason }: CancelShiftInput,
     outerTx?: Transaction,
+    batch?: ScheduleNotice,
   ): Promise<void> {
     const run = async (tx: Transaction) => {
       const [shiftRow] = await tx
@@ -968,10 +976,12 @@ export class ShiftService implements IShiftService {
         participants.add(request.requester);
         if (request.coverer) participants.add(request.coverer);
       }
+      if (batch === "included" && !participants.size) return;
       const currentUser = this.currentSessionService.getUser();
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
+          batch,
           participants: [...participants],
           coverageCancelled: closed.length > 0,
           className: courseRow.name,

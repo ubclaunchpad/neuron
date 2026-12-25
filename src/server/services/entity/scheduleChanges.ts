@@ -1,4 +1,18 @@
+import { and, eq, inArray, type SQL } from "drizzle-orm";
+import { formatTime } from "@/server/lib/temporal";
+import type { Transaction } from "@/server/db";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import type { ScheduleRule } from "@/models/schedule";
+import { expandScheduleOccurrences } from "./scheduleRule";
+import type { ShiftImpact } from "@/models/api/schedule";
+import {
+  course,
+  coverageRequest,
+  shift,
+  shiftAttendance,
+} from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
+import type { IShiftService } from "./shiftService";
 import type { Holiday } from "@/models/api/term";
 
 export function invalid(message: string): never {
@@ -35,4 +49,211 @@ export function assertValidDateRange(
   if ((start ?? term.startDate) > (end ?? term.endDate)) {
     invalid("A schedule's end date can't be before its start date.");
   }
+}
+
+// A term holiday or manual cancellation may race the review even when
+// the class revision is unchanged. Compare again inside the save transaction.
+export function assertReviewed(actual: ShiftImpact, reviewed?: ShiftImpact) {
+  if (!reviewed) {
+    if (actual.create.length || actual.cancel.length)
+      invalid("Review the affected shifts before saving.");
+    return;
+  }
+  for (const key of ["activity", "cancel", "create", "skipped"] as const) {
+    const current = actual[key] ?? [];
+    const expected = reviewed[key] ?? [];
+    if (
+      current.length !== expected.length ||
+      JSON.stringify([...current].sort()) !==
+        JSON.stringify([...expected].sort())
+    ) {
+      invalid(
+        key === "activity"
+          ? "Coverage or attendance changed. Save again to review the affected shifts."
+          : "The affected shifts changed. Save again to review the new dates.",
+      );
+    }
+  }
+}
+
+function describeOccurrence(
+  name: string,
+  dt: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime,
+) {
+  return `${dt.toPlainDate().toString()} · ${dt.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} · ${name}`;
+}
+
+export function emptyImpact(): ShiftImpact {
+  return { cancel: [], create: [], skipped: [] };
+}
+
+// Additions, replacements and extensions differ in the part of the rule
+// that is new. The recurrence anchor can be earlier than the first new date.
+export function planNewShifts(
+  impact: ShiftImpact,
+  name: string,
+  {
+    rule,
+    minutes,
+    from,
+    through,
+    anchor = from,
+    holidays,
+    excluded,
+  }: {
+    rule: ScheduleRule;
+    minutes: number;
+    from: string;
+    through: string;
+    anchor?: string;
+    holidays: Holiday[];
+    excluded: Set<string>;
+  },
+) {
+  return expandScheduleOccurrences(rule, anchor, through, holidays).filter(
+    (dt) => {
+      const date = dt.toPlainDate().toString();
+      if (date < from) return false;
+      const description = describeOccurrence(name, dt, dt.add({ minutes }));
+      if (excluded.has(date)) {
+        impact.skipped.push(description);
+        return false;
+      }
+      if (Temporal.Instant.compare(dt.toInstant(), Temporal.Now.instant()) <= 0)
+        invalid(
+          "The proposed start time has passed. Choose a later time or date.",
+        );
+      impact.create.push(description);
+      return true;
+    },
+  );
+}
+
+// Lock first, then inspect activity in a fresh statement. Coverage and check-in
+// writers lock the shift too. A join in the locking query could miss their commit.
+export async function planCancellations(
+  tx: Transaction,
+  where: SQL,
+  impact: ShiftImpact,
+  reason: "holiday" | "ending",
+) {
+  const rows = await tx
+    .select({
+      id: shift.id,
+      startAt: shift.startAt,
+      endAt: shift.endAt,
+      date: shift.date,
+      canceled: shift.canceled,
+      name: course.name,
+    })
+    .from(shift)
+    .innerJoin(course, eq(course.id, shift.courseId))
+    .where(where)
+    .orderBy(shift.id)
+    .for("update", { of: shift });
+  const now = Temporal.Now.instant();
+  const live = rows.filter((row) => {
+    if (row.canceled) return false;
+    if (Temporal.Instant.compare(row.startAt, now) > 0) return true;
+    if (reason === "ending")
+      invalid(
+        `${row.name} on ${row.date} has started. Choose a later effective date.`,
+      );
+    return false;
+  });
+  if (live.length) {
+    const ids = live.map((row) => row.id);
+    const attendance = await tx
+      .select({
+        shiftId: shiftAttendance.shiftId,
+        userId: shiftAttendance.userId,
+        status: shiftAttendance.status,
+        checkedInAt: shiftAttendance.checkedInAt,
+      })
+      .from(shiftAttendance)
+      .where(inArray(shiftAttendance.shiftId, ids));
+    const coverage = await tx
+      .select({
+        shiftId: coverageRequest.shiftId,
+        id: coverageRequest.id,
+        status: coverageRequest.status,
+        version: coverageRequest.version,
+      })
+      .from(coverageRequest)
+      .where(
+        and(
+          inArray(coverageRequest.shiftId, ids),
+          inArray(coverageRequest.status, ["open", "resolved"]),
+        ),
+      );
+    // Review activity together with the dates. Check-ins remain attached to
+    // the old meeting and handoffs never transfer to a different commitment.
+    const notes = new Map<string, Map<string, number>>();
+    const record = (id: string, label: string, version: string) => {
+      const labels = notes.get(id) ?? new Map<string, number>();
+      labels.set(label, (labels.get(label) ?? 0) + 1);
+      notes.set(id, labels);
+      (impact.activity ??= []).push(version);
+    };
+    for (const row of attendance)
+      record(
+        row.shiftId,
+        "attendance",
+        JSON.stringify([row.shiftId, row.userId, row.status, row.checkedInAt]),
+      );
+    for (const row of coverage)
+      record(
+        row.shiftId,
+        row.status === "open" ? "open coverage" : "filled coverage",
+        JSON.stringify([row.id, row.version, row.status]),
+      );
+    for (const row of live) {
+      const description = describeOccurrence(
+        row.name,
+        row.startAt.toZonedDateTimeISO(NEURON_TIMEZONE),
+        row.endAt.toZonedDateTimeISO(NEURON_TIMEZONE),
+      );
+      const counts = [...(notes.get(row.id) ?? [])]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(
+          ([label, count]) =>
+            `${count} ${label} ${label === "attendance" ? "record" : "request"}${count === 1 ? "" : "s"}`,
+        );
+      impact.cancel.push([description, ...counts].join(" · "));
+    }
+  }
+  live.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    displacedDates: live.map(({ date }) => date),
+    canceledDates: rows.filter((row) => row.canceled).map((row) => row.date),
+    async apply(
+      service: IShiftService,
+      batch?: { from: string; excludeUserIds?: string[] },
+    ) {
+      const summary = batch && {
+        excludeUserIds: batch.excludeUserIds,
+        summary: {
+          from: batch.from,
+          shifts: live.map(({ date, startAt }) => ({
+            date,
+            time: formatTime(startAt),
+          })),
+        },
+      };
+      for (const [i, row] of live.entries()) {
+        await service.cancelShift(
+          {
+            shiftId: row.id,
+            cancelReason:
+              reason === "ending"
+                ? "The class schedule has changed."
+                : "This class is not held on this date.",
+          },
+          tx,
+          summary && i > 0 ? "included" : summary,
+        );
+      }
+    },
+  };
 }

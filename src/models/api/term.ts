@@ -1,3 +1,4 @@
+import { ShiftImpact } from "./schedule";
 import { z } from "zod";
 
 export const TermIdInput = z.object({
@@ -34,6 +35,7 @@ export const UpdateTermInput = z.object({
   name: z.string().min(1),
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  reviewed: ShiftImpact.optional(),
   revision: z.int().nonnegative().optional(),
   addedHolidays: z.array(Holiday).default([]),
   updatedHolidays: z.array(UpdatedHoliday).default([]),

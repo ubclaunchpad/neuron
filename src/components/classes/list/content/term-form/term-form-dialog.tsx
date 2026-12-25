@@ -54,7 +54,7 @@ export const TermFormDialog = NiceModal.create(
       isError: isTermError,
     } = clientApi.term.byId.useQuery(
       { termId: editingId ?? "" },
-      { enabled: editing, refetchOnMount: "always" },
+      { enabled: editing, staleTime: 0 },
     );
 
     // A refetch must not reset unsaved holidays or move the edit onto a newer

@@ -93,3 +93,19 @@ export function scheduleChanges(
       }),
   };
 }
+
+export function needsEffectiveDate(
+  changes: ReturnType<typeof scheduleChanges>,
+) {
+  return (
+    changes.addedSchedules.length > 0 ||
+    changes.endedSchedules.length > 0 ||
+    changes.updatedSchedules.some(
+      (s) =>
+        s.rule !== undefined ||
+        s.localStartTime !== undefined ||
+        s.localEndTime !== undefined ||
+        s.effectiveEnd !== undefined,
+    )
+  );
+}

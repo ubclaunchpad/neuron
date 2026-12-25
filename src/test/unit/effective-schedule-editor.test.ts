@@ -7,7 +7,10 @@ import { ClassFormProvider } from "@/components/classes/edit/class-form-provider
 import { ClassSchedulesSection } from "@/components/classes/edit/content/class-schedules-sections";
 import { ClassEditSchema } from "@/components/classes/edit/schema";
 import { classToFormValues } from "@/components/classes/edit/utils";
-import { scheduleChanges } from "@/components/classes/edit/schedule-changes";
+import {
+  scheduleChanges,
+  needsEffectiveDate,
+} from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
 import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
 import { toFormValues } from "@/components/classes/list/content/term-form/schema";
@@ -146,44 +149,73 @@ it("submits parsed changes by ID after reordering and never deletes published ro
   expect(input.addedSchedules[0]?.rule).toMatchObject({ weekday: "TU" });
   expect(input.deletedSchedules).toEqual([]);
 });
+it("requires a cutoff only for changes that alter the schedule window, times or recurrence", () => {
+  const values = ClassEditSchema.parse(initial);
+  const first = values.schedules[0]!;
+  const needsDate = (patch: Partial<typeof first>) =>
+    needsEffectiveDate(
+      scheduleChanges(initial, {
+        ...values,
+        schedules: [{ ...first, ...patch }, ...values.schedules.slice(1)],
+      }),
+    );
+  expect(needsDate({ preferredVolunteerCount: 4 })).toBe(false);
+  expect(
+    needsDate({ holidays: [{ from: "2099-09-01", to: "2099-09-02" }] }),
+  ).toBe(false);
+  expect(needsDate({ localStartTime: "10:15" })).toBe(true);
+  expect(needsDate({ effectiveEnd: "2099-11-01" })).toBe(true);
+  expect(
+    needsDate({ rule: { type: "weekly", interval: 1, weekday: "TU" } }),
+  ).toBe(true);
+  expect(
+    needsEffectiveDate(
+      scheduleChanges(initial, { ...values, endedSchedules: [first.id!] }),
+    ),
+  ).toBe(true);
+  expect(needsDate({ id: undefined })).toBe(true);
+});
 it("does not convert an unchanged editor round trip into schedule edits", () => {
   expect(
     scheduleChanges(initial, ClassEditSchema.parse(initial)).updatedSchedules,
   ).toEqual([]);
 });
-it("compares equivalent times, dates and holidays by meaning and edits only the surviving explicit dates", () => {
-  const dates = ["2099-10-01", "2099-10-08", "2099-10-15"];
-  const active = dates.slice(1);
-  const values = classToFormValues(
-    {
-      ...data,
-      schedules: [
-        {
-          ...base,
-          rule: {
-            type: "single",
-            localStartTime: base.localStartTime,
-            extraDates: dates,
+it.each([0, 2])(
+  "keeps the complete explicit rule with %i live dates and ignores reordering",
+  (count) => {
+    const dates = ["2099-10-01", "2099-10-08", "2099-10-15"];
+    const active = dates.slice(0, count);
+    const values = classToFormValues(
+      {
+        ...data,
+        schedules: [
+          {
+            ...base,
+            rule: {
+              type: "single",
+              localStartTime: base.localStartTime,
+              extraDates: dates,
+            },
+            window: { ...base.window, dates: active },
+            holidays: [
+              { from: "2099-09-01", to: "2099-09-01" },
+              { from: "2099-09-15", to: "2099-09-16" },
+            ],
           },
-          window: { ...base.window, dates: active },
-          holidays: [
-            { from: "2099-09-01", to: "2099-09-01" },
-            { from: "2099-09-15", to: "2099-09-16" },
-          ],
-        },
-      ],
-    },
-    null,
-  );
-  expect(values.schedules[0]?.rule).toMatchObject({ extraDates: active });
-  const parsed = ClassEditSchema.parse(values);
-  const slot = parsed.schedules[0]!;
-  slot.localStartTime = "10:00";
-  slot.localEndTime = "11:00";
-  slot.holidays.reverse();
-  if (slot.rule.type === "single") slot.rule.extraDates.reverse();
-  expect(scheduleChanges(values, parsed).updatedSchedules).toEqual([]);
-});
+        ],
+      },
+      null,
+    );
+    expect(values.schedules[0]?.rule).toMatchObject({ extraDates: dates });
+    const parsed = ClassEditSchema.parse(values);
+    const slot = parsed.schedules[0]!;
+    slot.localStartTime = "10:00";
+    slot.localEndTime = "11:00";
+    slot.holidays.reverse();
+    if (slot.rule.type === "single") slot.rule.extraDates.reverse();
+    expect(scheduleChanges(values, parsed).updatedSchedules).toEqual([]);
+  },
+);
 it("rejects injected IDs on new schedules and value-only holiday ranges", () => {
   const day = "2099-10-01";
   expect(

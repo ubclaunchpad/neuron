@@ -42,11 +42,9 @@ export function classToFormValues(
           label: `${i.name} ${i.lastName}`,
           email: i.email,
         })),
-        rule: scheduleRuleToFormValues(
-          s.rule.type === "single" && s.window?.dates?.length
-            ? { ...s.rule, extraDates: s.window.dates }
-            : s.rule,
-        ),
+        // A later last day can bring a stored date into range. Only the list
+        // and review filter these dates down to actual meetings.
+        rule: scheduleRuleToFormValues(s.rule),
         effectiveStart: s.effectiveStart,
         effectiveEnd: s.effectiveEnd,
         holidays: s.holidays,

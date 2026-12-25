@@ -22,7 +22,8 @@ export function ClassEditView() {
     { classId: queryClassId ?? "" },
     {
       enabled: isEditing,
-      refetchOnMount: "always",
+      // Switching IDs in this mounted editor must fetch even a cached record.
+      staleTime: 0,
       retry: false,
       meta: { suppressToast: true },
     },

@@ -45,7 +45,7 @@ export const ScheduleFormDialog = NiceModal.create(
   }) => {
     const modal = useModal();
     const { control, handleSubmit, reset } = useForm({
-      resolver: zodResolver(scheduleEditSchemaFor(termDates)),
+      resolver: zodResolver(scheduleEditSchemaFor(termDates, published)),
       values: initial,
       mode: "onSubmit",
       reValidateMode: "onChange",
@@ -96,7 +96,7 @@ export const ScheduleFormDialog = NiceModal.create(
                     : "Set when this schedule repeats and who staffs it."}
                 {published &&
                   initial.rule.type === "single" &&
-                  " Dates outside this schedule, holidays and cancelled dates won’t create shifts. Review the resulting dates before saving."}
+                  " These are the dates in the rule. The review shows which meetings fall within the schedule and skips holidays and previously cancelled dates."}
               </DialogDescription>
             </DialogHeader>
 

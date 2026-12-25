@@ -1,5 +1,5 @@
 import { getFormValues } from "@/utils/formUtils";
-import { scheduleChanges } from "../schedule-changes";
+import { scheduleChanges, needsEffectiveDate } from "../schedule-changes";
 import { useFormState } from "react-hook-form";
 import { useClassForm } from "../class-form-provider";
 import type { ClassEditSchemaOutput, ClassFormValues } from "../schema";
@@ -26,9 +26,23 @@ export function useClassFormSubmit(onSubmit: ClassSubmit) {
       ...rest
     } = values;
 
+    const changes = scheduleChanges(initial, values);
+    if (
+      editingClass?.published &&
+      !changes.changeFrom &&
+      needsEffectiveDate(changes)
+    ) {
+      form.setError(
+        "changeFrom",
+        { message: "Choose an effective date for these schedule changes." },
+        { shouldFocus: true },
+      );
+      return;
+    }
+
     const updatedValues: ClassFormValues = {
       ...getFormValues(rest, dirtyFields, isEditing),
-      ...scheduleChanges(initial, values),
+      ...changes,
     };
 
     const isExercise = values.category.includes("Exercise");

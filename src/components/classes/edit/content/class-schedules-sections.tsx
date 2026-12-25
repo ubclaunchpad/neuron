@@ -197,7 +197,10 @@ export function ClassSchedulesSection() {
                           <ItemTitle>
                             {displayRule ? (
                               <>
-                                {formatScheduleRecurrence(displayRule)} from{" "}
+                                {formatScheduleRecurrence(displayRule, {
+                                  noDatesLongLabel: "No scheduled meetings",
+                                })}{" "}
+                                from{" "}
                                 {formatTimeRange(
                                   schedule.localStartTime,
                                   schedule.localEndTime,

@@ -117,7 +117,7 @@ it("opens an editor only after a fresh revision arrives, even with cached draft 
   expect(render()).toBe("Loading");
   expect(mocks.byId).toHaveBeenCalledWith(
     { classId: editingClass.id },
-    expect.objectContaining({ refetchOnMount: "always" }),
+    expect.objectContaining({ staleTime: 0 }),
   );
   expect(render()).toBe("Loading");
   expect(render()).toBe("Revision 1");

@@ -68,6 +68,10 @@ const GRID_COLUMN_BORDER =
 // Phones trim the gutter and fit the axis to its labels, to leave room for days.
 const TIME_AXIS_SIZE_CLASS =
   "[--calendar-time-axis-width:54px] [--calendar-time-gutter:28px] max-md:[--calendar-time-axis-width:40px] max-md:[--calendar-time-gutter:4px]";
+// The time axis keeps its own edge while days slide past it. At rest the line
+// sits over the first day's left border, so the two never add up to 2px.
+const TIME_AXIS_DIVIDER_CLASS =
+  "relative z-2 border-none after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-px after:bg-(--calendar-grid-border) after:content-['']";
 const TIME_GRID_GUTTER_CLASS = "pl-(--calendar-time-gutter) pr-px";
 const TABLE_BODY_BASE_CLASS =
   "relative before:pointer-events-none before:absolute before:inset-x-0 before:-top-2.5 before:z-10 before:h-2.5 before:opacity-0 before:shadow-bottom before:transition-opacity before:duration-150 before:content-[''] in-data-[calendar-scrolled=true]:before:opacity-100 [&_[role=rowheader]]:min-w-(--calendar-time-axis-width) [&_[role=rowheader]]:shrink-0";
@@ -608,7 +612,7 @@ function FullCalendarBody({
         dayCellTopContent={renderDayCellTopContent}
         slotHeaderClass="min-w-(--calendar-time-axis-width) shrink-0 min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
         slotHeaderInnerClass="p-0"
-        slotHeaderDividerClass="border-none"
+        slotHeaderDividerClass={TIME_AXIS_DIVIDER_CLASS}
         slotLaneClass={getSlotLaneClass}
         slotLaneDidMount={handleSlotLaneDidMount}
         slotHeaderContent={renderSlotHeaderContent}

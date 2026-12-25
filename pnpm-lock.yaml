@@ -235,6 +235,9 @@ importers:
       temporal-spec:
         specifier: ^1.0.1
         version: 1.0.1
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

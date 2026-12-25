@@ -168,7 +168,7 @@ export function CoverageAsideById({
                 role="status"
                 className="border-l-2 border-destructive pl-3 text-sm font-medium text-destructive"
               >
-                Class cancelled
+                Shift cancelled
               </p>
             )}
             {showScheduleConflict && (
@@ -281,7 +281,9 @@ export function CoverageAsideById({
               instructors={request.shift.instructors}
               volunteers={request.shift.volunteers}
               replacement={
-                request.status === "resolved" && request.coveringVolunteer
+                (request.status === "resolved" ||
+                  request.status === "cancelled") &&
+                request.coveringVolunteer
                   ? {
                       original: request.requestingVolunteer,
                       cover: request.coveringVolunteer,

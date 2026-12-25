@@ -118,7 +118,7 @@ it("shows the cancelled request ahead of an earlier withdrawal", () => {
 });
 
 describe("admin dashboard helpers", () => {
-  it("sorts today's shifts as in-progress, upcoming, complete, then cancelled, breaking ties by start time", () => {
+  it("hides cancelled shifts and sorts today’s remaining shifts by state and start time", () => {
     const now = base.add({ minutes: 30 });
     const shifts = [
       makeListShift(
@@ -150,7 +150,6 @@ describe("admin dashboard helpers", () => {
       "upcoming-sooner",
       "upcoming-later",
       "complete",
-      "cancelled",
     ]);
   });
 

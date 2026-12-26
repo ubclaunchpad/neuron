@@ -5,7 +5,6 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useFullCalendarContext } from "./fullcalendar-context";
 
 export function FullCalendarToolbar({
   className,
@@ -22,29 +21,32 @@ export function FullCalendarToolbar({
   );
 }
 
-/** `onToday` owns the date selection, so it replaces `controller.today()`. */
-export function FullCalendarControls({ onToday }: { onToday: () => void }) {
-  const { controller } = useFullCalendarContext();
-  const buttons = controller.getButtonState();
-
+export function FullCalendarControls({
+  stepLabel,
+  onStep,
+  onToday,
+}: {
+  /** What one step covers, e.g. "month" or "4 days". */
+  stepLabel: string;
+  onStep: (direction: -1 | 1) => void;
+  onToday: () => void;
+}) {
   return (
     <div className="flex items-center gap-2">
       <ButtonGroup>
         <Button
           variant="outline"
           size="icon-sm"
-          onClick={() => controller.prev()}
-          disabled={buttons.prev.isDisabled}
-          aria-label={buttons.prev.hint || "Previous"}
+          onClick={() => onStep(-1)}
+          aria-label={`Previous ${stepLabel}`}
         >
           <ChevronLeft />
         </Button>
         <Button
           variant="outline"
           size="icon-sm"
-          onClick={() => controller.next()}
-          disabled={buttons.next.isDisabled}
-          aria-label={buttons.next.hint || "Next"}
+          onClick={() => onStep(1)}
+          aria-label={`Next ${stepLabel}`}
         >
           <ChevronRight />
         </Button>

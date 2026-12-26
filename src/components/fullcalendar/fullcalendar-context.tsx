@@ -4,19 +4,10 @@ import {
   type CalendarController,
   useCalendarController,
 } from "@fullcalendar/react";
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { createContext, useContext, useMemo } from "react";
 
 type FullCalendarContextValue = {
   controller: CalendarController;
-  isNarrow: boolean;
-  setIsNarrow: Dispatch<SetStateAction<boolean>>;
   viewType: string | undefined;
 };
 
@@ -30,18 +21,15 @@ export function FullCalendarProvider({
   children: React.ReactNode;
 }) {
   const controller = useCalendarController();
-  const [isNarrow, setIsNarrow] = useState(false);
 
   const viewType = controller.view?.type;
 
   const value = useMemo(
     () => ({
       controller,
-      isNarrow,
-      setIsNarrow,
       viewType,
     }),
-    [controller, isNarrow, viewType],
+    [controller, viewType],
   );
 
   return (

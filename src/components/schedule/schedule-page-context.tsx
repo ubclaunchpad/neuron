@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  FIRST_DAY_OF_WEEK,
-  useFullCalendarContext,
-} from "@/components/fullcalendar";
-import {
-  getDisplayedSchedulePeriod,
-  getScheduleDateRange,
-} from "@/lib/schedule-navigation";
+import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
+import { getScheduleDateRange } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
@@ -61,25 +55,33 @@ export function SchedulePageProvider({
   setShiftId,
   children,
 }: SchedulePageProviderProps) {
-  const { isNarrow } = useFullCalendarContext();
-  const { layout, period, selectedDate, syncCalendarDate } =
-    useScheduleNavigation();
+  const {
+    layout,
+    displayedPeriod,
+    selectedDate,
+    windowStart,
+    dayCount,
+    revealDate,
+  } = useScheduleNavigation();
   const dateRange = useMemo(
     () =>
       getScheduleDateRange(
-        selectedDate,
-        getDisplayedSchedulePeriod(layout, period, isNarrow),
+        displayedPeriod === "week" ? windowStart : selectedDate,
+        displayedPeriod,
         {
+          dayCount,
           firstDay: FIRST_DAY_OF_WEEK,
-          monthGrid: layout === "calendar" && period === "month",
+          monthGrid: layout === "calendar",
         },
       ),
-    [selectedDate, layout, period, isNarrow],
+    [selectedDate, windowStart, dayCount, layout, displayedPeriod],
   );
 
   const { shifts, monthShifts, query } = useShiftRange({
     start: dateRange.start,
     end: dateRange.end,
+    // The calendar keeps a screen of days on each side to drag in.
+    overscanDays: { day: 1, week: dayCount, month: 0 }[displayedPeriod],
   });
 
   // When a shiftId is present (e.g. from URL), fetch the shift and navigate
@@ -105,9 +107,8 @@ export function SchedulePageProvider({
       .toZonedDateTimeISO(Temporal.Now.timeZoneId())
       .toPlainDate();
     // Resolving a link is not a navigation step, so Back leaves the page.
-    // The calendar follows the selected date on its own.
-    syncCalendarDate(shiftDate, { history: "replace" });
-  }, [shiftId, shiftData?.startAt, syncCalendarDate]);
+    revealDate(shiftDate);
+  }, [shiftId, shiftData?.startAt, revealDate]);
 
   const openAsideFor = useCallback(
     (id: string, { followDate = false } = {}) => {
@@ -117,8 +118,9 @@ export function SchedulePageProvider({
     [setShiftId],
   );
 
-  const isLoadingShifts = query.isLoading;
-  const isShiftsReady = query.isSuccess;
+  // The previous month's shifts stand in while another month loads.
+  const isLoadingShifts = query.isLoading || query.isPlaceholderData;
+  const isShiftsReady = query.isSuccess && !query.isPlaceholderData;
   const selectedShiftStartAt =
     monthShifts.find((shift) => shift.id === shiftId)?.startAt ??
     shiftData?.startAt ??

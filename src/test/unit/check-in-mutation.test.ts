@@ -56,7 +56,7 @@ const month = (...shifts: ShiftPage["shifts"]): ShiftPage => ({
   nextCursor: "2027-01",
   prevCursor: "2026-11",
 });
-const rangeKey = ["shift-range", "2026-12", null, null, null];
+const rangeKey = ["shift-range", "required", "2026-12", null, null, null];
 const listKey = getQueryKey(clientApi.shift.list, undefined, "query");
 
 let queryClient: QueryClient;

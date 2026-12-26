@@ -10,3 +10,10 @@ export function toPlainDate(calendar: CalendarApi, date: Date) {
 export function isTimeGridView(viewType: string | undefined) {
   return viewType === CalendarView.Week || viewType === CalendarView.Day;
 }
+
+const EPOCH = Temporal.PlainDate.from("1970-01-01");
+
+/** Shading belongs to the date, so columns keep theirs as the days slide. */
+export function isShadedDay(date: Temporal.PlainDate) {
+  return EPOCH.until(date).days % 2 === 0;
+}

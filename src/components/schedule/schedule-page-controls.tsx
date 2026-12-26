@@ -1,30 +1,39 @@
 "use client";
 
 import {
-  CalendarView,
   FullCalendarControls,
   FullCalendarToolbar,
-  useFullCalendarContext,
 } from "@/components/fullcalendar";
 import { Temporal } from "@/lib/temporal";
+import { formatWeekLabel } from "@/lib/schedule-window";
 import { ScheduleDateSelect } from "./schedule-date-select";
 import { useScheduleNavigation } from "./schedule-navigation-context";
 import { ScheduleViewControls } from "./schedule-view-controls";
 
 export function SchedulePageControls() {
-  const { selectedDate, selectDate } = useScheduleNavigation();
-  const { viewType } = useFullCalendarContext();
+  const {
+    selectedDate,
+    focusDate,
+    selectDate,
+    dayCount,
+    stepPage,
+    displayedPeriod: period,
+  } = useScheduleNavigation();
+  const stepLabel =
+    period === "week" ? formatWeekLabel(dayCount).toLowerCase() : period;
 
   return (
     <FullCalendarToolbar>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <FullCalendarControls
+          stepLabel={stepLabel}
+          onStep={stepPage}
           onToday={() => selectDate(Temporal.Now.plainDateISO())}
         />
         <ScheduleDateSelect
-          value={selectedDate}
+          value={period === "week" ? focusDate : selectedDate}
           onValueChange={selectDate}
-          showDay={viewType === CalendarView.Day}
+          showDay={period === "day"}
         />
       </div>
       <ScheduleViewControls />

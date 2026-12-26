@@ -9,14 +9,10 @@ import {
 import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { Temporal } from "@/lib/temporal";
-import {
-  getDisplayedSchedulePeriod,
-  scheduleScrollTime,
-} from "@/lib/schedule-navigation";
+import { scheduleScrollTime } from "@/lib/schedule-navigation";
 import type {
   CalendarApi,
   DateClickInfo,
-  DatesSetInfo,
   EventClickInfo,
   MoreLinkHandler,
   PluginInput,
@@ -34,14 +30,18 @@ const PERIOD_VIEWS = {
 } as const;
 
 export function ScheduleCalendarView() {
-  const { controller, isNarrow, viewType } = useFullCalendarContext();
+  const { controller, viewType } = useFullCalendarContext();
   const {
     layout,
     period,
     showCalendarDay,
     selectedDate,
+    windowStart,
+    dayCount,
     selectDate,
-    syncCalendarDate,
+    revealDate,
+    setGridWidth,
+    shiftDays,
   } = useScheduleNavigation();
   const {
     calendarShifts,
@@ -51,25 +51,30 @@ export function ScheduleCalendarView() {
     isLoadingSelectedShift,
   } = useSchedulePage();
 
-  const displayedPeriod = getDisplayedSchedulePeriod(layout, period, isNarrow);
   const selectedView =
-    layout === "list" ? CalendarView.List : PERIOD_VIEWS[displayedPeriod];
+    layout === "list" ? CalendarView.List : PERIOD_VIEWS[period];
+  const viewDate =
+    selectedView === CalendarView.Week ? windowStart : selectedDate;
   const [initialView] = useState(selectedView);
-  const [initialDate] = useState(() => selectedDate.toString());
+  // Only the week follows resizes: new view options remount the others.
+  const [weekDayCount, setWeekDayCount] = useState(dayCount);
+  if (selectedView === CalendarView.Week && weekDayCount !== dayCount) {
+    setWeekDayCount(dayCount);
+  }
+  const [initialDate] = useState(() => viewDate.toString());
 
+  // Navigation state owns the visible dates; the calendar only follows.
   useLayoutEffect(() => {
     const view = controller.view;
     if (!view) return;
     if (view.type !== selectedView) {
-      view.calendar.changeView(selectedView, selectedDate.toString());
+      view.calendar.changeView(selectedView, viewDate.toString());
       return;
     }
-    if (
-      !toPlainDate(view.calendar, view.calendar.getDate()).equals(selectedDate)
-    ) {
-      controller.gotoDate(selectedDate.toString());
+    if (!toPlainDate(view.calendar, view.calendar.getDate()).equals(viewDate)) {
+      controller.gotoDate(viewDate.toString());
     }
-  }, [selectedDate, selectedView, controller, viewType]);
+  }, [viewDate, selectedView, controller, viewType]);
 
   // null defers the first position until the selected class is known.
   // An undefined value keeps the calendar's 8 AM default.
@@ -102,17 +107,9 @@ export function ScheduleCalendarView() {
     (info: EventClickInfo) => {
       openAsideFor(info.event.id);
       const { start, allDay } = info.event;
-      if (start && !allDay) selectDate(toPlainDate(info.view.calendar, start));
+      if (start && !allDay) revealDate(toPlainDate(info.view.calendar, start));
     },
-    [openAsideFor, selectDate],
-  );
-
-  const handleDatesSet = useCallback(
-    (info: DatesSetInfo) => {
-      const { calendar } = info.view;
-      syncCalendarDate(toPlainDate(calendar, calendar.getDate()));
-    },
-    [syncCalendarDate],
+    [openAsideFor, revealDate],
   );
 
   const openCalendarDay = useCallback(
@@ -148,15 +145,18 @@ export function ScheduleCalendarView() {
 
   return (
     <FullCalendar
-      weekAsDay={layout === "calendar" && period === "week" && isNarrow}
+      dayCount={weekDayCount}
+      onGridWidthChange={setGridWidth}
+      onDayShift={shiftDays}
       plugins={SCHEDULE_PLUGINS}
       initialView={initialView}
       initialDate={initialDate}
       selectedEventId={selectedShiftId}
       initialScrollTime={initialScrollTime}
       events={events}
-      eventClick={handleEventClick}
-      datesSet={handleDatesSet}
+      // The list handles clicks itself; changing eventClick on date/size
+      // updates would rebuild the custom list view and lose its scroll position.
+      eventClick={layout === "list" ? undefined : handleEventClick}
       dateClick={handleDateClick}
       navLinkDayClick={handleNavLinkDayClick}
       moreLinkClick={handleMoreLinkClick}

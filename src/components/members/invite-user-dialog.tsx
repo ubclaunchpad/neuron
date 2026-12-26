@@ -1,7 +1,6 @@
 "use client";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { FormSelectField } from "@/components/form/FormSelect";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,20 +12,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { SelectItem } from "@/components/ui/select";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
 import { authClient } from "@/lib/auth/client";
-import { Role, RoleEnum } from "@/models/interfaces";
+import { DirectProvisionRoleEnum } from "@/models/api/user";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
+import { StaffRoleField } from "./staff-role-field";
 
 const InviteUserSchema = z.object({
   email: z.email("Please enter a valid email address."),
-  role: z.enum([Role.admin, Role.instructor]),
+  role: DirectProvisionRoleEnum,
 });
 
 type InviteUserSchemaType = z.infer<typeof InviteUserSchema>;
@@ -39,7 +38,7 @@ export const InviteUserDialog = NiceModal.create(() => {
     reValidateMode: "onChange",
     defaultValues: {
       email: "",
-      role: "" as Exclude<Role, "volunteer">,
+      role: "" as InviteUserSchemaType["role"],
     },
   });
 
@@ -86,21 +85,7 @@ export const InviteUserDialog = NiceModal.create(() => {
           onSubmit={form.handleSubmit(onSubmit)}
         >
           <FieldGroup>
-            <FormSelectField
-              control={form.control}
-              name="role"
-              label="Role"
-              placeholder="Select role"
-              required
-            >
-              {RoleEnum.options
-                .filter((r) => r !== Role.volunteer)
-                .map((roleValue) => (
-                  <SelectItem key={roleValue} value={roleValue}>
-                    {Role.getName(roleValue)}
-                  </SelectItem>
-                ))}
-            </FormSelectField>
+            <StaffRoleField control={form.control} name="role" />
 
             <FormInputField
               control={form.control}

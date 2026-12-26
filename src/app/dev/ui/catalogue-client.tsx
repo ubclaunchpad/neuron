@@ -151,7 +151,9 @@ function TermForm() {
         setSaved(true);
       }}
       onReset={() => {
+        setStartDate(undefined);
         setHoliday(true);
+        setHolidayDates(undefined);
         setSaved(false);
       }}
     >
@@ -184,7 +186,10 @@ function TermForm() {
                   variant="ghost-muted"
                   size="icon"
                   aria-label="Remove holiday"
-                  onClick={() => setHoliday(false)}
+                  onClick={() => {
+                    setHoliday(false);
+                    setHolidayDates(undefined);
+                  }}
                 >
                   <Trash2 />
                 </Button>

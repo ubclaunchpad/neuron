@@ -6,7 +6,7 @@ import type { CreateUserInput, ListUsersInput } from "@/models/api/user";
 import { Role, UserStatus } from "@/models/interfaces";
 import type { ListResponse } from "@/models/list-response";
 import { buildUser, type User } from "@/models/user";
-import { type Drizzle } from "@/server/db";
+import type { Drizzle, Transaction } from "@/server/db";
 import { isUniqueViolation } from "@/server/db/errors";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { IJobService } from "@/server/services/jobService";
@@ -57,7 +57,6 @@ export interface IUserService {
   createInstructor(input: CreateInstructorInput): Promise<User>;
   updateInstructor(input: UpdateInstructorInput): Promise<User>;
   deleteInstructor(id: string): Promise<string>;
-  inviteUser(): Promise<void>;
 }
 
 export class UserService implements IUserService {
@@ -139,12 +138,7 @@ export class UserService implements IUserService {
   async getInstructor(id: string): Promise<User> {
     const instructor = await this.getUser(id);
 
-    if (instructor.role !== "instructor") {
-      throw new NeuronError(
-        "This user isn't an instructor.",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
+    if (instructor.role !== "instructor") throw notAnInstructor();
 
     return instructor;
   }
@@ -155,22 +149,10 @@ export class UserService implements IUserService {
     { requireUnverified = false }: { requireUnverified?: boolean } = {},
   ): Promise<string> {
     return this.db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ status: user.status, name: user.name, email: user.email })
-        .from(user)
-        .where(eq(user.id, id))
-        .for("update");
-      if (!existing) {
-        throw new NeuronError(
-          `Could not find user with id ${id}`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
+      const existing = await lockUser(tx, id);
+      if (!existing) throw userNotFound(id);
       if (requireUnverified && existing.status !== UserStatus.unverified) {
-        throw new NeuronError(
-          "This account request has already been reviewed.",
-          NeuronErrorCodes.CONFLICT,
-        );
+        throw alreadyReviewed();
       }
       if (existing.status === UserStatus.active) {
         return id;
@@ -186,11 +168,7 @@ export class UserService implements IUserService {
       await tx
         .update(user)
         .set({ status: UserStatus.active })
-        .where(
-          requireUnverified
-            ? and(eq(user.id, id), eq(user.status, UserStatus.unverified))
-            : eq(user.id, id),
-        );
+        .where(eq(user.id, id));
       await this.jobService.run(
         "jobs.send-email",
         { to: existing.email, subject, text, html },
@@ -203,28 +181,15 @@ export class UserService implements IUserService {
   // unverified -> rejected
   async rejectVolunteer(id: string): Promise<string> {
     return this.db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ status: user.status })
-        .from(user)
-        .where(eq(user.id, id))
-        .for("update");
-
-      if (!existing) {
-        throw new NeuronError(
-          `Could not find user with id ${id}`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
+      const existing = await lockUser(tx, id);
+      if (!existing) throw userNotFound(id);
       if (existing.status !== UserStatus.unverified) {
-        throw new NeuronError(
-          "This account request has already been reviewed.",
-          NeuronErrorCodes.CONFLICT,
-        );
+        throw alreadyReviewed();
       }
       await tx
         .update(user)
         .set({ status: UserStatus.rejected })
-        .where(and(eq(user.id, id), eq(user.status, UserStatus.unverified)));
+        .where(eq(user.id, id));
 
       return id;
     });
@@ -233,11 +198,7 @@ export class UserService implements IUserService {
   // active -> inactive
   async deactivateUser(id: string): Promise<string> {
     return this.db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ status: user.status, name: user.name, email: user.email })
-        .from(user)
-        .where(eq(user.id, id))
-        .for("update");
+      const existing = await lockUser(tx, id);
       if (existing?.status !== UserStatus.active) {
         throw new NeuronError(
           "This volunteer isn't active.",
@@ -312,39 +273,14 @@ export class UserService implements IUserService {
   }
 
   async updateInstructor(input: UpdateInstructorInput): Promise<User> {
-    const existing = await this.db
-      .select()
-      .from(user)
-      .where(eq(user.id, input.instructorId))
-      .then(([u]) => u);
+    await this.assertInstructor(input.instructorId);
 
-    if (!existing) {
-      throw new NeuronError(
-        `Could not find instructor with id ${input.instructorId}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    if (existing.role !== "instructor") {
-      throw new NeuronError(
-        "This user isn't an instructor.",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
-
-    const updatePayload: Partial<typeof user.$inferInsert> = {};
-
-    if (input.firstName !== undefined) {
-      updatePayload.name = input.firstName;
-    }
-    if (input.lastName !== undefined) {
-      updatePayload.lastName = input.lastName;
-    }
-    if (input.email !== undefined) {
-      updatePayload.email = normalizeEmail(input.email);
-    }
-
-    if (Object.keys(updatePayload).length === 0) {
+    const { firstName, lastName, email } = input;
+    if (
+      firstName === undefined &&
+      lastName === undefined &&
+      email === undefined
+    ) {
       throw new NeuronError(
         "At least one field must be provided to update an instructor",
         NeuronErrorCodes.BAD_REQUEST,
@@ -354,7 +290,11 @@ export class UserService implements IUserService {
     try {
       const [updatedUser] = await this.db
         .update(user)
-        .set(updatePayload)
+        .set({
+          name: firstName,
+          lastName,
+          email: email === undefined ? undefined : normalizeEmail(email),
+        })
         .where(eq(user.id, input.instructorId))
         .returning();
 
@@ -378,11 +318,17 @@ export class UserService implements IUserService {
   }
 
   async deleteInstructor(id: string): Promise<string> {
-    const existing = await this.db
-      .select()
+    await this.assertInstructor(id);
+
+    await this.db.delete(user).where(eq(user.id, id));
+    return id;
+  }
+
+  private async assertInstructor(id: string): Promise<void> {
+    const [existing] = await this.db
+      .select({ role: user.role })
       .from(user)
-      .where(eq(user.id, id))
-      .then(([u]) => u);
+      .where(eq(user.id, id));
 
     if (!existing) {
       throw new NeuronError(
@@ -390,17 +336,36 @@ export class UserService implements IUserService {
         NeuronErrorCodes.NOT_FOUND,
       );
     }
-
-    if (existing.role !== "instructor") {
-      throw new NeuronError(
-        "This user isn't an instructor.",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
-
-    await this.db.delete(user).where(eq(user.id, id));
-    return id;
+    if (existing.role !== "instructor") throw notAnInstructor();
   }
+}
 
-  async inviteUser(): Promise<void> {}
+async function lockUser(tx: Transaction, id: string) {
+  const [existing] = await tx
+    .select({ status: user.status, name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, id))
+    .for("update");
+  return existing;
+}
+
+function userNotFound(id: string) {
+  return new NeuronError(
+    `Could not find user with id ${id}`,
+    NeuronErrorCodes.NOT_FOUND,
+  );
+}
+
+function alreadyReviewed() {
+  return new NeuronError(
+    "This account request has already been reviewed.",
+    NeuronErrorCodes.CONFLICT,
+  );
+}
+
+function notAnInstructor() {
+  return new NeuronError(
+    "This user isn't an instructor.",
+    NeuronErrorCodes.BAD_REQUEST,
+  );
 }

@@ -93,12 +93,14 @@ function useCoveragePageValue({
 
   const items = infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
+  // Kept apart from the returned object so a selection does not regroup the list.
+  const orderedIds = items.map((item) => item.id);
   const dayGroups = groupByDay(items, (item) => item.shift.startAt, timeZone);
 
   return {
     selectedCoverageId: coverageId,
     openAsideFor: (id: string) => void setCoverageId(id),
-    orderedIds: items.map((item) => item.id),
+    orderedIds,
     dayGroups,
     hasActiveFilters,
     filtersByAvailability: filterInput.matchesAvailability === true,

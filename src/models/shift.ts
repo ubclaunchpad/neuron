@@ -12,7 +12,7 @@ import {
   CoverageStatus,
   type CoverageStatus as CoverageStatusType,
 } from "./api/coverage";
-import { StringEnum } from "@/lib/base-enum";
+import { createStringEnum } from "@/utils/typeUtils";
 import z from "zod";
 
 export const ShiftStatusEnum = z.enum([
@@ -22,12 +22,7 @@ export const ShiftStatusEnum = z.enum([
   "finished",
 ] as const);
 export type ShiftStatus = z.infer<typeof ShiftStatusEnum>;
-export const ShiftStatus = StringEnum.createFromType<ShiftStatus>({
-  scheduled: "Upcoming",
-  inprogress: "In Progress",
-  cancelled: "Cancelled",
-  finished: "Complete",
-});
+export const ShiftStatus = createStringEnum(ShiftStatusEnum);
 
 export type ShiftAttendance = {
   shiftId: string;

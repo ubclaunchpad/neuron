@@ -1,4 +1,3 @@
-import { StringEnum } from "@/lib/base-enum";
 import { createStringEnum } from "@/utils/typeUtils";
 import { TemporalInstant } from "../extensions/Instant";
 import { z } from "zod";
@@ -35,14 +34,16 @@ export const CoverageRequestCategoryEnum = z.enum([
 export type CoverageRequestCategory = z.infer<
   typeof CoverageRequestCategoryEnum
 >;
-export const CoverageRequestCategory =
-  StringEnum.createFromType<CoverageRequestCategory>({
+export const CoverageRequestCategory = createStringEnum(
+  CoverageRequestCategoryEnum,
+  {
     emergency: "Emergency",
     health: "Health",
     conflict: "Scheduling Conflict",
     transportation: "Transportation",
     other: "Other",
-  });
+  },
+);
 
 export const CreateCoverageRequest = z.object({
   shiftId: z.uuid(),

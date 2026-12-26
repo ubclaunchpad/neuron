@@ -23,6 +23,7 @@ import {
   type AttendanceAlert,
   type AttendanceAlertStatus,
 } from "@/models/attendance";
+import { fullName } from "@/lib/full-name";
 import { shiftTiming } from "@/models/check-in";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
@@ -78,7 +79,7 @@ export function MissingCheckInsCard({
           {items.map((alert) => {
             const { shiftId, className, startAt, endAt, volunteer } = alert;
             const alertKey = `${shiftId}-${volunteer.id}`;
-            const fullName = `${volunteer.name} ${volunteer.lastName}`;
+            const volunteerName = fullName(volunteer);
             const status = resolveLiveAlertStatus(
               alert.status,
               shiftTiming(startAt, endAt, now),
@@ -98,7 +99,7 @@ export function MissingCheckInsCard({
                 key={alertKey}
                 selected={selectedAlertKey === alertKey}
                 onOpen={() => onSelectAlert(shiftId, alertKey)}
-                openLabel={`Review ${fullName} for ${className}`}
+                openLabel={`Review ${volunteerName} for ${className}`}
               >
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={className} />
@@ -107,7 +108,7 @@ export function MissingCheckInsCard({
                     secondary={secondaryTime}
                   />
                   <ScheduleItemRowContent>
-                    <ScheduleItemRowTitle>{fullName}</ScheduleItemRowTitle>
+                    <ScheduleItemRowTitle>{volunteerName}</ScheduleItemRowTitle>
                     <ScheduleItemRowDescription>
                       {className}
                     </ScheduleItemRowDescription>

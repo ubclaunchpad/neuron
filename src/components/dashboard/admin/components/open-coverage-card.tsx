@@ -5,7 +5,6 @@ import {
   coverageBadges,
   coverageRequestPhase,
 } from "@/components/coverage/detail-status";
-import { groupByDay } from "@/lib/group-by-day";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
@@ -20,6 +19,8 @@ import {
   ScheduleItemRowTime,
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
+import { groupByDay } from "@/lib/group-by-day";
+import { fullName } from "@/lib/full-name";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import type { Temporal } from "@/lib/temporal";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
@@ -67,7 +68,7 @@ export function OpenCoverageCard({
           renderSkeleton={() => <ShiftItemSkeleton />}
           emptyMessage="No shifts need coverage"
           renderItem={(item) => {
-            const requester = `${item.requestingVolunteer.name} ${item.requestingVolunteer.lastName}`;
+            const requester = fullName(item.requestingVolunteer);
             const badge = coverageBadges[coverageRequestPhase(item, now)];
 
             return (

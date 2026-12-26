@@ -14,6 +14,7 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
+import { fullName } from "@/lib/full-name";
 import { CoverageStatus } from "@/models/api/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { type Role, UserStatus } from "@/models/interfaces";
@@ -201,7 +202,7 @@ export async function getEffectiveShiftVolunteers(
     );
   return volunteers.map(({ name, lastName, ...recipient }) => ({
     ...recipient,
-    name: `${name} ${lastName}`,
+    name: fullName({ name, lastName }),
   }));
 }
 

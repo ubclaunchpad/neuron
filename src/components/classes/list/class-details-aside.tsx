@@ -65,6 +65,7 @@ import {
   getFrequencyLabel,
   weekdayLabel,
 } from "@/lib/schedule-fmt";
+import { fullName } from "@/lib/full-name";
 import { clientApi } from "@/trpc/client";
 import { classTimeZoneSuffix } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
@@ -109,11 +110,11 @@ export function ClassDetailsAside() {
         ? "No shifts left"
         : s.until && `until ${monthDay(s.until)}`,
       instructors: (s.instructors ?? []).map((i) => ({
-        fullName: `${i.name} ${i.lastName}`,
+        fullName: fullName(i),
         ...i,
       })),
       volunteers: (s.volunteers ?? []).map((v) => ({
-        fullName: `${v.name} ${v.lastName}`,
+        fullName: fullName(v),
         ...v,
       })),
     }));

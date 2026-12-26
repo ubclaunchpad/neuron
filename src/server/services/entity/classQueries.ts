@@ -20,7 +20,11 @@ import {
 } from "@/server/db/schema/schedule";
 import { shift } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
-import type { UserRecipient } from "./userQueries";
+import {
+  deduplicateRecipients,
+  getActiveInstructorRecipients,
+  type UserRecipient,
+} from "./userQueries";
 
 // A stop can leave no live occurrences even when its cutoff is still weeks away.
 export function hasRemainingSchedule(db: Drizzle | Transaction) {
@@ -56,7 +60,7 @@ export function hasRemainingSchedule(db: Drizzle | Transaction) {
   );
 }
 
-async function getScheduleIdsForClass(
+export async function getScheduleIdsForClass(
   db: Drizzle | Transaction,
   classId: string,
 ): Promise<string[]> {
@@ -77,17 +81,7 @@ export async function getClassInstructorUserIds(
   const scheduleIds = await getScheduleIdsForClass(db, classId);
   if (scheduleIds.length === 0) return [];
 
-  const instructors = await db
-    .select({ userId: instructorToSchedule.instructorUserId })
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        inArray(instructorToSchedule.scheduleId, scheduleIds),
-        eq(user.status, UserStatus.active),
-      ),
-    );
-
+  const instructors = await getActiveInstructorRecipients(db, scheduleIds);
   return [...new Set(instructors.map((i) => i.userId))];
 }
 
@@ -112,23 +106,9 @@ export async function getClassNotificationRecipients(
       ),
     );
 
-  const instructors = await db
-    .select({ userId: user.id, email: user.email })
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        inArray(instructorToSchedule.scheduleId, scheduleIds),
-        eq(user.status, UserStatus.active),
-      ),
-    );
+  const instructors = await getActiveInstructorRecipients(db, scheduleIds);
 
-  const seen = new Set<string>();
-  return [...volunteers, ...instructors].filter((recipient) => {
-    if (seen.has(recipient.userId)) return false;
-    seen.add(recipient.userId);
-    return true;
-  });
+  return deduplicateRecipients([...volunteers, ...instructors]);
 }
 
 export async function isClassImageReferenced(

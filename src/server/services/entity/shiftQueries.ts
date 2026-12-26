@@ -17,16 +17,14 @@ import type { Shift } from "@/models/shift";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { notificationEvent } from "@/server/db/schema/notification";
-import {
-  instructorToSchedule,
-  volunteerToSchedule,
-} from "@/server/db/schema/schedule";
+import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
   shift,
   shiftAttendance,
 } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
+import { getActiveInstructorRecipients } from "./userQueries";
 
 type VisibilityViewer = { role?: Role | null } | undefined;
 
@@ -98,6 +96,17 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
     .where(and(eq(shift.id, shiftId), eq(course.published, true)))
     .for("share", { of: shift });
   return row;
+}
+
+async function getShiftScheduleId(
+  db: Drizzle | Transaction,
+  shiftId: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ scheduleId: shift.scheduleId })
+    .from(shift)
+    .where(eq(shift.id, shiftId));
+  return row?.scheduleId;
 }
 
 /**
@@ -196,27 +205,18 @@ export async function getShiftVolunteerRecipients(
   db: Drizzle | Transaction,
   shiftId: string,
 ) {
-  const [shiftRow] = await db
-    .select({ scheduleId: shift.scheduleId })
-    .from(shift)
-    .where(eq(shift.id, shiftId));
-  if (!shiftRow) return [];
-  return getEffectiveShiftVolunteers(db, shiftRow.scheduleId, shiftId);
+  const scheduleId = await getShiftScheduleId(db, shiftId);
+  if (!scheduleId) return [];
+  return getEffectiveShiftVolunteers(db, scheduleId, shiftId);
 }
 
 export async function getMissingShiftVolunteerNames(
   db: Drizzle | Transaction,
   shiftId: string,
-  scheduleId?: string,
+  knownScheduleId?: string,
 ): Promise<string[]> {
-  if (!scheduleId) {
-    const [row] = await db
-      .select({ scheduleId: shift.scheduleId })
-      .from(shift)
-      .where(eq(shift.id, shiftId));
-    if (!row) return [];
-    scheduleId = row.scheduleId;
-  }
+  const scheduleId = knownScheduleId ?? (await getShiftScheduleId(db, shiftId));
+  if (!scheduleId) return [];
   const roster = await getEffectiveShiftVolunteers(db, scheduleId, shiftId);
   if (roster.length === 0) return [];
   const attendance = await db
@@ -234,27 +234,11 @@ export async function getShiftNotificationRecipients(
   db: Drizzle | Transaction,
   shiftId: string,
 ) {
-  const [shiftRow] = await db
-    .select({ scheduleId: shift.scheduleId })
-    .from(shift)
-    .where(eq(shift.id, shiftId));
-  if (!shiftRow) return [];
+  const scheduleId = await getShiftScheduleId(db, shiftId);
+  if (!scheduleId) return [];
 
-  const volunteers = await getEffectiveShiftVolunteers(
-    db,
-    shiftRow.scheduleId,
-    shiftId,
-  );
-  const instructors = await db
-    .select({ userId: user.id, email: user.email })
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        eq(instructorToSchedule.scheduleId, shiftRow.scheduleId),
-        eq(user.status, UserStatus.active),
-      ),
-    );
+  const volunteers = await getEffectiveShiftVolunteers(db, scheduleId, shiftId);
+  const instructors = await getActiveInstructorRecipients(db, [scheduleId]);
   return [...volunteers, ...instructors];
 }
 

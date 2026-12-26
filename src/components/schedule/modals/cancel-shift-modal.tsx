@@ -16,6 +16,7 @@ import { timeZoneSuffix } from "@/lib/time-zone";
 import type { SingleShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { X } from "lucide-react";
@@ -136,16 +137,10 @@ export const CancelShiftModal = NiceModal.create(
     const startTime = formatTime(shift.startAt, { timeZone });
     const endTime = `${formatTime(shift.endAt, { timeZone })}${timeZoneSuffix(timeZone)}`;
 
+    const dialogProps = useModalDialog(isPending);
+
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>

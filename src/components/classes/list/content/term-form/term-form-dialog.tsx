@@ -19,6 +19,7 @@ import { clientApi } from "@/trpc/client";
 import { diffEntityArray } from "@/utils/formUtils";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { toast } from "sonner";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { tryCatch } from "@/lib/try-catch";
 import { TermForm } from "./content/term-form";
 import { TermFormFooter } from "./content/term-form-footer";
@@ -161,29 +162,18 @@ export const TermFormDialog = NiceModal.create(
       0;
     const busy = saving || deleting || unpublishing;
 
-    const submitting = saving;
+    // Reopening refetches a term that failed to load.
+    const dialogProps = useModalDialog(busy);
     const published = editing && (termData?.published ?? false);
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          // Escape, the backdrop, and the close button all land here.
-          if (open) void modal.show();
-          else if (!busy) void modal.hide();
-        }}
-        // Unmount once closed, so reopening starts from fresh form state and
-        // refetches a term that failed to load.
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent asChild>
           <TermFormProvider
             key={editing ? editingId : "create"}
             initial={initial}
             onSubmit={(data, options) => void onSubmit(data, options)}
-            submitting={submitting}
+            submitting={saving}
             published={published}
             editing={editing}
             termId={editingId ?? undefined}

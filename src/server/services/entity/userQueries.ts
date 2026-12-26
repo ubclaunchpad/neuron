@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { type Role, UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
+import { instructorToSchedule } from "@/server/db/schema/schedule";
 import { user } from "@/server/db/schema/user";
 
 export interface UserRecipient {
@@ -15,6 +16,18 @@ export const userRecipientColumns = {
   email: user.email,
   timeZone: user.timeZone,
 };
+
+/** Keep the first entry for each user. */
+export function deduplicateRecipients(
+  recipients: UserRecipient[],
+): UserRecipient[] {
+  const seen = new Set<string>();
+  return recipients.filter(({ userId }) => {
+    if (seen.has(userId)) return false;
+    seen.add(userId);
+    return true;
+  });
+}
 
 export async function getActiveUserRecipient(
   db: Drizzle | Transaction,
@@ -47,6 +60,23 @@ export async function getActiveUserRecipientsByRole(
     .select(userRecipientColumns)
     .from(user)
     .where(and(eq(user.role, role), eq(user.status, UserStatus.active)));
+}
+
+/** One row per assignment, so an instructor on two schedules appears twice. */
+export async function getActiveInstructorRecipients(
+  db: Drizzle | Transaction,
+  scheduleIds: string[],
+): Promise<UserRecipient[]> {
+  return db
+    .select(userRecipientColumns)
+    .from(instructorToSchedule)
+    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
+    .where(
+      and(
+        inArray(instructorToSchedule.scheduleId, scheduleIds),
+        eq(user.status, UserStatus.active),
+      ),
+    );
 }
 
 export async function isUserImageReferenced(

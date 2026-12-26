@@ -9,6 +9,7 @@ import {
   lt,
   ne,
   not,
+  or,
   sql,
   type SQL,
   type SQLWrapper,

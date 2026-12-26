@@ -6,6 +6,7 @@ import {
   getEffectiveShiftVolunteers,
 } from "@/server/services/entity/shiftQueries";
 import {
+  deduplicateRecipients,
   getActiveUserRecipient,
   getActiveUserRecipientsByIds,
   getActiveUserRecipientsByRole,
@@ -481,13 +482,4 @@ export class NotificationService implements INotificationService {
 function archivedNow() {
   const now = Temporal.Now.instant();
   return { archived: true, archivedAt: now, read: true, readAt: now };
-}
-
-function deduplicateRecipients(recipients: UserRecipient[]): UserRecipient[] {
-  const seen = new Set<string>();
-  return recipients.filter((r) => {
-    if (seen.has(r.userId)) return false;
-    seen.add(r.userId);
-    return true;
-  });
 }

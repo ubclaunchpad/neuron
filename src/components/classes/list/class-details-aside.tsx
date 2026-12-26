@@ -45,7 +45,6 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsidePeople,
   AsideSection,
   AsideSectionHeader,
@@ -69,6 +68,7 @@ import {
 import { clientApi } from "@/trpc/client";
 import { classTimeZoneSuffix } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
+import { isUnavailable } from "@/trpc/error-message";
 
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";

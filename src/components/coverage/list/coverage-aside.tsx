@@ -20,7 +20,6 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsideNote,
   AsideNavigation,
   AsideSection,
@@ -43,6 +42,7 @@ import { CoverageRequestCategory } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 import { useCoveragePage } from "./coverage-page-context";
 
 export function CoverageAsideById({

@@ -76,10 +76,6 @@ export function AsideNavigation({
   );
 }
 
-export function isUnavailable(code?: string) {
-  return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
-}
-
 export function AsideError({ onRetry }: { onRetry?: () => void }) {
   return (
     <div

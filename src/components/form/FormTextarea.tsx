@@ -1,9 +1,4 @@
-import type {
-  Control,
-  ControllerProps,
-  FieldPath,
-  FieldValues,
-} from "react-hook-form";
+import type { Control, FieldPath, FieldValues } from "react-hook-form";
 import { Textarea } from "../ui/textarea";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout } from "./FormLayout";

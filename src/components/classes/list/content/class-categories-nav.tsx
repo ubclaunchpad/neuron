@@ -1,11 +1,9 @@
 "use client";
 
-import * as React from "react";
-
 import { useClassesPage } from "@/components/classes/list/class-list-view";
 import { Scrollspy } from "@/components/ui/scrollspy";
 import { cn } from "@/lib/utils";
-import { CLASS_CATEGORIES, DEFAULT_CLASS_CATEGORY } from "../../constants";
+import { CLASS_CATEGORIES } from "../../constants";
 
 export function getCategorySectionId(category: string) {
   return `category-${category

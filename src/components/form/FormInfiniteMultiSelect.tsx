@@ -4,7 +4,6 @@ import type {
   FieldValues,
   FieldArrayPath,
   Control,
-  FieldArrayWithId,
 } from "react-hook-form";
 import { useFieldArray } from "react-hook-form";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";

@@ -1,7 +1,7 @@
 import { HolidaysSchema } from "../../holiday-schema";
 import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
+import { WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
 import z from "zod";
 

@@ -1,10 +1,5 @@
 import type { ComponentProps } from "react";
-import type {
-  Control,
-  ControllerProps,
-  FieldPath,
-  FieldValues,
-} from "react-hook-form";
+import type { Control, FieldPath, FieldValues } from "react-hook-form";
 import { Input, PasswordInput } from "../ui/input";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout } from "./FormLayout";

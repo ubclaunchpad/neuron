@@ -20,7 +20,6 @@ import {
   AsideSectionHeader,
   AsideSectionTitle,
   AsideSectionCount,
-  AsideSectionActions,
   AsideSectionContent,
   AsideClampedText,
   AsideNavigation,

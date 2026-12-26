@@ -5,7 +5,6 @@ import {
   MarkAsReadInput,
   SetNotificationPreferenceInput,
 } from "@/models/api/notification";
-import type { Role } from "@/models/interfaces";
 import { getListNotification } from "@/models/notification";
 import { authorizedProcedure } from "@/server/api/procedures";
 import { createTRPCRouter } from "@/server/api/trpc";

@@ -67,6 +67,7 @@ import {
   escapeLikePattern,
   hasVolunteerScheduleConflict,
   requesterAttendanceQuery,
+  requesterHasCheckedIn,
   volunteerScheduleConflictExists,
 } from "./coverageQueries";
 import { doesShiftMatchAvailability } from "@/utils/availabilityUtils";
@@ -831,12 +832,9 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      const [attendance] = await requesterAttendanceQuery(
-        tx,
-        shiftRow.id,
-        requestingVolunteerUserId,
-      ).limit(1);
-      if (attendance)
+      if (
+        await requesterHasCheckedIn(tx, shiftRow.id, requestingVolunteerUserId)
+      )
         throw new NeuronError(
           "The requester has already checked in.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -944,12 +942,13 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      const [checkedIn] = await requesterAttendanceQuery(
-        tx,
-        shiftRow.id,
-        request.requestingVolunteerUserId,
-      ).limit(1);
-      if (checkedIn)
+      if (
+        await requesterHasCheckedIn(
+          tx,
+          shiftRow.id,
+          request.requestingVolunteerUserId,
+        )
+      )
         throw new NeuronError(
           "The requester has already checked in.",
           NeuronErrorCodes.BAD_REQUEST,

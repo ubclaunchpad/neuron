@@ -136,6 +136,19 @@ export async function lockCoverageRequestForShare(
   return request;
 }
 
+export async function requesterHasCheckedIn(
+  db: Drizzle | Transaction,
+  shiftId: string,
+  volunteerUserId: string,
+): Promise<boolean> {
+  const rows = await requesterAttendanceQuery(
+    db,
+    shiftId,
+    volunteerUserId,
+  ).limit(1);
+  return rows.length > 0;
+}
+
 /**
  * Get volunteers on a class's remaining schedules who are free during the given
  * time window. Anyone already working the shift itself is not free.

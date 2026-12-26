@@ -961,11 +961,8 @@ function FilterBarDateRange({
               fromDate || toDate ? { from: fromDate, to: toDate } : undefined
             }
             onDayClick={handleDayClick}
-            numberOfMonths={1}
             autoFocus
             captionLayout="dropdown"
-            startMonth={new Date(new Date().getFullYear() - 5, 11, 31)}
-            endMonth={new Date(new Date().getFullYear() + 5, 11, 31)}
           />
         </PopoverContent>
       </Popover>

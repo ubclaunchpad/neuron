@@ -1,6 +1,1 @@
-{
-  "shadcn/no-restyle": ["src/components/profile/availability-input.tsx"],
-  "neuron-ui/no-important-tailwind": [
-    "src/components/profile/availability-input.tsx"
-  ]
-}
+{}

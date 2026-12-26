@@ -365,4 +365,56 @@ describe("TermService", () => {
       }
     });
   });
+
+  describe("getCurrentTerm", () => {
+    const create = async (name: string, startDate: string, endDate: string) => {
+      const id = await termService.createTerm({
+        name,
+        startDate,
+        endDate,
+        holidays: [],
+      });
+      createdTermIds.push(id);
+      return id;
+    };
+    const currentOn = async (date: string) =>
+      (await termService.getCurrentTerm(Temporal.PlainDate.from(date)))?.name;
+
+    it("prefers the term in progress, then the next to start, then the last to end", async () => {
+      // null rather than undefined, which React Query would treat as an error.
+      expect(
+        await termService.getCurrentTerm(Temporal.PlainDate.from("2026-10-01")),
+      ).toBeNull();
+
+      await create("Fall", "2026-09-01", "2026-12-15");
+      await create("Spring", "2027-01-10", "2027-04-30");
+      await create("Summer", "2027-05-10", "2027-08-10");
+
+      expect(await currentOn("2026-10-01")).toBe("Fall");
+      // A term is in progress on its first and last days.
+      expect(await currentOn("2027-01-10")).toBe("Spring");
+      expect(await currentOn("2026-12-15")).toBe("Fall");
+      // Between terms the upcoming one wins over the one that just ended.
+      expect(await currentOn("2026-12-20")).toBe("Spring");
+      expect(await currentOn("2025-01-01")).toBe("Fall");
+      // With nothing current or upcoming, the last term still shows.
+      expect(await currentOn("2027-09-01")).toBe("Summer");
+    });
+
+    it("breaks ties the same way every time", async () => {
+      // Overlapping terms in progress: the one that started last wins.
+      await create("Year", "2026-09-01", "2027-04-30");
+      await create("Fall", "2026-09-01", "2026-12-15");
+      await create("Intensive", "2026-10-01", "2026-10-31");
+      expect(await currentOn("2026-10-15")).toBe("Intensive");
+      // Same start: the one that ends last.
+      expect(await currentOn("2026-09-15")).toBe("Year");
+      // Two upcoming terms starting the same day: the one that ends last.
+      await create("Spring A", "2027-06-01", "2027-07-01");
+      await create("Spring B", "2027-06-01", "2027-08-01");
+      expect(await currentOn("2027-05-15")).toBe("Spring B");
+      // After everything: the one that ended last.
+      expect(await currentOn("2027-09-01")).toBe("Spring B");
+    });
+  });
 });

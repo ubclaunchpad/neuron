@@ -5,6 +5,7 @@ import { eq, relations, sql } from "drizzle-orm";
 import {
   bit,
   boolean,
+  check,
   index,
   integer,
   pgEnum,
@@ -17,7 +18,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { account, appInvitation, session } from "./auth";
-import { course } from "./course";
+import { course, term } from "./course";
 import { notification, notificationPreference } from "./notification";
 import { instructorToSchedule, volunteerToSchedule } from "./schedule";
 import { coverageRequest } from "./shift";
@@ -89,10 +90,6 @@ export const volunteer = pgTable(
     phoneNumber: text("phone_number"),
     city: text("city"),
     province: text("province"),
-    availability: bit("availability", { dimensions: AVAILABILITY_SLOTS })
-      .default("0".repeat(AVAILABILITY_SLOTS))
-      .notNull(),
-    preferredTimeCommitmentHours: integer("preferred_time_commitment_hours"),
   },
   (table) => [
     index("idx_volunteer_city").on(table.city),
@@ -106,6 +103,7 @@ export const volunteerRelations = relations(volunteer, ({ one, many }) => ({
     fields: [volunteer.userId],
     references: [user.id],
   }),
+  availabilities: many(volunteerAvailability),
   coursePreferences: many(coursePreference),
   schedules: many(volunteerToSchedule),
   requestedCoverages: many(coverageRequest, {
@@ -115,6 +113,49 @@ export const volunteerRelations = relations(volunteer, ({ one, many }) => ({
     relationName: "coverageCoverer",
   }),
 }));
+
+/** A volunteer's answer for one term. No row means they have not answered;
+ * a row with every slot off means they are not volunteering that term. */
+export const volunteerAvailability = pgTable(
+  "volunteer_availability",
+  {
+    volunteerUserId: uuid("volunteer_user_id")
+      .notNull()
+      .references(() => volunteer.userId, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => term.id, { onDelete: "cascade" }),
+    slots: bit("slots", { dimensions: AVAILABILITY_SLOTS }).notNull(),
+    hoursPerWeek: integer("hours_per_week"),
+    updatedAt: instant("updated_at")
+      .notNull()
+      .default(sql`now()`)
+      .$onUpdate(() => sql`now()`),
+  },
+  (table) => [
+    primaryKey({
+      name: "pk_volunteer_availability",
+      columns: [table.volunteerUserId, table.termId],
+    }),
+    index().on(table.termId),
+    check("chk_availability_hours_per_week", sql`${table.hoursPerWeek} >= 0`),
+  ],
+);
+export type VolunteerAvailabilityDB = typeof volunteerAvailability.$inferSelect;
+
+export const volunteerAvailabilityRelations = relations(
+  volunteerAvailability,
+  ({ one }) => ({
+    volunteer: one(volunteer, {
+      fields: [volunteerAvailability.volunteerUserId],
+      references: [volunteer.userId],
+    }),
+    term: one(term, {
+      fields: [volunteerAvailability.termId],
+      references: [term.id],
+    }),
+  }),
+);
 
 export const coursePreference = pgTable(
   "course_preference",
@@ -171,8 +212,6 @@ export const volunteerUserView = pgView("vw_volunteer_user").as((qb) =>
       phoneNumber: volunteer.phoneNumber,
       city: volunteer.city,
       province: volunteer.province,
-      availability: volunteer.availability,
-      preferredTimeCommitmentHours: volunteer.preferredTimeCommitmentHours,
     })
     .from(user)
     .innerJoin(volunteer, eq(volunteer.userId, user.id))

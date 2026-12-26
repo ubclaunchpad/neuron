@@ -1,4 +1,4 @@
-import { AVAILABILITY_SLOTS, DAYS_PER_WEEK, SLOTS_PER_DAY } from "@/constants";
+import { AVAILABILITY_SLOTS, SLOT_MINUTES, SLOTS_PER_DAY } from "@/constants";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
 
@@ -12,7 +12,9 @@ export function isValidAvailabilityBitstring(bitstring: string): boolean {
 /**
  * Returns true if the availability bitstring is valid and has at least one available slot.
  */
-export function hasAnyAvailability(bitstring: string | undefined): boolean {
+export function hasAnyAvailability(
+  bitstring: string | null | undefined,
+): boolean {
   return (
     !!bitstring &&
     isValidAvailabilityBitstring(bitstring) &&
@@ -100,158 +102,77 @@ export function doesShiftMatchAvailability(
   return slots.every((slot) => bitstring[slot] === "1");
 }
 
-function assertValidDayIndex(dayIndex: number): void {
-  if (dayIndex < 0 || dayIndex >= DAYS_PER_WEEK) {
-    throw new Error(`Invalid day index: ${dayIndex}. Must be 0-6.`);
-  }
+/** Half-open [start, end) half-hour slots within one day (0 .. 48). */
+export type SlotRange = { start: number; end: number };
+
+function dayOffset(day: number): number {
+  return day * SLOTS_PER_DAY;
 }
 
-function assertValidTimeSlotIndex(timeSlotIndex: number): void {
-  if (timeSlotIndex < 0 || timeSlotIndex >= SLOTS_PER_DAY) {
-    throw new Error(`Invalid time slot index: ${timeSlotIndex}. Must be 0-17.`);
-  }
+/** Contiguous available ranges for a day (Mon = 0 .. Sun = 6). */
+export function getDayRanges(slots: string, day: number): SlotRange[] {
+  const daySlots = slots.slice(dayOffset(day), dayOffset(day + 1));
+  return Array.from(daySlots.matchAll(/1+/g), (match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
 }
 
-/**
- * Converts day index and time slot index to bitstring index
- */
-export function getSlotIndex(dayIndex: number, timeSlotIndex: number): number {
-  assertValidDayIndex(dayIndex);
-  assertValidTimeSlotIndex(timeSlotIndex);
-  return dayIndex * SLOTS_PER_DAY + timeSlotIndex;
-}
-
-/**
- * Converts bitstring index back to day and time slot indices
- */
-export function getSlotPosition(bitIndex: number): {
-  dayIndex: number;
-  timeSlotIndex: number;
-} {
-  assertValidDayIndex(bitIndex);
-  const dayIndex = Math.floor(bitIndex / SLOTS_PER_DAY);
-  const timeSlotIndex = bitIndex % SLOTS_PER_DAY;
-  return { dayIndex, timeSlotIndex };
-}
-
-/**
- * Checks if a specific time slot is available
- */
-export function isSlotAvailable(
-  bitstring: string | string[],
-  dayIndex: number,
-  timeSlotIndex: number,
-): boolean {
-  // Dont validate bitstring, it's expensive to join and split
-  assertValidDayIndex(dayIndex);
-  assertValidTimeSlotIndex(timeSlotIndex);
-  const index = getSlotIndex(dayIndex, timeSlotIndex);
-  return bitstring[index] === "1";
-}
-
-/**
- * Sets availability for a specific time slot
- */
-export function setSlotAvailability(
-  bitstring: string | string[],
-  dayIndex: number,
-  timeSlotIndex: number,
-  available: boolean,
+export function setDayRanges(
+  slots: string,
+  day: number,
+  ranges: SlotRange[],
 ): string {
-  // Dont validate bitstring, it's expensive to join and split
-  assertValidDayIndex(dayIndex);
-  assertValidTimeSlotIndex(timeSlotIndex);
-  const index = getSlotIndex(dayIndex, timeSlotIndex);
-  const bits = Array.isArray(bitstring) ? bitstring : bitstring.split("");
-  bits[index] = available ? "1" : "0";
+  const bits = Array<string>(SLOTS_PER_DAY).fill("0");
+  for (const { start, end } of ranges) bits.fill("1", start, end);
+  return (
+    slots.slice(0, dayOffset(day)) +
+    bits.join("") +
+    slots.slice(dayOffset(day + 1))
+  );
+}
+
+export function copyDay(slots: string, from: number, to: number[]): string {
+  const bits = slots.split("");
+  for (const day of to)
+    bits.copyWithin(dayOffset(day), dayOffset(from), dayOffset(from + 1));
   return bits.join("");
-}
-
-/**
- * Toggles availability for a specific time slot
- */
-export function toggleSlotAvailability(
-  bitstring: string | string[],
-  dayIndex: number,
-  timeSlotIndex: number,
-): string {
-  // Dont validate bitstring, it's expensive to join and split
-  assertValidDayIndex(dayIndex);
-  assertValidTimeSlotIndex(timeSlotIndex);
-  const currentlyAvailable = isSlotAvailable(
-    bitstring,
-    dayIndex,
-    timeSlotIndex,
-  );
-  return setSlotAvailability(
-    bitstring,
-    dayIndex,
-    timeSlotIndex,
-    !currentlyAvailable,
-  );
 }
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-function formatTime(slotIndex: number): string {
-  const minutes = slotIndex * 30;
-  const hours = Math.floor(minutes / 60)
-    .toString()
-    .padStart(2, "0");
-  const mins = (minutes % 60).toString().padStart(2, "0");
-  return `${hours}:${mins}`;
+/** 24-hour time for CSV, including 24:00 for the end of a day. */
+export function slotTime(slot: number): string {
+  const minutes = slot * SLOT_MINUTES;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
 /**
- * Format a bitstring into human-friendly daily ranges.
+ * Format a term's answer as daily ranges.
  * Example: "Mon 09:00-12:00; 14:00-16:30 | Tue None | Wed 18:00-20:00"
  */
-export function formatAvailabilityByDay(
-  bitstring: string | undefined,
-  dayLabels: readonly string[] = DAY_LABELS,
-): string {
-  if (!bitstring || !isValidAvailabilityBitstring(bitstring)) {
-    return "Unavailable";
-  }
+export function formatAvailabilityByDay(slots: string | undefined): string {
+  if (slots === undefined) return "No answer";
+  if (!hasAnyAvailability(slots)) return "Unavailable";
 
-  const dayStrings: string[] = [];
-  let hasAnyAvailability = false;
+  return DAY_LABELS.map((label, day) => {
+    const ranges = getDayRanges(slots, day).map(
+      ({ start, end }) => `${slotTime(start)}-${slotTime(end)}`,
+    );
+    return `${label} ${ranges.join("; ") || "None"}`;
+  }).join(" | ");
+}
 
-  for (let day = 0; day < DAYS_PER_WEEK; day++) {
-    const start = day * SLOTS_PER_DAY;
-    const end = start + SLOTS_PER_DAY;
-    const dayBits = bitstring.slice(start, end);
+/** The most a weekly limit can be: hours_per_week is a Postgres integer. */
+const MAX_HOURS_PER_WEEK = 2 ** 31 - 1;
 
-    const ranges: string[] = [];
-    let rangeStart: number | null = null;
-
-    for (let i = 0; i <= SLOTS_PER_DAY; i++) {
-      const bit = dayBits[i] ?? "0";
-      const isAvailable = bit === "1";
-
-      if (isAvailable && rangeStart === null) {
-        rangeStart = i;
-      }
-
-      if (rangeStart !== null && (!isAvailable || i === SLOTS_PER_DAY)) {
-        ranges.push(`${formatTime(rangeStart)}-${formatTime(i)}`);
-        rangeStart = null;
-      }
-    }
-
-    if (ranges.length > 0) {
-      hasAnyAvailability = true;
-      dayStrings.push(
-        `${dayLabels[day] ?? `Day ${day + 1}`} ${ranges.join("; ")}`,
-      );
-    } else {
-      dayStrings.push(`${dayLabels[day] ?? `Day ${day + 1}`} None`);
-    }
-  }
-
-  if (!hasAnyAvailability) {
-    return "Unavailable";
-  }
-
-  return dayStrings.join(" | ");
+/** Reads the hours field: blank is no limit, and digits are the limit.
+ * Anything else, such as "7.5" or "-2", is undefined: not a whole number. */
+export function parseHoursPerWeek(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const hours = Number(trimmed);
+  return hours <= MAX_HOURS_PER_WEEK ? hours : undefined;
 }

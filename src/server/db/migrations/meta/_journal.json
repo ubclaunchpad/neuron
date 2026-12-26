@@ -113,6 +113,13 @@
       "when": 1798057513460,
       "tag": "0015_effective_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798229295145,
+      "tag": "0016_term_availability",
+      "breakpoints": true
     }
   ]
 }

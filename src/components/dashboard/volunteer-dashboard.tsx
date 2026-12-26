@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { DashboardAvailabilityPrompt } from "./dashboard-availability-prompt";
 import {
   DashboardCheckInWidget,
   useDashboardCheckInShift,
@@ -8,6 +9,7 @@ import {
 import { DashboardCoverageShifts } from "./dashboard-coverage-shifts";
 import { DashboardGrid, DashboardLayout } from "./dashboard-layout";
 import { DashboardUpcomingShifts } from "./dashboard-upcoming-shifts";
+import { WithPermission } from "@/components/utils/with-permission";
 
 export function VolunteerDashboard() {
   // The check-in tile only exists while a check-in is coming up. Without it,
@@ -16,6 +18,13 @@ export function VolunteerDashboard() {
 
   return (
     <DashboardLayout>
+      <WithPermission
+        permissions={{
+          permission: { "volunteer-profile": ["update", "view"] },
+        }}
+      >
+        <DashboardAvailabilityPrompt />
+      </WithPermission>
       <DashboardGrid
         className={cn(
           checkInShift &&

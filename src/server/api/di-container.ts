@@ -10,6 +10,10 @@ import {
 import { registerDb, type Drizzle } from "../db";
 import { EmailService, type IEmailService } from "../services/emailService";
 import {
+  AvailabilityService,
+  type IAvailabilityService,
+} from "../services/entity/availabilityService";
+import {
   ClassService,
   type IClassService,
 } from "../services/entity/classService";
@@ -64,6 +68,7 @@ export type NeuronCradle = {
   userService: IUserService;
   volunteerService: IVolunteerService;
   termService: ITermService;
+  availabilityService: IAvailabilityService;
   shiftService: IShiftService;
   coverageService: ICoverageService;
   jobService: IJobService;
@@ -105,6 +110,8 @@ const registerServices = (container: NeuronContainer) => {
     userService: asClass<IUserService>(UserService).singleton(),
     volunteerService: asClass<IVolunteerService>(VolunteerService).singleton(),
     termService: asClass<ITermService>(TermService).scoped(),
+    availabilityService:
+      asClass<IAvailabilityService>(AvailabilityService).scoped(),
     coverageService: asClass<ICoverageService>(CoverageService).scoped(),
     jobService: asClass<IJobService>(JobService).singleton(),
     preferenceService: asClass<IPreferenceService>(PreferenceService).scoped(),

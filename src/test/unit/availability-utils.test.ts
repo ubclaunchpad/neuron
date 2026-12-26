@@ -1,11 +1,20 @@
 import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
 import { Temporal } from "@/lib/temporal";
+import { SaveAvailabilityInput } from "@/models/api/availability";
 import {
   doesShiftMatchAvailability,
   formatAvailabilityByDay,
+  getDayRanges,
   getShiftAvailabilitySlots,
   hasAnyAvailability,
+  parseHoursPerWeek,
+  setDayRanges,
 } from "@/utils/availabilityUtils";
+import {
+  isSameAnswer,
+  toDraft,
+} from "@/components/settings/pages/availability/draft";
+import { nearestOpenTerm } from "@/models/term";
 import { describe, expect, it } from "vitest";
 
 const emptyAvailability = "0".repeat(AVAILABILITY_SLOTS);
@@ -19,8 +28,8 @@ function withSlots(slotIndexes: number[]) {
 }
 
 describe("formatAvailabilityByDay", () => {
-  it("returns Unavailable for invalid or empty input", () => {
-    expect(formatAvailabilityByDay(undefined)).toBe("Unavailable");
+  it("tells a missing answer apart from no available hours", () => {
+    expect(formatAvailabilityByDay(undefined)).toBe("No answer");
     expect(formatAvailabilityByDay("101")).toBe("Unavailable");
     expect(formatAvailabilityByDay(emptyAvailability)).toBe("Unavailable");
   });
@@ -50,6 +59,32 @@ describe("formatAvailabilityByDay", () => {
     expect(formatted).toContain("Mon 00:00-01:00; 14:00-15:30");
     expect(formatted).toContain("Wed 18:00-19:00");
     expect(formatted).toContain("Sun None");
+  });
+});
+
+describe("day ranges", () => {
+  it("reads ranges up to the edges of a day without joining its neighbours", () => {
+    const slots = withSlots([
+      SLOTS_PER_DAY - 1,
+      SLOTS_PER_DAY,
+      SLOTS_PER_DAY + 1,
+      SLOTS_PER_DAY + 4,
+    ]);
+    expect(getDayRanges(slots, 0)).toEqual([{ start: 47, end: 48 }]);
+    expect(getDayRanges(slots, 1)).toEqual([
+      { start: 0, end: 2 },
+      { start: 4, end: 5 },
+    ]);
+    expect(getDayRanges(slots, 6)).toEqual([]);
+  });
+
+  it("sets a range on one day only", () => {
+    const range = { start: 20, end: 24 };
+    const slots = setDayRanges(emptyAvailability, 6, [range]);
+    expect(slots).toHaveLength(AVAILABILITY_SLOTS);
+    expect(getDayRanges(slots, 6)).toEqual([range]);
+    expect(getDayRanges(slots, 5)).toEqual([]);
+    expect(setDayRanges(slots, 6, [])).toBe(emptyAvailability);
   });
 });
 
@@ -207,5 +242,130 @@ describe("doesShiftMatchAvailability", () => {
     expect(
       doesShiftMatchAvailability("1".repeat(AVAILABILITY_SLOTS), t, t),
     ).toBe(false);
+  });
+});
+
+describe("parseHoursPerWeek", () => {
+  it("reads blank as no limit and digits as the limit", () => {
+    expect(parseHoursPerWeek("")).toBeNull();
+    expect(parseHoursPerWeek("  ")).toBeNull();
+    expect(parseHoursPerWeek("0")).toBe(0);
+    expect(parseHoursPerWeek(" 08 ")).toBe(8);
+    expect(parseHoursPerWeek("200")).toBe(200);
+    expect(parseHoursPerWeek(String(2 ** 31 - 1))).toBe(2 ** 31 - 1);
+  });
+
+  it("rejects anything but a whole number", () => {
+    for (const text of ["7.5", "-2", "-0", "abc", "1e3", "4 hours"]) {
+      expect(parseHoursPerWeek(text)).toBeUndefined();
+    }
+    expect(parseHoursPerWeek(String(2 ** 31))).toBeUndefined();
+  });
+});
+
+describe("availability drafts", () => {
+  const monday = setDayRanges(emptyAvailability, 0, [{ start: 18, end: 24 }]);
+
+  it("turns a saved answer into a draft, with blank hours for no limit", () => {
+    expect(toDraft(null)).toEqual({ slots: null, hoursPerWeek: "" });
+    expect(toDraft({ slots: monday, hoursPerWeek: null })).toEqual({
+      slots: monday,
+      hoursPerWeek: "",
+    });
+    expect(toDraft({ slots: monday, hoursPerWeek: 6 })).toEqual({
+      slots: monday,
+      hoursPerWeek: "6",
+    });
+  });
+
+  it("compares the answer a draft would save", () => {
+    const saved = { slots: monday, hoursPerWeek: "8" };
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "08" }, saved)).toBe(
+      true,
+    );
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "9" }, saved)).toBe(
+      false,
+    );
+    expect(isSameAnswer({ slots: monday, hoursPerWeek: "8.5" }, saved)).toBe(
+      false,
+    );
+    expect(
+      isSameAnswer({ slots: emptyAvailability, hoursPerWeek: "8" }, saved),
+    ).toBe(false);
+  });
+
+  it("keeps invalid text distinct from a blank limit", () => {
+    expect(
+      isSameAnswer(
+        { slots: monday, hoursPerWeek: "null" },
+        { slots: monday, hoursPerWeek: "" },
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores hours when no day is on, since they aren't saved", () => {
+    expect(
+      isSameAnswer(
+        { slots: emptyAvailability, hoursPerWeek: "8" },
+        { slots: emptyAvailability, hoursPerWeek: "" },
+      ),
+    ).toBe(true);
+  });
+
+  it("tells an unanswered term from one taken off", () => {
+    expect(
+      isSameAnswer(
+        { slots: emptyAvailability, hoursPerWeek: "" },
+        { slots: null, hoursPerWeek: "" },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("SaveAvailabilityInput", () => {
+  const input = (hoursPerWeek: number | null) => ({
+    termId: "00000000-0000-4000-8000-000000000000",
+    slots: emptyAvailability,
+    hoursPerWeek,
+  });
+
+  it("takes any whole, non-negative number of weekly hours", () => {
+    for (const hours of [null, 0, 6, 200]) {
+      expect(SaveAvailabilityInput.safeParse(input(hours)).success).toBe(true);
+    }
+    for (const hours of [-1, 2.5, 2 ** 31]) {
+      expect(SaveAvailabilityInput.safeParse(input(hours)).success).toBe(false);
+    }
+  });
+});
+
+describe("nearestOpenTerm", () => {
+  // The same terms as TermService.getCurrentTerm's tie-break test, so the
+  // Availability tab and the classes page open on the same term.
+  const term = (name: string, startDate: string, endDate: string) => ({
+    id: name,
+    name,
+    startDate,
+    endDate,
+  });
+  const open = (today: string, ...terms: ReturnType<typeof term>[]) =>
+    nearestOpenTerm(
+      terms.filter(({ endDate }) => endDate >= today),
+      today,
+    )?.name;
+  const year = term("Year", "2026-09-01", "2027-04-30");
+  const fall = term("Fall", "2026-09-01", "2026-12-15");
+  const intensive = term("Intensive", "2026-10-01", "2026-10-31");
+  const springA = term("Spring A", "2027-06-01", "2027-07-01");
+  const springB = term("Spring B", "2027-06-01", "2027-08-01");
+
+  it("picks the term in progress that started last, then ends last", () => {
+    expect(open("2026-10-15", year, fall, intensive)).toBe("Intensive");
+    expect(open("2026-09-15", year, fall, intensive)).toBe("Year");
+  });
+
+  it("picks the next term between terms, ending last on a tie", () => {
+    expect(open("2027-05-15", year, springA, springB)).toBe("Spring B");
+    expect(open("2027-05-15")).toBeUndefined();
   });
 });

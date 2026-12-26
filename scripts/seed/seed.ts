@@ -14,7 +14,12 @@ import {
   shiftAttendance,
   type ShiftDB,
 } from "@/server/db/schema/shift";
-import { coursePreference, user, volunteer } from "@/server/db/schema/user";
+import {
+  coursePreference,
+  user,
+  volunteer,
+  volunteerAvailability,
+} from "@/server/db/schema/user";
 import { formatDate } from "@/server/lib/temporal";
 import { notificationTypes } from "@/server/notifications/registry";
 import { provisionUser } from "@/server/services/entity/accountProvisioning";
@@ -83,8 +88,16 @@ export async function seedDatabase({
   const idOf = (key: string) => lookup(userIds, key);
 
   const classIds = new Map<string, string>();
+  // Volunteers answered for every term that has started, so the editor offers
+  // earlier hours. The next term is a draft, so it can't be answered until an
+  // admin publishes it.
+  const startedTermIds: string[] = [];
+  const today = now.toPlainDate();
   for (const { classes, ...termInput } of buildTerms(now)) {
     const termId = await termService.createTerm(termInput);
+    if (Temporal.PlainDate.compare(termInput.startDate, today) <= 0) {
+      startedTermIds.push(termId);
+    }
 
     for (const seedClass of classes) {
       const { image, inPerson, online, levels, draft, schedules, ...details } =
@@ -124,6 +137,19 @@ export async function seedDatabase({
       volunteerUserId: idOf(preference.volunteer),
       courseId: lookup(classIds, preference.className),
     })),
+  );
+
+  await db.insert(volunteerAvailability).values(
+    Object.entries(volunteers).flatMap(([key, person]) =>
+      "free" in person
+        ? startedTermIds.map((termId) => ({
+            volunteerUserId: lookup(userIds, key),
+            termId,
+            slots: availabilityBits(person.free),
+            hoursPerWeek: "hours" in person ? person.hours : null,
+          }))
+        : [],
+    ),
   );
 
   await seedShiftHistory(db, userIds, now.toInstant());
@@ -182,10 +208,6 @@ async function seedUsers(db: Drizzle): Promise<Map<string, string>> {
         province: "BC",
         // 555-01xx numbers are reserved for fiction.
         phoneNumber: `+160455501${String(index).padStart(2, "0")}`,
-        preferredTimeCommitmentHours:
-          "hours" in person ? person.hours : undefined,
-        availability:
-          "free" in person ? availabilityBits(person.free) : undefined,
       })
       .where(eq(volunteer.userId, id));
   }

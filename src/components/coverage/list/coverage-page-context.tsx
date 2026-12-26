@@ -93,6 +93,7 @@ function useCoveragePageValue({
     orderedIds: items.map((item) => item.id),
     dayGroups,
     hasActiveFilters,
+    filtersByAvailability: filterInput.matchesAvailability === true,
     handleScroll,
     isLoading: infiniteQuery.isLoading,
     isError: infiniteQuery.isError,

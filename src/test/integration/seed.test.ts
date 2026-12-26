@@ -6,6 +6,8 @@ import {
   shift,
   shiftAttendance,
 } from "@/server/db/schema/shift";
+import { term } from "@/server/db/schema/course";
+import { volunteerAvailability } from "@/server/db/schema/user";
 import {
   clearDatabase,
   isEmpty,
@@ -93,5 +95,15 @@ describe("development seed", () => {
     expect(attendance.map(({ status }) => status).sort()).toEqual(
       [...AttendanceStatus.values].sort(),
     );
+
+    // Answers for the terms that have started; the next term still asks.
+    const answered = await scope.db
+      .selectDistinct({ name: term.name })
+      .from(volunteerAvailability)
+      .innerJoin(term, eq(term.id, volunteerAvailability.termId));
+    expect(answered.map(({ name }) => name).sort()).toEqual([
+      "Current term",
+      "Previous term",
+    ]);
   });
 });

@@ -93,7 +93,8 @@ export function TermDangerZone({
                   <FieldTitle>Delete term</FieldTitle>
                   <FieldDescription>
                     Deletes &ldquo;{termData.name}&rdquo; and all of its draft
-                    classes and schedules. This can&apos;t be undone.
+                    classes and schedules, and the availability volunteers gave
+                    for it. This can&apos;t be undone.
                   </FieldDescription>
                 </FieldContent>
                 {confirming ? (

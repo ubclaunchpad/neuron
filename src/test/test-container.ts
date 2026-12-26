@@ -28,6 +28,10 @@ import type { INotificationEventService } from "@/server/services/notificationEv
 
 // Services that use real implementations with test DB
 import {
+  AvailabilityService,
+  type IAvailabilityService,
+} from "@/server/services/entity/availabilityService";
+import {
   ClassService,
   type IClassService,
 } from "@/server/services/entity/classService";
@@ -103,6 +107,8 @@ export function createTestContainer(
     userService: asClass<IUserService>(UserService).singleton(),
     volunteerService: asClass<IVolunteerService>(VolunteerService).singleton(),
     termService: asClass<ITermService>(TermService).scoped(),
+    availabilityService:
+      asClass<IAvailabilityService>(AvailabilityService).scoped(),
     coverageService: asClass<ICoverageService>(CoverageService).scoped(),
 
     // Notification services (mocked)

@@ -304,8 +304,10 @@ describe("Search similarity and deterministic pagination", () => {
         partialFirstNameId,
       ]);
 
-      const exportResult =
-        await volunteerService.getVolunteersForExport("quentin");
+      const exportResult = await volunteerService.getVolunteersForExport({
+        termId: randomUUID(),
+        search: "quentin",
+      });
       expect(exportResult.map((v) => v.id)).toEqual([
         exactLastNameId,
         partialFirstNameId,
@@ -383,7 +385,10 @@ describe("Search similarity and deterministic pagination", () => {
       expect(collected).toEqual(ids);
       expect(new Set(collected).size).toBe(ids.length);
 
-      const exported = await volunteerService.getVolunteersForExport("quentin");
+      const exported = await volunteerService.getVolunteersForExport({
+        termId: randomUUID(),
+        search: "quentin",
+      });
       expect(exported.map((v) => v.id)).toEqual(ids);
     });
 
@@ -460,7 +465,9 @@ describe("Search similarity and deterministic pagination", () => {
       expect(collected).toEqual([id1, id2, id3, id4, id5]);
       expect(new Set(collected).size).toBe(5);
 
-      const exported = await volunteerService.getVolunteersForExport();
+      const exported = await volunteerService.getVolunteersForExport({
+        termId: randomUUID(),
+      });
       expect(exported.map((v) => v.id)).toEqual([id1, id2, id3, id4, id5]);
     });
   });

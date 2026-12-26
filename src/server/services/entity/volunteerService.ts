@@ -9,6 +9,7 @@ import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import {
   buildSearchCondition,
   buildSimilarityExpression,
+  getNextCursor,
   getPagination,
 } from "@/utils/searchUtils";
 import {
@@ -102,13 +103,11 @@ export class VolunteerService implements IVolunteerService {
       .offset(offset);
 
     const total = rows[0]?.count ?? 0;
-    const loadedSoFar = offset + rows.length;
-    const nextCursor = loadedSoFar < total ? loadedSoFar : null;
 
     return {
       data: rows.map((d) => buildVolunteer(d)),
       total,
-      nextCursor,
+      nextCursor: getNextCursor(offset, rows.length, total),
     };
   }
 

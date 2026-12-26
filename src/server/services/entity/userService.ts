@@ -14,7 +14,11 @@ import { renderVolunteerApproved } from "@/server/emails/templates/volunteer-app
 import { renderVolunteerReactivated } from "@/server/emails/templates/volunteer-reactivated";
 import { renderVolunteerDeactivated } from "@/server/emails/templates/volunteer-deactivated";
 import { normalizeEmail } from "@/utils/emailUtils";
-import { buildSimilarityExpression, getPagination } from "@/utils/searchUtils";
+import {
+  buildSimilarityExpression,
+  getNextCursor,
+  getPagination,
+} from "@/utils/searchUtils";
 import {
   and,
   asc,
@@ -121,13 +125,11 @@ export class UserService implements IUserService {
     const rows = await builder.limit(perPage).offset(offset).execute();
 
     const total = rows[0]?.totalRecords ?? 0;
-    const loadedSoFar = offset + rows.length;
-    const nextCursor = loadedSoFar < total ? loadedSoFar : null;
 
     return {
       data: rows.map((d) => buildUser(d)),
       total,
-      nextCursor,
+      nextCursor: getNextCursor(offset, rows.length, total),
     };
   }
 

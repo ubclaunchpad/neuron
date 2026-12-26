@@ -6,6 +6,11 @@ import { z } from "zod";
 
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
+import {
+  confirmPasswordSchema,
+  newPasswordSchema,
+  PASSWORDS_DIFFER_ERROR,
+} from "@/lib/auth/password-schema";
 import { forceLogout } from "@/lib/auth/logout";
 
 import { FormInputField } from "@/components/form/FormInput";
@@ -24,21 +29,13 @@ import { LogOut } from "lucide-react";
 const ChangePasswordSchema = z
   .object({
     currentPassword: z.string().nonempty("Please fill out this field."),
-    newPassword: z
-      .string()
-      .nonempty("Please fill out this field.")
-      .min(8, "Password must be at least 8 characters long."),
-    confirmPassword: z.string().nonempty("Please fill out this field."),
+    newPassword: newPasswordSchema,
+    confirmPassword: confirmPasswordSchema,
   })
-  .superRefine((val, ctx) => {
-    if (val.newPassword !== val.confirmPassword) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["confirmPassword"],
-        message: "Passwords don't match.",
-      });
-    }
-  });
+  .refine(
+    (val) => val.newPassword === val.confirmPassword,
+    PASSWORDS_DIFFER_ERROR,
+  );
 
 type ChangePasswordSchemaType = z.infer<typeof ChangePasswordSchema>;
 

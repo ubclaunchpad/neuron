@@ -40,7 +40,12 @@ export function formatTimeRange(
   end: Date | string,
   { rangeSeparator = "–", meridiemSeparator = "" }: TimeRangeFormatOptions = {},
 ): string {
-  if (start.valueOf() === end.valueOf()) return formatClockTime(start);
+  // "09:00" and "09:00:00" are the same time. Dates also carry their day.
+  const isSameTime =
+    typeof start === "string" && typeof end === "string"
+      ? toPlainTime(start).equals(toPlainTime(end))
+      : start.valueOf() === end.valueOf();
+  if (isSameTime) return formatClockTime(start);
 
   const from = clockParts(toPlainTime(start));
   const to = clockParts(toPlainTime(end));

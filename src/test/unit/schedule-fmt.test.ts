@@ -39,5 +39,6 @@ describe("schedule date formatting", () => {
 describe("formatTimeRange", () => {
   it("formats a zero-length range from time strings without throwing", () => {
     expect(formatTimeRange("09:00", "09:00")).toBe("9:00 AM");
+    expect(formatTimeRange("09:00", "09:00:00")).toBe("9:00 AM");
   });
 });

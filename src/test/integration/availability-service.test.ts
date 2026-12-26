@@ -12,7 +12,7 @@ import {
 } from "@/server/db/schema";
 import { NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { IAvailabilityService } from "@/server/services/entity/availabilityService";
-import { setDayRange } from "@/utils/availabilityUtils";
+import { setDayRanges } from "@/utils/availabilityUtils";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -26,46 +26,54 @@ const availabilityMigration = readFileSync(
   .map((statement) => statement.trim())
   .filter(Boolean);
 
-const mondayMorning = setDayRange(
-  EMPTY_AVAILABILITY,
-  0,
+const mondayMorning = setDayRanges(EMPTY_AVAILABILITY, 0, [
   { start: 18, end: 24 },
-  true,
-);
+]);
 
 describe("AvailabilityService", () => {
   let scope: ITestServiceScope;
   let availabilityService: IAvailabilityService;
   let volunteerId: string;
-  let createdTermIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
 
   beforeEach(async () => {
     scope = createTestScope();
     availabilityService = scope.resolve<IAvailabilityService>(
       "availabilityService",
     );
-    volunteerId = randomUUID();
-    await scope.db.insert(user).values({
-      id: volunteerId,
-      name: "Vol",
-      lastName: "Unteer",
-      email: `availability-${volunteerId}@test.com`,
-      role: "volunteer",
-      status: "active",
-      emailVerified: true,
-    });
-    await scope.db.insert(volunteer).values({ userId: volunteerId });
+    volunteerId = await seedVolunteer();
     scope.mockSession.setAsVolunteer({ id: volunteerId });
   });
 
   afterEach(async () => {
-    await scope.db.delete(user).where(inArray(user.id, [volunteerId]));
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
+    await scope.db.delete(user).where(inArray(user.id, createdUserIds));
+    await scope.db.delete(term).where(inArray(term.id, createdTermIds));
+    createdUserIds.length = 0;
+    createdTermIds.length = 0;
     scope.dispose();
   });
+
+  async function seedVolunteer() {
+    const id = randomUUID();
+    await scope.db.insert(user).values({
+      id,
+      name: "Vol",
+      lastName: "Unteer",
+      email: `availability-${id}@test.com`,
+      role: "volunteer",
+      status: "active",
+      emailVerified: true,
+    });
+    createdUserIds.push(id);
+    await scope.db.insert(volunteer).values({ userId: id });
+    return id;
+  }
+
+  async function unansweredIds() {
+    const terms = await availabilityService.getTermsNeedingAnswer(volunteerId);
+    return terms.map(({ id }) => id);
+  }
 
   async function seedTerm(
     name: string,
@@ -143,6 +151,10 @@ describe("AvailabilityService", () => {
     expect(
       (await availabilityService.getAvailability(volunteerId, spring)).previous,
     ).toEqual({ termName: "Winter", slots: mondayMorning, hoursPerWeek: 6 });
+    // Only an earlier term is offered: not the term itself, nor a later one.
+    expect(
+      (await availabilityService.getAvailability(volunteerId, fall)).previous,
+    ).toBeNull();
   });
 
   it("stores no hours with an empty week and offers only published terms", async () => {
@@ -170,24 +182,48 @@ describe("AvailabilityService", () => {
     ).toBeNull();
   });
 
+  it("never shows or counts another volunteer's answers", async () => {
+    const fall = await seedTerm("Fall", -60, 0);
+    const winter = await seedTerm("Winter", 10, 70);
+    const otherId = await seedVolunteer();
+    await scope.db.insert(volunteerAvailability).values(
+      [fall, winter].map((termId) => ({
+        volunteerUserId: otherId,
+        termId,
+        slots: mondayMorning,
+        hoursPerWeek: 9,
+      })),
+    );
+
+    expect(
+      await availabilityService.getAvailability(volunteerId, winter),
+    ).toEqual({ answer: null, previous: null });
+    expect(await unansweredIds()).toEqual([fall, winter]);
+
+    scope.mockSession.setAsAdmin();
+    const rows = await availabilityService.getVolunteersForExport({
+      termId: winter,
+    });
+    expect(rows.find((row) => row.id === volunteerId)?.availability).toBeNull();
+    expect(
+      rows.find((row) => row.id === otherId)?.availability?.hoursPerWeek,
+    ).toBe(9);
+  });
+
   it("asks only for published terms that have not ended or been answered", async () => {
     await seedTerm("Ended", -60, -1);
     await seedTerm("Draft", 10, 70, false);
     const next = await seedTerm("Next", 10, 70);
     const current = await seedTerm("Current", -60, 0);
 
-    const needing = async () =>
-      (await availabilityService.getTermsNeedingAnswer(volunteerId)).map(
-        ({ id }) => id,
-      );
-    expect(await needing()).toEqual([current, next]);
+    expect(await unansweredIds()).toEqual([current, next]);
 
     await availabilityService.saveAvailability(volunteerId, {
       termId: current,
       slots: EMPTY_AVAILABILITY,
       hoursPerWeek: null,
     });
-    expect(await needing()).toEqual([next]);
+    expect(await unansweredIds()).toEqual([next]);
   });
 
   it("rejects answers for ended and unpublished terms", async () => {
@@ -350,6 +386,15 @@ describe("AvailabilityService", () => {
           { name: "Winter", startsIn: 70, endsIn: 130 },
         ]),
       ).toBe("Fall");
+      // A long term still running beats a short one that started later and
+      // has ended.
+      expect(
+        await targetOf([
+          { name: "Year", startsIn: -200, endsIn: 100 },
+          { name: "Intensive", startsIn: -60, endsIn: -10 },
+          { name: "Winter", startsIn: 10, endsIn: 70 },
+        ]),
+      ).toBe("Year");
       // Between terms: the one that ended, not the next.
       expect(
         await targetOf([

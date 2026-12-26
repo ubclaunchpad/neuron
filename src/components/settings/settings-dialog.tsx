@@ -14,16 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { Bell, Clock, LockKeyhole, User, X } from "lucide-react";
-import { parseAsString, parseAsStringEnum, useQueryState } from "nuqs";
-import { useState } from "react";
-import {
-  AVAILABILITY_TERM_PARAM,
-  AvailabilitySettingsContent,
-} from "./pages/availability/availability-settings-content";
-import {
-  AvailabilityDraftsProvider,
-  useAvailabilityDrafts,
-} from "./pages/availability/availability-drafts";
+import { useQueryStates } from "nuqs";
+import { useRef, useState } from "react";
+import { AvailabilitySettingsContent } from "./pages/availability/availability-settings-content";
+import { useAvailabilityDrafts } from "./pages/availability/use-availability-drafts";
+import { settingsParsers, type SettingsTab } from "./settings-params";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { NotificationsSettingsContent } from "./pages/notifications-settings-content";
 import { ProfileSettingsContent } from "./pages/profile/profile-settings-content";
@@ -32,83 +27,58 @@ import type { Permissions } from "@/lib/auth/extensions/permissions";
 import { WithPermission } from "../utils/with-permission";
 import { SettingsTabHeader } from "./settings-tab-header";
 
-export const SETTINGS_TABS = [
-  "profile",
-  "availability",
-  "notifications",
-  "security",
-] as const;
-
-export type SettingsTab = (typeof SETTINGS_TABS)[number];
-
-export const settingsTabParser = parseAsStringEnum<SettingsTab>([
-  ...SETTINGS_TABS,
-]);
-
-const settingsItems = [
-  {
-    id: "profile",
-    label: "Profile",
-    description: "Edit how your profile appears across Neuron.",
-    icon: User,
-    content: ProfileSettingsContent,
-  },
-  {
-    id: "availability",
-    label: "Availability",
-    ownsHeader: true,
-    icon: Clock,
-    permissions: {
-      permission: { "volunteer-profile": ["update", "view"] },
-    } satisfies Permissions,
-    content: AvailabilitySettingsContent,
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    description: "Choose which activity updates you receive by email.",
-    icon: Bell,
-    content: NotificationsSettingsContent,
-  },
-  {
-    id: "security",
-    label: "Security",
-    description: "Manage your password and active sessions.",
-    icon: LockKeyhole,
-    content: SecuritySettingsContent,
-  },
-];
-
 export function SettingsDialog() {
-  return (
-    <AvailabilityDraftsProvider>
-      <SettingsDialogContent />
-    </AvailabilityDraftsProvider>
-  );
-}
-
-function SettingsDialogContent() {
-  const [activeTab, setActiveTab] = useQueryState(
-    "settings",
-    settingsTabParser,
-  );
-
-  const [, setAvailabilityTerm] = useQueryState(
-    AVAILABILITY_TERM_PARAM,
-    parseAsString,
-  );
-  const { hasUnsaved, discardAll } = useAvailabilityDrafts();
+  const [{ settings: activeTab }, setSettings] =
+    useQueryStates(settingsParsers);
+  const edits = useAvailabilityDrafts();
+  const { unsavedIds, savingIds, discardOnClose } = edits;
+  const hasUnsaved = unsavedIds.length > 0;
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
-  // Browser Back, reload and links: the same question as closing.
-  const guard = useUnsavedChangesGuard(activeTab !== null && hasUnsaved);
+  // Snapshot consent before the close animation. A save that fails during it
+  // must keep its draft.
+  const agreedToDiscard = useRef<string[]>([]);
+  const guard = useUnsavedChangesGuard(activeTab !== null && hasUnsaved, {
+    // Pending saves and failed drafts survive closing Settings, but not a reload.
+    warnOnReload: hasUnsaved || savingIds.length > 0,
+  });
 
-  const close = () => {
-    void setActiveTab(null);
-    void setAvailabilityTerm(null);
-  };
+  const settingsItems = [
+    {
+      id: "profile",
+      label: "Profile",
+      description: "Edit how your profile appears across Neuron.",
+      icon: User,
+      content: <ProfileSettingsContent />,
+    },
+    {
+      id: "availability",
+      label: "Availability",
+      icon: Clock,
+      permissions: {
+        permission: { "volunteer-profile": ["update", "view"] },
+      } satisfies Permissions,
+      content: <AvailabilitySettingsContent edits={edits} />,
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      description: "Choose which activity updates you receive by email.",
+      icon: Bell,
+      content: <NotificationsSettingsContent />,
+    },
+    {
+      id: "security",
+      label: "Security",
+      description: "Manage your password and active sessions.",
+      icon: LockKeyhole,
+      content: <SecuritySettingsContent />,
+    },
+  ];
+
+  const close = () => void setSettings(null);
   const handleOpenChange = (open: boolean) => {
     if (open) {
-      void setActiveTab(activeTab ?? "profile");
+      void setSettings({ settings: activeTab ?? "profile" });
     } else if (hasUnsaved) {
       setIsConfirmingClose(true);
     } else {
@@ -116,14 +86,25 @@ function SettingsDialogContent() {
     }
   };
 
+  const closeButton = (
+    <Button
+      onClick={() => handleOpenChange(false)}
+      variant="sidebar"
+      aria-label="Close settings"
+      size="icon"
+    >
+      <X />
+    </Button>
+  );
+
   return (
     <Dialog
       open={activeTab !== null}
       onOpenChange={handleOpenChange}
-      // Also clears drafts when the URL closes Settings, e.g. browser Back.
-      // Waits for the close animation, so the editor doesn't reset while fading.
       onOpenChangeComplete={(open) => {
-        if (!open) discardAll();
+        if (open) return;
+        discardOnClose(agreedToDiscard.current);
+        agreedToDiscard.current = [];
       }}
     >
       <DialogContent
@@ -135,32 +116,18 @@ function SettingsDialogContent() {
         <Tabs
           variant="sidebar"
           value={activeTab ?? "profile"}
-          onValueChange={(value) => void setActiveTab(value as SettingsTab)}
+          onValueChange={(value) =>
+            void setSettings({ settings: value as SettingsTab })
+          }
           className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[180px_1fr] md:grid-rows-[1fr] h-full"
         >
           <div className="not-sm:sticky not-sm:top-0">
             <header className="md:hidden flex items-center justify-between h-13 px-3">
               <DialogTitle>Settings</DialogTitle>
-              <Button
-                onClick={() => handleOpenChange(false)}
-                variant="sidebar"
-                aria-label="Close settings"
-                size="icon"
-              >
-                <X />
-              </Button>
+              {closeButton}
             </header>
             <TabsList variant="sidebar">
-              <div className="not-md:hidden px-0.5 py-2">
-                <Button
-                  onClick={() => handleOpenChange(false)}
-                  variant="sidebar"
-                  aria-label="Close settings"
-                  size="icon"
-                >
-                  <X />
-                </Button>
-              </div>
+              <div className="not-md:hidden px-0.5 py-2">{closeButton}</div>
               {settingsItems.map((item) => (
                 <WithPermission key={item.id} permissions={item.permissions}>
                   <TabsTrigger variant="sidebar" value={item.id}>
@@ -181,14 +148,13 @@ function SettingsDialogContent() {
                 value={item.id}
               >
                 <div className="flex flex-col gap-4 p-4 pt-6">
-                  {/* Some tabs put a control beside their title, so they render it. */}
-                  {!item.ownsHeader && (
+                  {item.description && (
                     <SettingsTabHeader
                       title={item.label}
                       description={item.description}
                     />
                   )}
-                  <item.content />
+                  {item.content}
                 </div>
               </TabsContent>
             </WithPermission>
@@ -217,7 +183,11 @@ function SettingsDialogContent() {
               variant="destructive"
               // Leaving by Back or a link carries on there; the URL change
               // then closes Settings and clears the drafts.
-              onClick={guard.isOpen ? guard.confirm : close}
+              onClick={() => {
+                agreedToDiscard.current = unsavedIds;
+                if (guard.isOpen) guard.confirm();
+                else close();
+              }}
             >
               Discard changes
             </AlertDialogAction>

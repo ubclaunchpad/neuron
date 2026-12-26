@@ -51,6 +51,7 @@ import {
   getViewSelectedFields,
   gte,
   inArray,
+  isNotNull,
   lte,
   notExists,
   or,
@@ -126,27 +127,6 @@ export class CoverageService implements ICoverageService {
     this.volunteerService = volunteerService;
     this.shiftService = shiftService;
     this.notificationEventService = notificationEventService;
-  }
-
-  /** Availability slots keyed by term; terms without an answer are absent. */
-  private async getAvailabilityByTerm(
-    userId: string,
-    termIds: string[],
-  ): Promise<Map<string, string>> {
-    if (termIds.length === 0) return new Map();
-    const rows = await this.db
-      .select({
-        termId: volunteerAvailability.termId,
-        slots: volunteerAvailability.slots,
-      })
-      .from(volunteerAvailability)
-      .where(
-        and(
-          eq(volunteerAvailability.volunteerUserId, userId),
-          inArray(volunteerAvailability.termId, termIds),
-        ),
-      );
-    return new Map(rows.map(({ termId, slots }) => [termId, slots]));
   }
 
   private volunteerNotOnShiftConditions(
@@ -257,7 +237,7 @@ export class CoverageService implements ICoverageService {
       classCategories,
       preferredClasses,
       excludeConflicts,
-      matchesAvailability,
+      matchesAvailability = false,
       categories,
       requestingVolunteerIds,
       coveringVolunteerIds,
@@ -276,10 +256,12 @@ export class CoverageService implements ICoverageService {
       role: viewerRole,
       permission: { classes: ["prefer"] },
     });
-    const canFillCoverage = hasPermission({
-      role: viewerRole,
-      permission: { coverage: ["fill"] },
-    });
+    const showScheduleFit =
+      !canViewAll &&
+      hasPermission({
+        role: viewerRole,
+        permission: { coverage: ["fill"] },
+      });
 
     if (categories?.length && !canViewAll) {
       throw new NeuronError(
@@ -400,7 +382,7 @@ export class CoverageService implements ICoverageService {
     }
 
     // Optional volunteer schedule-fit filters
-    if (excludeConflicts && canFillCoverage && !canViewAll) {
+    if (excludeConflicts && showScheduleFit) {
       whereConditions.push(
         not(
           volunteerScheduleConflictExists(this.db, {
@@ -413,24 +395,13 @@ export class CoverageService implements ICoverageService {
       );
     }
 
-    if (matchesAvailability && canFillCoverage && !canViewAll) {
-      // Each shift is checked against the viewer's answer for its own term.
+    if (matchesAvailability && showScheduleFit) {
       whereConditions.push(
-        exists(
-          this.db
-            .select({ one: sql`1` })
-            .from(volunteerAvailability)
-            .where(
-              and(
-                eq(volunteerAvailability.volunteerUserId, viewerUserId),
-                eq(volunteerAvailability.termId, course.termId),
-                shiftMatchesAvailabilitySql(
-                  sql`${volunteerAvailability.slots}::text`,
-                  shift.startAt,
-                  shift.endAt,
-                ),
-              ),
-            ),
+        isNotNull(volunteerAvailability.slots),
+        shiftMatchesAvailabilitySql(
+          volunteerAvailability.slots,
+          shift.startAt,
+          shift.endAt,
         ),
       );
     }
@@ -541,7 +512,8 @@ export class CoverageService implements ICoverageService {
     const rows = await this.db
       .select({
         totalRecords: sql<number>`count(*) over()`.mapWith(Number),
-        coverageRequest: coverageRequest,
+        coverageRequest,
+        availability: volunteerAvailability.slots,
         requesterCheckedIn: requesterCheckedIn.mapWith(Boolean),
         shift: {
           id: shift.id,
@@ -567,6 +539,16 @@ export class CoverageService implements ICoverageService {
       .innerJoin(shift, eq(coverageRequest.shiftId, shift.id))
       .innerJoin(course, eq(shift.courseId, course.id))
       .innerJoin(term, eq(course.termId, term.id))
+      // At most one answer per viewer and term, so the join preserves pagination.
+      .leftJoin(
+        volunteerAvailability,
+        showScheduleFit
+          ? and(
+              eq(volunteerAvailability.volunteerUserId, viewerUserId),
+              eq(volunteerAvailability.termId, course.termId),
+            )
+          : sql`false`,
+      )
       .where(whereConditions.length > 0 ? and(...whereConditions) : undefined)
       .orderBy(
         sortOrder === "asc" ? asc(shift.startAt) : desc(shift.startAt),
@@ -580,26 +562,16 @@ export class CoverageService implements ICoverageService {
     }
 
     const isOpenCoverCandidate = (row: (typeof rows)[number]) =>
-      canFillCoverage &&
-      !canViewAll &&
+      showScheduleFit &&
       row.coverageRequest.status === CoverageStatus.open &&
       !row.shift.canceled &&
       !row.requesterCheckedIn &&
       row.coverageRequest.requestingVolunteerUserId !== viewerUserId;
 
-    // Schedule-fit metadata needs the viewer's answers for the returned terms only.
-    const viewerAvailability =
-      canFillCoverage && !canViewAll
-        ? await this.getAvailabilityByTerm(
-            viewerUserId,
-            uniqueDefined(rows.map((row) => row.course.termId)),
-          )
-        : new Map<string, string>();
-
     // Compute schedule conflicts post-LIMIT for just the returned open candidate
     // shifts so closed/past/own rows and pre-LIMIT window scans avoid extra SQL work.
     const conflictingShiftIds = new Set<string>();
-    if (canFillCoverage && !canViewAll && !excludeConflicts) {
+    if (showScheduleFit && !excludeConflicts) {
       const candidateShiftIds = uniqueDefined(
         rows.filter(isOpenCoverCandidate).map((row) => row.shift.id),
       );
@@ -709,7 +681,6 @@ export class CoverageService implements ICoverageService {
       };
 
       const openCoverCandidate = isOpenCoverCandidate(row);
-      const termAvailability = viewerAvailability.get(row.course.termId);
 
       const coverageModel = buildCoverageRequest(
         row.coverageRequest,
@@ -717,21 +688,20 @@ export class CoverageService implements ICoverageService {
         requestingVolunteer,
         coveringVolunteer,
         row.requesterCheckedIn,
-        canFillCoverage && !canViewAll
+        showScheduleFit
           ? {
               hasScheduleConflict:
                 openCoverCandidate && conflictingShiftIds.has(row.shift.id),
               matchesAvailability:
-                termAvailability === undefined
+                row.availability === null
                   ? null
                   : openCoverCandidate &&
-                    (matchesAvailability
-                      ? true
-                      : doesShiftMatchAvailability(
-                          termAvailability,
-                          row.shift.startAt,
-                          row.shift.endAt,
-                        )),
+                    (matchesAvailability ||
+                      doesShiftMatchAvailability(
+                        row.availability,
+                        row.shift.startAt,
+                        row.shift.endAt,
+                      )),
             }
           : undefined,
       );
@@ -787,32 +757,32 @@ export class CoverageService implements ICoverageService {
     });
 
     if (canFillCoverage) {
-      const [hasConflict, availabilityByTerm] = await Promise.all([
+      const [hasConflict, availability] = await Promise.all([
         hasVolunteerScheduleConflict(this.db, {
           volunteerUserId: currentUser.id,
           excludeShiftId: request.shift.id,
           shiftStartAt: request.shift.startAt,
           shiftEndAt: request.shift.endAt,
         }),
-        this.getAvailabilityByTerm(currentUser.id, [
-          request.shift.class.termId,
-        ]),
+        this.db.query.volunteerAvailability.findFirst({
+          columns: { slots: true },
+          where: and(
+            eq(volunteerAvailability.volunteerUserId, currentUser.id),
+            eq(volunteerAvailability.termId, request.shift.class.termId),
+          ),
+        }),
       ]);
-      const termAvailability = availabilityByTerm.get(
-        request.shift.class.termId,
-      );
 
       return getListCoverageRequestBase({
         ...request,
         hasScheduleConflict: hasConflict,
-        matchesAvailability:
-          termAvailability === undefined
-            ? null
-            : doesShiftMatchAvailability(
-                termAvailability,
-                request.shift.startAt,
-                request.shift.endAt,
-              ),
+        matchesAvailability: availability
+          ? doesShiftMatchAvailability(
+              availability.slots,
+              request.shift.startAt,
+              request.shift.endAt,
+            )
+          : null,
       });
     }
 

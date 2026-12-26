@@ -26,7 +26,6 @@ import {
   shift,
   shiftAttendance,
 } from "@/server/db/schema/shift";
-import { hasAnyAvailability } from "@/utils/availabilityUtils";
 
 /**
  * Escape LIKE/ILIKE wildcard characters so user input is matched literally.
@@ -149,20 +148,11 @@ export async function hasVolunteerScheduleConflict(
  * Mirrors `doesShiftMatchAvailability` in `src/utils/availabilityUtils.ts`.
  */
 export function shiftMatchesAvailabilitySql(
-  /** The bits as a string, or a text expression such as a column cast to text. */
-  availabilityBits: string | SQLWrapper | undefined,
+  availabilityBits: SQLWrapper,
   shiftStartAt: SQLWrapper,
   shiftEndAt: SQLWrapper,
   timeZone: string = NEURON_TIMEZONE,
 ): SQL<boolean> {
-  if (
-    availabilityBits === undefined ||
-    (typeof availabilityBits === "string" &&
-      !hasAnyAvailability(availabilityBits))
-  ) {
-    return sql<boolean>`false`;
-  }
-
   // Sample actual instants every 30 minutes across [shiftStartAt, shiftEndAt)
   // plus the final microsecond before shiftEndAt (capped at ~1 week) so week
   // wraparound and DST transitions match `doesShiftMatchAvailability`.
@@ -183,7 +173,7 @@ export function shiftMatchesAvailabilitySql(
         UNION ALL
         SELECT ${shiftEndAt} - interval '1 microsecond'
       ) AS sample_points
-      WHERE substring(${availabilityBits}, ${sampleSlot} + 1, 1) <> '1'
+      WHERE substring(${availabilityBits}::text, ${sampleSlot} + 1, 1) <> '1'
     )
   )`;
 }

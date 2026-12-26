@@ -13,9 +13,16 @@ import { hasAnyAvailability } from "@/utils/availabilityUtils";
 import { type Drizzle } from "@/server/db";
 import { term, volunteerAvailability } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { and, desc, eq, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, ne } from "drizzle-orm";
 import type { ITermService } from "./termService";
 import type { IVolunteerService } from "./volunteerService";
+
+type UnansweredTerm = Pick<Term, "id" | "name" | "startDate" | "endDate">;
+
+const answerFields = {
+  slots: volunteerAvailability.slots,
+  hoursPerWeek: volunteerAvailability.hoursPerWeek,
+};
 
 export interface IAvailabilityService {
   getAvailability(
@@ -26,15 +33,10 @@ export interface IAvailabilityService {
     volunteerUserId: string,
     input: SaveAvailabilityInput,
   ): Promise<void>;
-  getTermsNeedingAnswer(volunteerUserId: string): Promise<Term[]>;
+  getTermsNeedingAnswer(volunteerUserId: string): Promise<UnansweredTerm[]>;
   getVolunteersForExport(
     input: ExportAvailabilityInput,
   ): Promise<VolunteerWithAvailability[]>;
-}
-
-function hasEnded(term: Pick<Term, "endDate">): boolean {
-  const today = Temporal.Now.plainDateISO(NEURON_TIMEZONE);
-  return Temporal.PlainDate.compare(term.endDate, today) < 0;
 }
 
 export class AvailabilityService implements IAvailabilityService {
@@ -65,10 +67,7 @@ export class AvailabilityService implements IAvailabilityService {
 
     const [[answer], [previous]] = await Promise.all([
       this.db
-        .select({
-          slots: volunteerAvailability.slots,
-          hoursPerWeek: volunteerAvailability.hoursPerWeek,
-        })
+        .select(answerFields)
         .from(volunteerAvailability)
         .where(
           and(
@@ -77,11 +76,7 @@ export class AvailabilityService implements IAvailabilityService {
           ),
         ),
       this.db
-        .select({
-          slots: volunteerAvailability.slots,
-          hoursPerWeek: volunteerAvailability.hoursPerWeek,
-          termName: term.name,
-        })
+        .select({ ...answerFields, termName: term.name })
         .from(volunteerAvailability)
         .innerJoin(term, eq(term.id, volunteerAvailability.termId))
         .where(
@@ -113,7 +108,7 @@ export class AvailabilityService implements IAvailabilityService {
         NeuronErrorCodes.NOT_FOUND,
       );
     }
-    if (hasEnded(term)) {
+    if (term.endDate < Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString()) {
       throw new NeuronError(
         `${term.name} has ended, so its availability can't be changed.`,
         NeuronErrorCodes.BAD_REQUEST,
@@ -138,51 +133,39 @@ export class AvailabilityService implements IAvailabilityService {
   }
 
   /** Terms still open for an answer, soonest first. */
-  async getTermsNeedingAnswer(volunteerUserId: string): Promise<Term[]> {
-    const [terms, answered] = await Promise.all([
-      this.termService.getAllTerms(),
-      this.db
-        .select({ termId: volunteerAvailability.termId })
-        .from(volunteerAvailability)
-        .where(eq(volunteerAvailability.volunteerUserId, volunteerUserId)),
-    ]);
-    const answeredIds = new Set(answered.map(({ termId }) => termId));
-
-    return terms
-      .filter(
-        (term) =>
-          term.published && !answeredIds.has(term.id) && !hasEnded(term),
+  async getTermsNeedingAnswer(
+    volunteerUserId: string,
+  ): Promise<UnansweredTerm[]> {
+    const today = Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
+    return this.db
+      .select({
+        id: term.id,
+        name: term.name,
+        startDate: term.startDate,
+        endDate: term.endDate,
+      })
+      .from(term)
+      .leftJoin(
+        volunteerAvailability,
+        and(
+          eq(volunteerAvailability.termId, term.id),
+          eq(volunteerAvailability.volunteerUserId, volunteerUserId),
+        ),
       )
-      .sort((a, b) => Temporal.PlainDate.compare(a.startDate, b.startDate));
+      .where(
+        and(
+          eq(term.published, true),
+          gte(term.endDate, today),
+          isNull(volunteerAvailability.termId),
+        ),
+      )
+      .orderBy(asc(term.startDate), desc(term.id));
   }
 
-  async getVolunteersForExport({
-    termId,
-    search,
-  }: ExportAvailabilityInput): Promise<VolunteerWithAvailability[]> {
-    await this.termService.getTerm(termId);
-
-    const [volunteers, answers] = await Promise.all([
-      this.volunteerService.getVolunteersForExport(search),
-      this.db
-        .select({
-          volunteerUserId: volunteerAvailability.volunteerUserId,
-          slots: volunteerAvailability.slots,
-          hoursPerWeek: volunteerAvailability.hoursPerWeek,
-        })
-        .from(volunteerAvailability)
-        .where(eq(volunteerAvailability.termId, termId)),
-    ]);
-    const byVolunteer = new Map(
-      answers.map(({ volunteerUserId, slots, hoursPerWeek }) => [
-        volunteerUserId,
-        { slots, hoursPerWeek },
-      ]),
-    );
-
-    return volunteers.map((volunteer) => ({
-      ...volunteer,
-      availability: byVolunteer.get(volunteer.id) ?? null,
-    }));
+  async getVolunteersForExport(
+    input: ExportAvailabilityInput,
+  ): Promise<VolunteerWithAvailability[]> {
+    await this.termService.getTerm(input.termId);
+    return this.volunteerService.getVolunteersForExport(input);
   }
 }

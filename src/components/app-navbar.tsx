@@ -36,7 +36,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/client-auth-provider";
 import Logo from "@public/assets/logo.svg";
 import { NotificationInbox } from "./notifications/notification-inbox";
-import { SettingsDialog, settingsTabParser } from "./settings/settings-dialog";
+import { SettingsDialog } from "./settings/settings-dialog";
+import { settingsTabParser } from "./settings/settings-params";
 import { SettingsDropdown } from "./settings/settings-dropdown";
 
 export const navbarItems = [

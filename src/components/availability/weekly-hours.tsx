@@ -11,24 +11,34 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { SLOT_MINUTES, SLOTS_PER_DAY } from "@/constants";
+import { SLOTS_PER_DAY } from "@/constants";
 import { formatTimeRange } from "@/lib/schedule-fmt";
-import { getDayRanges, type SlotRange } from "@/utils/availabilityUtils";
+import {
+  copyDay,
+  getDayRanges,
+  setDayRanges,
+  slotTime,
+  type SlotRange,
+} from "@/utils/availabilityUtils";
 import { Plus, X } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { flushSync } from "react-dom";
 import { CopyDayPopover } from "./copy-day-popover";
-import { copyDay, moveStart, nextRange, setDayRanges } from "./day-hours";
+import { moveStart, nextRange } from "./day-hours";
 import { WEEK_DAYS } from "./week-days";
 
 /** e.g. "1:00 PM". The end of the day is "Midnight", so a range to it doesn't
  * read as ending where the day starts (12:00 AM). */
 function formatSlot(slot: number): string {
   if (slot === SLOTS_PER_DAY) return "Midnight";
-  const minutes = (slot % SLOTS_PER_DAY) * SLOT_MINUTES;
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const time = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  const time = slotTime(slot);
   return formatTimeRange(time, time);
 }
+
+const timeOptions = Array.from({ length: SLOTS_PER_DAY + 1 }, (_, slot) => ({
+  value: String(slot),
+  label: formatSlot(slot),
+}));
 
 function TimeSelect({
   label,
@@ -43,10 +53,7 @@ function TimeSelect({
   max: number;
   onChange: (slot: number) => void;
 }) {
-  const items = Array.from({ length: max - min + 1 }, (_, i) => ({
-    value: String(min + i),
-    label: formatSlot(min + i),
-  }));
+  const items = timeOptions.slice(min, max + 1);
   return (
     <Select
       items={items}
@@ -56,7 +63,7 @@ function TimeSelect({
         if (next) onChange(Number(next));
       }}
     >
-      <SelectTrigger aria-label={label} className="min-w-0 flex-1">
+      <SelectTrigger aria-label={label} className="min-w-30 flex-1">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -82,6 +89,7 @@ function DayRow({
   onChange: (slots: string) => void;
 }) {
   const switchId = useId();
+  const addRef = useRef<HTMLButtonElement>(null);
   const ranges = getDayRanges(slots, day);
   const addition = nextRange(ranges);
   const isAvailable = ranges.length > 0;
@@ -106,6 +114,7 @@ function DayRow({
           <Button
             variant="outline"
             size="icon"
+            ref={addRef}
             aria-label={`Add ${dayName} hours`}
             disabled={!addition}
             onClick={() => addition && setRanges([...ranges, addition])}
@@ -133,17 +142,21 @@ function DayRow({
               setRanges(
                 ranges.map((other) => (other === range ? next : other)),
               );
-            // Up to the next range, or the end of the day.
-            const limit = ranges[index + 1]?.start ?? SLOTS_PER_DAY;
+            // Ranges keep a free slot between them: touching ones would merge,
+            // removing the range being edited from under the keyboard.
+            const floor = index > 0 ? ranges[index - 1]!.end + 1 : 0;
+            const next = ranges[index + 1];
+            const limit = next ? next.start - 1 : SLOTS_PER_DAY;
             return (
-              // The times keep a width that fits "12:30 PM" twice; when the
-              // remove button doesn't also fit, it wraps below them.
+              // The remove button wraps below the times first. Only when two
+              // times that fit "12:30 PM" don't fit side by side, as at 320px,
+              // does "to" wrap under "from".
               <div key={index} className="flex flex-wrap items-center gap-1">
-                <div className="flex min-w-[min(100%,15.5rem)] flex-1 gap-1">
+                <div className="flex min-w-[min(100%,15.5rem)] flex-1 flex-wrap gap-1">
                   <TimeSelect
                     label={`${rangeName} from`}
                     value={range.start}
-                    min={ranges[index - 1]?.end ?? 0}
+                    min={floor}
                     // Any start that leaves room before the limit, so an
                     // evening can be picked without changing the end first.
                     max={limit - 1}
@@ -168,9 +181,13 @@ function DayRow({
                       variant="ghost-muted"
                       size="icon"
                       aria-label={`Remove ${dayName} ${formatSlot(range.start)} to ${formatSlot(range.end)}`}
-                      onClick={() =>
-                        setRanges(ranges.filter((other) => other !== range))
-                      }
+                      onClick={() => {
+                        // The button goes with its range: keep focus in the day.
+                        flushSync(() =>
+                          setRanges(ranges.filter((other) => other !== range)),
+                        );
+                        addRef.current?.focus();
+                      }}
                     >
                       <X />
                     </Button>
@@ -185,7 +202,7 @@ function DayRow({
   );
 }
 
-/** Pick times day by day. Ranges that touch are stored, and shown, as one. */
+/** Pick times day by day, as separate ranges that never touch. */
 export function WeeklyHours({
   slots,
   onChange,

@@ -14,14 +14,11 @@ export function toDraft(answer: AvailabilityAnswer | null | undefined): Draft {
   };
 }
 
-/** Whether two drafts would save the same answer. Hours only count when a day
- * is on, since an empty week saves without them, and compare as numbers, so
- * "08" matches a saved 8. */
+/** Ignore hours on an empty week and compare valid limits numerically ("08" equals 8). */
 export function isSameAnswer(a: Draft, b: Draft): boolean {
-  const hours = ({ slots, hoursPerWeek }: Draft) => {
-    if (!hasAnyAvailability(slots ?? undefined)) return "";
-    const parsed = parseHoursPerWeek(hoursPerWeek);
-    return parsed === undefined ? hoursPerWeek : String(parsed);
-  };
-  return a.slots === b.slots && hours(a) === hours(b);
+  if (a.slots !== b.slots) return false;
+  if (a.hoursPerWeek === b.hoursPerWeek || !hasAnyAvailability(a.slots))
+    return true;
+  const hours = parseHoursPerWeek(a.hoursPerWeek);
+  return hours !== undefined && hours === parseHoursPerWeek(b.hoursPerWeek);
 }

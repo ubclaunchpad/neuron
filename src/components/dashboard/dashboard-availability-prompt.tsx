@@ -11,9 +11,8 @@ import {
 import { formatShortDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
 import { clientApi } from "@/trpc/client";
-import { settingsTabParser } from "@/components/settings/settings-dialog";
-import { AVAILABILITY_TERM_PARAM } from "@/components/settings/pages/availability/availability-settings-content";
-import { parseAsString, useQueryStates } from "nuqs";
+import { settingsParsers } from "@/components/settings/settings-params";
+import { useQueryStates } from "nuqs";
 
 /** Asks for the soonest term without an answer; renders nothing otherwise. */
 export function DashboardAvailabilityPrompt() {
@@ -21,10 +20,7 @@ export function DashboardAvailabilityPrompt() {
     undefined,
     { meta: { suppressToast: true } },
   );
-  const [, openSettings] = useQueryStates({
-    settings: settingsTabParser,
-    [AVAILABILITY_TERM_PARAM]: parseAsString,
-  });
+  const [, openSettings] = useQueryStates(settingsParsers);
   const term = terms?.[0];
   if (!term) return null;
 
@@ -46,7 +42,7 @@ export function DashboardAvailabilityPrompt() {
             onClick={() =>
               void openSettings({
                 settings: "availability",
-                [AVAILABILITY_TERM_PARAM]: term.id,
+                availabilityTerm: term.id,
               })
             }
           >

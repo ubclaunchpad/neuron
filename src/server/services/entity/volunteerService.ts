@@ -1,3 +1,5 @@
+import type { ExportAvailabilityInput } from "@/models/api/availability";
+import type { VolunteerWithAvailability } from "@/models/availability";
 import type { ListRequestWithSearch } from "@/models/api/common";
 import type { UpdateVolunteerProfileInput } from "@/models/api/volunteer";
 import type { ListResponse } from "@/models/list-response";
@@ -22,6 +24,7 @@ import type { z } from "zod";
 import {
   coursePreference,
   volunteer,
+  volunteerAvailability,
   volunteerUserView,
 } from "../../db/schema/user";
 
@@ -44,7 +47,9 @@ export interface IVolunteerService {
     volunteerUserId: string,
     input: z.infer<typeof UpdateVolunteerProfileInput>,
   ): Promise<void>;
-  getVolunteersForExport(search?: string): Promise<Volunteer[]>;
+  getVolunteersForExport(
+    input: ExportAvailabilityInput,
+  ): Promise<VolunteerWithAvailability[]>;
 }
 
 export class VolunteerService implements IVolunteerService {
@@ -62,56 +67,38 @@ export class VolunteerService implements IVolunteerService {
   }
 
   private getSearchParams(search?: string) {
-    const queryInput = search?.trim();
-    const hasQuery = !!queryInput;
+    const query = search?.trim();
     const fields = VolunteerService.SEARCH_FIELDS;
-
-    const similarity = hasQuery
-      ? buildSimilarityExpression(fields, queryInput)
-      : undefined;
-
-    const condition = hasQuery
-      ? buildSearchCondition(fields, queryInput)
-      : undefined;
-
-    return { hasQuery, similarity, condition };
+    return {
+      condition: query ? buildSearchCondition(fields, query) : undefined,
+      orderBy: query
+        ? [
+            desc(buildSimilarityExpression(fields, query)),
+            asc(volunteerUserView.id),
+          ]
+        : [
+            asc(volunteerUserView.lastName),
+            asc(volunteerUserView.name),
+            asc(volunteerUserView.id),
+          ],
+    };
   }
 
   async getVolunteersForRequest(
     listRequest: ListRequestWithSearch,
   ): Promise<ListResponse<Volunteer>> {
     const { perPage, offset } = getPagination(listRequest);
-    const { hasQuery, similarity, condition } = this.getSearchParams(
-      listRequest.search,
-    );
-
-    const baseSelect = {
-      count: sql<number>`count(*) over()`.mapWith(Number),
-      ...getViewSelectedFields(volunteerUserView),
-    } as const;
-
-    const selectShape = hasQuery
-      ? { ...baseSelect, similarity: similarity! }
-      : baseSelect;
-
-    let builder = this.db
-      .select(selectShape)
+    const { condition, orderBy } = this.getSearchParams(listRequest.search);
+    const rows = await this.db
+      .select({
+        count: sql<number>`count(*) over()`.mapWith(Number),
+        ...getViewSelectedFields(volunteerUserView),
+      })
       .from(volunteerUserView)
-      .$dynamic();
-
-    if (hasQuery) {
-      builder = builder
-        .where(condition)
-        .orderBy(desc(similarity!), asc(volunteerUserView.id));
-    } else {
-      builder = builder.orderBy(
-        asc(volunteerUserView.lastName),
-        asc(volunteerUserView.name),
-        asc(volunteerUserView.id),
-      );
-    }
-
-    const rows = await builder.limit(perPage).offset(offset).execute();
+      .where(condition)
+      .orderBy(...orderBy)
+      .limit(perPage)
+      .offset(offset);
 
     const total = rows[0]?.count ?? 0;
     const loadedSoFar = offset + rows.length;
@@ -209,27 +196,34 @@ export class VolunteerService implements IVolunteerService {
     });
   }
 
-  async getVolunteersForExport(search?: string): Promise<Volunteer[]> {
-    const { hasQuery, similarity, condition } = this.getSearchParams(search);
-
-    let builder = this.db
-      .select(getViewSelectedFields(volunteerUserView))
+  async getVolunteersForExport({
+    termId,
+    search,
+  }: ExportAvailabilityInput): Promise<VolunteerWithAvailability[]> {
+    const { condition, orderBy } = this.getSearchParams(search);
+    const rows = await this.db
+      .select({
+        ...getViewSelectedFields(volunteerUserView),
+        availability: {
+          slots: volunteerAvailability.slots,
+          hoursPerWeek: volunteerAvailability.hoursPerWeek,
+        },
+      })
       .from(volunteerUserView)
-      .$dynamic();
+      .leftJoin(
+        volunteerAvailability,
+        and(
+          eq(volunteerAvailability.volunteerUserId, volunteerUserView.id),
+          eq(volunteerAvailability.termId, termId),
+        ),
+      )
+      .where(condition)
+      .orderBy(...orderBy)
+      .limit(5000);
 
-    if (hasQuery) {
-      builder = builder
-        .where(condition)
-        .orderBy(desc(similarity!), asc(volunteerUserView.id));
-    } else {
-      builder = builder.orderBy(
-        asc(volunteerUserView.lastName),
-        asc(volunteerUserView.name),
-        asc(volunteerUserView.id),
-      );
-    }
-
-    const rows = await builder.limit(5000).execute();
-    return rows.map((d) => buildVolunteer(d));
+    return rows.map((row) => ({
+      ...buildVolunteer(row),
+      availability: row.availability,
+    }));
   }
 }

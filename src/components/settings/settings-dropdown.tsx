@@ -16,7 +16,7 @@ import NiceModal from "@ebay/nice-modal-react";
 import { useQueryState } from "nuqs";
 import { ReportIssueDialog } from "../report-issue-dialog";
 import { useSidebar } from "@/components/ui/sidebar";
-import { settingsTabParser } from "./settings-dialog";
+import { settingsTabParser } from "./settings-params";
 
 export function SettingsDropdown({
   children,

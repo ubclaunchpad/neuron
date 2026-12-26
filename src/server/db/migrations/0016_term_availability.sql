@@ -21,9 +21,11 @@ CREATE TABLE "volunteer_availability" (
 ALTER TABLE "volunteer_availability" ADD CONSTRAINT "volunteer_availability_volunteer_user_id_volunteer_user_id_fk" FOREIGN KEY ("volunteer_user_id") REFERENCES "public"."volunteer"("user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "volunteer_availability" ADD CONSTRAINT "volunteer_availability_term_id_term_id_fk" FOREIGN KEY ("term_id") REFERENCES "public"."term"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "volunteer_availability_term_id_index" ON "volunteer_availability" USING btree ("term_id");--> statement-breakpoint
--- Carry existing hours into the latest published term that has started, so
--- every volunteer is asked about the next term and offered these hours as a
--- starting point. Before any term has started, they go into the next one.
+-- Carry existing hours into the published term in progress, else the latest
+-- one that has started, so every volunteer is asked about the next term and
+-- offered these hours as a starting point. A running term wins over a shorter
+-- one that started later and has ended. Before any term has started, they go
+-- into the next one.
 -- All-zero slots were the column default, not an answer, so they are left out.
 -- The old form saved a blank as 0 hours and never allowed negatives, so
 -- neither is a real limit: both become "no limit".
@@ -40,7 +42,11 @@ BEGIN
 	FROM "term"
 	ORDER BY
 		"published" DESC,
-		("start_date" <= today) DESC,
+		CASE
+			WHEN "start_date" <= today AND "end_date" >= today THEN 0
+			WHEN "start_date" <= today THEN 1
+			ELSE 2
+		END,
 		CASE WHEN "start_date" <= today THEN "start_date" END DESC NULLS LAST,
 		CASE WHEN "start_date" > today THEN "start_date" END ASC NULLS LAST,
 		"end_date" DESC,

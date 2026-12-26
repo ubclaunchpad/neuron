@@ -1,5 +1,6 @@
 "use client";
 
+import { isLoggingOutNow } from "@/lib/auth/logout";
 import { registerNavigationGuard } from "@/lib/navigation-guard";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
@@ -13,17 +14,27 @@ function getNavigation() {
   return navigation;
 }
 
-export function useUnsavedChangesGuard(enabled: boolean) {
+export function useUnsavedChangesGuard(
+  enabled: boolean,
+  { warnOnReload = enabled } = {},
+) {
   const router = useRouter();
   const [destination, setDestination] = useState<string | number | null>(null);
   const leaving = useRef(false);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!warnOnReload) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!leaving.current) event.preventDefault();
+      if (!leaving.current && !isLoggingOutNow()) event.preventDefault();
     };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [warnOnReload]);
 
+  useEffect(() => {
+    // Settings stays mounted after a confirmed navigation.
+    leaving.current = false;
+    if (!enabled) return;
     const navigation = getNavigation();
     const editorIndex = navigation?.currentEntry?.index;
     const editorUrl = location.href;
@@ -76,11 +87,9 @@ export function useUnsavedChangesGuard(enabled: boolean) {
       setDestination(link.href);
     };
     const unregister = registerNavigationGuard(onPopState);
-    window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", onClick, true);
     return () => {
       unregister();
-      window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", onClick, true);
     };
   }, [enabled]);

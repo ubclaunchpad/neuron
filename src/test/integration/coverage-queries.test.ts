@@ -17,7 +17,10 @@ import { shiftMatchesAvailabilitySql } from "@/server/services/entity/coverageQu
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
 import type { ITermService } from "@/server/services/entity/termService";
-import { doesShiftMatchAvailability } from "@/utils/availabilityUtils";
+import {
+  doesShiftMatchAvailability,
+  getShiftAvailabilitySlots,
+} from "@/utils/availabilityUtils";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -280,7 +283,7 @@ describe("CoverageService DB queries", () => {
       const [row] = await scope.db
         .select({
           sqlMatch: shiftMatchesAvailabilitySql(
-            tc.bits,
+            sql`${tc.bits}::varbit`,
             sql`${tc.start}::timestamptz`,
             sql`${tc.end}::timestamptz`,
           ).mapWith(Boolean),
@@ -457,10 +460,14 @@ describe("CoverageService DB queries", () => {
 
     const alwaysFree = "1".repeat(AVAILABILITY_SLOTS);
     const neverFree = "0".repeat(AVAILABILITY_SLOTS);
-    const answer = (termId: string, slots: string) =>
+    const answer = (
+      termId: string,
+      slots: string,
+      volunteerUserId = volunteer3Id,
+    ) =>
       scope.db
         .insert(volunteerAvailability)
-        .values({ volunteerUserId: volunteer3Id, termId, slots })
+        .values({ volunteerUserId, termId, slots })
         .onConflictDoUpdate({
           target: [
             volunteerAvailability.volunteerUserId,
@@ -481,7 +488,9 @@ describe("CoverageService DB queries", () => {
     });
     scope.mockSession.setAsVolunteer({ id: volunteer3Id });
 
-    // An answer for another term says nothing about this shift.
+    // Another volunteer's answer, or one for another term, says nothing
+    // about this shift for this volunteer.
+    await answer(shiftTermId, alwaysFree, volunteer2Id);
     await answer(otherTermId, alwaysFree);
     expect(await readMatches()).toEqual({
       list: null,
@@ -503,6 +512,35 @@ describe("CoverageService DB queries", () => {
       byId: true,
       filtered: 1,
     });
+
+    // A partial week: free for exactly the shift's slots matches, and missing
+    // any one of them doesn't.
+    const [timing] = await scope.db
+      .select({ startAt: shift.startAt, endAt: shift.endAt })
+      .from(shift)
+      .where(eq(shift.id, shiftId));
+    const shiftSlots = getShiftAvailabilitySlots(
+      timing!.startAt,
+      timing!.endAt,
+    );
+    const freeFor = (slots: number[]) => {
+      const bits = neverFree.split("");
+      for (const slot of slots) bits[slot] = "1";
+      return bits.join("");
+    };
+    await answer(shiftTermId, freeFor(shiftSlots));
+    expect(await readMatches()).toEqual({
+      list: true,
+      byId: true,
+      filtered: 1,
+    });
+    await answer(shiftTermId, freeFor(shiftSlots.slice(1)));
+    expect(await readMatches()).toEqual({
+      list: false,
+      byId: false,
+      filtered: 0,
+    });
+    await answer(shiftTermId, alwaysFree);
 
     // With open shifts in both terms, the filter keeps each term's answer to
     // its own shifts.

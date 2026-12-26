@@ -88,8 +88,9 @@ export async function seedDatabase({
   const idOf = (key: string) => lookup(userIds, key);
 
   const classIds = new Map<string, string>();
-  // Volunteers answered for the terms that have started, the way the
-  // migration to per-term availability left them; the next term still asks.
+  // Volunteers answered for every term that has started, so the editor offers
+  // earlier hours. The next term is a draft, so it can't be answered until an
+  // admin publishes it.
   const startedTermIds: string[] = [];
   const today = now.toPlainDate();
   for (const { classes, ...termInput } of buildTerms(now)) {

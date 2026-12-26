@@ -8,12 +8,13 @@ import {
   getShiftAvailabilitySlots,
   hasAnyAvailability,
   parseHoursPerWeek,
-  setDayRange,
+  setDayRanges,
 } from "@/utils/availabilityUtils";
 import {
   isSameAnswer,
   toDraft,
 } from "@/components/settings/pages/availability/draft";
+import { nearestOpenTerm } from "@/models/term";
 import { describe, expect, it } from "vitest";
 
 const emptyAvailability = "0".repeat(AVAILABILITY_SLOTS);
@@ -79,11 +80,11 @@ describe("day ranges", () => {
 
   it("sets a range on one day only", () => {
     const range = { start: 20, end: 24 };
-    const slots = setDayRange(emptyAvailability, 6, range, true);
+    const slots = setDayRanges(emptyAvailability, 6, [range]);
     expect(slots).toHaveLength(AVAILABILITY_SLOTS);
     expect(getDayRanges(slots, 6)).toEqual([range]);
     expect(getDayRanges(slots, 5)).toEqual([]);
-    expect(setDayRange(slots, 6, range, false)).toBe(emptyAvailability);
+    expect(setDayRanges(slots, 6, [])).toBe(emptyAvailability);
   });
 });
 
@@ -263,12 +264,7 @@ describe("parseHoursPerWeek", () => {
 });
 
 describe("availability drafts", () => {
-  const monday = setDayRange(
-    emptyAvailability,
-    0,
-    { start: 18, end: 24 },
-    true,
-  );
+  const monday = setDayRanges(emptyAvailability, 0, [{ start: 18, end: 24 }]);
 
   it("turns a saved answer into a draft, with blank hours for no limit", () => {
     expect(toDraft(null)).toEqual({ slots: null, hoursPerWeek: "" });
@@ -295,6 +291,15 @@ describe("availability drafts", () => {
     );
     expect(
       isSameAnswer({ slots: emptyAvailability, hoursPerWeek: "8" }, saved),
+    ).toBe(false);
+  });
+
+  it("keeps invalid text distinct from a blank limit", () => {
+    expect(
+      isSameAnswer(
+        { slots: monday, hoursPerWeek: "null" },
+        { slots: monday, hoursPerWeek: "" },
+      ),
     ).toBe(false);
   });
 
@@ -331,5 +336,36 @@ describe("SaveAvailabilityInput", () => {
     for (const hours of [-1, 2.5, 2 ** 31]) {
       expect(SaveAvailabilityInput.safeParse(input(hours)).success).toBe(false);
     }
+  });
+});
+
+describe("nearestOpenTerm", () => {
+  // The same terms as TermService.getCurrentTerm's tie-break test, so the
+  // Availability tab and the classes page open on the same term.
+  const term = (name: string, startDate: string, endDate: string) => ({
+    id: name,
+    name,
+    startDate,
+    endDate,
+  });
+  const open = (today: string, ...terms: ReturnType<typeof term>[]) =>
+    nearestOpenTerm(
+      terms.filter(({ endDate }) => endDate >= today),
+      today,
+    )?.name;
+  const year = term("Year", "2026-09-01", "2027-04-30");
+  const fall = term("Fall", "2026-09-01", "2026-12-15");
+  const intensive = term("Intensive", "2026-10-01", "2026-10-31");
+  const springA = term("Spring A", "2027-06-01", "2027-07-01");
+  const springB = term("Spring B", "2027-06-01", "2027-08-01");
+
+  it("picks the term in progress that started last, then ends last", () => {
+    expect(open("2026-10-15", year, fall, intensive)).toBe("Intensive");
+    expect(open("2026-09-15", year, fall, intensive)).toBe("Year");
+  });
+
+  it("picks the next term between terms, ending last on a tie", () => {
+    expect(open("2027-05-15", year, springA, springB)).toBe("Spring B");
+    expect(open("2027-05-15")).toBeUndefined();
   });
 });

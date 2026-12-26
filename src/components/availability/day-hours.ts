@@ -1,9 +1,5 @@
 import { SLOTS_PER_DAY } from "@/constants";
-import {
-  getDayRanges,
-  setDayRange,
-  type SlotRange,
-} from "@/utils/availabilityUtils";
+import type { SlotRange } from "@/utils/availabilityUtils";
 
 const DEFAULT_RANGE: SlotRange = { start: 18, end: 34 }; // 9:00 to 17:00
 const HOUR = 2; // slots
@@ -51,20 +47,4 @@ export function moveStart(
 ): SlotRange {
   if (start < range.end) return { ...range, start };
   return { start, end: Math.min(start + range.end - range.start, limit) };
-}
-
-export function setDayRanges(
-  slots: string,
-  day: number,
-  ranges: SlotRange[],
-): string {
-  return ranges.reduce(
-    (next, range) => setDayRange(next, day, range, true),
-    setDayRange(slots, day, { start: 0, end: SLOTS_PER_DAY }, false),
-  );
-}
-
-export function copyDay(slots: string, from: number, to: number[]): string {
-  const ranges = getDayRanges(slots, from);
-  return to.reduce((next, day) => setDayRanges(next, day, ranges), slots);
 }

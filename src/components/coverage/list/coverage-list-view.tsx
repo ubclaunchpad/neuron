@@ -13,6 +13,7 @@ export function CoverageListView() {
   const {
     dayGroups,
     hasActiveFilters,
+    filtersByAvailability,
     handleScroll,
     isLoading,
     isError,
@@ -35,9 +36,13 @@ export function CoverageListView() {
             showMonthOnChange
             renderSkeleton={() => <CoverageItemSkeleton />}
             emptyMessage={
-              hasActiveFilters
-                ? "No coverage requests match your filters."
-                : "No coverage requests found."
+              // Availability is per term, so shifts in a term without an
+              // answer never match it.
+              filtersByAvailability
+                ? "No coverage requests match your filters. Shifts only match your availability in terms you've added it for."
+                : hasActiveFilters
+                  ? "No coverage requests match your filters."
+                  : "No coverage requests found."
             }
             renderItem={(item) => (
               <CoverageItem key={item.id} coverageRequest={item} now={now} />

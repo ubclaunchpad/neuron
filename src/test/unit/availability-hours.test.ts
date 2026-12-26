@@ -1,11 +1,6 @@
-import {
-  copyDay,
-  moveStart,
-  nextRange,
-  setDayRanges,
-} from "@/components/availability/day-hours";
+import { moveStart, nextRange } from "@/components/availability/day-hours";
 import { EMPTY_AVAILABILITY } from "@/constants";
-import { getDayRanges } from "@/utils/availabilityUtils";
+import { copyDay, getDayRanges, setDayRanges } from "@/utils/availabilityUtils";
 import { describe, expect, it } from "vitest";
 
 describe("day hours", () => {

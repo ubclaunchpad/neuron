@@ -71,6 +71,7 @@ function ExportAvailabilityButton() {
   const terms = allTerms?.filter(({ published }) => published);
 
   const handleExport = async (term: Term) => {
+    if (isExporting) return;
     try {
       setIsExporting(true);
       const volunteers = await utils.availability.export.fetch(
@@ -112,8 +113,16 @@ function ExportAvailabilityButton() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={!terms?.length || isExporting}
-        render={<Button variant="outline" pending={isExporting} />}
+        disabled={!terms?.length}
+        // Focusable while exporting, so keyboard focus stays on it; a pick
+        // made meanwhile is ignored.
+        render={
+          <Button
+            variant="outline"
+            pending={isExporting}
+            focusableWhenDisabled
+          />
+        }
       >
         <DownloadIcon />
         Export as CSV
@@ -147,7 +156,7 @@ const CSV_HEADERS = [
   "City",
   "Province",
   "Status",
-  "Preferred Time Commitment (hrs)",
+  "Hours per Week",
   "Availability",
 ] as const;
 

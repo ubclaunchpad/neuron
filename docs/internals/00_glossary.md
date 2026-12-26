@@ -33,13 +33,14 @@ Shared terms in Neuron. See [architecture](./01_architecture.md) for ownership a
 
 ## Staffing and delivery
 
-| Term                      | Meaning                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Assignment                | A volunteer or instructor attached to a schedule.                                                      |
-| Preferred volunteer count | The staffing target for a schedule. Actual assignments can differ.                                     |
-| Coverage request          | A volunteer's request for someone else to take a particular shift.                                     |
-| Cancelled coverage        | A request or accepted handoff closed because the shift was cancelled. Both people stay on record.      |
-| Effective roster          | The volunteers responsible for a shift after applying resolved coverage to the schedule's assignments. |
-| Cancellation              | A recorded change to a shift that keeps its identity, reason and history.                              |
-| Fan-out                   | The step that turns one notification event into work for individual recipients.                        |
-| Rolling horizon           | A moving time window for finding shifts that need reminders or checks for missing attendance.          |
+| Term                      | Meaning                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Assignment                | A volunteer or instructor attached to a schedule.                                                                                                                              |
+| Preferred volunteer count | The staffing target for a schedule. Actual assignments can differ.                                                                                                             |
+| Coverage request          | A volunteer's request for someone else to take a particular shift.                                                                                                             |
+| Availability              | A volunteer's answer for one term: weekly times and an optional hours limit. No answer means they haven't replied yet; an empty week means they aren't volunteering that term. |
+| Cancelled coverage        | A request or accepted handoff closed because the shift was cancelled. Both people stay on record.                                                                              |
+| Effective roster          | The volunteers responsible for a shift after applying resolved coverage to the schedule's assignments.                                                                         |
+| Cancellation              | A recorded change to a shift that keeps its identity, reason and history.                                                                                                      |
+| Fan-out                   | The step that turns one notification event into work for individual recipients.                                                                                                |
+| Rolling horizon           | A moving time window for finding shifts that need reminders or checks for missing attendance.                                                                                  |

@@ -13,7 +13,6 @@ import { SidebarTrigger } from "./ui/sidebar";
 type PageLayoutContextValue = {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  toggle: () => void;
   asideWidth: string;
   mainMinWidth: string;
   isPageScrolled: boolean;
@@ -64,14 +63,11 @@ function PageLayout({
     onOpenChange?.(value);
   };
 
-  const toggle = () => setOpen(!isOpen);
-
   const state = isOpen ? "open" : "closed";
 
   const ctx = {
     isOpen,
     setOpen,
-    toggle,
     asideWidth: asideWidth,
     mainMinWidth,
     setIsPageScrolled,
@@ -266,38 +262,11 @@ function PageLayoutAside({
   );
 }
 
-function PageAsideTrigger({
-  className,
-  onClick,
-  children,
-  ...props
-}: React.ComponentProps<typeof Button>) {
-  const { toggle } = usePageLayout();
-
-  return (
-    <Button
-      data-slot="page-aside-trigger"
-      variant="ghost"
-      size="icon-xs"
-      className={className}
-      onClick={(e) => {
-        onClick?.(e);
-        toggle();
-      }}
-      {...props}
-    >
-      {children ?? <span className="sr-only">Toggle Page Aside</span>}
-    </Button>
-  );
-}
-
 export {
-  PageAsideTrigger,
   PageLayout,
   PageLayoutAside,
   PageLayoutContent,
   PageLayoutHeader,
   PageLayoutHeaderContent,
   PageLayoutHeaderTitle,
-  usePageLayout as usePageAside,
 };

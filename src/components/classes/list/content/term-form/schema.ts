@@ -4,9 +4,6 @@ import z from "zod";
 import diff from "microdiff";
 
 import { HolidaysSchema } from "../../../holiday-schema";
-export type TermHolidaySchemaType = NonNullable<
-  z.input<typeof HolidaysSchema>
->[number];
 
 export const TermEditSchema = z
   .object({

@@ -1,6 +1,6 @@
 import type { auth } from "@/lib/auth";
 
-export type ErrorCode = keyof typeof auth.$ERROR_CODES | (string & {});
+type ErrorCode = keyof typeof auth.$ERROR_CODES | (string & {});
 
 type ErrorMessages = Record<ErrorCode, string>;
 

@@ -151,4 +151,4 @@ function ToggleGroupItem({
   );
 }
 
-export { ToggleGroup, ToggleGroupItem, toggleGroupVariants };
+export { ToggleGroup, ToggleGroupItem };

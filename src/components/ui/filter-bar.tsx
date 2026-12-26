@@ -57,7 +57,7 @@ export type DateRangeValue = { from?: string; to?: string };
 export type FilterBarValue = FilterOption[] | DateRangeValue;
 export type FilterBarValues = Record<string, FilterBarValue>;
 
-export type FilterBarAsyncOptionsQuery = (
+type FilterBarAsyncOptionsQuery = (
   search: string,
   enabled: boolean,
 ) => InfiniteQueryLike<FilterOption> & {

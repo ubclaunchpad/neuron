@@ -20,7 +20,7 @@ export interface ScheduleChangeSummary {
   shifts: { date: string; time: string }[];
 }
 
-export interface ShiftCancelledContext {
+interface ShiftCancelledContext {
   scheduleChange?: ScheduleChangeSummary;
   shiftId: string;
   className: string;
@@ -29,7 +29,7 @@ export interface ShiftCancelledContext {
   cancelledByName: string;
 }
 
-export interface CoverageRequestedContext {
+interface CoverageRequestedContext {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
@@ -39,7 +39,7 @@ export interface CoverageRequestedContext {
   reason: string;
 }
 
-export interface CoverageAvailableContext {
+interface CoverageAvailableContext {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
@@ -47,14 +47,14 @@ export interface CoverageAvailableContext {
   shiftDate: string;
 }
 
-export interface ShiftReminderContext {
+interface ShiftReminderContext {
   shiftId: string;
   className: string;
   shiftDate: string;
   shiftTime: string;
 }
 
-export interface ShiftNoCheckinContext {
+interface ShiftNoCheckinContext {
   shiftId: string;
   className: string;
   shiftDate: string;
@@ -62,7 +62,7 @@ export interface ShiftNoCheckinContext {
   volunteerCount: number;
 }
 
-export interface CoverageFilledContext {
+interface CoverageFilledContext {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
@@ -73,7 +73,7 @@ export interface CoverageFilledContext {
   requestingVolunteerUserId?: string;
 }
 
-export interface CoverageFilledPersonalContext {
+interface CoverageFilledPersonalContext {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;

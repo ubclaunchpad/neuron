@@ -34,7 +34,7 @@ function inferSelectItems(
   });
 }
 
-export interface FormSelectProps extends Omit<
+interface FormSelectProps extends Omit<
   React.ComponentProps<typeof Select>,
   "value" | "onValueChange"
 > {
@@ -83,7 +83,7 @@ function FormSelect({
   );
 }
 
-export interface FormSelectFieldProps<
+interface FormSelectFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
@@ -147,4 +147,4 @@ function FormSelectField<
   );
 }
 
-export { FormSelect, FormSelectField };
+export { FormSelectField };

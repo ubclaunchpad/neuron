@@ -79,14 +79,14 @@ export function attendanceMessage(
   } as const;
 }
 
-export type RosterAttendanceVolunteer = {
+type RosterAttendanceVolunteer = {
   id: string;
   status: UserStatus;
   coveringFor?: { id: string } | null;
   attendance?: ShiftAttendanceSummary | null;
 };
 
-export type RosterAttendanceSummary = {
+type RosterAttendanceSummary = {
   activeCount: number;
   expectedCount: number;
   checkedInCount: number;

@@ -19,7 +19,7 @@ import { cropImageToSquare } from "@/lib/crop-image";
 
 const MAX_SIZE_MB = 4;
 
-export type SquareImageInputProps = {
+type SquareImageInputProps = {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
   /** Its first two characters stand in for a missing image. */

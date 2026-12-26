@@ -17,7 +17,7 @@ export const ENTITY_ACCENT_TOKENS = [
   "var(--entity-accent-16)",
 ] as const;
 
-export type EntityAccentToken = (typeof ENTITY_ACCENT_TOKENS)[number];
+type EntityAccentToken = (typeof ENTITY_ACCENT_TOKENS)[number];
 
 const INT32_MIN = -2147483648;
 const INT32_MAX = 2147483647;

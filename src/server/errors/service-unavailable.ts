@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
-export const SERVICE_UNAVAILABLE_MESSAGE =
+const SERVICE_UNAVAILABLE_MESSAGE =
   "The service is temporarily unavailable. Please try again shortly.";
 
 const CONNECTION_ERROR_CODES = new Set([

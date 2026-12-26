@@ -5,7 +5,7 @@ import { DateInput } from "../ui/date-input";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
-export interface FormDateInputProps extends Omit<
+interface FormDateInputProps extends Omit<
   React.ComponentProps<typeof DateInput>,
   "value" | "onChange"
 > {
@@ -52,7 +52,7 @@ function FormDateInput({
   );
 }
 
-export interface FormDateInputFieldProps<
+interface FormDateInputFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
@@ -107,4 +107,4 @@ function FormDateInputField<
   );
 }
 
-export { FormDateInput, FormDateInputField };
+export { FormDateInputField };

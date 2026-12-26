@@ -3,7 +3,7 @@ import { Textarea } from "../ui/textarea";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
-export interface FormTextareaProps extends Omit<
+interface FormTextareaProps extends Omit<
   React.ComponentProps<typeof Textarea>,
   "value" | "onChange"
 > {
@@ -21,7 +21,7 @@ function FormTextarea({ value, onChange, ...props }: FormTextareaProps) {
   );
 }
 
-export interface FormTextareaFieldProps<
+interface FormTextareaFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
@@ -69,4 +69,4 @@ function FormTextareaField<
   );
 }
 
-export { FormTextarea, FormTextareaField };
+export { FormTextareaField };

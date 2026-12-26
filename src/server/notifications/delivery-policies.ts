@@ -13,30 +13,28 @@ import {
 import type { NotificationContextMap, NotificationType } from "./registry";
 import type { Audience } from "./types";
 
-export interface FanoutDeliveryInput<TContext = Record<string, unknown>> {
+interface FanoutDeliveryInput<TContext = Record<string, unknown>> {
   context: TContext;
   actorId?: string;
   audience: Audience | Audience[];
 }
 
-export interface FanoutDeliveryResult<TContext = Record<string, unknown>> {
+interface FanoutDeliveryResult<TContext = Record<string, unknown>> {
   context: TContext;
   audience?: Audience | Audience[];
 }
 
-export interface EmailDeliveryInput<TContext = Record<string, unknown>> {
+interface EmailDeliveryInput<TContext = Record<string, unknown>> {
   context: TContext;
   actorId?: string;
   recipientUserId: string;
 }
 
-export interface EmailDeliveryResult<TContext = Record<string, unknown>> {
+interface EmailDeliveryResult<TContext = Record<string, unknown>> {
   context: TContext;
 }
 
-export interface NotificationDeliveryPolicy<
-  TContext = Record<string, unknown>,
-> {
+interface NotificationDeliveryPolicy<TContext = Record<string, unknown>> {
   preparePreviewContext?(
     db: Drizzle,
     context: TContext,
@@ -51,7 +49,7 @@ export interface NotificationDeliveryPolicy<
   ): Promise<EmailDeliveryResult<TContext> | null>;
 }
 
-export type NotificationDeliveryPolicyMap = {
+type NotificationDeliveryPolicyMap = {
   [K in NotificationType]: NotificationDeliveryPolicy<
     NotificationContextMap[K]
   >;
@@ -129,7 +127,7 @@ async function validateCoverageFilled<
   return { context };
 }
 
-export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
+const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
   "shift.cancelled": {
     async prepareFanout(tx, { context }) {
       const shiftRow = await lockShiftForShare(tx, context.shiftId);

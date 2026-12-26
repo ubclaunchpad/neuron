@@ -21,7 +21,7 @@ import {
 import { useShiftRange } from "./hooks/use-shift-range";
 import { useScheduleNavigation } from "./schedule-navigation-context";
 
-export type ShiftDateRange = {
+type ShiftDateRange = {
   start: Temporal.Instant;
   end: Temporal.Instant;
 };

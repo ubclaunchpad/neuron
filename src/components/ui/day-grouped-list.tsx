@@ -177,4 +177,4 @@ function DayGroupedList<TItem>({
   );
 }
 
-export { DayGroupedList, DayGroupSection };
+export { DayGroupedList };

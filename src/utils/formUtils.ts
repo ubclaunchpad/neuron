@@ -69,7 +69,7 @@ export const diffEntityArray = <
   return { added, edited, deletedIds };
 };
 
-export type DirtyFields<TFieldValues extends FieldValues> = Partial<
+type DirtyFields<TFieldValues extends FieldValues> = Partial<
   Readonly<FieldNamesMarkedBoolean<TFieldValues>>
 >;
 

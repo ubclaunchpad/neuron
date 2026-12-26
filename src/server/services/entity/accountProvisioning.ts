@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 
 type DbExecutor = Drizzle | Transaction;
 
-export interface ProvisionUserInput {
+interface ProvisionUserInput {
   name: string;
   lastName: string;
   email: string;
@@ -43,7 +43,7 @@ export function assertDirectProvisionRole(role: string): Role {
   return parsed.data;
 }
 
-export function parseProvisionRole(role: unknown): Role {
+function parseProvisionRole(role: unknown): Role {
   const parsed = RoleEnum.safeParse(role);
   if (!parsed.success) {
     throw new NeuronError(
@@ -54,7 +54,7 @@ export function parseProvisionRole(role: unknown): Role {
   return parsed.data;
 }
 
-export function parseProvisionStatus(status: unknown): UserStatus {
+function parseProvisionStatus(status: unknown): UserStatus {
   const parsed = UserStatusEnum.safeParse(status);
   if (!parsed.success) {
     throw new NeuronError(
@@ -70,7 +70,7 @@ export function parseProvisionStatus(status: unknown): UserStatus {
  * - volunteers MUST have a corresponding row in `volunteer`
  * - non-volunteers (admin, instructor) MUST NOT have a row in `volunteer`
  */
-export async function syncVolunteerProfile(
+async function syncVolunteerProfile(
   executor: DbExecutor,
   { userId, role }: { userId: string; role: Role },
 ): Promise<void> {

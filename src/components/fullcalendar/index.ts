@@ -1,8 +1,4 @@
-export {
-  CalendarView,
-  DAYVIEW_TRIGGER_WIDTH_PX,
-  FIRST_DAY_OF_WEEK,
-} from "./constants";
+export { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
 export { FullCalendar } from "./fullcalendar-component";
 export {
   FullCalendarProvider,

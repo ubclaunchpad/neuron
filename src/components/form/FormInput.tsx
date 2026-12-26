@@ -6,7 +6,7 @@ import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 import type { VariantProps } from "class-variance-authority";
 import type { fieldVariants } from "../ui/field";
 
-export interface FormInputProps extends Omit<
+interface FormInputProps extends Omit<
   React.ComponentProps<typeof Input>,
   "value" | "onChange"
 > {
@@ -25,7 +25,7 @@ function FormInput({ value, onChange, ...props }: FormInputProps) {
   );
 }
 
-export interface FormInputFieldProps<
+interface FormInputFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,

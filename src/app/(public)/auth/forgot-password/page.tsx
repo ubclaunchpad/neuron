@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Button } from "@/components/ui/button";
-import useCountdown from "@/hooks/use-countdown";
+import { useCooldown } from "@/hooks/use-cooldown";
 import { authClient } from "@/lib/auth/client";
 
 const ForgotPasswordSchema = z.object({
@@ -23,7 +23,7 @@ const ForgotPasswordSchema = z.object({
 type ForgotPasswordSchemaType = z.infer<typeof ForgotPasswordSchema>;
 
 export default function ForgotPasswordForm() {
-  const cooldown = useCountdown({ minutes: 1 });
+  const cooldown = useCooldown(60);
 
   const {
     control,
@@ -46,8 +46,6 @@ export default function ForgotPasswordForm() {
       redirectTo: "/auth/password-reset",
     });
 
-    // Restart cooldown
-    cooldown.reset();
     cooldown.start();
   };
 

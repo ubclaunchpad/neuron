@@ -2,11 +2,11 @@ import { Temporal } from "./temporal";
 
 export const DATE_LOCALE = "en-CA" as const;
 
-export type FormattableInstant = Temporal.Instant | Date;
-export type FormattableDate = FormattableInstant | Temporal.PlainDate;
+type FormattableInstant = Temporal.Instant | Date;
+type FormattableDate = FormattableInstant | Temporal.PlainDate;
 
 /** Required for an instant, which has no date or clock time without a zone. */
-export interface DateFormatOptions {
+interface DateFormatOptions {
   timeZone: string;
 }
 

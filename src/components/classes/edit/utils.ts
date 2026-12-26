@@ -55,7 +55,7 @@ export function classToFormValues(
  * Flat rule shape used by the schedule form. Every field exists regardless of
  * `type` so switching the rule type keeps all inputs registered.
  */
-export type ScheduleRuleFormValues = {
+type ScheduleRuleFormValues = {
   type: ScheduleRuleEditSchemaType["type"];
   extraDates: string[];
   weekday: string;
@@ -63,7 +63,7 @@ export type ScheduleRuleFormValues = {
   interval: string;
 };
 
-export function scheduleRuleToFormValues(
+function scheduleRuleToFormValues(
   r: ScheduleRuleEditSchemaType,
 ): ScheduleRuleFormValues {
   return {

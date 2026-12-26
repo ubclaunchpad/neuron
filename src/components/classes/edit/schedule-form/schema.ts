@@ -43,7 +43,7 @@ export const ScheduleRuleEditSchema = z.discriminatedUnion("type", [
 
 export type ScheduleRuleEditSchemaType = z.infer<typeof ScheduleRuleEditSchema>;
 
-export const UserSchema = z.object({
+const UserSchema = z.object({
   id: z.uuid(),
   label: z.string("Please fill out this field."),
   email: z.string("Please fill out this field."),

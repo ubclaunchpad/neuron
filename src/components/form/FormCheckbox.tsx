@@ -4,7 +4,7 @@ import { Checkbox } from "../ui/checkbox";
 import { FormFieldController } from "./FormField";
 import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
-export interface FormCheckboxProps extends Omit<
+interface FormCheckboxProps extends Omit<
   React.ComponentProps<typeof Checkbox>,
   "checked" | "onCheckedChange" | "value" | "onChange"
 > {
@@ -16,7 +16,7 @@ function FormCheckbox({ value, onChange, ...props }: FormCheckboxProps) {
   return <Checkbox checked={value} onCheckedChange={onChange} {...props} />;
 }
 
-export interface FormCheckboxFieldProps<
+interface FormCheckboxFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
@@ -68,4 +68,4 @@ function FormCheckboxField<
   );
 }
 
-export { FormCheckbox, FormCheckboxField };
+export { FormCheckboxField };

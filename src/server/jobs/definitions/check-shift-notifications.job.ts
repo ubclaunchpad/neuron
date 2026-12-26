@@ -5,7 +5,7 @@ import {
 } from "@/server/services/entity/shiftQueries";
 import type { RegisteredJob } from "../types";
 
-export type CheckShiftNotificationsPayload = {
+type CheckShiftNotificationsPayload = {
   shiftId: string;
   checkType: "reminder" | "no-checkin";
   // The time this check was planned for. A later scan plans a moved shift's.

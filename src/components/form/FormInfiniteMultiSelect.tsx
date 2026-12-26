@@ -1,10 +1,4 @@
-import type { ComponentProps } from "react";
-import type {
-  FieldPath,
-  FieldValues,
-  FieldArrayPath,
-  Control,
-} from "react-hook-form";
+import type { FieldPath, FieldValues, FieldArrayPath } from "react-hook-form";
 import { useFieldArray } from "react-hook-form";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { FormFieldController, useFormFieldContext } from "./FormField";
@@ -14,7 +8,7 @@ import {
   InfiniteMultiSelect,
 } from "@/components/ui/infinite-multiselect";
 
-export type FormInfiniteMultiSelectProps<
+type FormInfiniteMultiSelectProps<
   TEntity extends SelectEntity,
   TQueryData extends { entities: TEntity[] },
 > = Omit<
@@ -43,7 +37,7 @@ function FormInfiniteMultiSelect<
   );
 }
 
-export interface FormInfiniteMultiSelectFieldProps<
+interface FormInfiniteMultiSelectFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TEntity extends SelectEntity = SelectEntity,
   TName extends FieldArrayPath<TFieldValues> = FieldArrayPath<TFieldValues>,
@@ -85,10 +79,7 @@ function FormInfiniteMultiSelectField<
   TTransformedValues
 >) {
   return (
-    <FormFieldController
-      name={name}
-      control={control}
-    >
+    <FormFieldController name={name} control={control}>
       {({ value, onChange, ...field }) => (
         <FormFieldLayout
           label={label}

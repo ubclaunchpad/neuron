@@ -49,7 +49,7 @@ export function VerifyUsersView({ className }: { className?: string }) {
   );
 }
 
-export function VerifyUserListItem({ user }: { user: ListUser }) {
+function VerifyUserListItem({ user }: { user: ListUser }) {
   const refreshUser = useRefreshUser();
   const callbacks = {
     onSuccess: ({ userId }: { userId: string }) => refreshUser(userId),

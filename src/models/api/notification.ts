@@ -23,7 +23,7 @@ export function parseNotificationCursor(
   return { createdAt, id };
 }
 
-export const NotificationCursor = z
+const NotificationCursor = z
   .string()
   .refine((value) => parseNotificationCursor(value) !== null, {
     message: "Cursor must be in '<ISO datetime>|<uuid>' format",

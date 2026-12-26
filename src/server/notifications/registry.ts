@@ -152,7 +152,7 @@ function describeMove(ctx: ShiftMovedContext) {
   };
 }
 
-export interface ShiftCancelledContext extends ShiftWhen {
+interface ShiftCancelledContext extends ShiftWhen {
   scheduleChange?: ScheduleChangeSummary;
   /** The zone the context was localized to. */
   timeZone?: string;
@@ -162,7 +162,7 @@ export interface ShiftCancelledContext extends ShiftWhen {
   cancelledByName: string;
 }
 
-export interface ShiftMovedContext extends ShiftWhen {
+interface ShiftMovedContext extends ShiftWhen {
   shiftId: string;
   className: string;
   shiftStartAt: string;
@@ -173,7 +173,7 @@ export interface ShiftMovedContext extends ShiftWhen {
   timeZone?: string;
 }
 
-export interface CoverageRequestedContext extends ShiftWhen {
+interface CoverageRequestedContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
@@ -182,28 +182,28 @@ export interface CoverageRequestedContext extends ShiftWhen {
   reason: string;
 }
 
-export interface CoverageAvailableContext extends ShiftWhen {
+interface CoverageAvailableContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
   className: string;
 }
 
-export interface ShiftReminderContext extends ShiftWhen {
+interface ShiftReminderContext extends ShiftWhen {
   shiftId: string;
   className: string;
   /** Gone once `shiftDate` is localized, which includes the time. */
   shiftTime?: string;
 }
 
-export interface ShiftNoCheckinContext extends ShiftWhen {
+interface ShiftNoCheckinContext extends ShiftWhen {
   shiftId: string;
   className: string;
   volunteerNames: string;
   volunteerCount: number;
 }
 
-export interface CoverageFilledContext extends ShiftWhen {
+interface CoverageFilledContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
@@ -213,7 +213,7 @@ export interface CoverageFilledContext extends ShiftWhen {
   requestingVolunteerUserId?: string;
 }
 
-export interface CoverageFilledPersonalContext extends ShiftWhen {
+interface CoverageFilledPersonalContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;

@@ -25,13 +25,6 @@ export function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
-export function range(start: number, end: number, step = 1) {
-  return Array.from(
-    { length: Math.floor((end - start) / step) },
-    (v, i) => start + i * step,
-  );
-}
-
 /**
  * Collects the rejection reasons from `Promise.allSettled` results.
  * `PromiseRejectedResult.reason` is typed `any`; this narrows it to `unknown`.

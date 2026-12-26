@@ -1,21 +1,14 @@
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
 
-/** Jan–Apr = Spring, May–Aug = Summer, Sep–Dec = Fall */
-function semesterForMonth(month: number): string {
-  if (month >= 1 && month <= 4) return "Spring";
-  if (month <= 8) return "Summer";
-  return "Fall";
-}
-
-/** The semester two months out with its year, such as "Spring 2027". */
+/**
+ * The semester two months out with its year, such as "Spring 2027".
+ * Jan–Apr = Spring, May–Aug = Summer, Sep–Dec = Fall.
+ */
 export function getUpcomingSemester(
   today: Temporal.PlainDate = Temporal.Now.plainDateISO(NEURON_TIMEZONE),
 ): string {
-  const future = today.add({ months: 2 });
-  return `${semesterForMonth(future.month)} ${future.year}`;
-}
-
-export function getCurrentSemester(): string {
-  return semesterForMonth(Temporal.Now.plainDateISO(NEURON_TIMEZONE).month);
+  const { month, year } = today.add({ months: 2 });
+  const semester = month <= 4 ? "Spring" : month <= 8 ? "Summer" : "Fall";
+  return `${semester} ${year}`;
 }

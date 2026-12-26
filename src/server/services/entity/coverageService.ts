@@ -13,7 +13,6 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
 import type { ListResponse } from "@/models/list-response";

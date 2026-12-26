@@ -26,7 +26,6 @@ import {
   AsideSection,
   AsideSectionHeader,
   AsideSectionTitle,
-  AsideSectionCount,
   AsideSectionActions,
   AsideSectionContent,
 } from "@/components/aside";

@@ -41,7 +41,6 @@ vi.mock("@/server/api/di-container", async (importOriginal) => {
 
 import { auth } from "@/lib/auth";
 import { appRouter } from "@/server/api/root";
-import type { TRPCContext } from "@/server/api/trpc-context";
 
 function extractCookieHeader(response: Response): string {
   const headersObj = response.headers as Headers & {

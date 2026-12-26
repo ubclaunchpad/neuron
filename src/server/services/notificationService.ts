@@ -25,11 +25,7 @@ import {
   getNotificationTypeDefinition,
   localizeNotificationContext,
 } from "@/server/notifications/registry";
-import type {
-  Audience,
-  NotificationChannel,
-  NotifyParams,
-} from "@/server/notifications/types";
+import type { Audience, NotifyParams } from "@/server/notifications/types";
 import type { IJobService } from "@/server/services/jobService";
 import type { IPreferenceService } from "@/server/services/preferenceService";
 import { parseNotificationCursor } from "@/models/api/notification";

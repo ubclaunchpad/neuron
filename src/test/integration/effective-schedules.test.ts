@@ -26,7 +26,6 @@ import type { ShiftImpact, Weekday } from "@/models/api/schedule";
 import * as schema from "@/server/db/schema";
 import {
   term,
-  course,
   schedule,
   shift,
   shiftAttendance,

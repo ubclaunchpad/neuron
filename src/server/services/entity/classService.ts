@@ -1079,6 +1079,7 @@ export class ClassService implements IClassService {
           ),
         );
     }
+    await this.shiftService.syncUpcomingStaff(id, tx);
   }
 
   private async validateStaff(

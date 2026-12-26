@@ -38,11 +38,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
             ) {
               return;
             }
-            const roster = await getEffectiveShiftVolunteers(
-              tx,
-              shiftRow.scheduleId,
-              shiftId,
-            );
+            const roster = await getEffectiveShiftVolunteers(tx, shiftId);
             if (roster.length === 0) return;
             await notificationEventService.notifyShiftReminder(
               {
@@ -59,7 +55,6 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
             const missingNames = await getMissingShiftVolunteerNames(
               tx,
               shiftId,
-              shiftRow.scheduleId,
             );
             if (missingNames.length === 0) return;
 

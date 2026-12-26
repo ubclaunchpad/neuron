@@ -42,14 +42,15 @@ import { course, type CourseDB } from "@/server/db/schema/course";
 import {
   instructorToSchedule,
   schedule,
-  type ScheduleDB,
   volunteerToSchedule,
 } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
+  instructorToShift,
   shift,
   shiftAttendance,
   type ShiftDB,
+  volunteerToShift,
 } from "@/server/db/schema/shift";
 import {
   instructorUserView,
@@ -66,11 +67,14 @@ import {
   and,
   eq,
   exists,
-  getViewSelectedFields,
+  gt,
   gte,
   inArray,
   lt,
   lte,
+  ne,
+  notExists,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -81,7 +85,6 @@ import { requesterAttendanceQuery } from "./coverageQueries";
 type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
-  schedule: ScheduleDB;
   termPublished: boolean;
 };
 
@@ -120,6 +123,7 @@ export interface IShiftService {
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
+  syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(
     input: CancelShiftInput,
@@ -192,11 +196,11 @@ export class ShiftService implements IShiftService {
       exists(
         this.db
           .select({ one: sql`1` })
-          .from(volunteerToSchedule)
+          .from(volunteerToShift)
           .where(
             and(
-              eq(volunteerToSchedule.scheduleId, shift.scheduleId),
-              eq(volunteerToSchedule.volunteerUserId, userId),
+              eq(volunteerToShift.shiftId, shift.id),
+              eq(volunteerToShift.volunteerUserId, userId),
             ),
           ),
       ),
@@ -208,6 +212,7 @@ export class ShiftService implements IShiftService {
             and(
               eq(coverageRequest.shiftId, shift.id),
               eq(coverageRequest.requestingVolunteerUserId, userId),
+              ne(coverageRequest.status, CoverageStatus.withdrawn),
             ),
           ),
       ),
@@ -230,11 +235,11 @@ export class ShiftService implements IShiftService {
     return exists(
       this.db
         .select({ one: sql`1` })
-        .from(instructorToSchedule)
+        .from(instructorToShift)
         .where(
           and(
-            eq(instructorToSchedule.scheduleId, shift.scheduleId),
-            eq(instructorToSchedule.instructorUserId, userId),
+            eq(instructorToShift.shiftId, shift.id),
+            eq(instructorToShift.instructorUserId, userId),
           ),
         ),
     );
@@ -247,7 +252,6 @@ export class ShiftService implements IShiftService {
 
     // Gather references up front so the rest of the method can use cheap lookups.
     const shiftIds = rows.map((row) => row.shift.id);
-    const scheduleIds = [...new Set(rows.map((s) => s.schedule.id))];
     const cancelledByUserIds = [
       ...new Set(
         rows
@@ -256,18 +260,15 @@ export class ShiftService implements IShiftService {
       ),
     ];
 
-    // Pull the latest roster assignments per schedule to avoid per-row queries.
+    // A month has far more assignments than people, so load only the IDs here
+    // and each person once below.
     const volunteerAssignments = await this.db
       .select({
-        scheduleId: volunteerToSchedule.scheduleId,
-        volunteer: getViewSelectedFields(volunteerUserView),
+        shiftId: volunteerToShift.shiftId,
+        volunteerUserId: volunteerToShift.volunteerUserId,
       })
-      .from(volunteerToSchedule)
-      .innerJoin(
-        volunteerUserView,
-        eq(volunteerToSchedule.volunteerUserId, volunteerUserView.id),
-      )
-      .where(inArray(volunteerToSchedule.scheduleId, scheduleIds));
+      .from(volunteerToShift)
+      .where(inArray(volunteerToShift.shiftId, shiftIds));
 
     const coverageRecords = await this.db
       .select({
@@ -295,17 +296,25 @@ export class ShiftService implements IShiftService {
       .from(shiftAttendance)
       .where(inArray(shiftAttendance.shiftId, shiftIds));
 
-    const instructorRecords = await this.db
+    const instructorAssignments = await this.db
       .select({
-        scheduleId: instructorToSchedule.scheduleId,
-        instructor: getViewSelectedFields(instructorUserView),
+        shiftId: instructorToShift.shiftId,
+        instructorUserId: instructorToShift.instructorUserId,
       })
-      .from(instructorToSchedule)
-      .innerJoin(
-        instructorUserView,
-        eq(instructorToSchedule.instructorUserId, instructorUserView.id),
-      )
-      .where(inArray(instructorToSchedule.scheduleId, scheduleIds));
+      .from(instructorToShift)
+      .where(inArray(instructorToShift.shiftId, shiftIds));
+    const instructorIds = [
+      ...new Set(instructorAssignments.map((row) => row.instructorUserId)),
+    ];
+    const instructorRows = instructorIds.length
+      ? await this.db
+          .select()
+          .from(instructorUserView)
+          .where(inArray(instructorUserView.id, instructorIds))
+      : [];
+    const instructorsById = new Map(
+      instructorRows.map((row) => [row.id, buildUser(row)] as const),
+    );
 
     // Only load cancel authors if at least one shift was cancelled.
     const cancelledByUsers = cancelledByUserIds.length
@@ -318,48 +327,32 @@ export class ShiftService implements IShiftService {
       cancelledByUsers.map((u) => [u.id, buildUser(u)] as const),
     );
 
-    // Build reusable maps so we can merge roster, attendance, and coverage data.
-    const volunteersById = new Map<string, ReturnType<typeof buildVolunteer>>();
-    const volunteersBySchedule = new Map<string, string[]>();
-    for (const record of volunteerAssignments) {
-      const volunteerModel = buildVolunteer(record.volunteer);
-      volunteersById.set(volunteerModel.id, volunteerModel);
-      const scheduleVolunteers =
-        volunteersBySchedule.get(record.scheduleId) ?? [];
-      scheduleVolunteers.push(volunteerModel.id);
-      volunteersBySchedule.set(record.scheduleId, scheduleVolunteers);
-    }
-
-    // Coverage requests may reference volunteers not on the base schedule roster.
-    const coverageVolunteerIds = new Set<string>();
+    // Coverage and attendance may reference people outside the planned staff.
+    const volunteerIds = new Set([
+      ...volunteerAssignments.map((row) => row.volunteerUserId),
+      ...attendanceRecords.map((row) => row.userId),
+    ]);
     for (const record of coverageRecords) {
-      coverageVolunteerIds.add(record.requestingVolunteerUserId);
+      volunteerIds.add(record.requestingVolunteerUserId);
       if (record.coveredByVolunteerUserId) {
-        coverageVolunteerIds.add(record.coveredByVolunteerUserId);
+        volunteerIds.add(record.coveredByVolunteerUserId);
       }
     }
-
-    // Attendance rows similarly reference volunteers; capture everyone involved.
-    const attendanceVolunteerIds = new Set(
-      attendanceRecords.map((attendance) => attendance.userId),
+    const volunteerRows = volunteerIds.size
+      ? await this.db
+          .select()
+          .from(volunteerUserView)
+          .where(inArray(volunteerUserView.id, [...volunteerIds]))
+      : [];
+    const volunteersById = new Map(
+      volunteerRows.map((row) => [row.id, buildVolunteer(row)] as const),
     );
 
-    const missingVolunteerIds = Array.from(
-      new Set([...coverageVolunteerIds, ...attendanceVolunteerIds]),
-    ).filter((id) => !volunteersById.has(id));
-
-    if (missingVolunteerIds.length > 0) {
-      const extraVolunteerRows = await this.db
-        .select({
-          volunteer: getViewSelectedFields(volunteerUserView),
-        })
-        .from(volunteerUserView)
-        .where(inArray(volunteerUserView.id, missingVolunteerIds));
-
-      for (const row of extraVolunteerRows) {
-        const volunteerModel = buildVolunteer(row.volunteer);
-        volunteersById.set(volunteerModel.id, volunteerModel);
-      }
+    const plannedByShift = new Map<string, string[]>();
+    for (const { shiftId, volunteerUserId } of volunteerAssignments) {
+      const planned = plannedByShift.get(shiftId) ?? [];
+      planned.push(volunteerUserId);
+      plannedByShift.set(shiftId, planned);
     }
 
     // Create a dense map keyed by shift + volunteer to speed up lookups below.
@@ -423,20 +416,19 @@ export class ShiftService implements IShiftService {
       coverageByShift.set(record.shiftId, coveragesForShift);
     }
 
-    const instructorsBySchedule = new Map<
+    const instructorsByShift = new Map<
       string,
       ReturnType<typeof buildUser>[]
     >();
-    for (const record of instructorRecords) {
-      const instructorsForSchedule =
-        instructorsBySchedule.get(record.scheduleId) ?? [];
-      instructorsForSchedule.push(buildUser(record.instructor));
-      instructorsBySchedule.set(record.scheduleId, instructorsForSchedule);
+    for (const { shiftId, instructorUserId } of instructorAssignments) {
+      const instructor = instructorsById.get(instructorUserId);
+      if (!instructor) continue;
+      const instructorsForShift = instructorsByShift.get(shiftId) ?? [];
+      instructorsForShift.push(instructor);
+      instructorsByShift.set(shiftId, instructorsForShift);
     }
 
     return rows.map((row) => {
-      // Start with the roster that comes directly from the schedule assignment.
-      const baseVolunteerIds = volunteersBySchedule.get(row.schedule.id) ?? [];
       const coverageForShift = sortCoverageRequestsByStatus(
         coverageByShift.get(row.shift.id) ?? [],
       );
@@ -444,49 +436,40 @@ export class ShiftService implements IShiftService {
         ? cancelledByUsersById.get(row.shift.cancelledByUserId)
         : undefined;
 
-      // Track volunteers by id so coverage replacements can override originals.
+      // Same rule as isOnEffectiveRoster. Cancelling a shift also closes its
+      // handoffs, so a cancelled shift reads them as they last stood.
+      const handoffs = coverageForShift.flatMap((coverage) =>
+        coverage.coveredByVolunteer &&
+        (coverage.status === CoverageStatus.resolved ||
+          (row.shift.canceled && coverage.status === CoverageStatus.cancelled))
+          ? [
+              {
+                from: coverage.requestingVolunteer,
+                to: coverage.coveredByVolunteer,
+              },
+            ]
+          : [],
+      );
+      const replacedIds = new Set(handoffs.map(({ from }) => from.id));
       const roster = new Map<string, Shift["volunteers"][number]>();
-
-      for (const volunteerId of baseVolunteerIds) {
-        const volunteer = volunteersById.get(volunteerId);
-        if (!volunteer) continue;
-
-        const attendance =
-          attendanceByShiftUser.get(`${row.shift.id}:${volunteer.id}`) ??
-          undefined;
+      const addToRoster = (
+        volunteer: ReturnType<typeof buildVolunteer>,
+        coveringFor?: ReturnType<typeof buildVolunteer>,
+      ) =>
         roster.set(volunteer.id, {
           ...volunteer,
-          attendance,
+          ...(coveringFor && { coveringFor }),
+          attendance: attendanceByShiftUser.get(
+            `${row.shift.id}:${volunteer.id}`,
+          ),
         });
+      for (const id of plannedByShift.get(row.shift.id) ?? []) {
+        const volunteer = volunteersById.get(id);
+        if (volunteer && !replacedIds.has(id)) addToRoster(volunteer);
       }
+      for (const { from, to } of handoffs) addToRoster(to, from);
 
-      for (const coverage of coverageForShift) {
-        if (
-          (coverage.status !== CoverageStatus.resolved &&
-            !(
-              row.shift.canceled && coverage.status === CoverageStatus.cancelled
-            )) ||
-          !coverage.coveredByVolunteer
-        ) {
-          continue;
-        }
-
-        roster.delete(coverage.requestingVolunteer.id);
-
-        const attendance =
-          attendanceByShiftUser.get(
-            `${row.shift.id}:${coverage.coveredByVolunteer.id}`,
-          ) ?? undefined;
-        const existing = roster.get(coverage.coveredByVolunteer.id);
-
-        roster.set(coverage.coveredByVolunteer.id, {
-          ...(existing ?? coverage.coveredByVolunteer),
-          coveringFor: coverage.requestingVolunteer,
-          attendance: attendance ?? existing?.attendance,
-        });
-      }
-
-      const instructors = instructorsBySchedule.get(row.schedule.id) ?? [];
+      const instructors = instructorsByShift.get(row.shift.id) ?? [];
 
       return buildShift(
         row.shift,
@@ -511,12 +494,10 @@ export class ShiftService implements IShiftService {
       .select({
         shift: shift,
         course: course,
-        schedule: schedule,
         termPublished: term.published,
       })
       .from(shift)
       .innerJoin(course, eq(shift.courseId, course.id))
-      .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
       .innerJoin(term, eq(course.termId, term.id))
       .where(and(...whereClauses))
       .orderBy(shift.startAt);
@@ -540,7 +521,6 @@ export class ShiftService implements IShiftService {
         .select({
           startAt: shift.startAt,
           endAt: shift.endAt,
-          scheduleId: shift.scheduleId,
           canceled: shift.canceled,
         })
         .from(shift)
@@ -568,12 +548,9 @@ export class ShiftService implements IShiftService {
           "Cannot check in to a cancelled shift",
           NeuronErrorCodes.BAD_REQUEST,
         );
-      const roster = await getEffectiveShiftVolunteers(
-        tx,
-        shiftRow.scheduleId,
-        shiftId,
-        { activeOnly: false },
-      );
+      const roster = await getEffectiveShiftVolunteers(tx, shiftId, {
+        activeOnly: false,
+      });
       if (!roster.some(({ userId }) => userId === volunteerId)) {
         throw new NeuronError(
           "Volunteer is not assigned to this shift",
@@ -812,8 +789,9 @@ export class ShiftService implements IShiftService {
     input: CreateShiftParams,
     tx?: Transaction,
   ): Promise<string> {
-    const executor = tx ?? this.db;
-    const scheduleRow = await executor.query.schedule.findFirst({
+    // A shift and its staff must be saved together.
+    if (!tx) return this.db.transaction((tx) => this.createShift(input, tx));
+    const scheduleRow = await tx.query.schedule.findFirst({
       where: eq(schedule.id, input.scheduleId),
       columns: {
         id: true,
@@ -829,7 +807,7 @@ export class ShiftService implements IShiftService {
     }
 
     const date = input.date.toString();
-    const [row] = await executor
+    const [row] = await tx
       .insert(shift)
       .values({
         courseId: scheduleRow.courseId,
@@ -840,11 +818,14 @@ export class ShiftService implements IShiftService {
       })
       .onConflictDoNothing({ target: [shift.scheduleId, shift.date] })
       .returning({ id: shift.id });
-    if (row) return row.id;
+    if (row) {
+      await this.assignScheduleStaff(tx, [row.id]);
+      return row.id;
+    }
 
     // A concurrent insert may only become visible in the next statement.
-    // Reuse its ID without overwriting cancellations or other shift changes.
-    const existing = await executor.query.shift.findFirst({
+    // Reuse its ID without overwriting its staff, cancellation or other changes.
+    const existing = await tx.query.shift.findFirst({
       columns: { id: true },
       where: and(eq(shift.scheduleId, input.scheduleId), eq(shift.date, date)),
     });
@@ -855,6 +836,125 @@ export class ShiftService implements IShiftService {
       );
     }
     return existing.id;
+  }
+
+  private async assignScheduleStaff(tx: Transaction, shiftIds: string[]) {
+    await tx
+      .insert(volunteerToShift)
+      .select(
+        tx
+          .select({
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
+            shiftId: shift.id,
+          })
+          .from(shift)
+          .innerJoin(
+            volunteerToSchedule,
+            eq(volunteerToSchedule.scheduleId, shift.scheduleId),
+          )
+          .where(inArray(shift.id, shiftIds)),
+      )
+      .onConflictDoNothing();
+    await tx
+      .insert(instructorToShift)
+      .select(
+        tx
+          .select({
+            instructorUserId: instructorToSchedule.instructorUserId,
+            shiftId: shift.id,
+          })
+          .from(shift)
+          .innerJoin(
+            instructorToSchedule,
+            eq(instructorToSchedule.scheduleId, shift.scheduleId),
+          )
+          .where(inArray(shift.id, shiftIds)),
+      )
+      .onConflictDoNothing();
+  }
+
+  /**
+   * Copy a schedule's edited staff to its live shifts that have yet to start,
+   * except that a removed volunteer stays on a shift they already checked in to.
+   */
+  async syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void> {
+    const upcoming = await tx
+      .select({ id: shift.id })
+      .from(shift)
+      .where(
+        and(
+          eq(shift.scheduleId, scheduleId),
+          eq(shift.canceled, false),
+          gt(shift.startAt, Temporal.Now.instant()),
+        ),
+      )
+      .orderBy(shift.id)
+      .for("no key update");
+    if (!upcoming.length) return;
+    const shiftIds = upcoming.map(({ id }) => id);
+
+    // Check-in and coverage take the same shift lock. Read attendance in a new
+    // statement so a check-in that committed while we waited is seen.
+    const removed = await tx
+      .delete(volunteerToShift)
+      .where(
+        and(
+          inArray(volunteerToShift.shiftId, shiftIds),
+          notInArray(
+            volunteerToShift.volunteerUserId,
+            tx
+              .select({ id: volunteerToSchedule.volunteerUserId })
+              .from(volunteerToSchedule)
+              .where(eq(volunteerToSchedule.scheduleId, scheduleId)),
+          ),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(shiftAttendance)
+              .where(
+                and(
+                  eq(shiftAttendance.shiftId, volunteerToShift.shiftId),
+                  eq(shiftAttendance.userId, volunteerToShift.volunteerUserId),
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning();
+    // Filling a request from someone who left would add an extra volunteer. The
+    // new version also stops notices already queued for it.
+    if (removed.length)
+      await tx
+        .update(coverageRequest)
+        .set({
+          status: CoverageStatus.withdrawn,
+          version: sql`${coverageRequest.version} + 1`,
+        })
+        .where(
+          and(
+            eq(coverageRequest.status, CoverageStatus.open),
+            inArray(coverageRequest.shiftId, shiftIds),
+            inArray(
+              coverageRequest.requestingVolunteerUserId,
+              removed.map((row) => row.volunteerUserId),
+            ),
+          ),
+        );
+    await tx
+      .delete(instructorToShift)
+      .where(
+        and(
+          inArray(instructorToShift.shiftId, shiftIds),
+          notInArray(
+            instructorToShift.instructorUserId,
+            tx
+              .select({ id: instructorToSchedule.instructorUserId })
+              .from(instructorToSchedule)
+              .where(eq(instructorToSchedule.scheduleId, scheduleId)),
+          ),
+        ),
+      );
+    await this.assignScheduleStaff(tx, shiftIds);
   }
 
   async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {
@@ -1017,14 +1117,9 @@ export class ShiftService implements IShiftService {
       .from(shift)
       .innerJoin(course, eq(shift.courseId, course.id))
       .innerJoin(term, eq(course.termId, term.id))
-      .innerJoin(
-        volunteerToSchedule,
-        eq(shift.scheduleId, volunteerToSchedule.scheduleId),
-      )
       .where(
         and(
           eq(shift.id, shiftId),
-          eq(volunteerToSchedule.volunteerUserId, volunteerId),
           ...publishedVisibilityConditions(
             this.currentSessionService.getUser(),
           ),
@@ -1032,8 +1127,19 @@ export class ShiftService implements IShiftService {
       )
       .limit(1);
     const [shiftRow] = await (tx ? query.for("update", { of: shift }) : query);
+    // A staffing edit can commit while we wait for the shift. Read after it.
+    const [planned] = await db
+      .select({ shiftId: volunteerToShift.shiftId })
+      .from(volunteerToShift)
+      .where(
+        and(
+          eq(volunteerToShift.shiftId, shiftId),
+          eq(volunteerToShift.volunteerUserId, volunteerId),
+        ),
+      )
+      .limit(1);
 
-    if (!shiftRow) {
+    if (!shiftRow || !planned) {
       throw new NeuronError(
         `Could not find a shift with id ${shiftId} assigned to volunteer with id ${volunteerId}.`,
         NeuronErrorCodes.NOT_FOUND,

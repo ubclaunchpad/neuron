@@ -130,9 +130,29 @@ Metadata, staffing and preferred counts can change without rewriting recurrence 
 Compare the meaning of the submitted rule before replacing it. Reordering explicit dates or
 resubmitting an unchanged time must leave the stored rule intact.
 
-Staffing belongs to a schedule version. There is no per-shift roster snapshot. For an individual
-shift, [resolved coverage](../../src/server/services/entity/shiftQueries.ts) substitutes the
-covering volunteer. Editing staffing alone sends assignment emails to volunteers.
+A schedule holds the current staff. [Each shift](../../src/server/db/schema/shift.ts) keeps its own
+copy of the volunteers and instructors planned for it. We chose this over effective dates on
+assignments because published shifts are already rows with their own exceptions.
+
+[A staffing edit](../../src/server/services/entity/shiftService.ts) updates the shifts that have yet
+to start when it saves, and emails the affected volunteers.
+
+- **Started and cancelled shifts** keep the staff they had.
+- **Early attendance** keeps a removed volunteer on that shift only.
+- **Accepted coverage** stands, even if the requester leaves or returns.
+- **Open coverage requests** are withdrawn when the requester leaves. The edit may already have
+  replaced them.
+- **Replacement schedules** staff their own new shifts. Displaced shifts keep the old staff.
+
+The [effective roster](../../src/server/services/entity/shiftQueries.ts) is the planned volunteers
+with accepted coverage applied. Access, check-in, shift notices and coverage conflicts use it.
+Class notices, assignment emails and invitations to cover follow the schedule's current staff.
+
+Staffing history from before migration `0017` is lost. Its
+[backfill](../../src/server/db/migrations/0017_shift_staffing.sql) copies current staff to every
+existing shift, adds volunteers whose attendance shows they were there, and withdraws open requests
+on upcoming shifts from people who had left. Stop the old server first. Its saves would leave shifts
+without staff or deadlock with the migration. Rolling the app back leaves the same gap.
 
 When a visible schedule is replaced, continuing volunteers get the effective date and
 cancelled meetings in their assignment email. They do not get the general cancellation

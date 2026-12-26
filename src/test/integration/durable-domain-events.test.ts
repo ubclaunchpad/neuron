@@ -359,6 +359,16 @@ describe("durable transactional domain events", () => {
     await conn.end();
   });
 
+  // Staff a published schedule without the class editor's emails.
+  async function assignVolunteer(scheduleId: string, volunteerUserId: string) {
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(volunteerToSchedule)
+        .values({ scheduleId, volunteerUserId });
+      await container.resolve("shiftService").syncUpcomingStaff(scheduleId, tx);
+    });
+  }
+
   async function createPublishedClassWithShift(opts?: {
     dates?: string[];
     publishTerm?: boolean;
@@ -939,9 +949,7 @@ describe("durable transactional domain events", () => {
       const coverage = container.resolve("coverageService");
       const input = { shiftId, category: "conflict", details: "Exam" } as const;
       const first = await coverage.createCoverageRequest(volunteer1Id, input);
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer2Id });
+      await assignVolunteer(scheduleId, volunteer2Id);
 
       const second = await coverage.createCoverageRequest(volunteer2Id, input);
       const startAt = Temporal.Now.instant().add({ minutes: 5 });
@@ -1002,9 +1010,7 @@ describe("durable transactional domain events", () => {
       ).rejects.toThrow("assigned to volunteer");
       // A replacement later added to the regular schedule must still be unable
       // to relinquish the occurrence they took. Exercise the explicit guard.
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer3Id });
+      await assignVolunteer(scheduleId, volunteer3Id);
       await expect(
         coverage.createCoverageRequest(volunteer3Id, input),
       ).rejects.toThrow("You cannot request coverage for a shift you took.");
@@ -1627,10 +1633,7 @@ describe("durable transactional domain events", () => {
 
     it("serializes one volunteer fulfilling separate requests for the same shift", async () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
-      await db.insert(volunteerToSchedule).values({
-        scheduleId,
-        volunteerUserId: volunteer2Id,
-      });
+      await assignVolunteer(scheduleId, volunteer2Id);
       const coverageService = container.resolve("coverageService");
       const requestIds = await Promise.all(
         [volunteer1Id, volunteer2Id].map((requester) =>
@@ -1686,10 +1689,7 @@ describe("durable transactional domain events", () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
       const coverageService = container.resolve("coverageService");
       deferNotificationJobs();
-      await db.insert(volunteerToSchedule).values({
-        scheduleId,
-        volunteerUserId: volunteer2Id,
-      });
+      await assignVolunteer(scheduleId, volunteer2Id);
       const input = { shiftId, category: "conflict", details: "Exam" } as const;
       const first = await coverageService.createCoverageRequest(
         volunteer1Id,
@@ -1714,10 +1714,7 @@ describe("durable transactional domain events", () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
       const coverageService = container.resolve("coverageService");
       deferNotificationJobs();
-      await db.insert(volunteerToSchedule).values({
-        scheduleId,
-        volunteerUserId: volunteer3Id,
-      });
+      await assignVolunteer(scheduleId, volunteer3Id);
       const input = { shiftId, category: "conflict", details: "Exam" } as const;
       const otherRequestId = await coverageService.createCoverageRequest(
         volunteer3Id,
@@ -1896,9 +1893,7 @@ describe("durable transactional domain events", () => {
       ).toHaveLength(0);
 
       // Assign volunteer and simulate advancing past the throttle window.
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer1Id });
+      await assignVolunteer(scheduleId, volunteer1Id);
       await db.execute(
         sql`UPDATE pgboss.job SET singleton_on = singleton_on - interval '1 hour' WHERE name = 'jobs.check-shift-notifications'`,
       );
@@ -2487,9 +2482,7 @@ describe("durable transactional domain events", () => {
 
     it("refreshes a no-checkin email when one volunteer checks in and another is still missing", async () => {
       const { shiftId, scheduleId } = await createPublishedClassWithShift();
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer2Id });
+      await assignVolunteer(scheduleId, volunteer2Id);
       const context = { container, cradle: container.cradle };
       deferNotificationJobs({ email: true });
       await checkShiftNotificationsJob.handler(
@@ -2592,9 +2585,7 @@ describe("durable transactional domain events", () => {
         .from(notification)
         .where(eq(notification.type, "shift.reminder"));
       expect(reminders.map((row) => row.userId)).toEqual([volunteer3Id]);
-      await db
-        .insert(volunteerToSchedule)
-        .values({ scheduleId, volunteerUserId: volunteer2Id });
+      await assignVolunteer(scheduleId, volunteer2Id);
       const openRequestId = await coverageService.createCoverageRequest(
         volunteer2Id,
         {

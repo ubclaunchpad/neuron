@@ -15,12 +15,13 @@ volunteer assignments, including ended schedules. Viewing hidden terms requires 
 separate `terms:view-unpublished` permission.
 
 Assigned instructors receive shift volunteer contacts from shift details, and volunteers
-receive shift volunteer contacts from shift and coverage details only when they are on
-that shift's effective roster (staffing volunteers or resolved substitutes). Unrelated
-viewers receive an omitted roster (`undefined`) rather than an empty list; when browsing
-open coverage they see the requester's display identity without email alongside the shift
-details. Replaced volunteers receive an omitted shift roster while retaining their own
-coverage handoff details. Administrators can view all shift rosters.
+receive shift volunteer contacts from shift and coverage details only when they are on that
+shift's [effective roster](./02_schedule-lifecycle.md#staffing-and-history). Leaving a
+schedule keeps past shifts readable, and joining one doesn't open them. Unrelated viewers receive an omitted roster (`undefined`)
+rather than an empty list; when browsing open coverage they see the requester's display
+identity without email alongside the shift details. Replaced volunteers receive an omitted
+shift roster while retaining their own coverage handoff details. Administrators can view all
+shift rosters.
 
 ## Ownership boundaries
 
@@ -95,10 +96,12 @@ deletion take an exclusive row lock on the term. This lets different classes pub
 while keeping each publication on one calendar. [Assignment delivery](../../src/server/services/entity/classQueries.ts)
 takes shared locks in the same parent order before reading the schedule.
 
-Lock affected shifts in ID order within each cancellation plan. Read attendance and coverage in a
-fresh statement after acquiring those locks. A check-in can commit while the cancellation waits,
-and a join taken before the wait can miss that activity. The [concurrency tests](../../src/test/integration/effective-schedules.test.ts)
-pause one transaction inside the operation and verify where the other connection blocks.
+Lock affected shifts in ID order within each cancellation plan or staffing edit. Read attendance and
+coverage in a fresh statement after acquiring those locks. A check-in can commit while the edit
+waits, and a join taken before the wait can miss that activity. The
+concurrency tests for [schedules](../../src/test/integration/effective-schedules.test.ts) and
+[staffing](../../src/test/integration/shift-staffing.test.ts) pause one transaction inside the
+operation and verify where the other connection blocks.
 
 ## Work after commit
 

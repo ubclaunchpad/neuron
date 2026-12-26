@@ -1,19 +1,21 @@
 "use client";
 
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { formatMonthYearRange, formatWeekday } from "@/lib/date-format";
+import { formatDateRange, formatWeekday } from "@/lib/date-format";
 import { isVerticalScroller, scrollToElement } from "@/lib/dom";
 import { getEntityAccentColor } from "@/lib/entity-accent";
 import { formatTimeRange } from "@/lib/schedule-fmt";
+import { DAYS_PER_WEEK } from "@/lib/schedule-window";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import type {
   CalendarOptions,
+  DatesSetInfo,
   DayCellInfo,
   DayHeaderInfo,
-  DayLaneInfo,
   EventClickInfo,
   EventDisplayInfo,
+  MoreLinkInfo,
   NowIndicatorHeaderInfo,
   NowIndicatorLineInfo,
   PluginInput,
@@ -32,6 +34,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -39,17 +42,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import useMeasure from "react-use-measure";
-import {
-  CalendarView,
-  DAYVIEW_TRIGGER_WIDTH_PX,
-  FIRST_DAY_OF_WEEK,
-  isOddDay,
-} from "./constants";
-import { DayViewHeader } from "./day-view-header";
+import { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
 import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
-import { isTimeGridView, toPlainDate } from "./utils";
+import { useDayDrag } from "./use-day-drag";
+import { isShadedDay, isTimeGridView, toPlainDate } from "./utils";
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 
@@ -63,20 +61,19 @@ const RevealEventContext = createContext<{
   handledId: RefObject<number>;
 } | null>(null);
 
-// Literal class names so Tailwind generates them; consumed by fullcalendar.css.
-const TODAY_COLUMN_CLASSES = [
-  "[--calendar-today-column:0]",
-  "[--calendar-today-column:1]",
-  "[--calendar-today-column:2]",
-  "[--calendar-today-column:3]",
-  "[--calendar-today-column:4]",
-  "[--calendar-today-column:5]",
-  "[--calendar-today-column:6]",
-];
-
+/** The rows holding one element per day, also matched by fullcalendar.css. */
+const DAY_TRACK_SELECTOR =
+  ":has(> [role='columnheader']), [role='rowheader'] ~ :has(> [role='cell'])";
 const GRID_COLUMN_BORDER =
   "border-l border-(--calendar-grid-border) first:border-l-0";
-const TIME_GRID_GUTTER_CLASS = "pl-7 pr-px";
+// Phones trim the gutter and fit the axis to its labels, to leave room for days.
+const TIME_AXIS_SIZE_CLASS =
+  "[--calendar-time-axis-width:54px] [--calendar-time-gutter:28px] max-md:[--calendar-time-axis-width:40px] max-md:[--calendar-time-gutter:4px]";
+// The time axis keeps its own edge while days slide past it. At rest the line
+// sits over the first day's left border, so the two never add up to 2px.
+const TIME_AXIS_DIVIDER_CLASS =
+  "relative z-2 border-none after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-px after:bg-(--calendar-grid-border) after:content-['']";
+const TIME_GRID_GUTTER_CLASS = "pl-(--calendar-time-gutter) pr-px";
 const TABLE_BODY_BASE_CLASS =
   "relative before:pointer-events-none before:absolute before:inset-x-0 before:-top-2.5 before:z-10 before:h-2.5 before:opacity-0 before:shadow-bottom before:transition-opacity before:duration-150 before:content-[''] in-data-[calendar-scrolled=true]:before:opacity-100 [&_[role=rowheader]]:min-w-(--calendar-time-axis-width) [&_[role=rowheader]]:shrink-0";
 const EVENT_SELECTED_RING_CLASS =
@@ -99,27 +96,20 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
       EVENT_SELECTED_RING_CLASS,
     ),
     rowEventInnerClass: "min-w-0",
+    // FullCalendar fits the events to a one-line link, so the link must not wrap.
     moreLinkClass:
-      "mx-1 my-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
-    moreLinkInnerClass: "block",
+      "mx-1 my-0.5 truncate rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+    moreLinkInnerClass: "block truncate",
+    moreLinkContent: renderMoreLinkContent,
   },
   [CalendarView.Week]: {
+    type: "timeGrid",
     className: TIME_GRID_GUTTER_CLASS,
-    titleFormat: ({ start, end }) => {
-      const asPlainDate = ({ year, month, day }: typeof start) =>
-        // FullCalendar's formatter uses zero-based months.
-        Temporal.PlainDate.from({ year, month: month + 1, day });
-      return formatMonthYearRange(
-        asPlainDate(start),
-        asPlainDate(end ?? start),
-      );
-    },
   },
   [CalendarView.Day]: {
+    type: "timeGrid",
+    className: TIME_GRID_GUTTER_CLASS,
     nowIndicatorDotClass: "hidden!",
-    fillerClass: ({ inTableHeader }) => (inTableHeader ? "hidden!" : ""),
-    tableHeaderClass: "[&_[role=cell]]:hidden!",
-    tableBodyClass: cn(TABLE_BODY_BASE_CLASS, TIME_GRID_GUTTER_CLASS),
   },
 };
 
@@ -127,6 +117,69 @@ const toHour12 = (hour: number) => hour % 12 || 12;
 
 function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
   return start && !allDay ? formatTimeRange(start, end ?? start) : "";
+}
+
+/** The width beside the day columns, from the variables that size it. */
+function getTimeAxisInset(container: HTMLElement) {
+  const style = getComputedStyle(container);
+  return ["--calendar-time-axis-width", "--calendar-time-gutter"].reduce(
+    (total, name) => total + (parseFloat(style.getPropertyValue(name)) || 0),
+    0,
+  );
+}
+
+/**
+ * Names only the days on screen. Without a toolbar, FullCalendar labels the
+ * grid with its title, which would otherwise include the spare days.
+ */
+function getVisibleTitle(visibleDays: number) {
+  // Months are zero-based, as in Date.
+  return ({
+    start,
+  }: {
+    start: { year: number; month: number; day: number };
+  }) => {
+    const first = Temporal.PlainDate.from({
+      year: start.year,
+      month: start.month + 1,
+      day: start.day,
+    }).add({ days: visibleDays });
+    return formatDateRange(first, first.add({ days: visibleDays - 1 }));
+  };
+}
+
+/**
+ * A view range around the current date with a screen of spare days on each
+ * side, ready to be dragged in.
+ */
+function getBufferedRange(visibleDays: number) {
+  return (date: Date) => {
+    const first = Temporal.PlainDate.from({
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+    });
+    return {
+      start: first.subtract({ days: visibleDays }).toString(),
+      end: first.add({ days: 2 * visibleDays }).toString(),
+    };
+  };
+}
+
+/** Keeps focus and screen readers out of the days that are off screen. */
+function disableBufferDays(container: HTMLElement, visibleDays: number) {
+  // FullCalendar counts every rendered day, and the time column.
+  container
+    .querySelector("[role='table']")
+    ?.setAttribute("aria-colcount", String(visibleDays + 1));
+  for (const track of container.querySelectorAll(DAY_TRACK_SELECTOR)) {
+    Array.from(track.children).forEach((day, index) =>
+      day.toggleAttribute(
+        "inert",
+        index < visibleDays || index >= 2 * visibleDays,
+      ),
+    );
+  }
 }
 
 /** The time grid body is the widest vertical scroller in a view. */
@@ -137,9 +190,6 @@ function findViewScroller(viewEl: HTMLElement) {
 }
 
 function getDayHeaderClass(info: DayHeaderInfo) {
-  if (info.view.type === CalendarView.Day) {
-    return "overflow-hidden [&>[aria-hidden=true]]:w-full";
-  }
   if (info.view.type === CalendarView.Month) {
     return GRID_COLUMN_BORDER;
   }
@@ -148,7 +198,10 @@ function getDayHeaderClass(info: DayHeaderInfo) {
     GRID_COLUMN_BORDER,
     info.isToday &&
       "relative overflow-visible after:pointer-events-none after:absolute after:-right-px after:-bottom-px after:-left-px after:h-[2px] after:bg-primary after:content-['']",
-    isOddDay(info.dow, FIRST_DAY_OF_WEEK) && "bg-muted",
+    // Only the week view shades every other day.
+    info.view.type === CalendarView.Week &&
+      isShadedDay(toPlainDate(info.view.calendar, info.date)) &&
+      "bg-muted",
   );
 }
 
@@ -160,16 +213,7 @@ function renderDayHeaderContent(info: DayHeaderInfo) {
       </div>
     );
   }
-  if (info.view.type === CalendarView.Day) {
-    return (
-      <DayViewHeader currentDate={toPlainDate(info.view.calendar, info.date)} />
-    );
-  }
   return <WeekHeaderContent info={info} />;
-}
-
-function getDayLaneClass(info: DayLaneInfo) {
-  return info.view.type === CalendarView.Day ? "" : GRID_COLUMN_BORDER;
 }
 
 function getDayCellClass(info: DayCellInfo) {
@@ -177,6 +221,22 @@ function getDayCellClass(info: DayCellInfo) {
     "border border-(--calendar-grid-border)",
     info.isToday && "bg-primary/10",
     info.isOther && "bg-muted/25",
+  );
+}
+
+// Narrow month cells show only the count. Screen readers always get the full
+// text, which FullCalendar also shortens in small cells.
+function renderMoreLinkContent(info: MoreLinkInfo) {
+  return (
+    <>
+      <span aria-hidden className="@xl/calendar:hidden">
+        {info.numericText}
+      </span>
+      <span aria-hidden className="hidden @xl/calendar:inline">
+        {info.text}
+      </span>
+      <span className="sr-only">{info.longText}</span>
+    </>
   );
 }
 
@@ -195,18 +255,9 @@ function renderDayCellTopContent(info: DayCellInfo) {
 }
 
 function getSlotLaneClass(info: SlotLaneInfo) {
-  const todayIndex = toPlainDate(
-    info.view.calendar,
-    info.view.currentStart,
-  ).until(Temporal.Now.plainDateISO()).days;
-
   return cn(
     "min-h-(--calendar-slot-min-height)! border-t border-(--calendar-grid-border)",
     info.isMinor && "border-dotted",
-    info.view.type === CalendarView.Week && TODAY_COLUMN_CLASSES[todayIndex],
-    info.view.type === CalendarView.Day &&
-      todayIndex === 0 &&
-      "in-data-[calendar-week-as-day=true]:bg-(--calendar-today-background)",
   );
 }
 
@@ -214,7 +265,7 @@ function renderSlotHeaderContent(info: SlotHeaderInfo) {
   const hour = Math.floor((info.time?.milliseconds ?? 0) / 3_600_000) % 24;
 
   return (
-    <div className="w-(--calendar-time-axis-width) pr-2 pl-2">
+    <div className="w-(--calendar-time-axis-width) px-2 whitespace-nowrap max-md:px-0 max-md:text-center max-md:text-sm">
       <span className="font-medium">{toHour12(hour)}</span>
       <span className="pl-0.5 align-[0.5px] text-xs text-muted-foreground">
         {hour >= 12 ? "PM" : "AM"}
@@ -246,16 +297,18 @@ function renderNowIndicatorHeaderContent(info: NowIndicatorHeaderInfo) {
 function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {
   if (info.view.type !== CalendarView.Week) return null;
 
-  const dayIndex =
-    (info.date.getDay() - info.view.currentStart.getDay() + 7) % 7;
+  const { calendar, currentStart, currentEnd } = info.view;
+  const firstDay = toPlainDate(calendar, currentStart);
+  const dayIndex = firstDay.until(toPlainDate(calendar, info.date)).days;
+  const dayCount = firstDay.until(toPlainDate(calendar, currentEnd)).days;
 
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute -top-0.5 border-t-2 border-(--fc-now-indicator-color)/25"
+      className="pointer-events-none absolute -top-0.5 in-data-[calendar-today=hidden]:hidden border-t-2 border-(--fc-now-indicator-color)/25"
       style={{
         left: `calc(${-dayIndex * 100}% - ${dayIndex}px)`,
-        width: "calc(700% + 6px)",
+        width: `calc(${dayCount * 100}% + ${dayCount - 1}px)`,
       }}
     />
   );
@@ -268,9 +321,17 @@ function renderEventContent(info: EventDisplayInfo) {
   return <CalendarEventContent info={info} />;
 }
 
-type FullCalendarProps = Omit<CalendarOptions, "class" | "className"> & {
+type FullCalendarProps = Omit<
+  CalendarOptions,
+  "class" | "className" | "views" | "datesSet"
+> & {
   className?: string;
-  weekAsDay?: boolean;
+  /** Days shown by the week view. */
+  dayCount?: number;
+  /** Reports the width shared by a time grid's day columns. */
+  onGridWidthChange?: (width: number) => void;
+  /** Lets a time grid's days be dragged sideways, and moves the date after. */
+  onDayShift?: (days: number) => void;
   selectedEventId?: string | null;
   /** null waits for a selected event's time; undefined keeps the 8 AM default. */
   initialScrollTime?: string | null;
@@ -303,7 +364,10 @@ export function FullCalendar({
   return (
     <SelectedEventContext value={selectedEventId}>
       <RevealEventContext value={reveal}>
-        <FullCalendarBody {...props} eventClick={handleEventClick} />
+        <FullCalendarBody
+          {...props}
+          eventClick={eventClick ? handleEventClick : undefined}
+        />
       </RevealEventContext>
     </SelectedEventContext>
   );
@@ -322,7 +386,8 @@ function useRevealOnClick(eventId: string) {
   useEffect(() => {
     if (!request || !handledId || request.eventId !== eventId) return;
     if (handledId.current === request.id) return;
-    // Wait out the side panel's 200ms open transition, which can switch views.
+    // Wait out the side panel's 200ms open transition, which can change how
+    // many days are shown.
     const timeout = window.setTimeout(() => {
       const card =
         ref.current?.closest<HTMLElement>("[role='listitem']") ??
@@ -340,9 +405,10 @@ function useRevealOnClick(eventId: string) {
 
 function FullCalendarBody({
   className,
-  weekAsDay,
+  dayCount = DAYS_PER_WEEK,
+  onGridWidthChange,
+  onDayShift,
   plugins,
-  views,
   initialView,
   initialScrollTime,
   slotMinHeight = 40,
@@ -353,7 +419,7 @@ function FullCalendarBody({
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
-  const { controller, setIsNarrow, viewType } = useFullCalendarContext();
+  const { controller, viewType } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -379,6 +445,40 @@ function FullCalendarBody({
     },
     [onViewWillUnmount],
   );
+
+  const currentView = viewType ?? initialView;
+  const visibleDays = currentView === CalendarView.Day ? 1 : dayCount;
+  useDayDrag(calendarContainerRef, {
+    enabled: !!onDayShift && isTimeGridView(viewType),
+    visibleDays,
+    onShift: (days) => onDayShift?.(days),
+  });
+
+  // FullCalendar keeps slot lane classes when only the dates change, so the
+  // shaded columns are positioned from here.
+  const [shading, setShading] = useState({ todayColumn: -1, offset: 0 });
+  const handleDatesSet = useCallback((info: DatesSetInfo) => {
+    const { calendar } = info.view;
+    const firstDay = toPlainDate(calendar, calendar.getDate());
+    setShading({
+      todayColumn: firstDay.until(Temporal.Now.plainDateISO()).days,
+      offset: isShadedDay(firstDay) ? 0 : 1,
+    });
+  }, []);
+
+  const isTodayVisible =
+    shading.todayColumn >= 0 && shading.todayColumn < visibleDays;
+
+  // Rerun on view remounts as well as date changes (which update shading).
+  useLayoutEffect(() => {
+    if (
+      !mountedView ||
+      !calendarContainerRef.current ||
+      !isTimeGridView(mountedView.view.type)
+    )
+      return;
+    disableBufferDays(calendarContainerRef.current, visibleDays);
+  }, [mountedView, shading, visibleDays]);
 
   const handleScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
     const target = event.target;
@@ -422,14 +522,22 @@ function FullCalendarBody({
     [plugins],
   );
 
-  const mergedViews = useMemo(() => {
-    if (!views) return DEFAULT_VIEWS;
-    const merged = { ...DEFAULT_VIEWS, ...views };
-    for (const [name, defaults] of Object.entries(DEFAULT_VIEWS)) {
-      merged[name] = { ...defaults, ...views[name] };
-    }
-    return merged;
-  }, [views]);
+  const views = useMemo(
+    () => ({
+      ...DEFAULT_VIEWS,
+      [CalendarView.Week]: {
+        ...DEFAULT_VIEWS[CalendarView.Week],
+        visibleRange: getBufferedRange(dayCount),
+        titleFormat: getVisibleTitle(dayCount),
+      },
+      [CalendarView.Day]: {
+        ...DEFAULT_VIEWS[CalendarView.Day],
+        visibleRange: getBufferedRange(1),
+        titleFormat: getVisibleTitle(1),
+      },
+    }),
+    [dayCount],
+  );
 
   useLayoutEffect(() => {
     if (
@@ -447,20 +555,24 @@ function FullCalendarBody({
     initializedViews.current.add(mountedView.el);
   }, [mountedView, initialScrollTime]);
 
-  // Let the selected view respond to the available calendar width.
+  // The callback can change with the date; keep one observer regardless.
+  const reportGridWidth = useEffectEvent((width: number) =>
+    onGridWidthChange?.(width),
+  );
+  const reportsGridWidth = !!onGridWidthChange;
   useEffect(() => {
     const container = calendarContainerRef.current;
-    if (!container) return;
+    if (!container || !reportsGridWidth) return;
 
     const observer = new ResizeObserver(([entry]) => {
       const width =
         entry?.borderBoxSize[0]?.inlineSize ?? entry?.contentRect.width;
-      if (width) setIsNarrow(width < DAYVIEW_TRIGGER_WIDTH_PX);
+      if (width) reportGridWidth(width - getTimeAxisInset(container));
     });
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, [setIsNarrow]);
+  }, [reportsGridWidth]);
 
   return (
     <div
@@ -468,24 +580,34 @@ function FullCalendarBody({
         {
           "--fc-now-indicator-color": "#FF4146",
           "--calendar-grid-border": "#ddd",
-          "--calendar-time-axis-width": "54px",
+          "--calendar-day-count": visibleDays,
+          "--calendar-today-column": shading.todayColumn,
+          "--calendar-shade-offset": shading.offset,
           "--calendar-today-background":
             "color-mix(in srgb, var(--primary) 10%, var(--background))",
           // v7's numeric slotMinHeight is applied only after layout measurement.
           "--calendar-slot-min-height": `${slotMinHeight}px`,
         } as React.CSSProperties
       }
-      className={cn("@container/calendar relative h-full", className)}
+      className={cn(
+        "@container/calendar relative h-full",
+        TIME_AXIS_SIZE_CLASS,
+        className,
+      )}
       ref={calendarContainerRef}
       data-calendar-scrolled={isScrolled}
-      data-calendar-view={viewType}
-      data-calendar-week-as-day={weekAsDay ? "true" : undefined}
+      data-calendar-view={currentView}
+      // In the first column, the now dot moves inside it: the days are
+      // clipped at the time column.
+      data-calendar-today={
+        !isTodayVisible ? "hidden" : shading.todayColumn ? "visible" : "first"
+      }
       onScrollCapture={handleScroll}
     >
       <FullCalendarComponent
         controller={controller}
         plugins={mergedPlugins}
-        views={mergedViews}
+        views={views}
         initialView={initialView ?? CalendarView.Week}
         scrollTimeReset={false}
         scrollTime="08:00:00"
@@ -503,24 +625,24 @@ function FullCalendarBody({
         dayHeaderInnerClass="block w-full max-w-full p-0"
         dayHeaderClass={getDayHeaderClass}
         dayHeaderContent={renderDayHeaderContent}
-        dayLaneClass={getDayLaneClass}
+        dayLaneClass={GRID_COLUMN_BORDER}
         dayLaneInnerClass="m-0"
         dayCellClass={getDayCellClass}
         dayCellTopContent={renderDayCellTopContent}
         slotHeaderClass="min-w-(--calendar-time-axis-width) shrink-0 min-h-(--calendar-slot-min-height)! justify-start items-start border-none"
         slotHeaderInnerClass="p-0"
-        slotHeaderDividerClass="border-none"
+        slotHeaderDividerClass={TIME_AXIS_DIVIDER_CLASS}
         slotLaneClass={getSlotLaneClass}
         slotLaneDidMount={handleSlotLaneDidMount}
         slotHeaderContent={renderSlotHeaderContent}
         nowIndicator
-        nowIndicatorHeaderClass="[&:not([style])]:invisible left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground"
+        nowIndicatorHeaderClass="in-data-[calendar-today=hidden]:hidden [&:not([style])]:invisible left-2 right-auto -translate-y-[calc(50%-1px)] whitespace-nowrap rounded-full bg-(--fc-now-indicator-color) px-1.5 text-sm text-primary-foreground max-md:left-1/2 max-md:-translate-x-1/2 max-md:px-1 max-md:text-xs"
         nowIndicatorHeaderContent={renderNowIndicatorHeaderContent}
         nowIndicatorLineClass="[&:not([style])]:invisible -mt-px border-t-2 border-(--fc-now-indicator-color)"
         nowIndicatorLineContent={renderNowIndicatorLineContent}
         nowIndicatorLineDidMount={handleNowIndicatorLineDidMount}
         nowIndicatorLineWillUnmount={handleNowIndicatorLineWillUnmount}
-        nowIndicatorDotClass="[&:not([style])]:invisible -ms-1 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
+        nowIndicatorDotClass="[&:not([style])]:invisible -ms-1 in-data-[calendar-today=first]:ms-0 -mt-1 size-2 rounded-full bg-(--fc-now-indicator-color)"
         eventColor="var(--card)"
         eventDisplay="block"
         eventContrastColor="var(--card-foreground)"
@@ -531,11 +653,12 @@ function FullCalendarBody({
         )}
         columnEventInnerClass="h-full p-0"
         eventContent={renderEventContent}
+        datesSet={handleDatesSet}
         viewDidMount={handleViewDidMount}
         viewWillUnmount={handleViewWillUnmount}
         {...opts}
       />
-      {nowMarker && isTimeGridView(viewType) && (
+      {nowMarker && isTodayVisible && isTimeGridView(viewType) && (
         <FullCalendarNowButton marker={nowMarker} />
       )}
     </div>

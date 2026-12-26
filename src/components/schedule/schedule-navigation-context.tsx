@@ -5,7 +5,18 @@ import {
   type ScheduleLayout,
   type SchedulePeriod,
 } from "@/lib/schedule-navigation";
+import {
+  currentScheduleWindow,
+  DAYS_PER_WEEK,
+  getWeekDayCount,
+  getWindowStart,
+  isInWindow,
+  resizeScheduleWindow,
+  selectWindowDate,
+  type ScheduleWindowState,
+} from "@/lib/schedule-window";
 import { Temporal } from "@/lib/temporal";
+import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
 import { createParser, parseAsStringEnum, useQueryStates } from "nuqs";
 import {
   createContext,
@@ -43,9 +54,26 @@ function useNavigationState() {
   const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(
     null,
   );
+  const [windowState, setWindowState] = useState<ScheduleWindowState>({
+    dayCount: null,
+    window: null,
+  });
+  const dayCount = windowState.dayCount ?? DAYS_PER_WEEK;
+  const scheduleWindow = currentScheduleWindow(windowState, selectedDate);
+  const windowStart = getWindowStart(
+    scheduleWindow,
+    dayCount,
+    FIRST_DAY_OF_WEEK,
+  );
+  const focusDate = scheduleWindow.focus;
+  // The list always shows a month.
+  const displayedPeriod = params.view === "list" ? "month" : params.period;
+  const isWeek = displayedPeriod === "week";
+
   const selectDate = useCallback(
     (date: Temporal.PlainDate) => {
       setPassiveScrollDate(null);
+      setWindowState((prev) => ({ ...prev, window: null }));
       void setParams({ date });
       setDateSelectionId((id) => id + 1);
     },
@@ -60,6 +88,7 @@ function useNavigationState() {
       }: { history?: "push" | "replace"; scroll?: boolean } = {},
     ) => {
       setPassiveScrollDate(scroll ? null : date.toString());
+      setWindowState((prev) => selectWindowDate(prev, date));
       // Read the latest URL selection without changing the calendar callback.
       void setParams(
         (prev) => ((prev.date ?? today).equals(date) ? {} : { date }),
@@ -68,13 +97,89 @@ function useNavigationState() {
     },
     [today, setParams],
   );
+  const setGridWidth = useCallback(
+    (width: number) => {
+      setWindowState((prev) =>
+        resizeScheduleWindow(
+          prev,
+          selectedDate,
+          getWeekDayCount(width),
+          FIRST_DAY_OF_WEEK,
+        ),
+      );
+    },
+    [selectedDate],
+  );
+  /** Brings a date into view, moving the week only when it is off screen. */
+  const revealDate = useCallback(
+    (date: Temporal.PlainDate) => {
+      if (!isWeek || !isInWindow(windowStart, dayCount, date)) {
+        syncCalendarDate(date, { history: "replace" });
+        return;
+      }
+      setWindowState((prev) => ({
+        ...prev,
+        window: { ...currentScheduleWindow(prev, selectedDate), focus: date },
+      }));
+    },
+    [isWeek, windowStart, dayCount, selectedDate, syncCalendarDate],
+  );
+  const moveWindow = useCallback(
+    (days: number, options?: { history: "replace" }) => {
+      const start = windowStart.add({ days });
+      setWindowState((prev) => ({
+        ...prev,
+        window: { date: start, start, focus: start, home: null },
+      }));
+      syncCalendarDate(start, options);
+    },
+    [windowStart, syncCalendarDate],
+  );
+  /** Moves by everything visible: a day, the week's columns, or a month. */
+  const stepPage = useCallback(
+    (direction: -1 | 1) => {
+      if (isWeek) {
+        moveWindow(direction * dayCount);
+      } else if (displayedPeriod === "day") {
+        syncCalendarDate(selectedDate.add({ days: direction }));
+      } else {
+        syncCalendarDate(
+          selectedDate.with({ day: 1 }).add({ months: direction }),
+        );
+      }
+    },
+    [
+      isWeek,
+      moveWindow,
+      dayCount,
+      displayedPeriod,
+      selectedDate,
+      syncCalendarDate,
+    ],
+  );
+  /** Follows a drag; Back skips these rather than undoing every swipe. */
+  const shiftDays = useCallback(
+    (days: number) => {
+      if (isWeek) moveWindow(days, { history: "replace" });
+      else syncCalendarDate(selectedDate.add({ days }), { history: "replace" });
+    },
+    [isWeek, moveWindow, selectedDate, syncCalendarDate],
+  );
+  // Switching views follows the shift clicked in the week, if there is one.
+  const switchView = useCallback(
+    (change: { period: SchedulePeriod } | { view: ScheduleLayout }) => {
+      syncCalendarDate(focusDate, { history: "replace" });
+      void setParams(change);
+    },
+    [focusDate, syncCalendarDate, setParams],
+  );
   const setPeriod = useCallback(
-    (period: SchedulePeriod) => setParams({ period }),
-    [setParams],
+    (period: SchedulePeriod) => switchView({ period }),
+    [switchView],
   );
   const setLayout = useCallback(
-    (view: ScheduleLayout) => setParams({ view }),
-    [setParams],
+    (view: ScheduleLayout) => switchView({ view }),
+    [switchView],
   );
   const showCalendarDay = useCallback(
     () => setParams({ view: "calendar", period: "day" }),
@@ -85,11 +190,19 @@ function useNavigationState() {
     () => ({
       layout: params.view,
       period: params.period,
+      displayedPeriod,
       selectedDate,
+      windowStart,
+      focusDate,
+      dayCount,
       dateSelectionId,
       passiveScrollDate,
       selectDate,
       syncCalendarDate,
+      revealDate,
+      setGridWidth,
+      stepPage,
+      shiftDays,
       setPeriod,
       setLayout,
       showCalendarDay,
@@ -97,11 +210,19 @@ function useNavigationState() {
     [
       params.view,
       params.period,
+      displayedPeriod,
       selectedDate,
+      windowStart,
+      focusDate,
+      dayCount,
       dateSelectionId,
       passiveScrollDate,
       selectDate,
       syncCalendarDate,
+      revealDate,
+      setGridWidth,
+      stepPage,
+      shiftDays,
       setPeriod,
       setLayout,
       showCalendarDay,

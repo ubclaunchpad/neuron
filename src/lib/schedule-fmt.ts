@@ -34,7 +34,20 @@ export function formatClockTime(time: Date | string): string {
   return `${hour}:${minute} ${meridiem}`;
 }
 
-/** e.g. "9–10:30AM" or "11AM–1PM" */
+/**
+ * e.g. "9–10:30AM" or "11AM–1PM". Takes two dates or two times, because a date
+ * and a time cannot be compared.
+ */
+export function formatTimeRange(
+  start: Date,
+  end: Date,
+  options?: TimeRangeFormatOptions,
+): string;
+export function formatTimeRange(
+  start: string,
+  end: string,
+  options?: TimeRangeFormatOptions,
+): string;
 export function formatTimeRange(
   start: Date | string,
   end: Date | string,

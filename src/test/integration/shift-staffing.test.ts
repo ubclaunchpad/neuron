@@ -344,6 +344,44 @@ describe("shift staffing", () => {
     for (const id of [oldVol, oldInst]) expect(audience).not.toContain(id);
   });
 
+  it("sends a series summary to the schedule's staff, not an early arrival who left", async () => {
+    const published = await publishClass();
+    const { classId, scheduleId, ids } = published;
+    setNow(Temporal.Instant.from("2099-09-28T16:55:00Z"));
+    session.setAsVolunteer({ id: oldVol });
+    await caller.shift.checkIn({ shiftId: ids.next });
+    await swapStaff(published);
+    notifications.clear();
+    await save({
+      id: classId,
+      revision: (await classService.getClass(classId)).revision,
+      changeFrom: dates.next,
+      endedSchedules: [scheduleId],
+    });
+    const notified = (id: string) =>
+      notifications.calls
+        .filter(({ audience }) => JSON.stringify(audience).includes(id))
+        .map(({ idempotencyKey }) => idempotencyKey);
+    for (const id of [newVol, keptVol, newInst])
+      expect(notified(id)).toEqual([`shift-cancelled-${ids.next}`]);
+    expect(notified(oldVol)).toEqual([`shift-activity-cancelled-${ids.next}`]);
+  });
+
+  it("refuses to delete an instructor who has past shifts", async () => {
+    const published = await publishClass();
+    const { userService } = container.cradle;
+    setNow(now);
+    await swapStaff(published);
+    await expect(userService.deleteInstructor(oldInst)).rejects.toThrow(
+      "Deactivate their account instead",
+    );
+    expect((await staffOf(published.ids.past)).instructors).toEqual([oldInst]);
+
+    // The new instructor has only upcoming shifts.
+    await userService.deleteInstructor(newInst);
+    expect((await staffOf(published.ids.next)).instructors).toEqual([]);
+  });
+
   // Lock a shift, wait for `blocked` to queue behind it, then run `first`.
   async function whileWaiting(
     shiftId: string,

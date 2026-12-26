@@ -982,6 +982,7 @@ export class ShiftService implements IShiftService {
         .select({
           id: shift.id,
           courseId: shift.courseId,
+          scheduleId: shift.scheduleId,
           startAt: shift.startAt,
           canceled: shift.canceled,
         })
@@ -1080,6 +1081,7 @@ export class ShiftService implements IShiftService {
       await this.notificationEventService.notifyShiftCancelled(
         {
           shiftId,
+          scheduleId: shiftRow.scheduleId,
           batch,
           participants: [...participants],
           coverageCancelled: closed.length > 0,

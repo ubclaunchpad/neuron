@@ -24,9 +24,11 @@ import {
   getTableColumns,
   gt,
   inArray,
+  lte,
   sql,
 } from "drizzle-orm";
 import { session } from "../../db/schema/auth";
+import { instructorToShift, shift } from "../../db/schema/shift";
 import { user } from "../../db/schema/user";
 import {
   assertDirectProvisionRole,
@@ -402,28 +404,50 @@ export class UserService implements IUserService {
   }
 
   async deleteInstructor(id: string): Promise<string> {
-    const existing = await this.db
-      .select()
-      .from(user)
-      .where(eq(user.id, id))
-      .then(([u]) => u);
+    return this.db.transaction(async (tx) => {
+      // The lock also holds off new assignments until this commits.
+      const [existing] = await tx
+        .select({ role: user.role })
+        .from(user)
+        .where(eq(user.id, id))
+        .for("update");
 
-    if (!existing) {
-      throw new NeuronError(
-        `Could not find instructor with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+      if (!existing) {
+        throw new NeuronError(
+          `Could not find instructor with id ${id}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
 
-    if (existing.role !== "instructor") {
-      throw new NeuronError(
-        "This user isn't an instructor.",
-        NeuronErrorCodes.BAD_REQUEST,
-      );
-    }
+      if (existing.role !== Role.instructor) {
+        throw new NeuronError(
+          "This user isn't an instructor.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
 
-    await this.db.delete(user).where(eq(user.id, id));
-    return id;
+      // Deleting the account would also erase them from these shifts.
+      const [started] = await tx
+        .select({ id: shift.id })
+        .from(instructorToShift)
+        .innerJoin(shift, eq(shift.id, instructorToShift.shiftId))
+        .where(
+          and(
+            eq(instructorToShift.instructorUserId, id),
+            lte(shift.startAt, Temporal.Now.instant()),
+          ),
+        )
+        .limit(1);
+      if (started) {
+        throw new NeuronError(
+          "This instructor has past shifts. Deactivate their account instead.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      await tx.delete(user).where(eq(user.id, id));
+      return id;
+    });
   }
 
   async inviteUser(): Promise<void> {}

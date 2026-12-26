@@ -1,7 +1,10 @@
 import type { ScheduleChangeSummary } from "@/server/notifications/registry";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
-import { getClassInstructorUserIds } from "@/server/services/entity/classQueries";
+import {
+  getClassInstructorUserIds,
+  getScheduleStaffRecipients,
+} from "@/server/services/entity/classQueries";
 import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
 import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
 
@@ -16,6 +19,7 @@ interface ShiftCancelledParams {
   participants?: string[];
   coverageCancelled?: boolean;
   shiftId: string;
+  scheduleId: string;
   className: string;
   shiftDate: string;
   cancelReason: string;
@@ -141,10 +145,11 @@ export class NotificationEventService implements INotificationEventService {
       });
     }
     if (batch === "included") return;
-    const recipients = await getShiftNotificationRecipients(
-      tx ?? this.db,
-      shiftId,
-    );
+    // The summary covers every displaced meeting. Someone kept on this one by an
+    // early check-in isn't on the others, so use the schedule's staff.
+    const recipients = batch
+      ? await getScheduleStaffRecipients(tx ?? this.db, [params.scheduleId])
+      : await getShiftNotificationRecipients(tx ?? this.db, shiftId);
     const roster = recipients.map((recipient) => recipient.userId);
     await this.notificationService.notify({
       type: "shift.cancelled",

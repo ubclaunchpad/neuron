@@ -10,7 +10,7 @@ export function VolunteerReactivatedEmail({
   volunteerName,
 }: VolunteerReactivatedEmailProps) {
   return (
-    <EmailLayout preview="Your volunteer account has been reactivated">
+    <EmailLayout preview="Your Neuron account has been reactivated">
       <Heading
         as="h2"
         className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
@@ -19,8 +19,7 @@ export function VolunteerReactivatedEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        volunteer account has been reactivated. You can log in and start signing
-        up for shifts again.
+        Neuron account has been reactivated. You can log in again.
       </Text>
       <Section className="my-4 text-center">
         <Button

@@ -29,6 +29,7 @@ import {
   assertReviewed,
   type UpcomingShift,
 } from "./scheduleChanges";
+import { assertAllFound } from "./assert-all-found";
 import type { Holiday } from "@/models/api/term";
 import {
   duration,
@@ -255,13 +256,7 @@ export class ClassService implements IClassService {
       where: inArray(course.id, ids),
     });
 
-    if (classes.length !== ids.length) {
-      const firstMissing = ids.find((id) => !classes.some((d) => d.id === id));
-      throw new NeuronError(
-        `Could not find Class with id ${firstMissing}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    assertAllFound("Class", ids, classes);
 
     return classes;
   }

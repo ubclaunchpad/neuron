@@ -4,7 +4,6 @@ import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
 import { getUpcomingSemester } from "@/utils/miscUtils";
-import { Temporal } from "@/lib/temporal";
 import { useTermForm } from "../term-form-provider";
 import { TermDangerZone } from "./term-danger-zone";
 import { TermHolidaysSection } from "./term-holidays-section";
@@ -25,7 +24,7 @@ export function TermForm({
         control={form.control}
         name="name"
         label="Name"
-        placeholder={`e.g. ${getUpcomingSemester()} ${Temporal.Now.plainDateISO().year}`}
+        placeholder={`e.g. ${getUpcomingSemester()}`}
         required
       />
 

@@ -18,7 +18,7 @@
     "dev": "next dev --turbo",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,mdx}\" --cache",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,mdx}\" --cache",
-    "lint": "eslint . --max-warnings=10",
+    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "postinstall": "patch-package",
     "preview": "next build && next start",

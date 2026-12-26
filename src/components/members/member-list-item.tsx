@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { useImageUrl } from "@/lib/build-image-url";
 import { fullName } from "@/lib/full-name";
 import { Role } from "@/models/interfaces";
@@ -23,7 +24,6 @@ import NiceModal from "@ebay/nice-modal-react";
 import { Ban, MoreHorizontalIcon, Power } from "lucide-react";
 import { ListItem } from "./list";
 import { StatusBadge } from "./status-badge";
-import { useRefreshUser } from "./use-refresh-user";
 import { UserProfileDialog } from "./user-profile-dialog";
 
 /** A member row with its profile and access actions. */
@@ -46,8 +46,12 @@ export function MemberListItem({
 
   const avatarSrc = useImageUrl(user.image);
 
-  const refreshUser = useRefreshUser();
-  const onSuccess = ({ userId }: { userId: string }) => refreshUser(userId);
+  const apiUtils = clientApi.useUtils();
+  const refreshShifts = useRefreshShiftDetails();
+  // Member lists hold active and disabled accounts, so neither change moves a
+  // row. Refreshing the lists would swap every row for a skeleton.
+  const onSuccess = ({ userId }: { userId: string }) =>
+    Promise.all([apiUtils.user.byId.invalidate({ userId }), refreshShifts()]);
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess,
   });

@@ -69,7 +69,6 @@ import {
   escapeLikePattern,
   hasVolunteerScheduleConflict,
   requesterAttendanceQuery,
-  shiftMatchesAvailabilitySql,
   volunteerScheduleConflictExists,
 } from "./coverageQueries";
 import { doesShiftMatchAvailability } from "@/utils/availabilityUtils";
@@ -409,14 +408,7 @@ export class CoverageService implements ICoverageService {
     }
 
     if (matchesAvailability && showScheduleFit) {
-      whereConditions.push(
-        isNotNull(volunteerAvailability.slots),
-        shiftMatchesAvailabilitySql(
-          volunteerAvailability.slots,
-          shift.startAt,
-          shift.endAt,
-        ),
-      );
+      whereConditions.push(isNotNull(volunteerAvailability.slots));
     }
 
     // Admin-only filters (already permission-checked above)
@@ -516,11 +508,13 @@ export class CoverageService implements ICoverageService {
     }
 
     // Query with pagination and total count
-    const rows = await this.db
+    const query = this.db
       .select({
         totalRecords: sql<number>`count(*) over()`.mapWith(Number),
         coverageRequest,
         termId: course.termId,
+        startAt: shift.startAt,
+        endAt: shift.endAt,
         availability: volunteerAvailability.slots,
       })
       .from(coverageRequest)
@@ -542,11 +536,26 @@ export class CoverageService implements ICoverageService {
         sortOrder === "asc" ? asc(shift.startAt) : desc(shift.startAt),
         desc(coverageRequest.id),
       )
-      .limit(perPage)
-      .offset(offset);
+      .$dynamic();
+
+    // Match availability in Node, like the result's own flag. Postgres ships
+    // separate time zone rules, which can put a shift in another local hour.
+    const matches =
+      matchesAvailability && showScheduleFit
+        ? (await query).filter(({ availability, startAt, endAt }) =>
+            doesShiftMatchAvailability(
+              availability ?? undefined,
+              startAt,
+              endAt,
+            ),
+          )
+        : undefined;
+    const rows = matches
+      ? matches.slice(offset, offset + perPage)
+      : await query.limit(perPage).offset(offset);
 
     if (rows.length === 0) {
-      return { data: [], total: 0, nextCursor: null };
+      return { data: [], total: matches?.length ?? 0, nextCursor: null };
     }
 
     const entries = await this.loadCoverageRequestEntries(
@@ -589,7 +598,7 @@ export class CoverageService implements ICoverageService {
     }
 
     // Calculate pagination
-    const total = rows[0]?.totalRecords ?? 0;
+    const total = matches?.length ?? rows[0]?.totalRecords ?? 0;
     const loadedSoFar = offset + rows.length;
     const nextCursor = loadedSoFar < total ? loadedSoFar : null;
 

@@ -33,14 +33,16 @@ export function NotificationFilterMenu({
   return (
     <DropdownMenu modal={false}>
       <SimpleTooltip content={"Filter"}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost-muted"
-            size="icon-sm"
-            aria-label="Filter notifications"
-          >
-            <ListFilter />
-          </Button>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Filter notifications"
+            />
+          }
+        >
+          <ListFilter />
         </DropdownMenuTrigger>
       </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-48">

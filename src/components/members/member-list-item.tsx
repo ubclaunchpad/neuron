@@ -78,14 +78,16 @@ export function MemberListItem({
           <StatusBadge status={user.status} className="self-center" />
 
           <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                aria-label={`Actions for ${fullName(user)}`}
-                size="icon-sm"
-              >
-                <MoreHorizontalIcon />
-              </Button>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  aria-label={`Actions for ${fullName(user)}`}
+                  size="icon-sm"
+                />
+              }
+            >
+              <MoreHorizontalIcon />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent className="w-60" align="end">

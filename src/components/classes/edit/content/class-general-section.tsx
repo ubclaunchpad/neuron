@@ -163,21 +163,21 @@ export function ClassGeneralSection() {
                 <InputGroup>
                   <InputGroupAddon align="inline-start">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <InputGroupButton variant="ghost" size="sm">
-                          {locationType === LocationType.InPerson ? (
-                            <>
-                              <MapPin />
-                              In-person
-                            </>
-                          ) : (
-                            <>
-                              <Video />
-                              Online
-                            </>
-                          )}
-                          <ChevronDown />
-                        </InputGroupButton>
+                      <DropdownMenuTrigger
+                        render={<InputGroupButton variant="ghost" size="sm" />}
+                      >
+                        {locationType === LocationType.InPerson ? (
+                          <>
+                            <MapPin />
+                            In-person
+                          </>
+                        ) : (
+                          <>
+                            <Video />
+                            Online
+                          </>
+                        )}
+                        <ChevronDown />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-auto">
                         <DropdownMenuRadioGroup

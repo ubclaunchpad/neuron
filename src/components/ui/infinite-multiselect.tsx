@@ -90,15 +90,17 @@ function InfiniteMultiSelect<
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <InputGroupButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Remove"
-                    onClick={() => onRemove(idx, value)}
-                  >
-                    <X />
-                  </InputGroupButton>
+                <TooltipTrigger
+                  render={
+                    <InputGroupButton
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Remove"
+                      onClick={() => onRemove(idx, value)}
+                    />
+                  }
+                >
+                  <X />
                 </TooltipTrigger>
                 <TooltipContent>Remove</TooltipContent>
               </Tooltip>
@@ -108,7 +110,7 @@ function InfiniteMultiSelect<
 
         return !!renderTooltip ? (
           <Tooltip key={value.id}>
-            <TooltipTrigger asChild>{content}</TooltipTrigger>
+            <TooltipTrigger render={content} />
             <TooltipContent>
               {typeof renderTooltip === "function"
                 ? renderTooltip(value)
@@ -121,22 +123,24 @@ function InfiniteMultiSelect<
       })}
 
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            ref={ref}
-            onBlur={onBlur}
-            aria-invalid={ariaInvalid}
-            aria-label={ariaLabel}
-            aria-describedby={ariaDescribedBy}
-            variant="outline-muted"
-            role="combobox"
-            aria-expanded={open}
-            className="min-w-0 w-50 max-w-full justify-between font-normal"
-          >
-            <span className="truncate">{placeholder}</span>
-            <Plus className="opacity-50" />
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              id={id}
+              ref={ref}
+              onBlur={onBlur}
+              aria-invalid={ariaInvalid}
+              aria-label={ariaLabel}
+              aria-describedby={ariaDescribedBy}
+              variant="outline-muted"
+              role="combobox"
+              aria-expanded={open}
+              className="min-w-0 w-50 max-w-full justify-between font-normal"
+            />
+          }
+        >
+          <span className="truncate">{placeholder}</span>
+          <Plus className="opacity-50" />
         </PopoverTrigger>
         <PopoverContent align="start" padding="none">
           <Command shouldFilter={false}>

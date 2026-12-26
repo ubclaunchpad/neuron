@@ -2,31 +2,13 @@
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "@/lib/utils";
-import {
-  childrenFromAsChild,
-  renderFromAsChild,
-  type AsChildProps,
-} from "@/lib/base-ui-compat";
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-function PopoverTrigger({
-  asChild,
-  children,
-  render,
-  ...props
-}: PopoverPrimitive.Trigger.Props & AsChildProps) {
-  return (
-    <PopoverPrimitive.Trigger
-      data-slot="popover-trigger"
-      render={renderFromAsChild(asChild, children, render)}
-      {...props}
-    >
-      {childrenFromAsChild(asChild, children)}
-    </PopoverPrimitive.Trigger>
-  );
+function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
 function PopoverContent({

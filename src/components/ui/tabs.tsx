@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -81,21 +80,7 @@ function TabsTrigger({
   );
 }
 
-type TabsContentProps = TabsPrimitive.Panel.Props & {
-  forceMount?: boolean;
-  asChild?: boolean;
-};
-
-function TabsContent({ className, ...props }: TabsContentProps) {
-  const {
-    forceMount,
-    asChild,
-    children,
-    keepMounted = forceMount,
-    render,
-    ...panelProps
-  } = props;
-
+function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
@@ -103,12 +88,8 @@ function TabsContent({ className, ...props }: TabsContentProps) {
         "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
       )}
-      keepMounted={keepMounted}
-      render={asChild && React.isValidElement(children) ? children : render}
-      {...panelProps}
-    >
-      {asChild ? undefined : children}
-    </TabsPrimitive.Panel>
+      {...props}
+    />
   );
 }
 

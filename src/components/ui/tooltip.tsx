@@ -2,11 +2,6 @@
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "@/lib/utils";
-import {
-  childrenFromAsChild,
-  renderFromAsChild,
-  type AsChildProps,
-} from "@/lib/base-ui-compat";
 
 function TooltipProvider({
   delay = 0,
@@ -37,21 +32,8 @@ function Tooltip({
   );
 }
 
-function TooltipTrigger({
-  asChild,
-  children,
-  render,
-  ...props
-}: TooltipPrimitive.Trigger.Props & AsChildProps) {
-  return (
-    <TooltipPrimitive.Trigger
-      data-slot="tooltip-trigger"
-      render={renderFromAsChild(asChild, children, render)}
-      {...props}
-    >
-      {childrenFromAsChild(asChild, children)}
-    </TooltipPrimitive.Trigger>
-  );
+function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
 }
 
 function TooltipContent({

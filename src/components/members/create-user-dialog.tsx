@@ -101,10 +101,12 @@ export const CreateUserDialog = NiceModal.create(() => {
           </FieldGroup>
 
           <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" size="sm" disabled={isCreating}>
-                Cancel
-              </Button>
+            <DialogClose
+              render={
+                <Button variant="outline" size="sm" disabled={isCreating} />
+              }
+            >
+              Cancel
             </DialogClose>
             <Button type="submit" size="sm" pending={isCreating}>
               Create User

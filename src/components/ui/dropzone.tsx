@@ -29,10 +29,6 @@ function useDropzoneContext() {
   return ctx;
 }
 
-export function useDropzone() {
-  return useDropzoneContext();
-}
-
 export interface DropzoneProps extends FileDropzoneOptions {
   children: React.ReactNode;
 }

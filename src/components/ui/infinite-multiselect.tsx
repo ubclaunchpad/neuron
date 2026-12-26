@@ -40,13 +40,10 @@ type InfiniteMultiSelectProps<
   values: TEntity[];
   onAppend: (entity: TEntity) => void;
   onRemove: (idx: number, entity: TEntity) => void;
-  renderLabel?: (entity: TEntity) => React.ReactNode;
-  renderListItem?: (entity: TEntity) => React.ReactNode;
-  renderTooltip?: ((entity: TEntity) => React.ReactNode) | boolean;
-  placeholder?: string;
-  buttonText?: string;
-  emptyText?: string;
-  entityName?: string;
+  /** Describes an entity in the list and in its chip's tooltip. */
+  renderEntity: (entity: TEntity) => React.ReactNode;
+  placeholder: string;
+  entityName: string;
 };
 
 function InfiniteMultiSelect<
@@ -57,12 +54,9 @@ function InfiniteMultiSelect<
   onAppend,
   onRemove,
   useInfiniteQuery,
-  renderListItem,
-  renderTooltip,
-  renderLabel,
-  placeholder = "Add item...",
-  emptyText,
-  entityName = "items",
+  renderEntity,
+  placeholder,
+  entityName,
   id,
   ref,
   onBlur,
@@ -84,9 +78,7 @@ function InfiniteMultiSelect<
         const content = (
           <InputGroup className="w-fit gap-1">
             <InputGroupAddon align="inline-start">
-              <InputGroupText>
-                {renderLabel ? renderLabel(value) : value.label}
-              </InputGroupText>
+              <InputGroupText>{value.label}</InputGroupText>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
               <Tooltip>
@@ -108,17 +100,11 @@ function InfiniteMultiSelect<
           </InputGroup>
         );
 
-        return !!renderTooltip ? (
+        return (
           <Tooltip key={value.id}>
             <TooltipTrigger render={content} />
-            <TooltipContent>
-              {typeof renderTooltip === "function"
-                ? renderTooltip(value)
-                : value.label}
-            </TooltipContent>
+            <TooltipContent>{renderEntity(value)}</TooltipContent>
           </Tooltip>
-        ) : (
-          content
         );
       })}
 
@@ -152,9 +138,7 @@ function InfiniteMultiSelect<
             <InfiniteCommandList
               query={infiniteQuery as InfiniteQueryLike<TEntity>}
             >
-              <CommandEmpty>
-                {emptyText ?? `No ${entityName} found.`}
-              </CommandEmpty>
+              <CommandEmpty>{`No ${entityName} found.`}</CommandEmpty>
               <CommandGroup>
                 {entities.map((entity) => (
                   <CommandItem
@@ -162,7 +146,7 @@ function InfiniteMultiSelect<
                     value={entity.id}
                     onSelect={() => onAppend(entity)}
                   >
-                    {renderListItem ? renderListItem(entity) : entity.label}
+                    {renderEntity(entity)}
                   </CommandItem>
                 ))}
               </CommandGroup>

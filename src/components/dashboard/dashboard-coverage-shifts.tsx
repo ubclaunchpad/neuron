@@ -1,7 +1,7 @@
 "use client";
 import type { Temporal } from "@/lib/temporal";
 
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { groupByDay } from "@/lib/group-by-day";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -121,7 +121,10 @@ export function DashboardCoverageShifts() {
     [data],
   );
 
-  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const dayGroups = useMemo(
+    () => groupByDay(items, (item) => item.shift.startAt),
+    [items],
+  );
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);

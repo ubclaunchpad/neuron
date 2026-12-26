@@ -14,7 +14,7 @@ import {
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { usePermission } from "@/hooks/use-permission";
 import { clientApi } from "@/trpc/client";
-import { groupCoverageItemsByDay } from "./utils";
+import { groupByDay } from "@/lib/group-by-day";
 import type {
   ListCoverageRequestBase,
   ListCoverageRequestWithReason,
@@ -85,7 +85,10 @@ function useCoveragePageValue({
     [infiniteQuery.data],
   );
 
-  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const dayGroups = useMemo(
+    () => groupByDay(items, (item) => item.shift.startAt),
+    [items],
+  );
 
   return {
     selectedCoverageId: coverageId,

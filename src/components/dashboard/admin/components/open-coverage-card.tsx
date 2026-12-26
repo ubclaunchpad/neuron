@@ -5,7 +5,6 @@ import {
   coverageBadges,
   coveragePhase,
 } from "@/components/coverage/detail-status";
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
@@ -21,6 +20,7 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { groupByDay } from "@/lib/group-by-day";
 import type { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 
@@ -45,7 +45,11 @@ export function OpenCoverageCard({
   selectedCoverageId: string | null;
   onSelectCoverage: (coverageId: string) => void;
 }) {
-  const groups = groupCoverageItemsByDay(items, NEURON_TIMEZONE);
+  const groups = groupByDay(
+    items,
+    (item) => item.shift.startAt,
+    NEURON_TIMEZONE,
+  );
   const hasMore = !isLoading && !isError && totalCount > items.length;
 
   return (

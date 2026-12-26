@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { groupByDay } from "@/lib/group-by-day";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { GetShiftsInput } from "@/models/api/shift";
 import {
@@ -331,20 +331,14 @@ describe("admin dashboard helpers", () => {
     ).toBe(false);
   });
 
-  it("groups coverage requests by explicit Vancouver date regardless of browser timezone", () => {
+  it("groups items by explicit Vancouver date regardless of browser timezone", () => {
     const startAt = Temporal.Instant.from("2026-07-16T01:00:00Z"); // 2026-07-15 6:00 p.m. PDT
-    const item = {
-      id: "cov-1",
-      shift: { startAt, endAt: startAt.add({ hours: 1 }) },
-    } as Parameters<typeof groupCoverageItemsByDay>[0][number];
+    const days = (timeZone: string) =>
+      groupByDay([startAt], (start) => start, timeZone).map((group) =>
+        group.date.toString(),
+      );
 
-    expect(
-      groupCoverageItemsByDay([item], NEURON_TIMEZONE).map((g) =>
-        g.date.toString(),
-      ),
-    ).toEqual(["2026-07-15"]);
-    expect(
-      groupCoverageItemsByDay([item], "UTC").map((g) => g.date.toString()),
-    ).toEqual(["2026-07-16"]);
+    expect(days(NEURON_TIMEZONE)).toEqual(["2026-07-15"]);
+    expect(days("UTC")).toEqual(["2026-07-16"]);
   });
 });

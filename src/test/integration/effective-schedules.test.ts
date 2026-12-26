@@ -224,6 +224,70 @@ describe("effective schedules", () => {
     ).toMatchObject({ published: true, schedules: [] });
   });
 
+  it.each([
+    // 10 PM on October 1 there is 1 AM on October 2 in Vancouver.
+    ["Pacific/Honolulu", "2099-10-02T07:30:00Z", "2099-10-02T19:00:00Z"],
+    // October 2 starts there while it's still October 1 in Vancouver.
+    ["Asia/Tokyo", "2099-10-01T12:00:00Z", "2099-10-01T16:00:00Z"],
+  ])(
+    "ends a schedule on its own zone's day in %s",
+    async (tzid, last, after) => {
+      const c = await create([
+        {
+          ...single(cutoff),
+          localStartTime: "22:00",
+          localEndTime: "23:00",
+          tzid,
+          effectiveEnd: cutoff,
+          volunteerUserIds: [actor],
+        },
+      ]);
+      const now = vi.spyOn(Temporal.Now, "instant");
+      vi.spyOn(Temporal.Now, "plainDateISO").mockImplementation((zone) =>
+        Temporal.Now.instant().toZonedDateTimeISO(zone!).toPlainDate(),
+      );
+      now.mockReturnValue(Temporal.Instant.from(last));
+      expect((await classes.getClass(c.id)).schedules[0]?.window?.ended).toBe(
+        false,
+      );
+      expect(await getClassNotificationRecipients(db, c.id)).toHaveLength(1);
+      now.mockReturnValue(Temporal.Instant.from(after));
+      expect((await classes.getClass(c.id)).schedules[0]?.window?.ended).toBe(
+        true,
+      );
+      expect(await getClassNotificationRecipients(db, c.id)).toEqual([]);
+    },
+  );
+
+  it("replaces a published schedule when its time zone changes, not its zone's name", async () => {
+    const c = await create([weekly("MO")]);
+    const before = await rows(c.id);
+    const id = c.schedules[0]!.id;
+    await save({
+      id: c.id,
+      revision: c.revision,
+      changeFrom: cutoff,
+      updatedSchedules: [{ id, tzid: "Canada/Pacific" }],
+    });
+    expect(await rows(c.id)).toEqual(before);
+
+    await save({
+      id: c.id,
+      revision: (await classes.getClass(c.id)).revision,
+      changeFrom: cutoff,
+      updatedSchedules: [{ id, tzid: "Asia/Tokyo" }],
+    });
+    const after = await rows(c.id);
+    const early = (row: { date: string }) => row.date < cutoff;
+    expect(after.filter(early)).toEqual(before.filter(early));
+    const moved = after.filter((row) => !early(row) && !row.canceled);
+    expect(moved.map((row) => row.date)).toEqual(
+      before.filter((row) => !early(row)).map((row) => row.date),
+    );
+    for (const row of moved)
+      expect(row.startAt.toString()).toBe(`${row.date}T01:00:00Z`);
+  });
+
   it("rejects a replacement with a new crossing holiday or an invalid inherited role during preview", async () => {
     const c = await create([
       { ...single(startDate, cutoff), volunteerUserIds: [actor] },

@@ -67,9 +67,21 @@ GROUP BY s.id, t.start_date
 HAVING bool_or(NOT m.canceled AND m.start_at > now());
 ```
 
+### When time zone rules change
+
+A shift keeps the instant it was published with. If a government changes its clocks afterwards,
+new shifts follow the new rule and existing ones stay put, an hour from their schedule's wall time.
+`pnpm db:check-shift-times` lists upcoming shifts in that state. It opens a read-only connection
+and changes nothing.
+
+Agree on a correction with the program before moving any of them. Volunteers may have planned
+around the time they were shown. Moving a start also affects reminders, coverage matching and
+the notices people should receive, so a bare `UPDATE` is not enough.
+
 ## Replacing or ending a schedule
 
-One save uses one effective date, today or later in Vancouver. Suppose a published class moves
+One save uses one effective date, today or later in the [scheduling zone](./00_glossary.md#time-zones).
+Each schedule applies that date in its own zone. Suppose a published class moves
 from Monday, Wednesday and Friday to Tuesday and Thursday on October 1. End the three old
 schedules and add two independent ones in the same save. September 30 still belongs to the old
 plan. Each new schedule gets the staffing and holidays entered for it. There is no reliable way

@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/filter-bar";
 import { WithPermission } from "@/components/utils/with-permission";
 import { CoverageRequestCategory } from "@/models/api/coverage";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import {
   COVERAGE_FILTERS_QUERY_KEY,
@@ -75,6 +77,8 @@ function useVolunteerFilterOptions(search: string, enabled: boolean) {
 export function CoverageFilters() {
   const [tab, setTab, tabs] = useCoverageTab();
   const [search, setSearch] = useCoverageSearch();
+  const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
 
   const { data: availableClasses } = clientApi.class.forSelect.useQuery();
 
@@ -127,7 +131,11 @@ export function CoverageFilters() {
           emptyMessage="No classes found."
         />
 
-        <FilterBarDateRange filterKey="dateRange" label="Date Range" />
+        <FilterBarDateRange
+          filterKey="dateRange"
+          label="Date Range"
+          today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
+        />
 
         <FilterBarMultiSelect
           filterKey="locations"

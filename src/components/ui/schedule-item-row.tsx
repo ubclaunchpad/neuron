@@ -93,7 +93,7 @@ type ScheduleItemRowTimeProps = React.ComponentProps<"div"> &
     | {
         startAt: Temporal.Instant;
         endAt: Temporal.Instant;
-        timeZone?: string;
+        timeZone: string;
         primary?: never;
         secondary?: never;
       }
@@ -115,9 +115,7 @@ function ScheduleItemRowTime({
   secondary,
   ...props
 }: ScheduleItemRowTimeProps) {
-  const primaryLabel = startAt
-    ? formatTime(startAt, timeZone ? { timeZone } : undefined)
-    : primary;
+  const primaryLabel = startAt ? formatTime(startAt, { timeZone }) : primary;
   const secondaryLabel =
     startAt && endAt ? formatDuration(startAt, endAt) : secondary;
 

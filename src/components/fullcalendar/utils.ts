@@ -4,7 +4,14 @@ import { CalendarView } from "./constants";
 
 /** The calendar-local date of a FullCalendar `Date`. */
 export function toPlainDate(calendar: CalendarApi, date: Date) {
-  return Temporal.PlainDate.from(calendar.formatIso(date, true));
+  // Without the time: at UTC+0 it ends in "Z", which PlainDate rejects.
+  return Temporal.PlainDate.from(calendar.formatIso(date).slice(0, 10));
+}
+
+/** The calendar-local clock time of a FullCalendar `Date`. */
+export function toPlainTime(calendar: CalendarApi, date: Date) {
+  // Without the offset, for the same reason.
+  return Temporal.PlainTime.from(calendar.formatIso(date).slice(11, 19));
 }
 
 export function isTimeGridView(viewType: string | undefined) {

@@ -27,6 +27,8 @@ import {
 import { nextCookies } from "better-auth/next-js";
 import { appInvitePlugin } from "@/lib/auth/extensions/app-invite/server-plugin";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { isTimeZone } from "@/lib/time-zone";
+import { z } from "zod";
 
 const NON_ACTIVE_ALLOWED_AUTH_PATHS = new Set([
   "/ok",
@@ -105,6 +107,16 @@ export const auth = betterAuth({
         input: false,
       },
       lastName: { type: "string" },
+      timeZone: {
+        type: "string",
+        required: false,
+        validator: {
+          input: z
+            .string()
+            .refine(isTimeZone, "Choose a time zone from the list.")
+            .nullable(),
+        },
+      },
     },
     changeEmail: {
       enabled: true,

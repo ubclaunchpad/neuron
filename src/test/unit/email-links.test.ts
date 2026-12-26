@@ -19,7 +19,7 @@ const volunteer = { volunteerName: "Alex" };
 it.each([
   [
     "shift reminder",
-    () => renderShiftReminder({ ...shift, shiftTime: "10 AM", shiftId: "123" }),
+    () => renderShiftReminder({ ...shift, shiftId: "123" }),
     "/schedule?shiftId=123",
   ],
   [

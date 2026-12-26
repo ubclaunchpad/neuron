@@ -103,6 +103,38 @@ failing a review keeps the input. A retry asks for a fresh preview. See
 checks and [reading the schedule](./01_architecture.md#reading-the-schedule)
 for which views need refreshing.
 
+## Dates and time zones
+
+Show an instant in the viewer's [display zone](./01_architecture.md#time-zones) with
+[useDisplayTimeZone](../../src/providers/client-time-zone-provider.tsx). The
+[formatters](../../src/lib/date-format.ts) require a `timeZone` for an instant and refuse one for
+a `PlainDate`, which is already a local day. Pass the zone to `Temporal.Now` too.
+Leaving it out reads the server's zone while rendering there and the browser's afterwards.
+
+The server can't see the browser's zone, so the
+[provider](../../src/providers/time-zone-provider.tsx) remembers it in a cookie and hydrates with
+that value. A first visit renders in the scheduling zone and corrects itself after hydration.
+
+Name the zone where a time could be misread:
+
+- The class editor, schedule form, shift review, availability and email always name it. A review
+  that mixes zones names one on each meeting.
+- The calendar's day and week views always show its abbreviation above the time axis. The
+  schedule page has no other label.
+- Coverage and the dashboard name the display zone only when the viewer isn't in the scheduling
+  zone, through [the time zone note](../../src/components/display-time-zone-note.tsx). Most people
+  are in Vancouver and don't need the label.
+- Class cards and details name a schedule's zone when it isn't the viewer's, with
+  `classTimeZoneSuffix`. Shift details add the class's own time in that case.
+- Pick zones with [TimeZoneCombobox](../../src/components/time-zone-combobox.tsx), shared by
+  settings and the schedule form. A UTC offset finds the cities at it today. Only an offset
+  without a city, such as UTC−12, is offered as a zone itself, because a fixed offset ignores
+  clock changes.
+
+Compare zones with `isSameTimeZone`, because browsers can report an older name for one.
+Take names from [time-zone.ts](../../src/lib/time-zone.ts). Those in `Intl` vary by runtime and
+break hydration.
+
 ## Enforcement
 
 [eslint.config.js](../../eslint.config.js) enforces class ownership, import

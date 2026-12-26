@@ -1,9 +1,14 @@
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { resolveTimeZone } from "@/lib/time-zone";
 import {
   getNotificationDeliveryPolicy,
   shallowEqualRecord,
 } from "@/server/notifications/delivery-policies";
-import { getNotificationTypeDefinition } from "@/server/notifications/registry";
-import { isActiveUser } from "@/server/services/entity/userQueries";
+import {
+  getNotificationTypeDefinition,
+  localizeNotificationContext,
+} from "@/server/notifications/registry";
+import { getActiveUserRecipient } from "@/server/services/entity/userQueries";
 import type { RegisteredJob } from "../types";
 
 export interface SendEmailPayload {
@@ -33,22 +38,30 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
 
     if (delivery) {
       const prepared = await cradle.db.transaction(async (tx) => {
-        if (!(await isActiveUser(tx, delivery.recipientUserId))) {
-          return null;
-        }
+        const recipient = await getActiveUserRecipient(
+          tx,
+          delivery.recipientUserId,
+        );
+        if (!recipient) return null;
         const policy = getNotificationDeliveryPolicy(delivery.type);
         if (!policy) return null;
-        return policy.prepareEmail
-          ? policy.prepareEmail(tx, {
+        const result = policy.prepareEmail
+          ? await policy.prepareEmail(tx, {
               context: delivery.context,
               actorId: delivery.actorId,
               recipientUserId: delivery.recipientUserId,
             })
-          : policy.prepareFanout(tx, {
+          : await policy.prepareFanout(tx, {
               context: delivery.context,
               actorId: delivery.actorId,
               audience: { kind: "user", userId: delivery.recipientUserId },
             });
+        return (
+          result && {
+            context: result.context,
+            timeZone: resolveTimeZone(recipient.timeZone),
+          }
+        );
       });
       if (!prepared) return;
 
@@ -57,13 +70,22 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
         prepared.context,
         delivery.context,
       );
-      if (typeDef && (contextChanged || (!html && typeDef.renderEmail))) {
-        subject = typeDef.title(prepared.context);
-        text = typeDef.body(prepared.context);
+      // Queued HTML is always in the scheduling zone.
+      const otherZone = prepared.timeZone !== NEURON_TIMEZONE;
+      if (
+        typeDef &&
+        (contextChanged || otherZone || (!html && typeDef.renderEmail))
+      ) {
+        const context = localizeNotificationContext(
+          prepared.context,
+          prepared.timeZone,
+        );
+        subject = typeDef.title(context);
+        text = typeDef.body(context);
         html = undefined;
         if (typeDef.renderEmail) {
           try {
-            const rendered = await typeDef.renderEmail(prepared.context);
+            const rendered = await typeDef.renderEmail(context);
             ({ text, html } = rendered);
           } catch (error) {
             console.error(

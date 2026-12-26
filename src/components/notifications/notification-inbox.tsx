@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import { cn } from "@/lib/utils";
 import { NotificationFilterMenu } from "./notification-filter-menu";
 import { NotificationActionsMenu } from "./notification-actions-menu";
@@ -47,6 +49,8 @@ function NotificationInboxSkeleton() {
 
 export function NotificationInbox() {
   const { isMobile, setOpenMobile } = useSidebar();
+  const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -94,7 +98,7 @@ export function NotificationInbox() {
   );
 
   const items = data?.items ?? [];
-  const groups = groupByDate(items);
+  const groups = groupByDate(items, now.toZonedDateTimeISO(timeZone));
   const isArchivedView = filter === "archived";
   const hasUnread = items.some((n) => !n.read);
   const hasItems = items.length > 0;
@@ -192,6 +196,7 @@ export function NotificationInbox() {
                       <NotificationItem
                         key={n.id}
                         notification={n}
+                        now={now}
                         isArchivedView={isArchivedView}
                         onClose={() => {
                           setOpen(false);

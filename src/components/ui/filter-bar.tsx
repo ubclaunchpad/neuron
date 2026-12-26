@@ -11,6 +11,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { formatShortDate } from "@/lib/date-format";
+import type { Temporal } from "@/lib/temporal";
+import {
+  isoDateToJSDate,
+  jsDateToIsoDate,
+  jsDateToPlainDate,
+} from "@/lib/temporal-conversions";
 import { createParser, useQueryState } from "nuqs";
 import {
   CalendarIcon,
@@ -53,6 +59,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };
+/** Calendar days such as "2026-09-05", local to whoever reads the filter. */
 export type DateRangeValue = { from?: string; to?: string };
 export type FilterBarValue = FilterOption[] | DateRangeValue;
 export type FilterBarValues = Record<string, FilterBarValue>;
@@ -89,7 +96,8 @@ function mergeKeyOrder(base: readonly string[], extras: readonly string[]) {
 
 function parseValidDate(raw: string | undefined): Date | undefined {
   if (!raw) return undefined;
-  const date = new Date(raw);
+  // A bare date is UTC to the Date constructor, but the picker's days are local.
+  const date = new Date(raw.length === 10 ? `${raw}T00:00` : raw);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
@@ -885,15 +893,20 @@ function FilterBarMultiSelect({
   );
 }
 
+const formatDay = (date: Date) => formatShortDate(jsDateToPlainDate(date));
+
 function FilterBarDateRange({
   filterKey,
   label,
   icon: Icon = CalendarIcon,
+  today,
   className,
 }: {
   filterKey: string;
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
+  /** The day to mark as today, if it isn't the browser's. */
+  today?: Temporal.PlainDate;
   className?: string;
 }) {
   const { values, setValue, setOpenKey, isVisible, isOpen } = useFilterChip(
@@ -910,19 +923,19 @@ function FilterBarDateRange({
   const toDate = parseValidDate(value.to);
   const dateLabel =
     fromDate && toDate
-      ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
+      ? `${formatDay(fromDate)} – ${formatDay(toDate)}`
       : fromDate
-        ? formatShortDate(fromDate)
+        ? formatDay(fromDate)
         : null;
 
   const handleDayClick = (day: Date) => {
     if (fromDate && !toDate) {
       setValue(filterKey, {
-        from: fromDate.toISOString(),
-        to: day.toISOString(),
+        from: jsDateToIsoDate(fromDate),
+        to: jsDateToIsoDate(day),
       });
     } else {
-      setValue(filterKey, { from: day.toISOString() });
+      setValue(filterKey, { from: jsDateToIsoDate(day) });
     }
   };
 
@@ -957,6 +970,7 @@ function FilterBarDateRange({
         >
           <Calendar
             mode="range"
+            today={today && isoDateToJSDate(today.toString())}
             selected={
               fromDate || toDate ? { from: fromDate, to: toDate } : undefined
             }

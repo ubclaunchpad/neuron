@@ -1,14 +1,12 @@
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
-  sql,
   and,
   eq,
   inArray,
-  gte,
-  isNull,
-  or,
-  exists,
+  isNotNull,
+  max,
   not,
+  sql,
+  type SQL,
 } from "drizzle-orm";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
@@ -20,51 +18,50 @@ import {
 } from "@/server/db/schema/schedule";
 import { shift } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
-import type { UserRecipient } from "./userQueries";
+import { scheduleTimeZone } from "./scheduleRule";
+import { userRecipientColumns, type UserRecipient } from "./userQueries";
 
-// A stop can leave no live occurrences even when its cutoff is still weeks away.
-export function hasRemainingSchedule(db: Drizzle | Transaction) {
-  const today = Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
-  return and(
-    exists(
-      db
-        .select({ id: course.id })
-        .from(course)
-        .innerJoin(term, eq(course.termId, term.id))
-        .where(
-          and(
-            eq(course.id, schedule.courseId),
-            sql`coalesce(${schedule.effectiveEnd}, ${term.endDate}) >= ${today}::date`,
-          ),
-        ),
-    ),
-    or(
-      isNull(schedule.endedFrom),
-      exists(
-        db
-          .select({ id: shift.id })
-          .from(shift)
-          .where(
-            and(
-              eq(shift.scheduleId, schedule.id),
-              not(shift.canceled),
-              gte(shift.date, today),
-            ),
-          ),
-      ),
-    ),
-  );
-}
-
-async function getScheduleIdsForClass(
+/**
+ * The schedules matching `where` that haven't ended, going by today in each
+ * schedule's own zone. A stop can leave no live meetings even when its cutoff is
+ * still weeks away.
+ */
+export async function getRemainingScheduleIds(
   db: Drizzle | Transaction,
-  classId: string,
+  where: SQL,
 ): Promise<string[]> {
-  const schedules = await db
-    .select({ id: schedule.id })
+  const rows = await db
+    .select({
+      id: schedule.id,
+      rrule: schedule.rrule,
+      endedFrom: schedule.endedFrom,
+      end: sql<string>`coalesce(${schedule.effectiveEnd}, ${term.endDate})`,
+      lastMeeting: max(shift.date),
+    })
     .from(schedule)
-    .where(and(eq(schedule.courseId, classId), hasRemainingSchedule(db)));
-  return schedules.map((s) => s.id);
+    .innerJoin(course, eq(course.id, schedule.courseId))
+    .innerJoin(term, eq(term.id, course.termId))
+    .leftJoin(
+      shift,
+      and(
+        isNotNull(schedule.endedFrom),
+        eq(shift.scheduleId, schedule.id),
+        not(shift.canceled),
+      ),
+    )
+    .where(where)
+    .groupBy(schedule.id, term.id);
+  return rows
+    .filter(({ rrule, endedFrom, end, lastMeeting }) => {
+      const today = Temporal.Now.plainDateISO(
+        scheduleTimeZone(rrule),
+      ).toString();
+      return (
+        end >= today &&
+        (!endedFrom || (lastMeeting !== null && lastMeeting >= today))
+      );
+    })
+    .map(({ id }) => id);
 }
 
 /**
@@ -74,7 +71,10 @@ export async function getClassInstructorUserIds(
   db: Drizzle | Transaction,
   classId: string,
 ): Promise<string[]> {
-  const scheduleIds = await getScheduleIdsForClass(db, classId);
+  const scheduleIds = await getRemainingScheduleIds(
+    db,
+    eq(schedule.courseId, classId),
+  );
   if (scheduleIds.length === 0) return [];
 
   const instructors = await db
@@ -100,7 +100,7 @@ export async function getClassNotificationRecipients(
 ): Promise<UserRecipient[]> {
   return getScheduleStaffRecipients(
     db,
-    await getScheduleIdsForClass(db, classId),
+    await getRemainingScheduleIds(db, eq(schedule.courseId, classId)),
   );
 }
 
@@ -111,7 +111,7 @@ export async function getScheduleStaffRecipients(
   if (scheduleIds.length === 0) return [];
 
   const volunteers = await db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(volunteerToSchedule)
     .innerJoin(user, eq(user.id, volunteerToSchedule.volunteerUserId))
     .where(
@@ -122,7 +122,7 @@ export async function getScheduleStaffRecipients(
     );
 
   const instructors = await db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(instructorToSchedule)
     .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
     .where(
@@ -190,13 +190,11 @@ export async function lockScheduleAssignmentForShare(
     .from(term)
     .innerJoin(course, eq(course.termId, term.id))
     .innerJoin(schedule, eq(schedule.courseId, course.id))
-    .where(
-      and(
-        eq(schedule.id, scheduleId),
-        includeEnded ? undefined : hasRemainingSchedule(tx),
-      ),
-    )
+    .where(eq(schedule.id, scheduleId))
     .for("share", { of: schedule });
+  const remains =
+    includeEnded ||
+    (await getRemainingScheduleIds(tx, eq(schedule.id, scheduleId))).length > 0;
 
   const roster = instructor ? instructorToSchedule : volunteerToSchedule;
   const member = instructor
@@ -209,7 +207,7 @@ export async function lockScheduleAssignmentForShare(
     .limit(1);
 
   return {
-    details,
+    details: remains ? details : undefined,
     isAssigned: Boolean(assignment),
   };
 }

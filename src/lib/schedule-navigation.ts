@@ -21,16 +21,16 @@ export function getScheduleDateRange(
   date: Temporal.PlainDate,
   period: SchedulePeriod,
   {
+    timeZone,
     monthGrid = false,
     dayCount = DAYS_PER_WEEK,
     firstDay = 0,
-    timeZone = Temporal.Now.timeZoneId(),
   }: {
+    timeZone: string;
     monthGrid?: boolean;
     dayCount?: number;
     firstDay?: number;
-    timeZone?: string;
-  } = {},
+  },
 ) {
   const weekOffset = (day: Temporal.PlainDate) =>
     (day.dayOfWeek - firstDay + 7) % 7;

@@ -67,6 +67,8 @@ import {
   weekdayLabel,
 } from "@/lib/schedule-fmt";
 import { clientApi } from "@/trpc/client";
+import { classTimeZoneSuffix } from "@/lib/time-zone";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";
@@ -88,10 +90,13 @@ export function ClassDetailsAside() {
     },
   );
 
+  const timeZone = useDisplayTimeZone();
   const scheduleViews = useMemo(() => {
     return (classData?.schedules ?? []).map((s) => ({
       id: s.id,
-      time: formatTimeRange(s.localStartTime, s.localEndTime),
+      time:
+        formatTimeRange(s.localStartTime, s.localEndTime) +
+        classTimeZoneSuffix(s.tzid, timeZone),
       dates:
         s.rule.type === "single"
           ? formatCompressedDateList(s.window?.dates ?? s.rule.extraDates) ||
@@ -108,7 +113,7 @@ export function ClassDetailsAside() {
         ...v,
       })),
     }));
-  }, [classData?.schedules]);
+  }, [classData?.schedules, timeZone]);
 
   const unavailable = isUnavailable(error?.data?.code);
   const failed = unavailable || (isError && !classData);

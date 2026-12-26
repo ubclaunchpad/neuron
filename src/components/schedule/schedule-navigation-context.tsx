@@ -17,6 +17,7 @@ import {
 } from "@/lib/schedule-window";
 import { Temporal } from "@/lib/temporal";
 import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { createParser, parseAsStringEnum, useQueryStates } from "nuqs";
 import {
   createContext,
@@ -48,7 +49,12 @@ const navigationParsers = {
 function useNavigationState() {
   // Own URL state above shift queries so controls and calendar share one selection.
   const [params, setParams] = useQueryStates(navigationParsers);
-  const [today] = useState(() => Temporal.Now.plainDateISO());
+  const timeZone = useDisplayTimeZone();
+  const [openedAt] = useState(() => Temporal.Now.instant());
+  const today = useMemo(
+    () => openedAt.toZonedDateTimeISO(timeZone).toPlainDate(),
+    [openedAt, timeZone],
+  );
   const selectedDate = params.date ?? today;
   const [dateSelectionId, setDateSelectionId] = useState(0);
   const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(

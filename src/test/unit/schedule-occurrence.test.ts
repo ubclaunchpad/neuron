@@ -1,8 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { expandScheduleOccurrences } from "@/server/services/entity/scheduleRule";
+import {
+  buildRRuleFromScheduleRule,
+  buildScheduleRuleFromRRule,
+  expandScheduleOccurrences,
+} from "@/server/services/entity/scheduleRule";
 
 const time = { localStartTime: "19:00:00", tzid: NEURON_TIMEZONE };
+
+describe("schedules in other time zones", () => {
+  it.each([
+    // 6 PM in Toronto on either side of its clock change.
+    ["America/Toronto", ["2027-03-08T23:00:00Z", "2027-03-15T22:00:00Z"]],
+    // 6 PM in Tokyo is 1 AM in Vancouver.
+    ["Asia/Tokyo", ["2027-03-08T09:00:00Z", "2027-03-15T09:00:00Z"]],
+    // The next day in UTC.
+    ["Etc/GMT+12", ["2027-03-09T06:00:00Z", "2027-03-16T06:00:00Z"]],
+  ])("keeps wall times and dates in %s once stored", (tzid, instants) => {
+    const base = { localStartTime: "18:00:00", tzid };
+    for (const rule of [
+      { ...base, type: "weekly" as const, weekday: "MO" as const, interval: 1 },
+      {
+        ...base,
+        type: "single" as const,
+        extraDates: ["2027-03-08", "2027-03-15"],
+      },
+    ]) {
+      const stored = buildScheduleRuleFromRRule(
+        buildRRuleFromScheduleRule(rule).toString(),
+      );
+      expect(stored).toEqual(rule);
+      expect(
+        expandScheduleOccurrences(stored, "2027-03-08", "2027-03-15", []).map(
+          (dt) => dt.toInstant().toString(),
+        ),
+      ).toEqual(instants);
+    }
+  });
+});
 
 describe("expandScheduleOccurrences", () => {
   it("keeps a sole explicit start date even on a one-day term", () => {

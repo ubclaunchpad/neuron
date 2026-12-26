@@ -29,6 +29,7 @@ import {
   volunteerToShift,
 } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
+import { userRecipientColumns } from "./userQueries";
 
 type VisibilityViewer = { role?: Role | null } | undefined;
 
@@ -166,8 +167,7 @@ export async function getEffectiveShiftVolunteers(
 ) {
   const volunteers = await db
     .select({
-      userId: user.id,
-      email: user.email,
+      ...userRecipientColumns,
       name: user.name,
       lastName: user.lastName,
     })
@@ -194,9 +194,8 @@ export async function getEffectiveShiftVolunteers(
         activeOnly ? eq(user.status, UserStatus.active) : undefined,
       ),
     );
-  return volunteers.map(({ userId, email, name, lastName }) => ({
-    userId,
-    email,
+  return volunteers.map(({ name, lastName, ...recipient }) => ({
+    ...recipient,
     name: `${name} ${lastName}`,
   }));
 }
@@ -224,7 +223,7 @@ export async function getShiftNotificationRecipients(
 ) {
   const volunteers = await getEffectiveShiftVolunteers(db, shiftId);
   const instructors = await db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(instructorToShift)
     .innerJoin(user, eq(user.id, instructorToShift.instructorUserId))
     .where(

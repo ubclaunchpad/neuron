@@ -6,6 +6,7 @@ import { ModalProvider } from "@/components/modal-wrapper";
 import HydrationGate from "@/components/utils/hydration-gate";
 import { Toaster } from "@/components/utils/toaster";
 import { AuthProvider } from "@/providers/auth-provider";
+import { TimeZoneProvider } from "@/providers/time-zone-provider";
 import { TRPCReactProvider } from "@/trpc/client";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
@@ -49,7 +50,9 @@ export default function RootLayout({
         <NuqsAdapter>
           <TRPCReactProvider>
             <AuthProvider>
-              <ModalProvider>{children}</ModalProvider>
+              <TimeZoneProvider>
+                <ModalProvider>{children}</ModalProvider>
+              </TimeZoneProvider>
             </AuthProvider>
           </TRPCReactProvider>
         </NuqsAdapter>

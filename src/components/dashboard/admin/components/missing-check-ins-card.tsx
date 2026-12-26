@@ -16,7 +16,6 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatElapsed, formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import {
@@ -25,8 +24,7 @@ import {
   type AttendanceAlertStatus,
 } from "@/models/attendance";
 import { shiftTiming } from "@/models/check-in";
-
-const dateOptions = { timeZone: NEURON_TIMEZONE };
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 const alertBadges: Record<
   AttendanceAlertStatus,
@@ -55,6 +53,7 @@ export function MissingCheckInsCard({
   selectedAlertKey: string | null;
   onSelectAlert: (shiftId: string, alertKey: string) => void;
 }) {
+  const timeZone = useDisplayTimeZone();
   return (
     <DashboardCard
       title="Attendance Alerts"
@@ -100,7 +99,7 @@ export function MissingCheckInsCard({
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={className} />
                   <ScheduleItemRowTime
-                    primary={formatTime(startAt, dateOptions)}
+                    primary={formatTime(startAt, { timeZone })}
                     secondary={secondaryTime}
                   />
                   <ScheduleItemRowContent>

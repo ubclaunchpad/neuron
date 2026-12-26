@@ -20,8 +20,10 @@ import {
   volunteer,
   volunteerAvailability,
 } from "@/server/db/schema/user";
-import { formatDate } from "@/server/lib/temporal";
-import { notificationTypes } from "@/server/notifications/registry";
+import {
+  describeShiftStart,
+  notificationTypes,
+} from "@/server/notifications/registry";
 import { provisionUser } from "@/server/services/entity/accountProvisioning";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
@@ -338,7 +340,7 @@ async function seedShiftHistory(
       coverageRequestId: row!.id,
       shiftId: target.id,
       className: target.className,
-      shiftDate: formatDate(target.startAt),
+      shiftDate: describeShiftStart(target.startAt, NEURON_TIMEZONE),
     };
     if (request.status === CoverageStatus.open) {
       if (request.occurrence < 0) {

@@ -4,13 +4,17 @@ import type { Weekday } from "@/models/api/schedule";
 import type { ScheduleRule } from "@/models/schedule";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 
+/** Only the zone, without parsing every date in the rule. */
+export function scheduleTimeZone(rruleString: string): string {
+  return /TZID=([^:;\s]+)/.exec(rruleString)?.[1] ?? NEURON_TIMEZONE;
+}
+
 export function buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
   const rule = new RRuleTemporal({ rruleString });
   const options = rule.options();
 
-  // Build base schedule rule
   const baseScheduleRule = {
-    tzid: NEURON_TIMEZONE,
+    tzid: scheduleTimeZone(rruleString),
     localStartTime: new Temporal.PlainTime(
       options.byHour?.[0] ?? 0,
       options.byMinute?.[0] ?? 0,

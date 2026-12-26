@@ -3,7 +3,6 @@ import {
   getMissingShiftVolunteerNames,
   lockShiftForShare,
 } from "@/server/services/entity/shiftQueries";
-import { formatDate, formatTime } from "@/server/lib/temporal";
 import type { RegisteredJob } from "../types";
 
 export type CheckShiftNotificationsPayload = {
@@ -44,8 +43,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
               {
                 shiftId,
                 className: shiftRow.className,
-                shiftDate: formatDate(shiftRow.startAt),
-                shiftTime: formatTime(shiftRow.startAt),
+                shiftStartAt: shiftRow.startAt,
               },
               tx,
             );
@@ -62,7 +60,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
               {
                 shiftId,
                 className: shiftRow.className,
-                shiftDate: formatDate(shiftRow.startAt),
+                shiftStartAt: shiftRow.startAt,
                 volunteerNames: missingNames.join(", "),
                 volunteerCount: missingNames.length,
               },

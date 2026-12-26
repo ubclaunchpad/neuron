@@ -2,6 +2,7 @@ import {
   buildScheduleRuleFromRRule,
   buildRRuleFromScheduleRule,
   expandScheduleOccurrences,
+  scheduleTimeZone,
 } from "./scheduleRule";
 import {
   sql,
@@ -29,7 +30,7 @@ import {
   assertReviewed,
   planNewShifts,
 } from "./scheduleChanges";
-import { hasRemainingSchedule } from "./classQueries";
+import { getRemainingScheduleIds } from "./classQueries";
 import type { Holiday } from "@/models/api/term";
 import {
   prepareSchedule,
@@ -247,13 +248,12 @@ export class ClassService implements IClassService {
         .groupBy(shift.scheduleId);
       for (const group of groups) dates.set(group.id, group.dates);
     }
-    const today = Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
     for (const { cls, calendar } of published) {
       for (const slot of cls.schedules) {
         slot.window = scheduleWindow(
           slot,
           calendar,
-          today,
+          Temporal.Now.plainDateISO(slot.rule.tzid).toString(),
           dates.get(slot.id) ?? [],
         );
       }
@@ -430,6 +430,7 @@ export class ClassService implements IClassService {
             ...new Set([...old.excludedDates, ...plan.canceledDates]),
           ].filter((d) => d >= from),
           displacedDates: plan.displacedDates,
+          displacedTimeZone: scheduleTimeZone(old.rrule),
         };
       };
       const add = async (
@@ -440,12 +441,14 @@ export class ClassService implements IClassService {
           previousVolunteers = [],
           previousInstructors = [],
           displacedDates,
+          displacedTimeZone,
         }: {
           excludedDates?: string[];
           recurrenceAnchor?: string;
           previousVolunteers?: string[];
           previousInstructors?: string[];
           displacedDates?: string[];
+          displacedTimeZone?: string;
         } = {},
       ) => {
         const start = next.effectiveStart;
@@ -501,6 +504,7 @@ export class ClassService implements IClassService {
             change: continuing ? "changed" : "added",
             changedFrom: continuing ? start : undefined,
             displacedDates: continuing ? displacedDates : undefined,
+            displacedTimeZone: continuing ? displacedTimeZone : undefined,
           });
         }
         for (const volunteerUserId of previousVolunteers) {
@@ -551,13 +555,11 @@ export class ClassService implements IClassService {
         if (row.published) {
           const expired =
             (old.effectiveEnd ?? calendar.endDate) <
-            Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString();
+            Temporal.Now.plainDateISO(scheduleTimeZone(old.rrule)).toString();
           const stopped =
             old.endedFrom &&
-            !(await tx.query.schedule.findFirst({
-              columns: { id: true },
-              where: and(eq(schedule.id, old.id), hasRemainingSchedule(tx)),
-            }));
+            !(await getRemainingScheduleIds(tx, eq(schedule.id, old.id)))
+              .length;
           if (expired || stopped)
             invalid(
               "This schedule has ended. Edit an upcoming schedule or add a new one.",

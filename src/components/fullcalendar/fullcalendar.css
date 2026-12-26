@@ -6,8 +6,10 @@
 /* Each row of days is as wide as the visible ones and overflows with a screen
    of off-screen days on each side. Moving the row brings those into view, and
    the clip stays put so they never cover the time axis. --calendar-drag is set
-   while the days are being dragged. */
-[data-calendar-view^="timeGrid"] :has(> [role="columnheader"]),
+   while the days are being dragged. The time zone above the axis is a lone
+   column header, so a row of days has at least two. */
+[data-calendar-view^="timeGrid"]
+  :has(> [role="columnheader"] + [role="columnheader"]),
 [data-calendar-view^="timeGrid"] [role="rowheader"] ~ :has(> [role="cell"]) {
   --calendar-day-shift: calc(-100% + var(--calendar-drag, 0px));
   z-index: 1;

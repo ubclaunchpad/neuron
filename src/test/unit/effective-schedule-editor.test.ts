@@ -26,6 +26,9 @@ import type { SingleClass } from "@/models/class";
 vi.mock("@/providers/client-auth-provider", () => ({
   useAuth: () => ({ user: { role: "admin" } }),
 }));
+vi.mock("@/providers/client-time-zone-provider", () => ({
+  useDisplayTimeZone: () => "America/Vancouver",
+}));
 vi.mock("@/components/schedule/schedule-page-context", async () => ({
   SchedulePageContext: (await import("react")).createContext(null),
 }));
@@ -117,8 +120,8 @@ it("keeps the original revision and holidays after a competing calendar edit", (
 
 it("formats dates in chronological order without changing the reviewed payload", () => {
   const cancel = [
-    "2027-01-05 · 13:00–14:30 · Math",
-    "2026-12-30 · 10:00–11:00 · Music · 1 open coverage request",
+    "2027-01-05 · 13:00–14:30 America/Vancouver · Math",
+    "2026-12-30 · 10:00–11:00 America/Vancouver · Music · 1 open coverage request",
   ];
   const impact = { cancel: [...cancel], create: [], skipped: [] };
   const html = renderToStaticMarkup(
@@ -130,6 +133,22 @@ it("formats dates in chronological order without changing the reviewed payload",
   expect(html).toContain("Tuesday, January 5, 2027 · 1–2:30PM · Math");
   expect(html.indexOf("Wednesday")).toBeLessThan(html.indexOf("Tuesday"));
   expect(impact.cancel).toEqual(cancel);
+});
+
+it("names each meeting's zone when a review mixes schedules from several", () => {
+  const impact = {
+    cancel: [
+      "2027-01-05 · 13:00–14:30 America/Vancouver · Math",
+      "2027-01-06 · 09:00–10:00 Asia/Tokyo · Music",
+    ],
+    create: [],
+    skipped: [],
+  };
+  const html = renderToStaticMarkup(
+    createElement(ShiftReviewSummary, { impact }),
+  );
+  expect(html).toContain("1–2:30PM Vancouver time · Math");
+  expect(html).toContain("9–10AM Tokyo time · Music");
 });
 
 it("reviews only affected shifts and explains an empty change", () => {
@@ -322,4 +341,18 @@ it("renders only the live replacement when a cached row is cancelled", () => {
     if (canceled) expect(html).toBe("");
     else expect(html).toContain("Open Math");
   }
+});
+
+it("asks for an effective date when only the time zone changes", () => {
+  const values = ClassEditSchema.parse({
+    ...initial,
+    schedules: initial.schedules.map((s) =>
+      s.id === base.id ? { ...s, tzid: "America/Toronto" } : s,
+    ),
+  });
+  const changes = scheduleChanges(initial, values);
+  expect(changes.updatedSchedules).toMatchObject([
+    { id: base.id, tzid: "America/Toronto", localStartTime: undefined },
+  ]);
+  expect(needsEffectiveDate(changes)).toBe(true);
 });

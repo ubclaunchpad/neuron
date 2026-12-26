@@ -6,28 +6,33 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Archive, ArchiveRestore, Expand, MailOpen, Mail } from "lucide-react";
+import type { Temporal } from "@/lib/temporal";
 import type { ListNotification } from "@/models/notification";
 
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { formatRelativeTime } from "@/lib/date-format";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { NotificationDetailDialog } from "./notification-detail-dialog";
 import { cn } from "@/lib/utils";
 
 interface NotificationItemProps {
   notification: ListNotification;
+  now: Temporal.Instant;
   isArchivedView?: boolean;
   onClose: () => void;
 }
 
 export function NotificationItem({
   notification,
+  now,
   isArchivedView = false,
   onClose,
 }: NotificationItemProps) {
   const [detailOpen, setDetailOpen] = useState(false);
   const router = useRouter();
+  const timeZone = useDisplayTimeZone();
   const utils = clientApi.useUtils();
 
   const invalidate = () => {
@@ -117,7 +122,7 @@ export function NotificationItem({
       <div className="relative z-10 shrink-0 flex items-start">
         {/* Date — hidden on hover */}
         <span className="flex items-center gap-1 text-xs text-muted-foreground group-hover/item:invisible">
-          {formatRelativeTime(notification.createdAt)}
+          {formatRelativeTime(notification.createdAt, now, { timeZone })}
           <span
             className={cn(
               "size-2 rounded-full bg-info",
@@ -186,6 +191,7 @@ export function NotificationItem({
 
       <NotificationDetailDialog
         notification={notification}
+        now={now}
         open={detailOpen}
         onOpenChange={setDetailOpen}
         onNavigate={handleDialogNavigate}

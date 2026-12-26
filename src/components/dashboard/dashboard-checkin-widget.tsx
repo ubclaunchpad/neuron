@@ -16,6 +16,7 @@ import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import type { CheckInInput } from "@/models/api/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { useMutationState } from "@tanstack/react-query";
 import { getMutationKey } from "@trpc/react-query";
@@ -51,6 +52,7 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 }
 
 function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
+  const timeZone = useDisplayTimeZone();
   const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
   // The mutation records it on the cached shift just before it settles.
@@ -63,6 +65,7 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
     timing,
     attendance,
     shift.coverageRequest?.status === "open",
+    timeZone,
   );
   const retry = checkIn.isError && !checkedIn && !pending && timing.canCheckIn;
   const unavailable = checkedIn || pending || !timing.canCheckIn;
@@ -124,7 +127,9 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
           <span className="font-medium [overflow-wrap:anywhere]">
             {shift.className}
           </span>
-          <span>{formatTimeRange(shift.startAt, shift.endAt)}</span>
+          <span>
+            {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+          </span>
         </span>
         {/* Past closing the message says they missed it. Wait for the server. */}
         {!checkedIn && (timing.canCheckIn || !pending) && (
@@ -172,6 +177,7 @@ export function DashboardCheckInWidget({
   now,
   checkingIn,
 }: DashboardCheckIn) {
+  const timeZone = useDisplayTimeZone();
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes } = countdownTo(checkInOpensAt, now);
 
@@ -198,7 +204,7 @@ export function DashboardCheckInWidget({
         <CountdownUnit value={minutes} label="minutes" />
       </div>
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        {shift.className} • {formatDateTime(shift.startAt)}
+        {shift.className} • {formatDateTime(shift.startAt, { timeZone })}
       </p>
     </div>
   );

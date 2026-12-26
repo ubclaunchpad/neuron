@@ -7,6 +7,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
+import { FormFieldController } from "@/components/form/FormField";
+import { FormFieldLayout } from "@/components/form/FormLayout";
+import { TimeZoneCombobox } from "@/components/time-zone-combobox";
 import {
   Dialog,
   DialogClose,
@@ -97,7 +100,7 @@ export const ScheduleFormDialog = NiceModal.create(
                   ? "This schedule already has a stop date. Edit the upcoming schedule to change its times."
                   : published
                     ? initial.id
-                      ? "Changing times or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
+                      ? "Changing times, time zone or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
                       : "This separate schedule starts on the class effective date. It has its own staffing, holidays and cancellations."
                     : "Set when this schedule repeats and who staffs it."}
                 {published && !ending && ruleType === "single" && (
@@ -121,7 +124,7 @@ export const ScheduleFormDialog = NiceModal.create(
                     control={control}
                     ruleType={ruleType}
                   />
-                  <div className="grid grid-cols-2 gap-x-4">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                     <FormInputField
                       control={control}
                       name="localStartTime"
@@ -136,6 +139,23 @@ export const ScheduleFormDialog = NiceModal.create(
                       label="End time"
                       required
                     />
+                    <FormFieldController control={control} name="tzid">
+                      {({ value, onChange, onBlur, id, ...field }) => (
+                        <FormFieldLayout
+                          label="Time zone"
+                          required
+                          className="col-span-2 sm:col-span-1"
+                        >
+                          <TimeZoneCombobox
+                            id={id}
+                            value={value}
+                            onValueChange={onChange}
+                            onBlur={onBlur}
+                            aria-invalid={field["aria-invalid"]}
+                          />
+                        </FormFieldLayout>
+                      )}
+                    </FormFieldController>
                   </div>
                   <FieldSeparator />
                 </>

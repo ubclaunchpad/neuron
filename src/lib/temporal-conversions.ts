@@ -7,12 +7,17 @@ export function isoDateToJSDate(iso?: string | null): Date | undefined {
   return new Date(pd.year, pd.month - 1, pd.day);
 }
 
+/** The day a calendar picker shows, which it keeps as local midnight. */
+export function jsDateToPlainDate(date: Date): Temporal.PlainDate {
+  return new Temporal.PlainDate(
+    date.getFullYear(),
+    date.getMonth() + 1,
+    date.getDate(),
+  );
+}
+
 export function jsDateToIsoDate(date: Date | null | undefined): string {
-  if (!date) return "";
-  const tz = Temporal.Now.timeZoneId();
-  const instant = Temporal.Instant.from(date.toISOString());
-  const plain = instant.toZonedDateTimeISO(tz).toPlainDate();
-  return plain.toString();
+  return date ? jsDateToPlainDate(date).toString() : "";
 }
 
 export function timeToJSDate(time?: string): Date | undefined {

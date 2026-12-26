@@ -1,13 +1,12 @@
 import { and, eq, inArray, type SQL } from "drizzle-orm";
-import { formatTime } from "@/server/lib/temporal";
 import type { Transaction } from "@/server/db";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import type { ScheduleRule } from "@/models/schedule";
-import { expandScheduleOccurrences } from "./scheduleRule";
+import { expandScheduleOccurrences, scheduleTimeZone } from "./scheduleRule";
 import type { ShiftImpact } from "@/models/api/schedule";
 import {
   course,
   coverageRequest,
+  schedule,
   shift,
   shiftAttendance,
 } from "@/server/db/schema";
@@ -76,12 +75,13 @@ export function assertReviewed(actual: ShiftImpact, reviewed?: ShiftImpact) {
   }
 }
 
+// Sortable by date. The zone ID lets the review name each schedule's zone.
 function describeOccurrence(
   name: string,
   dt: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
 ) {
-  return `${dt.toPlainDate().toString()} · ${dt.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} · ${name}`;
+  return `${dt.toPlainDate().toString()} · ${dt.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} ${dt.timeZoneId} · ${name}`;
 }
 
 export function emptyImpact(): ShiftImpact {
@@ -146,9 +146,11 @@ export async function planCancellations(
       date: shift.date,
       canceled: shift.canceled,
       name: course.name,
+      rrule: schedule.rrule,
     })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(schedule, eq(schedule.id, shift.scheduleId))
     .where(where)
     .orderBy(shift.id)
     .for("update", { of: shift });
@@ -208,11 +210,13 @@ export async function planCancellations(
         row.status === "open" ? "open coverage" : "filled coverage",
         JSON.stringify([row.id, row.version, row.status]),
       );
+    // Describe each meeting at its schedule's wall time, like new ones.
     for (const row of live) {
+      const timeZone = scheduleTimeZone(row.rrule);
       const description = describeOccurrence(
         row.name,
-        row.startAt.toZonedDateTimeISO(NEURON_TIMEZONE),
-        row.endAt.toZonedDateTimeISO(NEURON_TIMEZONE),
+        row.startAt.toZonedDateTimeISO(timeZone),
+        row.endAt.toZonedDateTimeISO(timeZone),
       );
       const counts = [...(notes.get(row.id) ?? [])]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -235,10 +239,7 @@ export async function planCancellations(
         excludeUserIds: batch.excludeUserIds,
         summary: {
           from: batch.from,
-          shifts: live.map(({ date, startAt }) => ({
-            date,
-            time: formatTime(startAt),
-          })),
+          shifts: live.map(({ startAt }) => ({ startAt: startAt.toString() })),
         },
       };
       for (const [i, row] of live.entries()) {

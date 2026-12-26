@@ -7,6 +7,8 @@ interface ScheduleChangedEmailProps {
   className: string;
   effectiveDate: string;
   cancelledShifts: string[];
+  /** The zone of the cancelled shifts, e.g. "Vancouver time". */
+  timeZoneLabel: string;
   scheduleUrl: string;
 }
 
@@ -14,6 +16,7 @@ export function ScheduleChangedEmail({
   className,
   effectiveDate,
   cancelledShifts,
+  timeZoneLabel,
   scheduleUrl,
 }: ScheduleChangedEmailProps) {
   return (
@@ -39,7 +42,7 @@ export function ScheduleChangedEmail({
           {cancelledShifts.length === 1
             ? "Cancelled shift"
             : "Cancelled shifts"}{" "}
-          <span className="whitespace-nowrap">(Vancouver time)</span>
+          <span className="whitespace-nowrap">({timeZoneLabel})</span>
         </Text>
         {cancelledShifts.map((shift) => (
           <Text key={shift} className="m-0 mt-1 text-sm text-muted-foreground">
@@ -74,5 +77,6 @@ ScheduleChangedEmail.PreviewProps = {
     "Oct 18, 2027 at 10:00 a.m.",
     "Oct 25, 2027 at 10:00 a.m.",
   ],
+  timeZoneLabel: "Vancouver time",
   scheduleUrl: new URL("/schedule", baseUrl).toString(),
 } satisfies ScheduleChangedEmailProps;

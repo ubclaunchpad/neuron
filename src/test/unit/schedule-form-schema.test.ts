@@ -7,6 +7,7 @@ import {
 const schedule = {
   localStartTime: "09:00",
   localEndTime: "10:00",
+  tzid: "America/Vancouver",
   volunteers: [],
   instructors: [],
   preferredVolunteerCount: 1,

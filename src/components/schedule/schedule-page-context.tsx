@@ -2,8 +2,9 @@
 
 import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
 import { getScheduleDateRange } from "@/lib/schedule-navigation";
-import { Temporal } from "@/lib/temporal";
+import type { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import {
   createContext,
@@ -55,6 +56,7 @@ export function SchedulePageProvider({
   setShiftId,
   children,
 }: SchedulePageProviderProps) {
+  const timeZone = useDisplayTimeZone();
   const {
     layout,
     displayedPeriod,
@@ -69,12 +71,13 @@ export function SchedulePageProvider({
         displayedPeriod === "week" ? windowStart : selectedDate,
         displayedPeriod,
         {
+          timeZone,
           dayCount,
           firstDay: FIRST_DAY_OF_WEEK,
           monthGrid: layout === "calendar",
         },
       ),
-    [selectedDate, windowStart, dayCount, layout, displayedPeriod],
+    [selectedDate, windowStart, dayCount, layout, displayedPeriod, timeZone],
   );
 
   const { shifts, monthShifts, query } = useShiftRange({
@@ -92,30 +95,32 @@ export function SchedulePageProvider({
       { enabled: !!shiftId, meta: { suppressToast: true } },
     );
 
-  const lastNavigatedShiftIdRef = useRef<string | null>(null);
+  // Includes the zone, which can put the open shift on another day.
+  const lastNavigatedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!shiftId) {
-      lastNavigatedShiftIdRef.current = null;
+      lastNavigatedRef.current = null;
       return;
     }
-    if (!shiftData?.startAt || lastNavigatedShiftIdRef.current === shiftId) {
+    const target = `${shiftId}@${timeZone}`;
+    if (!shiftData?.startAt || lastNavigatedRef.current === target) {
       return;
     }
-    lastNavigatedShiftIdRef.current = shiftId;
+    lastNavigatedRef.current = target;
     const shiftDate = shiftData.startAt
-      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+      .toZonedDateTimeISO(timeZone)
       .toPlainDate();
     // Resolving a link is not a navigation step, so Back leaves the page.
     revealDate(shiftDate);
-  }, [shiftId, shiftData?.startAt, revealDate]);
+  }, [shiftId, shiftData?.startAt, timeZone, revealDate]);
 
   const openAsideFor = useCallback(
     (id: string, { followDate = false } = {}) => {
-      lastNavigatedShiftIdRef.current = followDate ? null : id;
+      lastNavigatedRef.current = followDate ? null : `${id}@${timeZone}`;
       void setShiftId(id);
     },
-    [setShiftId],
+    [setShiftId, timeZone],
   );
 
   // The previous month's shifts stand in while another month loads.

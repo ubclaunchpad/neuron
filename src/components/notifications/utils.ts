@@ -30,7 +30,7 @@ type NotificationGroup = { label: string; items: ListNotification[] };
  */
 export function groupByDate(
   items: ListNotification[],
-  now: Temporal.ZonedDateTime = Temporal.Now.zonedDateTimeISO(),
+  now: Temporal.ZonedDateTime,
 ): NotificationGroup[] {
   const startOfToday = now.startOfDay();
   const bounded = [

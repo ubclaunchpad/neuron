@@ -13,7 +13,6 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
-import { formatDate } from "@/server/lib/temporal";
 import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
@@ -769,7 +768,6 @@ export class CoverageService implements ICoverageService {
             shiftId: requestData.shiftId,
             classId: shiftInfo.courseId,
             className: shiftInfo.courseName,
-            shiftDate: formatDate(shiftInfo.startAt),
             shiftStartAt: shiftInfo.startAt,
             shiftEndAt: shiftInfo.endAt,
             requestingVolunteerUserId,
@@ -1003,7 +1001,7 @@ export class CoverageService implements ICoverageService {
           shiftId: shiftRow.id,
           classId: shiftRow.courseId,
           className: shiftRow.courseName,
-          shiftDate: formatDate(shiftRow.startAt),
+          shiftStartAt: shiftRow.startAt,
           coveredByVolunteerUserId,
           coveredByVolunteerName: currentUser
             ? `${currentUser.name} ${currentUser.lastName}`
@@ -1102,7 +1100,6 @@ export class CoverageService implements ICoverageService {
           shiftId: shiftRow.id,
           classId: shiftRow.courseId,
           className: shiftRow.courseName,
-          shiftDate: formatDate(shiftRow.startAt),
           shiftStartAt: shiftRow.startAt,
           shiftEndAt: shiftRow.endAt,
           requestingVolunteerUserId: coveredByVolunteerUserId,
@@ -1173,6 +1170,7 @@ export class CoverageService implements ICoverageService {
               id: s.id,
               date: s.date,
               startAt: s.startAt,
+              timeZone: s.timeZone,
               endAt: s.endAt,
               canceled: s.canceled,
               class: s.class,

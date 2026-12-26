@@ -1,5 +1,7 @@
 import { env } from "@/env";
-import { formatDate, formatShortDate } from "@/lib/date-format";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { formatDate, formatShortDate, formatTime } from "@/lib/date-format";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { renderScheduleChanged } from "@/server/emails/templates/schedule-changed";
 import type { NotificationTypeDefinition } from "./types";
 import { renderShiftCancelled } from "@/server/emails/templates/shift-cancelled";
@@ -15,72 +17,125 @@ function asSentence(value: string): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
+/** Jobs queued before `startAt` was added carry the formatted date and time. */
+type CancelledShift =
+  | { startAt: string }
+  | { startAt?: never; date: string; time: string };
+
 export interface ScheduleChangeSummary {
   from: string;
-  shifts: { date: string; time: string }[];
+  shifts: CancelledShift[];
 }
 
-export interface ShiftCancelledContext {
+/** What a notification needs to say when a shift is, wherever it's read. */
+interface ShiftWhen {
+  shiftStartAt?: string;
+  /** Filled in from `shiftStartAt` by `localizeNotificationContext`. */
+  shiftDate: string;
+}
+
+/** e.g. "October 4, 2027 at 10:00 a.m. (Vancouver time)" */
+export function describeShiftStart(
+  startAt: Temporal.Instant,
+  timeZone: string,
+): string {
+  return `${formatDate(startAt, { timeZone })} at ${formatTime(startAt, { timeZone })} (${timeZoneLabel(timeZone)})`;
+}
+
+/**
+ * Fills in when the shift is, in the recipient's zone. Contexts carry the
+ * instant until then, since one event goes to people in different zones. A job
+ * queued before contexts carried it keeps the text it was queued with.
+ */
+export function localizeNotificationContext(
+  context: Record<string, unknown>,
+  timeZone: string,
+): Record<string, unknown> {
+  if (typeof context.shiftStartAt !== "string") return context;
+  return {
+    ...context,
+    timeZone,
+    shiftDate: describeShiftStart(
+      Temporal.Instant.from(context.shiftStartAt),
+      timeZone,
+    ),
+  };
+}
+
+function describeCancelledShift(shift: CancelledShift, timeZone: string) {
+  if (shift.startAt === undefined)
+    return {
+      date: formatShortDate(Temporal.PlainDate.from(shift.date)),
+      time: shift.time,
+    };
+  const startAt = Temporal.Instant.from(shift.startAt);
+  return {
+    date: formatShortDate(startAt, { timeZone }),
+    time: formatTime(startAt, { timeZone }),
+  };
+}
+
+export interface ShiftCancelledContext extends ShiftWhen {
   scheduleChange?: ScheduleChangeSummary;
+  /** The zone the context was localized to. */
+  timeZone?: string;
   shiftId: string;
   className: string;
-  shiftDate: string;
   cancelReason: string;
   cancelledByName: string;
 }
 
-export interface CoverageRequestedContext {
+export interface CoverageRequestedContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
   className: string;
-  shiftDate: string;
   requestingVolunteerName: string;
   reason: string;
 }
 
-export interface CoverageAvailableContext {
+export interface CoverageAvailableContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
   className: string;
-  shiftDate: string;
 }
 
-export interface ShiftReminderContext {
+export interface ShiftReminderContext extends ShiftWhen {
   shiftId: string;
   className: string;
-  shiftDate: string;
-  shiftTime: string;
+  /** Only on jobs queued before `shiftDate` included the time. */
+  shiftTime?: string;
 }
 
-export interface ShiftNoCheckinContext {
+export interface ShiftNoCheckinContext extends ShiftWhen {
   shiftId: string;
   className: string;
-  shiftDate: string;
   volunteerNames: string;
   volunteerCount: number;
 }
 
-export interface CoverageFilledContext {
+export interface CoverageFilledContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
   className: string;
-  shiftDate: string;
   coveredByVolunteerName: string;
   requestingVolunteerName: string;
   requestingVolunteerUserId?: string;
 }
 
-export interface CoverageFilledPersonalContext {
+export interface CoverageFilledPersonalContext extends ShiftWhen {
   coverageRequestId: string;
   coverageRequestVersion?: number;
   shiftId: string;
   className: string;
-  shiftDate: string;
   coveredByVolunteerName: string;
   requestingVolunteerUserId?: string;
+}
+
+function reminderDate({ shiftDate, shiftTime }: ShiftReminderContext) {
+  return shiftTime ? `${shiftDate} at ${shiftTime}` : shiftDate;
 }
 
 export const notificationTypes = {
@@ -100,7 +155,7 @@ export const notificationTypes = {
         : `Shift Cancelled: ${ctx.className}`,
     body: (ctx) =>
       ctx.scheduleChange
-        ? `The schedule changed from ${ctx.scheduleChange.from}. The following shifts were cancelled: ${ctx.scheduleChange.shifts.map(({ date }) => date).join(", ")}. Check the schedule for current dates and times.`
+        ? `The schedule changed from ${formatShortDate(Temporal.PlainDate.from(ctx.scheduleChange.from))}. The following shifts were cancelled: ${ctx.scheduleChange.shifts.map((shift) => describeCancelledShift(shift, ctx.timeZone ?? NEURON_TIMEZONE).date).join("; ")} (${timeZoneLabel(ctx.timeZone ?? NEURON_TIMEZONE)}). Check the schedule for current dates and times.`
         : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
     linkUrl: (ctx) =>
       ctx.scheduleChange ? "/schedule" : `/schedule?shiftId=${ctx.shiftId}`,
@@ -113,10 +168,14 @@ export const notificationTypes = {
             effectiveDate: formatDate(
               Temporal.PlainDate.from(ctx.scheduleChange.from),
             ),
-            cancelledShifts: ctx.scheduleChange.shifts.map(
-              ({ date, time }) =>
-                `${formatShortDate(Temporal.PlainDate.from(date))} at ${time}`,
-            ),
+            cancelledShifts: ctx.scheduleChange.shifts.map((shift) => {
+              const { date, time } = describeCancelledShift(
+                shift,
+                ctx.timeZone ?? NEURON_TIMEZONE,
+              );
+              return `${date} at ${time}`;
+            }),
+            timeZoneLabel: timeZoneLabel(ctx.timeZone ?? NEURON_TIMEZONE),
             scheduleUrl: new URL("/schedule", env.NEURON_BASE_URL).toString(),
           })
         : renderShiftCancelled(ctx),
@@ -176,15 +235,14 @@ export const notificationTypes = {
     channelDefaults: { email: true, in_app: true },
     title: (ctx) => `Shift Reminder: ${ctx.className}`,
     body: (ctx) =>
-      `Your shift for ${ctx.className} starts at ${ctx.shiftTime} on ${ctx.shiftDate}.`,
+      `Your shift for ${ctx.className} is on ${reminderDate(ctx)}.`,
     linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
     sourceType: "shift",
     sourceId: (ctx) => ctx.shiftId,
     renderEmail: (ctx) =>
       renderShiftReminder({
         className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        shiftTime: ctx.shiftTime,
+        shiftDate: reminderDate(ctx),
         shiftId: ctx.shiftId,
       }),
   } satisfies NotificationTypeDefinition<ShiftReminderContext>,

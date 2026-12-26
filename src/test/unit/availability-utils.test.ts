@@ -142,6 +142,19 @@ describe("doesShiftMatchAvailability", () => {
     ).toBe(true);
   });
 
+  it("matches at UTC-7 in the winter of 2027, when Vancouver no longer falls back", () => {
+    // Monday 11:00-12:00 in Vancouver, already Tuesday for a class in Tokyo.
+    const startAt = Temporal.Instant.from("2027-01-25T18:00:00Z");
+    const endAt = Temporal.Instant.from("2027-01-25T19:00:00Z");
+
+    expect(
+      doesShiftMatchAvailability(withSlots([22, 23]), startAt, endAt),
+    ).toBe(true);
+    expect(
+      doesShiftMatchAvailability(withSlots([20, 21]), startAt, endAt),
+    ).toBe(false);
+  });
+
   it("handles fall-back DST transitions without wrapping the week", () => {
     // 2025-11-02 in America/Vancouver falls back at 02:00 PDT -> 01:00 PST (09:00Z).
     // Sun 01:00 = slot 290, Sun 01:30 = slot 291.

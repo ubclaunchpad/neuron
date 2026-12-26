@@ -10,6 +10,7 @@ interface ScheduleAssignmentEmailProps {
   scheduleUrl: string;
   changedFrom?: string;
   cancelledDates?: string[];
+  cancelledTimeZone?: string;
   change: "added" | "removed" | "changed";
 }
 
@@ -21,6 +22,7 @@ export function ScheduleAssignmentEmail({
   change,
   changedFrom,
   cancelledDates,
+  cancelledTimeZone,
 }: ScheduleAssignmentEmailProps) {
   const isAdded = change === "added";
   const changed = change === "changed";
@@ -65,7 +67,8 @@ export function ScheduleAssignmentEmail({
         {!!cancelledDates?.length && (
           <Text className="m-0 mt-2 text-sm text-muted-foreground">
             Cancelled shifts on your previous schedule:{" "}
-            {cancelledDates.join("; ")}.
+            {cancelledDates.join("; ")}
+            {cancelledTimeZone && ` (${cancelledTimeZone})`}.
           </Text>
         )}
       </Section>
@@ -91,7 +94,7 @@ ScheduleAssignmentEmail.PreviewProps = {
   volunteerName: "Sam",
   className: "Balance and Strength",
   scheduleDescription:
-    "Mondays, 11:00 a.m. – noon (October 4 – October 25, 2027)",
+    "Mondays, 11:00 a.m. – noon Vancouver time (October 4 – October 25, 2027)",
   scheduleUrl: new URL("/schedule", baseUrl).toString(),
   change: "changed",
   changedFrom: "October 1, 2027",

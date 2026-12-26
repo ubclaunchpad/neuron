@@ -14,6 +14,7 @@ import {
 import { useImageUrl } from "@/lib/build-image-url";
 import { Role, UserStatus } from "@/models/interfaces";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { Temporal } from "@/lib/temporal";
 import type { Term } from "@/models/term";
 import type { ListUser, User } from "@/models/user";
@@ -157,7 +158,7 @@ const CSV_HEADERS = [
   "Province",
   "Status",
   "Hours per Week",
-  "Availability",
+  `Availability (${timeZoneLabel(NEURON_TIMEZONE)})`,
 ] as const;
 
 function buildVolunteerAvailabilityCsv(volunteers: ExportVolunteer[]): string {

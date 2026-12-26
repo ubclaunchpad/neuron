@@ -9,6 +9,29 @@ export const LocationTypeEnum = z.enum({
 export type LocationType = z.infer<typeof LocationTypeEnum>;
 export const LocationType = createStringEnum(LocationTypeEnum);
 
+const hasBothLevelsOrNeither = (val: {
+  lowerLevel?: number | null;
+  upperLevel?: number | null;
+}) => (val.lowerLevel == null) === (val.upperLevel == null);
+
+const LEVELS_ERROR = {
+  message: "Select both class levels or leave both empty.",
+  path: ["lowerLevel"],
+};
+
+export const hasValidMeetingUrl = (val: {
+  locationType?: LocationType | null;
+  location?: string | null;
+}) =>
+  val.locationType !== LocationType.MeetingLink ||
+  !val.location?.trim() ||
+  z.url().safeParse(val.location).success;
+
+export const MEETING_URL_ERROR = {
+  message: "Please enter a valid meeting URL.",
+  path: ["location"],
+};
+
 export const ClassIdInput = z.object({
   classId: z.uuid(),
 });
@@ -28,22 +51,8 @@ export const CreateClass = z
     subcategory: z.string().optional(),
     schedules: z.array(CreateSchedule).default([]),
   })
-  .refine((val) => (val.lowerLevel == null) === (val.upperLevel == null), {
-    message: "Select both class levels or leave both empty.",
-    path: ["lowerLevel"],
-  })
-  .refine(
-    (val) => {
-      if (
-        val.locationType === LocationType.MeetingLink &&
-        !!val.location?.trim()
-      ) {
-        return z.url().safeParse(val.location).success;
-      }
-      return true;
-    },
-    { message: "Please enter a valid meeting URL.", path: ["location"] },
-  );
+  .refine(hasBothLevelsOrNeither, LEVELS_ERROR)
+  .refine(hasValidMeetingUrl, MEETING_URL_ERROR);
 export type CreateClassInput = z.input<typeof CreateClass>;
 export type CreateClassOutput = z.output<typeof CreateClass>;
 
@@ -67,22 +76,8 @@ export const UpdateClass = z
     updatedSchedules: z.array(UpdateSchedule).default([]),
     deletedSchedules: z.array(z.uuid()).default([]),
   })
-  .refine((val) => (val.lowerLevel == null) === (val.upperLevel == null), {
-    message: "Select both class levels or leave both empty.",
-    path: ["lowerLevel"],
-  })
-  .refine(
-    (val) => {
-      if (
-        val.locationType === LocationType.MeetingLink &&
-        !!val.location?.trim()
-      ) {
-        return z.url().safeParse(val.location).success;
-      }
-      return true;
-    },
-    { message: "Please enter a valid meeting URL.", path: ["location"] },
-  );
+  .refine(hasBothLevelsOrNeither, LEVELS_ERROR)
+  .refine(hasValidMeetingUrl, MEETING_URL_ERROR);
 export type UpdateClassInput = z.input<typeof UpdateClass>;
 export type UpdateClassOutput = z.output<typeof UpdateClass>;
 

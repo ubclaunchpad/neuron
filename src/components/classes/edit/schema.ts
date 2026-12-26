@@ -1,7 +1,8 @@
 import { asNullishField } from "@/components/form/utils/zod-form-utils";
 import {
-  LocationType,
   LocationTypeEnum,
+  hasValidMeetingUrl,
+  MEETING_URL_ERROR,
   type UpdateClassInput,
 } from "@/models/api/class";
 import z from "zod";
@@ -23,18 +24,7 @@ export const ClassEditSchema = z
     schedules: z.array(ScheduleEditSchema),
     image: z.string().nullable(),
   })
-  .refine(
-    (val) => {
-      if (
-        val.locationType === LocationType.MeetingLink &&
-        !!val.location?.trim()
-      ) {
-        return z.url().safeParse(val.location).success;
-      }
-      return true;
-    },
-    { message: "Please enter a valid meeting URL.", path: ["location"] },
-  )
+  .refine(hasValidMeetingUrl, MEETING_URL_ERROR)
   .refine(
     (val) => {
       if (!val.levelRange) return true;

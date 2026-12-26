@@ -49,7 +49,6 @@ export function DashboardUpcomingShifts() {
   const { shifts, query } = useShiftRange({
     start: rangeStart,
     end: rangeEnd,
-    enabled: true,
   });
 
   const upcomingShifts = useMemo(

@@ -210,7 +210,6 @@ export function useDashboardCheckInShift() {
   const { shifts } = useShiftRange({
     start: rangeStart,
     end: rangeEnd,
-    enabled: true,
   });
 
   // Find the earliest upcoming shift within 12 hours or currently active

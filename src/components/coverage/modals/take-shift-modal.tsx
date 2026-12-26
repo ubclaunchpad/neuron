@@ -21,8 +21,11 @@ import type { ListCoverageRequestBase } from "@/models/coverage";
 import { clientApi } from "@/trpc/client";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { coverageRequestPhase } from "../detail-status";
-import { isUnavailable } from "@/components/aside";
-import { getUserFacingErrorMessage } from "@/trpc/error-message";
+import {
+  getUserFacingErrorMessage,
+  isOutdated,
+  isUnavailable,
+} from "@/trpc/error-message";
 
 export type CoverageToTake = Pick<
   ListCoverageRequestBase,
@@ -57,11 +60,7 @@ export const TakeShiftModal = NiceModal.create(
     const { mutate: fillCoverageRequest, isPending } =
       clientApi.coverage.fillCoverageRequest.useMutation({
         onError: (error) => {
-          if (
-            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
-              error.data?.code ?? "",
-            )
-          ) {
+          if (isOutdated(error.data?.code)) {
             dismissed.current = true;
             void modal.hide();
             void refresh();

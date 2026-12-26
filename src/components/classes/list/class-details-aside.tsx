@@ -45,7 +45,6 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsidePeople,
   AsideSection,
   AsideSectionHeader,
@@ -66,6 +65,7 @@ import {
   weekdayLabel,
 } from "@/lib/schedule-fmt";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";

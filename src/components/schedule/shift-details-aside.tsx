@@ -36,7 +36,6 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
 } from "@/components/aside";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +57,7 @@ import { shiftTiming } from "@/models/check-in";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
 import { attendanceMessage, rosterAttendanceMessage } from "./detail-status";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 import { WithPermission } from "../utils/with-permission";
 
 import NiceModal from "@ebay/nice-modal-react";

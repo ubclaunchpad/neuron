@@ -24,6 +24,7 @@ import {
 } from "@/models/api/coverage";
 import type { SingleShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
+import { isOutdated } from "@/trpc/error-message";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -145,11 +146,7 @@ export const RequestCoverageModal = NiceModal.create(
     const { mutate: requestCoverage, isPending } =
       clientApi.coverage.requestCoverage.useMutation({
         onError: (error) => {
-          if (
-            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
-              error.data?.code ?? "",
-            )
-          ) {
+          if (isOutdated(error.data?.code)) {
             void refresh();
             void modal.hide();
           }

@@ -45,7 +45,7 @@ export function TermSelect({
     const selectedTerm = terms?.find((t) => t.id === selectedTermId);
     if (selectedTermId && !selectedTerm && terms?.[0] && !isRefetching)
       setSelectedTermId(terms[0].id);
-  }, [terms, selectedTermId, setSelectedTermId]);
+  }, [terms, selectedTermId, setSelectedTermId, isRefetching]);
 
   // Show loading skeleton while terms are loading
   if (isLoadingTerms || !selectedTermId) {

@@ -34,6 +34,26 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
+/** Case-insensitive match against an already escaped pattern. */
+export function ilikeEscaped(
+  expression: SQLWrapper,
+  pattern: string,
+): SQL<unknown> {
+  return sql`${expression} ILIKE ${pattern} ESCAPE '\\'`;
+}
+
+/** Matches a first name, a last name, or both joined by a space. */
+export function nameMatches(
+  person: { name: SQLWrapper; lastName: SQLWrapper },
+  pattern: string,
+): SQL<unknown> {
+  return or(
+    ilikeEscaped(person.name, pattern),
+    ilikeEscaped(person.lastName, pattern),
+    ilikeEscaped(sql`(${person.name} || ' ' || ${person.lastName})`, pattern),
+  )!;
+}
+
 /**
  * SQL EXISTS predicate checking whether `volunteerUserId` is effectively working
  * another non-cancelled published shift that overlaps [shiftStartAt, shiftEndAt).

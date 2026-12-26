@@ -14,30 +14,10 @@ import {
   type TermEditSchemaOutput,
 } from "./schema";
 import type { DeepAllUnionFields } from "@/utils/typeUtils";
-import type { clientApi } from "@/trpc/client";
-import type { QueryClient } from "@tanstack/react-query";
 
 export type TermSubmitOptions = {
   publish?: boolean;
 };
-
-type ApiUtils = ReturnType<typeof clientApi.useUtils>;
-
-/** A term's dates, holidays, and visibility shape its classes, shifts, and
- * coverage, and deleting it removes all of them; refresh every view of those. */
-export function refreshTermQueries(
-  apiUtils: ApiUtils,
-  queryClient: QueryClient,
-) {
-  return Promise.all([
-    apiUtils.term.invalidate(),
-    apiUtils.class.invalidate(),
-    apiUtils.shift.invalidate(),
-    apiUtils.coverage.invalidate(),
-    // The schedule's month cache is a plain query built from shift.list.
-    queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
-  ]);
-}
 
 type TermSubmit = (
   data: TermEditSchemaOutput,

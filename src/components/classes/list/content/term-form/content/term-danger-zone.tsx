@@ -23,8 +23,9 @@ import { useModal } from "@ebay/nice-modal-react";
 import { Trash2 } from "lucide-react";
 import type { Term } from "@/models/term";
 import { getMutationKey } from "@trpc/react-query";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
-import { refreshTermQueries, useTermForm } from "../term-form-provider";
+import { useIsMutating } from "@tanstack/react-query";
+import { useRefreshClassQueries } from "@/components/classes/use-refresh-class-queries";
+import { useTermForm } from "../term-form-provider";
 
 export function TermDangerZone({
   termId,
@@ -36,8 +37,7 @@ export function TermDangerZone({
   onDeleted?: () => Promise<unknown>;
 }) {
   const modal = useModal();
-  const apiUtils = clientApi.useUtils();
-  const queryClient = useQueryClient();
+  const refreshClassQueries = useRefreshClassQueries();
 
   const { mutate: deleteTerm, isPending: isDeleting } =
     clientApi.term.delete.useMutation({
@@ -49,7 +49,7 @@ export function TermDangerZone({
         // Its classes are gone too; let the page close any open class first
         // so the refresh doesn't refetch it and report "not found".
         await onDeleted?.();
-        await refreshTermQueries(apiUtils, queryClient);
+        await refreshClassQueries();
       },
     });
   const { submitting } = useTermForm();

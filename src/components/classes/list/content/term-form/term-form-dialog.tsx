@@ -13,7 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { getMutationKey } from "@trpc/react-query";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { clientApi } from "@/trpc/client";
 import { diffEntityArray } from "@/utils/formUtils";
@@ -22,13 +22,10 @@ import { toast } from "sonner";
 import { tryCatch } from "@/lib/try-catch";
 import { TermForm } from "./content/term-form";
 import { TermFormFooter } from "./content/term-form-footer";
-import {
-  refreshTermQueries,
-  TermFormProvider,
-  type TermSubmitOptions,
-} from "./term-form-provider";
+import { TermFormProvider, type TermSubmitOptions } from "./term-form-provider";
 import { termEditState, type TermEditSchemaOutput } from "./schema";
 import { ReviewShifts } from "../../../review-shifts";
+import { useRefreshClassQueries } from "@/components/classes/use-refresh-class-queries";
 import { TermFormSkeleton } from "@/components/classes/list/content/term-form-skeleton";
 
 export const TermFormDialog = NiceModal.create(
@@ -43,8 +40,7 @@ export const TermFormDialog = NiceModal.create(
     onDeleted?: () => Promise<unknown>;
   }) => {
     const modal = useModal();
-    const apiUtils = clientApi.useUtils();
-    const queryClient = useQueryClient();
+    const refreshClassQueries = useRefreshClassQueries();
     const editing = !!editingId;
 
     const {
@@ -147,7 +143,7 @@ export const TermFormDialog = NiceModal.create(
         // Close before refreshing: the refetched term would otherwise flip
         // the open dialog to its published layout for a moment.
         void modal.hide();
-        await refreshTermQueries(apiUtils, queryClient);
+        await refreshClassQueries();
         // After the refresh, so the caller can select a term that's loaded.
         if (!editingId) onCreated?.(saved.data);
       } finally {

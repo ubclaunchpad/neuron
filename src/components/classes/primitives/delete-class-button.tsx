@@ -1,4 +1,5 @@
 import { getQueryKey } from "@trpc/react-query";
+import { SHIFT_RANGE_KEY } from "@/components/schedule/hooks/use-shift-range";
 import { clientApi } from "@/trpc/client";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ export function useDeleteClass() {
       void utils.class.forSelect.invalidate();
       void utils.shift.invalidate();
       void utils.coverage.invalidate();
-      void queryClient.invalidateQueries({ queryKey: ["shift-range"] });
+      void queryClient.invalidateQueries({ queryKey: [SHIFT_RANGE_KEY] });
     },
   });
 }

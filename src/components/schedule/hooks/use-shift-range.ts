@@ -7,6 +7,9 @@ import { useEffect, useMemo } from "react";
 import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 
+/** The schedule's month cache: a plain query built from shift.list, outside tRPC. */
+export const SHIFT_RANGE_KEY = "shift-range";
+
 type UseShiftRangeOptions = {
   start: Temporal.Instant;
   end: Temporal.Instant;
@@ -72,7 +75,7 @@ export function useShiftRange({
 
   const shiftQuery = useQuery({
     queryKey: [
-      "shift-range",
+      SHIFT_RANGE_KEY,
       // Inactive startup queries must not occupy a month key before cache seeding.
       enabled ? requiredMonthsKey : null,
       userId ?? null,

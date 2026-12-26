@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { isDashboardCheckInShift } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
-import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { useCurrentMonthShifts } from "./use-current-month-shifts";
 
 function useCountdownToInstant(target: Temporal.Instant) {
   const now = useCurrentTime();
@@ -194,23 +194,7 @@ export function DashboardCheckInWidget({
  */
 export function useDashboardCheckInShift() {
   const now = useCurrentTime();
-  const { rangeStart, rangeEnd } = useMemo(() => {
-    const tz = Temporal.Now.timeZoneId();
-    const zdt = now.toZonedDateTimeISO(tz);
-    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
-    const endOfMonth = startOfMonth
-      .add({ months: 1 })
-      .subtract({ milliseconds: 1 });
-    return {
-      rangeStart: startOfMonth.toInstant(),
-      rangeEnd: endOfMonth.toInstant(),
-    };
-  }, [now]);
-
-  const { shifts } = useShiftRange({
-    start: rangeStart,
-    end: rangeEnd,
-  });
+  const { shifts } = useCurrentMonthShifts(now);
 
   // Find the earliest upcoming shift within 12 hours or currently active
   return useMemo(

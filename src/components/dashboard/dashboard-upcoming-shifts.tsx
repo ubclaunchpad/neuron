@@ -8,33 +8,17 @@ import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { useCurrentMonthShifts } from "./use-current-month-shifts";
 
 export function DashboardUpcomingShifts() {
   const router = useRouter();
   const now = useCurrentTime();
-  const { rangeStart, rangeEnd } = useMemo(() => {
-    const tz = Temporal.Now.timeZoneId();
-    const zdt = now.toZonedDateTimeISO(tz);
-    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
-    const endOfMonth = startOfMonth
-      .add({ months: 1 })
-      .subtract({ milliseconds: 1 });
-    return {
-      rangeStart: startOfMonth.toInstant(),
-      rangeEnd: endOfMonth.toInstant(),
-    };
-  }, [now]);
-
-  const { shifts, query } = useShiftRange({
-    start: rangeStart,
-    end: rangeEnd,
-  });
+  const { shifts, query } = useCurrentMonthShifts(now);
 
   const upcomingShifts = useMemo(
     () =>

@@ -65,6 +65,8 @@ import type { INotificationEventService } from "../notificationEventService";
 
 import {
   escapeLikePattern,
+  ilikeEscaped,
+  nameMatches,
   hasVolunteerScheduleConflict,
   requesterAttendanceQuery,
   requesterHasCheckedIn,
@@ -151,18 +153,12 @@ export class CoverageService implements ICoverageService {
     includePreferredName: boolean,
   ): SQL<unknown> {
     const u = aliasedTable(user, `${aliasPrefix}_user`);
-    const baseNameConditions = [
-      sql`${u.name} ILIKE ${pattern} ESCAPE '\\'`,
-      sql`${u.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-      sql`(${u.name} || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
-    ];
-
     if (!includePreferredName) {
       return exists(
         this.db
           .select({ one: sql`1` })
           .from(u)
-          .where(and(eq(u.id, userIdCol), or(...baseNameConditions))),
+          .where(and(eq(u.id, userIdCol), nameMatches(u, pattern))),
       );
     }
 
@@ -176,9 +172,14 @@ export class CoverageService implements ICoverageService {
           and(
             eq(u.id, userIdCol),
             or(
-              ...baseNameConditions,
-              sql`COALESCE(${v.preferredName}, '') ILIKE ${pattern} ESCAPE '\\'`,
-              sql`(COALESCE(${v.preferredName}, '') || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
+              nameMatches(u, pattern),
+              nameMatches(
+                {
+                  name: sql`COALESCE(${v.preferredName}, '')`,
+                  lastName: u.lastName,
+                },
+                pattern,
+              ),
             ),
           ),
         ),
@@ -409,9 +410,9 @@ export class CoverageService implements ICoverageService {
       const instShift = aliasedTable(instructorToShift, "search_inst_shift");
 
       const searchConditions: SQL<unknown>[] = [
-        sql`${course.name} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${course.category} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`COALESCE(${course.location}, '') ILIKE ${pattern} ESCAPE '\\'`,
+        ilikeEscaped(course.name, pattern),
+        ilikeEscaped(course.category, pattern),
+        ilikeEscaped(course.location, pattern),
         this.volunteerMatchesSearch(
           coverageRequest.requestingVolunteerUserId,
           pattern,
@@ -432,11 +433,7 @@ export class CoverageService implements ICoverageService {
             .where(
               and(
                 eq(instShift.shiftId, shift.id),
-                or(
-                  sql`${instUser.name} ILIKE ${pattern} ESCAPE '\\'`,
-                  sql`${instUser.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-                  sql`(${instUser.name} || ' ' || ${instUser.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
-                ),
+                nameMatches(instUser, pattern),
               ),
             ),
         ),
@@ -444,8 +441,8 @@ export class CoverageService implements ICoverageService {
 
       if (canViewAll) {
         searchConditions.push(
-          sql`${coverageRequest.details} ILIKE ${pattern} ESCAPE '\\'`,
-          sql`COALESCE(${coverageRequest.comments}, '') ILIKE ${pattern} ESCAPE '\\'`,
+          ilikeEscaped(coverageRequest.details, pattern),
+          ilikeEscaped(coverageRequest.comments, pattern),
         );
       }
 

@@ -1,20 +1,12 @@
 "use client";
 
-import {
-  useFileDropzone,
-  type FileDropzoneActions,
-  type FileDropzoneOptions,
-  type FileDropzoneState,
-} from "@/hooks/use-file-dropzone";
 import { cn } from "@/lib/utils";
-import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
-import { Button } from "./button";
 
 type DropzoneContextValue = {
-  state: FileDropzoneState;
-  actions: FileDropzoneActions;
   inputId: string;
+  openFileDialog: () => void;
+  onFile: (file: File) => void;
 };
 
 const DropzoneContext = React.createContext<DropzoneContextValue | null>(null);
@@ -22,292 +14,162 @@ const DropzoneContext = React.createContext<DropzoneContextValue | null>(null);
 function useDropzoneContext() {
   const ctx = React.useContext(DropzoneContext);
   if (!ctx) {
-    throw new Error(
-      "Dropzone components must be used within <DropzoneProvider>.",
-    );
+    throw new Error("Dropzone components must be used within <Dropzone>.");
   }
   return ctx;
 }
 
-export interface DropzoneProps extends FileDropzoneOptions {
+/** Takes one file at a time, dropped on the area or picked from the dialog. */
+function Dropzone({
+  accept,
+  onFile,
+  children,
+}: {
+  /** Filters the file dialog only. A dropped file can be of any type. */
+  accept: string;
+  onFile: (file: File) => void;
   children: React.ReactNode;
-}
-
-const Dropzone = ({ children, ...options }: DropzoneProps) => {
-  const [state, actions] = useFileDropzone(options);
+}) {
   const inputId = React.useId();
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const openFileDialog = () => inputRef.current?.click();
 
   return (
-    <DropzoneContext.Provider value={{ state, actions, inputId }}>
+    <DropzoneContext.Provider value={{ inputId, openFileDialog, onFile }}>
       {children}
       {/* Hidden file input lives in the provider, not the visual dropzone */}
       <input
-        {...actions.getInputProps({
-          id: inputId,
-          className: "hidden",
-        })}
+        ref={inputRef}
+        id={inputId}
+        type="file"
+        accept={accept}
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Picking the same file again must fire another change event.
+          event.target.value = "";
+          if (file) onFile(file);
+        }}
       />
     </DropzoneContext.Provider>
   );
-};
+}
 
-const DropzoneArea = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(
-  (
-    {
-      className,
-      onClick,
-      onDragEnter,
-      onDragLeave,
-      onDragOver,
-      onDrop,
-      ...rest
-    },
-    ref,
-  ) => {
-    const { state, actions } = useDropzoneContext();
+function DropzoneArea({ className, ...props }: React.ComponentProps<"div">) {
+  const { openFileDialog, onFile } = useDropzoneContext();
+  const [isDragging, setIsDragging] = React.useState(false);
 
-    const handleClick: React.MouseEventHandler<HTMLDivElement> = (event) => {
-      onClick?.(event);
-      if (event.defaultPrevented) return;
-      actions.openFileDialog();
-    };
+  const handleDrag = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
-    const handleDragEnter: React.DragEventHandler<HTMLDivElement> = (event) => {
-      onDragEnter?.(event);
-      if (event.defaultPrevented) return;
-      actions.handleDragEnter(event);
-    };
+  return (
+    <div
+      data-state={isDragging ? "active" : "idle"}
+      className={cn(
+        // group lets inner components respond to data-state
+        "group/dropzone flex min-w-0 flex-1 flex-col items-center justify-center gap-4",
+        "rounded-lg border border-dashed border-border bg-background p-6 text-center md:p-12",
+        "cursor-pointer transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "data-[state=active]:border-primary/60 data-[state=active]:bg-primary/5",
+        className,
+      )}
+      onClick={openFileDialog}
+      onDragEnter={(event) => {
+        handleDrag(event);
+        setIsDragging(true);
+      }}
+      onDragLeave={(event) => {
+        handleDrag(event);
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+          setIsDragging(false);
+        }
+      }}
+      onDragOver={handleDrag}
+      onDrop={(event) => {
+        handleDrag(event);
+        setIsDragging(false);
+        const file = event.dataTransfer.files[0];
+        if (file) onFile(file);
+      }}
+      {...props}
+    />
+  );
+}
 
-    const handleDragLeave: React.DragEventHandler<HTMLDivElement> = (event) => {
-      onDragLeave?.(event);
-      if (event.defaultPrevented) return;
-      actions.handleDragLeave(event);
-    };
-
-    const handleDragOver: React.DragEventHandler<HTMLDivElement> = (event) => {
-      onDragOver?.(event);
-      if (event.defaultPrevented) return;
-      actions.handleDragOver(event);
-    };
-
-    const handleDrop: React.DragEventHandler<HTMLDivElement> = (event) => {
-      onDrop?.(event);
-      if (event.defaultPrevented) return;
-      actions.handleDrop(event);
-    };
-
-    return (
-      <div
-        ref={ref}
-        data-state={state.isDragging ? "active" : "idle"}
-        className={cn(
-          // group lets inner components respond to data-state
-          "group/dropzone flex min-w-0 flex-1 flex-col items-center justify-center gap-4",
-          "rounded-lg border border-dashed border-border bg-background p-6 text-center md:p-12",
-          "cursor-pointer transition-colors",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          "data-[state=active]:border-primary/60 data-[state=active]:bg-primary/5",
-          className,
-        )}
-        onClick={handleClick}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        {...rest}
-      />
-    );
-  },
-);
-DropzoneArea.displayName = "DropzoneArea";
-
-const DropzoneLabel = React.forwardRef<
-  HTMLLabelElement,
-  React.LabelHTMLAttributes<HTMLLabelElement>
->(({ className, onClick, ...props }, ref) => {
-  const { inputId, actions } = useDropzoneContext();
+function DropzoneLabel({ className, ...props }: React.ComponentProps<"label">) {
+  const { inputId } = useDropzoneContext();
 
   return (
     <label
-      ref={ref}
       htmlFor={inputId}
       className={cn("cursor-pointer hover:underline", className)}
-      onClick={(event) => {
-        // Don't bubble to the dropzone root
-        event.stopPropagation();
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        actions.openFileDialog();
-      }}
+      // The label opens the dialog itself. Stop the area opening it again.
+      onClick={(event) => event.stopPropagation()}
       {...props}
     />
   );
-});
-DropzoneLabel.displayName = "DropzoneLabel";
+}
 
-const DropzoneOpenButton = React.forwardRef<
-  HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ className, onClick, ...props }, ref) => {
-  const { actions } = useDropzoneContext();
-
+function DropzoneHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <Button
-      ref={ref}
-      className={className}
-      onClick={(event) => {
-        // Don't bubble to the dropzone root
-        event.stopPropagation();
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        actions.openFileDialog();
-      }}
-      {...props}
-    />
-  );
-});
-DropzoneOpenButton.displayName = "DropzoneOpenButton";
-
-const DropzoneRemoveFileButton = React.forwardRef<
-  HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ className, onClick, ...props }, ref) => {
-  const { actions } = useDropzoneContext();
-
-  return (
-    <Button
-      ref={ref}
-      className={className}
-      onClick={(event) => {
-        // Don't bubble to the dropzone root
-        event.stopPropagation();
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        actions.clearFiles();
-      }}
-      {...props}
-    />
-  );
-});
-DropzoneRemoveFileButton.displayName = "DropzoneRemoveFileButton";
-
-const DropzoneHeader = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    data-slot="dropzone-header"
-    className={cn(
-      "flex max-w-sm flex-col items-center gap-2 text-center",
-      className,
-    )}
-    {...props}
-  />
-));
-DropzoneHeader.displayName = "DropzoneHeader";
-
-const dropzoneMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default: "bg-transparent",
-        icon:
-          "flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground " +
-          "[&_svg:not([class*='size-'])]:size-5 " +
-          "group-data-[state=active]/dropzone:bg-primary group-data-[state=active]/dropzone:text-primary-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
-
-type DropzoneMediaProps = React.ComponentProps<"div"> &
-  VariantProps<typeof dropzoneMediaVariants>;
-
-const DropzoneMedia = React.forwardRef<HTMLDivElement, DropzoneMediaProps>(
-  ({ className, variant = "default", ...props }, ref) => (
     <div
-      ref={ref}
-      data-slot="dropzone-media"
-      data-variant={variant}
-      className={cn(dropzoneMediaVariants({ variant, className }))}
+      data-slot="dropzone-header"
+      className={cn(
+        "flex max-w-sm flex-col items-center gap-2 text-center",
+        className,
+      )}
       {...props}
     />
-  ),
-);
-DropzoneMedia.displayName = "DropzoneMedia";
+  );
+}
 
-const DropzoneTitle = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    data-slot="dropzone-title"
-    className={cn("text-[18px] font-medium tracking-tight", className)}
-    {...props}
-  />
-));
-DropzoneTitle.displayName = "DropzoneTitle";
+function DropzoneMedia({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dropzone-media"
+      className={cn(
+        "mb-2 flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground",
+        "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+        "group-data-[state=active]/dropzone:bg-primary group-data-[state=active]/dropzone:text-primary-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
-const DropzoneDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-  <p
-    ref={ref}
-    data-slot="dropzone-description"
-    className={cn("text-sm text-muted-foreground", className)}
-    {...props}
-  />
-));
-DropzoneDescription.displayName = "DropzoneDescription";
+function DropzoneDescription({
+  className,
+  ...props
+}: React.ComponentProps<"p">) {
+  return (
+    <p
+      data-slot="dropzone-description"
+      className={cn("text-sm text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
 
-const DropzoneHint = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-  <p
-    ref={ref}
-    data-slot="dropzone-hint"
-    className={cn("text-xs text-muted-foreground", className)}
-    {...props}
-  />
-));
-DropzoneHint.displayName = "DropzoneHint";
-
-const DropzoneContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    data-slot="dropzone-content"
-    className={cn(
-      "flex w-full min-w-0 max-w-sm flex-col items-center gap-4 text-balance text-sm",
-      className,
-    )}
-    {...props}
-  />
-));
-DropzoneContent.displayName = "DropzoneContent";
+function DropzoneHint({ className, ...props }: React.ComponentProps<"p">) {
+  return (
+    <p
+      data-slot="dropzone-hint"
+      className={cn("text-xs text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
 
 export {
   Dropzone,
   DropzoneArea,
-  DropzoneContent,
   DropzoneDescription,
   DropzoneHeader,
   DropzoneHint,
   DropzoneLabel,
   DropzoneMedia,
-  DropzoneOpenButton,
-  DropzoneTitle,
 };

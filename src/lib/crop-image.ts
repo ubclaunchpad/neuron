@@ -1,41 +1,23 @@
-export type CroppedImageResult = {
-  blob: Blob;
-  previewUrl: string;
-  width: number;
-  height: number;
-  contentType: string;
-  fileName: string;
-};
-
-export type CropImageOptions = {
-  size?: number;
-  mimeType?: string;
-  quality?: number;
-};
+const SIZE = 512;
 
 /**
- * Center-crops an image to a 1:1 square and resizes to `size`x`size`.
- * Returns a blob + preview URL. Runs entirely in the browser.
+ * Center-crops an image to a square WebP and returns its object URL. Runs
+ * entirely in the browser. The caller revokes the URL.
  */
-export async function cropImageToSquare(
-  file: File,
-  { size = 512, mimeType = "image/webp", quality = 0.8 }: CropImageOptions = {},
-): Promise<CroppedImageResult> {
+export async function cropImageToSquare(file: File): Promise<string> {
   const img = new Image();
   const src = URL.createObjectURL(file);
 
   try {
-    // Load the image
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error("Failed to load image"));
       img.src = src;
     });
 
-    // Prepare canvas
     const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = SIZE;
+    canvas.height = SIZE;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new Error("Failed to get 2D context");
@@ -44,52 +26,24 @@ export async function cropImageToSquare(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    // Center crop
     const cropSize = Math.min(img.width, img.height);
     const sourceX = (img.width - cropSize) / 2;
     const sourceY = (img.height - cropSize) / 2;
+    ctx.drawImage(img, sourceX, sourceY, cropSize, cropSize, 0, 0, SIZE, SIZE);
 
-    ctx.drawImage(img, sourceX, sourceY, cropSize, cropSize, 0, 0, size, size);
-
-    // Canvas to blob
-    const blob: Blob = await new Promise((resolve, reject) => {
+    const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        (b) => {
-          if (!b) {
-            reject(new Error("Failed to create image blob"));
-            return;
-          }
-          resolve(b);
-        },
-        mimeType,
-        quality,
+        (result) =>
+          result
+            ? resolve(result)
+            : reject(new Error("Failed to create image blob")),
+        "image/webp",
+        0.8,
       );
     });
 
-    const previewUrl = URL.createObjectURL(blob);
-
-    // Build filename with new extension
-    const extension =
-      mimeType === "image/webp"
-        ? "webp"
-        : mimeType === "image/jpeg"
-          ? "jpg"
-          : mimeType === "image/png"
-            ? "png"
-            : "";
-    const baseName = file.name.replace(/\.[^/.]+$/, "");
-    const fileName = extension ? `${baseName}.${extension}` : file.name;
-
-    return {
-      blob,
-      previewUrl,
-      width: size,
-      height: size,
-      contentType: mimeType,
-      fileName,
-    };
+    return URL.createObjectURL(blob);
   } finally {
-    // Clean up original object URL
     URL.revokeObjectURL(src);
   }
 }

@@ -16,33 +16,15 @@ import {
   DropzoneMedia,
 } from "@/components/ui/dropzone";
 import { cropImageToSquare } from "@/lib/crop-image";
-import { cn } from "@/lib/utils";
 
-async function cropSquareImageFile(
-  file: File,
-  options: { size: number; mimeType: string; quality: number },
-): Promise<string | null> {
-  try {
-    const { previewUrl } = await cropImageToSquare(file, options);
-    return previewUrl;
-  } catch {
-    toast.error("Couldn't read that image. Try a different file.");
-    return null;
-  }
-}
+const MAX_SIZE_MB = 4;
 
 export type SquareImageInputProps = {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
+  /** Its first two characters stand in for a missing image. */
   fallbackText: string;
-  alt?: string;
-  removeLabel?: string;
-  hint?: string;
-  maxSize?: number;
-  cropSize?: number;
-  cropMimeType?: string;
-  cropQuality?: number;
-  className?: string;
+  alt: string;
 };
 
 export function SquareImageInput({
@@ -50,13 +32,6 @@ export function SquareImageInput({
   onChange,
   fallbackText,
   alt,
-  removeLabel = "Remove image",
-  hint = "PNG, JPG, SVG, or WebP, up to 4 MB",
-  maxSize = 4 * 1024 * 1024,
-  cropSize = 512,
-  cropMimeType = "image/webp",
-  cropQuality = 0.8,
-  className,
 }: SquareImageInputProps) {
   const previousImageRef = useRef<string | null>(null);
   const cropRequestIdRef = useRef(0);
@@ -79,55 +54,49 @@ export function SquareImageInput({
     };
   }, []);
 
-  const trimmedFallback = fallbackText.trim().slice(0, 2).toUpperCase();
-  const normalizedFallback =
-    trimmedFallback.length > 0 ? trimmedFallback : "IM";
+  const handleFile = async (file: File) => {
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      toast.error(
+        `${file.name} is too large. Choose an image under ${MAX_SIZE_MB} MB.`,
+      );
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      toast.error("Choose an image file.");
+      return;
+    }
+
+    const requestId = ++cropRequestIdRef.current;
+    const previewUrl = await cropImageToSquare(file).catch(() => null);
+    if (!previewUrl) {
+      toast.error("Couldn't read that image. Try a different file.");
+      return;
+    }
+    if (cropRequestIdRef.current !== requestId) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
+    onChange(previewUrl);
+  };
 
   return (
-    <Dropzone
-      accept="image/*"
-      multiple={false}
-      maxSize={maxSize}
-      onFilesChange={async (files) => {
-        const requestId = ++cropRequestIdRef.current;
-        const file = files[0]?.file;
-        if (file instanceof File) {
-          const previewUrl = await cropSquareImageFile(file, {
-            size: cropSize,
-            mimeType: cropMimeType,
-            quality: cropQuality,
-          });
-          if (!previewUrl) return;
-          if (cropRequestIdRef.current !== requestId) {
-            URL.revokeObjectURL(previewUrl);
-            return;
-          }
-          onChange(previewUrl);
-        } else if (!file) {
-          onChange(null);
-        }
-      }}
-      onError={(errors) => {
-        if (errors[0]) toast.error(errors[0]);
-      }}
-    >
+    <Dropzone accept="image/*" onFile={(file) => void handleFile(file)}>
       {/* One 16px gap everywhere: preview to button, and that column to
           the dropzone. The dropzone stretches to the column's height
           rather than the column stretching to fit the dropzone. */}
       <div
         data-slot="square-image-input"
-        className={cn("flex flex-col gap-4 sm:flex-row", className)}
+        className="flex flex-col gap-4 sm:flex-row"
       >
         <div
           data-slot="square-image-input-preview"
           className="flex flex-col items-start gap-4"
         >
           <Avatar size="2xl" shape="rounded">
-            <AvatarImage
-              src={value ?? undefined}
-              alt={alt ?? normalizedFallback}
-            />
-            <AvatarFallback>{normalizedFallback}</AvatarFallback>
+            <AvatarImage src={value ?? undefined} alt={alt} />
+            <AvatarFallback>
+              {fallbackText.slice(0, 2).toUpperCase()}
+            </AvatarFallback>
           </Avatar>
 
           <Button
@@ -142,13 +111,13 @@ export function SquareImageInput({
             className="w-full"
           >
             <Trash2 />
-            <span>{removeLabel}</span>
+            <span>Remove image</span>
           </Button>
         </div>
 
         <DropzoneArea className="min-w-0">
           <DropzoneHeader>
-            <DropzoneMedia variant="icon">
+            <DropzoneMedia>
               <Upload />
             </DropzoneMedia>
 
@@ -156,7 +125,9 @@ export function SquareImageInput({
               Drag and drop or <DropzoneLabel>click to upload</DropzoneLabel>.
             </DropzoneDescription>
 
-            <DropzoneHint>{hint}</DropzoneHint>
+            <DropzoneHint>
+              PNG, JPG, SVG, or WebP, up to {MAX_SIZE_MB} MB
+            </DropzoneHint>
           </DropzoneHeader>
         </DropzoneArea>
       </div>

@@ -14,8 +14,7 @@ export function ProfileImageInput({
     form: { control },
   } = useGeneralProfileForm();
 
-  const trimmedName = fallbackName.trim();
-  const initials = trimmedName.slice(0, 2).toUpperCase();
+  const name = fallbackName.trim();
 
   return (
     <FormFieldController control={control} name="image">
@@ -26,8 +25,8 @@ export function ProfileImageInput({
           <SquareImageInput
             value={value}
             onChange={onChange}
-            fallbackText={initials.length > 0 ? initials : "U"}
-            alt={trimmedName.length > 0 ? trimmedName : "Profile picture"}
+            fallbackText={name || "U"}
+            alt={name || "Profile picture"}
           />
         </FieldSet>
       )}

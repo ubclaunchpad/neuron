@@ -12,9 +12,7 @@ export function ClassImageInput() {
     form: { control },
   } = useClassForm();
 
-  const currentClassName = useWatch({ control, name: "name" });
-  const trimmedName = currentClassName.trim();
-  const initials = trimmedName.slice(0, 2).toUpperCase();
+  const name = useWatch({ control, name: "name" }).trim();
 
   return (
     <FormFieldController control={control} name="image">
@@ -28,8 +26,8 @@ export function ClassImageInput() {
           <SquareImageInput
             value={value}
             onChange={onChange}
-            fallbackText={initials.length > 0 ? initials : "CL"}
-            alt={trimmedName.length > 0 ? trimmedName : "Class cover image"}
+            fallbackText={name || "CL"}
+            alt={name || "Class cover image"}
           />
         </FieldSet>
       )}

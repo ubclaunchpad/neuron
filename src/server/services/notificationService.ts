@@ -1,7 +1,7 @@
 import { getClassNotificationRecipients } from "@/server/services/entity/classQueries";
 import {
   getShiftNotificationRecipients,
-  getShiftVolunteerRecipients,
+  getEffectiveShiftVolunteers,
 } from "@/server/services/entity/shiftQueries";
 import {
   getActiveUserRecipient,
@@ -492,7 +492,7 @@ export class NotificationService implements INotificationService {
         return getShiftNotificationRecipients(tx, audience.shiftId);
 
       case "shift-volunteers":
-        return getShiftVolunteerRecipients(tx, audience.shiftId);
+        return getEffectiveShiftVolunteers(tx, audience.shiftId);
 
       case "class":
         return getClassNotificationRecipients(tx, audience.classId);

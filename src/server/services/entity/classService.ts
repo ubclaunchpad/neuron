@@ -800,17 +800,15 @@ export class ClassService implements IClassService {
     minutes: number,
     dates: Temporal.ZonedDateTime[],
   ) {
-    for (const dt of dates) {
-      await this.shiftService.createShift(
-        {
-          scheduleId,
-          date: dt.toPlainDate(),
-          startAt: dt.toInstant(),
-          endAt: dt.add({ minutes }).toInstant(),
-        },
-        tx,
-      );
-    }
+    await this.shiftService.createShifts(
+      scheduleId,
+      dates.map((dt) => ({
+        date: dt.toPlainDate(),
+        startAt: dt.toInstant(),
+        endAt: dt.add({ minutes }).toInstant(),
+      })),
+      tx,
+    );
   }
 
   async deleteClass(classId: string): Promise<void> {
@@ -1079,6 +1077,7 @@ export class ClassService implements IClassService {
           ),
         );
     }
+    await this.shiftService.syncUpcomingStaff(id, tx);
   }
 
   private async validateStaff(

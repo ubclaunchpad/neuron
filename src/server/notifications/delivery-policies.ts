@@ -150,11 +150,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
     async prepareEmail(tx, { context, recipientUserId }) {
       const shiftRow = await loadValidReminderShift(tx, context.shiftId);
       if (!shiftRow) return null;
-      const roster = await getEffectiveShiftVolunteers(
-        tx,
-        shiftRow.scheduleId,
-        context.shiftId,
-      );
+      const roster = await getEffectiveShiftVolunteers(tx, context.shiftId);
       return roster.some((volunteer) => volunteer.userId === recipientUserId)
         ? { context }
         : null;
@@ -177,11 +173,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) {
         return null;
       }
-      const missing = await getMissingShiftVolunteerNames(
-        tx,
-        context.shiftId,
-        shiftRow.scheduleId,
-      );
+      const missing = await getMissingShiftVolunteerNames(tx, context.shiftId);
       if (missing.length === 0) return null;
       return {
         context: {

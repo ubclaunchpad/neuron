@@ -4,17 +4,16 @@ import {
   eq,
   exists,
   gt,
-  inArray,
   isNotNull,
   lt,
   ne,
-  notExists,
-  or,
+  not,
   sql,
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
 import { hasRemainingSchedule } from "./classQueries";
+import { isOnEffectiveRoster } from "./shiftQueries";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
@@ -34,9 +33,8 @@ export function escapeLikePattern(value: string): string {
 
 /**
  * SQL EXISTS predicate checking whether `volunteerUserId` is effectively working
- * another non-cancelled published shift that overlaps [shiftStartAt, shiftEndAt).
- * Accounts for both base schedule assignments (minus resolved handoffs) and
- * shifts the volunteer has stepped up to cover.
+ * a non-cancelled published shift that overlaps [shiftStartAt, shiftEndAt), other
+ * than `excludeShiftId`.
  */
 export function volunteerScheduleConflictExists(
   db: Drizzle | Transaction,
@@ -46,8 +44,8 @@ export function volunteerScheduleConflictExists(
     shiftStartAt,
     shiftEndAt,
   }: {
-    volunteerUserId: string;
-    excludeShiftId: string | SQLWrapper;
+    volunteerUserId: string | SQLWrapper;
+    excludeShiftId?: string | SQLWrapper;
     shiftStartAt: Temporal.Instant | SQLWrapper;
     shiftEndAt: Temporal.Instant | SQLWrapper;
   },
@@ -55,9 +53,6 @@ export function volunteerScheduleConflictExists(
   const conflictShift = aliasedTable(shift, "conflict_shift");
   const conflictCourse = aliasedTable(course, "conflict_course");
   const conflictTerm = aliasedTable(term, "conflict_term");
-  const conflictVts = aliasedTable(volunteerToSchedule, "conflict_vts");
-  const conflictCrOut = aliasedTable(coverageRequest, "conflict_cr_out");
-  const conflictCrIn = aliasedTable(coverageRequest, "conflict_cr_in");
 
   return exists(
     db
@@ -67,57 +62,13 @@ export function volunteerScheduleConflictExists(
       .innerJoin(conflictTerm, eq(conflictCourse.termId, conflictTerm.id))
       .where(
         and(
-          ne(conflictShift.id, excludeShiftId),
+          excludeShiftId ? ne(conflictShift.id, excludeShiftId) : undefined,
           eq(conflictShift.canceled, false),
           eq(conflictTerm.published, true),
           eq(conflictCourse.published, true),
           lt(conflictShift.startAt, shiftEndAt),
           gt(conflictShift.endAt, shiftStartAt),
-          or(
-            // Assigned via base schedule and NOT handed off via resolved coverage
-            and(
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(conflictVts)
-                  .where(
-                    and(
-                      eq(conflictVts.scheduleId, conflictShift.scheduleId),
-                      eq(conflictVts.volunteerUserId, volunteerUserId),
-                    ),
-                  ),
-              ),
-              notExists(
-                db
-                  .select({ one: sql`1` })
-                  .from(conflictCrOut)
-                  .where(
-                    and(
-                      eq(conflictCrOut.shiftId, conflictShift.id),
-                      eq(
-                        conflictCrOut.requestingVolunteerUserId,
-                        volunteerUserId,
-                      ),
-                      eq(conflictCrOut.status, CoverageStatus.resolved),
-                      isNotNull(conflictCrOut.coveredByVolunteerUserId),
-                    ),
-                  ),
-              ),
-            ),
-            // Covering another shift via resolved coverage
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(conflictCrIn)
-                .where(
-                  and(
-                    eq(conflictCrIn.shiftId, conflictShift.id),
-                    eq(conflictCrIn.coveredByVolunteerUserId, volunteerUserId),
-                    eq(conflictCrIn.status, CoverageStatus.resolved),
-                  ),
-                ),
-            ),
-          ),
+          isOnEffectiveRoster(db, conflictShift.id, volunteerUserId),
         ),
       ),
   );
@@ -184,8 +135,8 @@ export async function lockCoverageRequestForShare(
 }
 
 /**
- * Get volunteer user IDs for a class who do NOT have a conflicting shift
- * overlapping with the given time window.
+ * Get volunteers on a class's remaining schedules who are free during the given
+ * time window. Anyone already working the shift itself is not free.
  */
 export async function getEligibleCoverageVolunteerIds(
   db: Drizzle | Transaction,
@@ -201,43 +152,23 @@ export async function getEligibleCoverageVolunteerIds(
     excludeUserId: string;
   },
 ): Promise<string[]> {
-  const schedules = await db
-    .select({ id: schedule.id })
-    .from(schedule)
-    .where(and(eq(schedule.courseId, classId), hasRemainingSchedule(db)));
-
-  const scheduleIds = schedules.map((s) => s.id);
-  if (scheduleIds.length === 0) return [];
-
   const volunteers = await db
-    .select({ userId: volunteerToSchedule.volunteerUserId })
-    .from(volunteerToSchedule)
-    .where(inArray(volunteerToSchedule.scheduleId, scheduleIds));
-
-  const allVolunteerIds = [...new Set(volunteers.map((v) => v.userId))].filter(
-    (id) => id !== excludeUserId,
-  );
-
-  if (allVolunteerIds.length === 0) return [];
-
-  // Two shifts overlap when: shift.startAt < shiftEndAt AND shift.endAt > shiftStartAt
-  const conflicting = await db
     .selectDistinct({ userId: volunteerToSchedule.volunteerUserId })
     .from(volunteerToSchedule)
-    .innerJoin(shift, eq(shift.scheduleId, volunteerToSchedule.scheduleId))
-    .innerJoin(course, eq(shift.courseId, course.id))
-    .innerJoin(term, eq(course.termId, term.id))
+    .innerJoin(schedule, eq(schedule.id, volunteerToSchedule.scheduleId))
     .where(
       and(
-        inArray(volunteerToSchedule.volunteerUserId, allVolunteerIds),
-        lt(shift.startAt, shiftEndAt),
-        gt(shift.endAt, shiftStartAt),
-        eq(shift.canceled, false),
-        eq(term.published, true),
-        eq(course.published, true),
+        eq(schedule.courseId, classId),
+        hasRemainingSchedule(db),
+        ne(volunteerToSchedule.volunteerUserId, excludeUserId),
+        not(
+          volunteerScheduleConflictExists(db, {
+            volunteerUserId: volunteerToSchedule.volunteerUserId,
+            shiftStartAt,
+            shiftEndAt,
+          }),
+        ),
       ),
     );
-
-  const conflictingIds = new Set(conflicting.map((c) => c.userId));
-  return allVolunteerIds.filter((id) => !conflictingIds.has(id));
+  return volunteers.map(({ userId }) => userId);
 }

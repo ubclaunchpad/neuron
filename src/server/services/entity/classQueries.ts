@@ -98,7 +98,16 @@ export async function getClassNotificationRecipients(
   db: Drizzle | Transaction,
   classId: string,
 ): Promise<UserRecipient[]> {
-  const scheduleIds = await getScheduleIdsForClass(db, classId);
+  return getScheduleStaffRecipients(
+    db,
+    await getScheduleIdsForClass(db, classId),
+  );
+}
+
+export async function getScheduleStaffRecipients(
+  db: Drizzle | Transaction,
+  scheduleIds: string[],
+): Promise<UserRecipient[]> {
   if (scheduleIds.length === 0) return [];
 
   const volunteers = await db

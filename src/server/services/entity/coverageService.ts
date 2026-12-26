@@ -23,11 +23,10 @@ import { isUniqueViolation } from "@/server/db/errors";
 import { course, term } from "@/server/db/schema/course";
 import {
   coverageRequest,
-  instructorToSchedule,
+  instructorToShift,
   shift,
   type CoverageRequestDB,
 } from "@/server/db/schema";
-import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   user,
   volunteer,
@@ -50,7 +49,6 @@ import {
   inArray,
   isNotNull,
   lte,
-  notExists,
   or,
   sql,
   type SQL,
@@ -60,6 +58,7 @@ import type { IShiftService } from "./shiftService";
 import {
   canViewShiftRoster,
   getEffectiveShiftVolunteers,
+  isOnEffectiveRoster,
   publishedVisibilityConditions,
 } from "./shiftQueries";
 import type { ICurrentSessionService } from "../currentSessionService";
@@ -139,38 +138,6 @@ export class CoverageService implements ICoverageService {
       request.requestingVolunteer.id === viewerId ||
       request.coveringVolunteer?.id === viewerId
     );
-  }
-
-  private volunteerNotOnShiftConditions(
-    viewerUserId: string,
-    crAlias: string,
-  ): SQL<unknown>[] {
-    const cr = aliasedTable(coverageRequest, crAlias);
-    return [
-      notExists(
-        this.db
-          .select({ one: sql`1` })
-          .from(volunteerToSchedule)
-          .where(
-            and(
-              eq(volunteerToSchedule.scheduleId, shift.scheduleId),
-              eq(volunteerToSchedule.volunteerUserId, viewerUserId),
-            ),
-          ),
-      ),
-      notExists(
-        this.db
-          .select({ one: sql`1` })
-          .from(cr)
-          .where(
-            and(
-              eq(cr.shiftId, shift.id),
-              eq(cr.coveredByVolunteerUserId, viewerUserId),
-              eq(cr.status, CoverageStatus.resolved),
-            ),
-          ),
-      ),
-    ];
   }
 
   private volunteerMatchesSearch(
@@ -323,7 +290,7 @@ export class CoverageService implements ICoverageService {
         eq(coverageRequest.status, CoverageStatus.open),
         not(requesterCheckedIn),
         ne(coverageRequest.requestingVolunteerUserId, viewerUserId),
-        ...this.volunteerNotOnShiftConditions(viewerUserId, "cr_avail_cover"),
+        not(isOnEffectiveRoster(this.db, shift.id, viewerUserId)),
       );
     } else if (involvement === CoverageInvolvement.covering) {
       whereConditions.push(
@@ -436,7 +403,7 @@ export class CoverageService implements ICoverageService {
     if (trimmedSearch) {
       const pattern = `%${escapeLikePattern(trimmedSearch)}%`;
       const instUser = aliasedTable(user, "search_inst_user");
-      const instSched = aliasedTable(instructorToSchedule, "search_inst_sched");
+      const instShift = aliasedTable(instructorToShift, "search_inst_shift");
 
       const searchConditions: SQL<unknown>[] = [
         sql`${course.name} ILIKE ${pattern} ESCAPE '\\'`,
@@ -457,11 +424,11 @@ export class CoverageService implements ICoverageService {
         exists(
           this.db
             .select({ one: sql`1` })
-            .from(instSched)
-            .innerJoin(instUser, eq(instUser.id, instSched.instructorUserId))
+            .from(instShift)
+            .innerJoin(instUser, eq(instUser.id, instShift.instructorUserId))
             .where(
               and(
-                eq(instSched.scheduleId, shift.scheduleId),
+                eq(instShift.shiftId, shift.id),
                 or(
                   sql`${instUser.name} ILIKE ${pattern} ESCAPE '\\'`,
                   sql`${instUser.lastName} ILIKE ${pattern} ESCAPE '\\'`,
@@ -497,7 +464,7 @@ export class CoverageService implements ICoverageService {
           and(
             eq(coverageRequest.status, CoverageStatus.open),
             not(requesterCheckedIn),
-            ...this.volunteerNotOnShiftConditions(viewerUserId, "cr2"),
+            not(isOnEffectiveRoster(this.db, shift.id, viewerUserId)),
           ),
           // Always show their own requests (as requester)
           eq(coverageRequest.requestingVolunteerUserId, viewerUserId),
@@ -972,12 +939,9 @@ export class CoverageService implements ICoverageService {
           "The requester has already checked in.",
           NeuronErrorCodes.BAD_REQUEST,
         );
-      const roster = await getEffectiveShiftVolunteers(
-        tx,
-        shiftRow.scheduleId,
-        shiftRow.id,
-        { activeOnly: false },
-      );
+      const roster = await getEffectiveShiftVolunteers(tx, shiftRow.id, {
+        activeOnly: false,
+      });
       if (roster.some(({ userId }) => userId === coveredByVolunteerUserId)) {
         throw new NeuronError(
           "Cannot cover a shift you are already assigned to.",
@@ -1154,7 +1118,6 @@ export class CoverageService implements ICoverageService {
     const [shiftRow] = await tx
       .select({
         id: shift.id,
-        scheduleId: shift.scheduleId,
         startAt: shift.startAt,
         endAt: shift.endAt,
         canceled: shift.canceled,

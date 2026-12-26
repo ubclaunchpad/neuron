@@ -10,7 +10,7 @@ export function VolunteerDeactivatedEmail({
   volunteerName,
 }: VolunteerDeactivatedEmailProps) {
   return (
-    <EmailLayout preview="Your volunteer account has been deactivated">
+    <EmailLayout preview="Your Neuron account has been deactivated">
       <Heading
         as="h2"
         className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
@@ -19,8 +19,8 @@ export function VolunteerDeactivatedEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        volunteer account has been deactivated. If you have any questions,
-        please reach out to an administrator.
+        Neuron account has been deactivated. If you have any questions, please
+        reach out to an administrator.
       </Text>
     </EmailLayout>
   );

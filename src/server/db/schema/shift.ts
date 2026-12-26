@@ -73,6 +73,47 @@ export const shiftRelations = relations(shift, ({ one, many }) => ({
   attendances: many(shiftAttendance),
 }));
 
+// Who was planned for this occurrence, copied from its schedule. Staffing edits
+// only rewrite shifts that have yet to start, so earlier ones keep their staff.
+// Coverage is applied on top. See docs/internals/02_schedule-lifecycle.md.
+export const volunteerToShift = pgTable(
+  "volunteer_to_shift",
+  {
+    volunteerUserId: uuid("volunteer_user_id")
+      .notNull()
+      .references(() => volunteer.userId, { onDelete: "cascade" }),
+    shiftId: uuid("shift_id")
+      .notNull()
+      .references(() => shift.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({
+      name: "pk_volunteer_shift",
+      columns: [table.volunteerUserId, table.shiftId],
+    }),
+    index().on(table.shiftId),
+  ],
+);
+
+export const instructorToShift = pgTable(
+  "instructor_to_shift",
+  {
+    instructorUserId: uuid("instructor_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    shiftId: uuid("shift_id")
+      .notNull()
+      .references(() => shift.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({
+      name: "pk_instructor_shift",
+      columns: [table.instructorUserId, table.shiftId],
+    }),
+    index().on(table.shiftId),
+  ],
+);
+
 export const coverageRequest = pgTable(
   "coverage_request",
   {

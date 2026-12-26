@@ -1,7 +1,11 @@
 import type { CoverageRequestDB } from "@/server/db/schema";
 import type { CoverageRequestCategory, CoverageStatus } from "./api/coverage";
 import type { EmbeddedShift } from "./shift";
-import { getEmbeddedVolunteer, type Volunteer } from "./volunteer";
+import {
+  getCoverageVolunteer,
+  getEmbeddedVolunteer,
+  type Volunteer,
+} from "./volunteer";
 
 export type CoverageRequest = {
   id: string;
@@ -83,16 +87,22 @@ export type EmbeddedCoverageRequest = ReturnType<
   typeof getEmbeddedCoverageRequest
 >;
 
-export function getListCoverageRequestBase(r: CoverageRequest) {
+export function getListCoverageRequestBase(
+  r: CoverageRequest,
+  { includeContact }: { includeContact: boolean },
+) {
   return {
     id: r.id,
     shift: r.shift,
     requestedAt: r.requestedAt,
     status: r.status,
     requesterCheckedIn: r.requesterCheckedIn,
-    requestingVolunteer: getEmbeddedVolunteer(r.requestingVolunteer),
+    requestingVolunteer: getCoverageVolunteer(
+      r.requestingVolunteer,
+      includeContact,
+    ),
     coveringVolunteer: r.coveringVolunteer
-      ? getEmbeddedVolunteer(r.coveringVolunteer)
+      ? getCoverageVolunteer(r.coveringVolunteer, includeContact)
       : undefined,
     hasScheduleConflict: r.hasScheduleConflict,
     matchesAvailability: r.matchesAvailability,
@@ -101,7 +111,7 @@ export function getListCoverageRequestBase(r: CoverageRequest) {
 
 export function getListCoverageRequestWithReason(r: CoverageRequest) {
   return {
-    ...getListCoverageRequestBase(r),
+    ...getListCoverageRequestBase(r, { includeContact: true }),
     category: r.category,
     details: r.details,
     comments: r.comments,

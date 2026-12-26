@@ -50,7 +50,10 @@ export function buildClass(
   } as const;
 }
 
-export function getSingleClass(c: Class) {
+export function getSingleClass(
+  c: Class,
+  options: { includeVolunteers: boolean },
+) {
   return {
     revision: c.revision,
     id: c.id,
@@ -67,7 +70,7 @@ export function getSingleClass(c: Class) {
     upperLevel: c.upperLevel,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
-    schedules: c.schedules.map(getSingleSchedule),
+    schedules: c.schedules.map((s) => getSingleSchedule(s, options)),
   } as const;
 }
 

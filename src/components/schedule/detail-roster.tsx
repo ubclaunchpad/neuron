@@ -167,7 +167,7 @@ export function ShiftRoster({
   finished = false,
 }: {
   instructors: Person[];
-  volunteers: Volunteer[];
+  volunteers?: Volunteer[];
   control?: ReactNode;
   replacement?: { original: Person; cover: Person };
   finished?: boolean;
@@ -179,13 +179,15 @@ export function ShiftRoster({
       fullName: fullName(person) + (user?.id === person.id ? " (you)" : ""),
     };
   }
-  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
-  const current = volunteers.filter(
+  const roster = volunteers ?? [];
+  const replaced = new Set(roster.map((v) => v.coveringFor?.id));
+  const current = roster.filter(
     (v) =>
       !replaced.has(v.id) &&
       v.id !== replacement?.original.id &&
       v.id !== replacement?.cover.id,
   );
+  const showVolunteers = volunteers !== undefined || !!replacement;
   return (
     <div className="flex flex-col gap-5">
       <AsideSection>
@@ -202,59 +204,62 @@ export function ShiftRoster({
           />
         </AsideSectionContent>
       </AsideSection>
-      <AsideSection>
-        <AsideSectionHeader>
-          <AsideSectionTitle>Volunteers</AsideSectionTitle>
-          {!!(current.length + (replacement ? 1 : 0)) && (
-            <AsideSectionCount>
-              {current.length + (replacement ? 1 : 0)}
-            </AsideSectionCount>
-          )}
-          <AsideSectionActions>{control}</AsideSectionActions>
-        </AsideSectionHeader>
-        <AsideSectionContent>
-          {replacement && (
-            <ReplacementRoster
-              cover={item(replacement.cover)}
-              original={item(replacement.original)}
-            />
-          )}
-          {!current.length && !replacement && (
-            <p className="text-muted-foreground">No volunteers assigned</p>
-          )}
-          {current.length > 0 && (
-            <ul className="flex flex-col gap-3">
-              {current.map((v) => {
-                const expected =
-                  !v.status ||
-                  isExpectedAttendee({
-                    status: v.status,
-                    attendance: v.attendance,
-                  });
-                const status = expected
-                  ? (v.attendance?.status ??
-                    (finished && "attendance" in v ? "absent" : null))
-                  : null;
-                return v.coveringFor ? (
-                  <li key={v.id}>
-                    <ReplacementRoster
-                      cover={item(v)}
-                      original={item(v.coveringFor)}
-                      attendance={status}
+      {showVolunteers && (
+        <AsideSection>
+          <AsideSectionHeader>
+            <AsideSectionTitle>Volunteers</AsideSectionTitle>
+            {volunteers !== undefined &&
+              !!(current.length + (replacement ? 1 : 0)) && (
+                <AsideSectionCount>
+                  {current.length + (replacement ? 1 : 0)}
+                </AsideSectionCount>
+              )}
+            <AsideSectionActions>{control}</AsideSectionActions>
+          </AsideSectionHeader>
+          <AsideSectionContent>
+            {replacement && (
+              <ReplacementRoster
+                cover={item(replacement.cover)}
+                original={item(replacement.original)}
+              />
+            )}
+            {volunteers !== undefined && !current.length && !replacement && (
+              <p className="text-muted-foreground">No volunteers assigned</p>
+            )}
+            {current.length > 0 && (
+              <ul className="flex flex-col gap-3">
+                {current.map((v) => {
+                  const expected =
+                    !v.status ||
+                    isExpectedAttendee({
+                      status: v.status,
+                      attendance: v.attendance,
+                    });
+                  const status = expected
+                    ? (v.attendance?.status ??
+                      (finished && "attendance" in v ? "absent" : null))
+                    : null;
+                  return v.coveringFor ? (
+                    <li key={v.id}>
+                      <ReplacementRoster
+                        cover={item(v)}
+                        original={item(v.coveringFor)}
+                        attendance={status}
+                      />
+                    </li>
+                  ) : (
+                    <UserRow
+                      key={v.id}
+                      user={item(v)}
+                      nameBadge={status && <AttendanceBadge status={status} />}
                     />
-                  </li>
-                ) : (
-                  <UserRow
-                    key={v.id}
-                    user={item(v)}
-                    nameBadge={status && <AttendanceBadge status={status} />}
-                  />
-                );
-              })}
-            </ul>
-          )}
-        </AsideSectionContent>
-      </AsideSection>
+                  );
+                })}
+              </ul>
+            )}
+          </AsideSectionContent>
+        </AsideSection>
+      )}
     </div>
   );
 }

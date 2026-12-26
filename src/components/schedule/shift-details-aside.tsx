@@ -142,7 +142,7 @@ export function ShiftDetailsAsideById({
       ? shift
       : undefined;
   const roster = shift && "coverageRequests" in shift ? shift : undefined;
-  const assigned = personal?.volunteers.find((v) => v.id === user?.id);
+  const assigned = personal?.volunteers?.find((v) => v.id === user?.id);
   const requests =
     shift && "coverageRequests" in shift
       ? shift.coverageRequests

@@ -5,6 +5,23 @@ why a meeting was planned, but only the stored shift can tell a calendar, a cove
 reminder worker whether that meeting still takes place. Regenerating a published calendar from
 today's rules would lose manual cancellations and could detach attendance from its history.
 
+## Class and shift visibility
+
+Class lists, selectors, direct links, shifts, coverage requests, attendance alerts,
+coverage schedule-conflict checks, and direct shift/coverage mutations require both a
+published class and a published term, keeping legacy drafts with stored shifts hidden
+from non-editors and live operational views. Class editors can read drafts and schedule
+volunteer assignments, including ended schedules. Viewing hidden terms requires the
+separate `terms:view-unpublished` permission.
+
+Assigned instructors receive shift volunteer contacts from shift details, and volunteers
+receive shift volunteer contacts from shift and coverage details only when they are on
+that shift's effective roster (staffing volunteers or resolved substitutes). Unrelated
+viewers receive an omitted roster (`undefined`) rather than an empty list; when browsing
+open coverage they see the requester's display identity without email alongside the shift
+details. Replaced volunteers receive an omitted shift roster while retaining their own
+coverage handoff details. Administrators can view all shift rosters.
+
 ## Ownership boundaries
 
 - **Web UI.** Next.js routes gate access to pages. The [class editor](../../src/components/classes/edit/class-edit-view.tsx)

@@ -58,7 +58,12 @@ import {
 } from "drizzle-orm";
 import type { IVolunteerService } from "./volunteerService";
 import type { IShiftService } from "./shiftService";
-import { getEffectiveShiftVolunteers } from "./shiftQueries";
+import {
+  canViewShiftRoster,
+  getEffectiveShiftVolunteers,
+  isCourseAndTermVisible,
+  publishedVisibilityConditions,
+} from "./shiftQueries";
 import type { ICurrentSessionService } from "../currentSessionService";
 import type { INotificationEventService } from "../notificationEventService";
 
@@ -128,6 +133,18 @@ export class CoverageService implements ICoverageService {
     this.volunteerService = volunteerService;
     this.shiftService = shiftService;
     this.notificationEventService = notificationEventService;
+  }
+
+  private canViewCoverageContact(
+    request: Pick<CoverageRequest, "requestingVolunteer" | "coveringVolunteer">,
+    viewerId: string,
+    canViewRoster: boolean,
+  ): boolean {
+    return (
+      canViewRoster ||
+      request.requestingVolunteer.id === viewerId ||
+      request.coveringVolunteer?.id === viewerId
+    );
   }
 
   private async getVolunteerAvailability(
@@ -496,16 +513,10 @@ export class CoverageService implements ICoverageService {
       whereConditions.push(or(...searchConditions)!);
     }
 
-    // only show coverage for published terms
-    if (
-      publishedOnly ||
-      !hasPermission({
-        role: viewerRole,
-        permission: { terms: ["view-unpublished"] },
-      })
-    ) {
-      whereConditions.push(eq(term.published, true));
-    }
+    // only show coverage for published terms and published classes
+    whereConditions.push(
+      ...publishedVisibilityConditions(currentUser, { publishedOnly }),
+    );
 
     // Role-based visibility filter for those who can't view all:
     // - See open requests EXCEPT for shifts they're already assigned to
@@ -629,15 +640,10 @@ export class CoverageService implements ICoverageService {
       instructorsBySchedule.set(record.scheduleId, list);
     }
 
-    // Batch load shifts to get volunteers
+    // Batch load shifts to project viewer-authorized rosters
     const shiftIds = [...new Set(rows.map((r) => r.shift.id))];
     const shiftModels = await this.shiftService.getShiftsByIds(shiftIds);
-    const volunteersByShift = new Map(
-      shiftModels.map((s) => [
-        s.id,
-        s.volunteers.map((v) => getEmbeddedVolunteer(v)),
-      ]),
-    );
+    const shiftById = new Map(shiftModels.map((s) => [s.id, s]));
 
     // Extract volunteer IDs for batch loading
     const volunteerIds = uniqueDefined(
@@ -668,6 +674,9 @@ export class CoverageService implements ICoverageService {
         ? volunteers.get(row.coverageRequest.coveredByVolunteerUserId)
         : undefined;
 
+      const shiftModel = shiftById.get(row.shift.id);
+      const canViewRoster =
+        !!shiftModel && canViewShiftRoster(shiftModel, currentUser);
       const embeddedShift: EmbeddedShift = {
         id: row.shift.id,
         canceled: row.shift.canceled,
@@ -686,7 +695,10 @@ export class CoverageService implements ICoverageService {
           subcategory: row.course.subcategory,
         },
         instructors: instructorsBySchedule.get(row.shift.scheduleId) ?? [],
-        volunteers: volunteersByShift.get(row.shift.id) ?? [],
+        volunteers:
+          canViewRoster && shiftModel
+            ? shiftModel.volunteers.map((v) => getEmbeddedVolunteer(v))
+            : undefined,
       };
 
       const openCoverCandidate = isOpenCoverCandidate(row);
@@ -719,7 +731,13 @@ export class CoverageService implements ICoverageService {
       if (canViewAll) {
         return getListCoverageRequestWithReason(coverageModel);
       }
-      return getListCoverageRequestBase(coverageModel);
+      return getListCoverageRequestBase(coverageModel, {
+        includeContact: this.canViewCoverageContact(
+          coverageModel,
+          viewerUserId,
+          canViewRoster,
+        ),
+      });
     });
 
     return { data, total, nextCursor };
@@ -731,9 +749,8 @@ export class CoverageService implements ICoverageService {
     const currentUser = this.currentSessionService.requireUser();
     const viewerRole = currentUser.role;
 
-    const request = await this.getCoverageRequestByIds([id]).then(
-      (req) => req[0]!,
-    );
+    const [loaded] = await this.loadCoverageRequestEntriesByIds([id]);
+    const { request, canViewRoster } = loaded!;
 
     const canViewAll = hasPermission({
       role: viewerRole,
@@ -760,6 +777,11 @@ export class CoverageService implements ICoverageService {
       return getListCoverageRequestWithReason(request);
     }
 
+    const includeContact = this.canViewCoverageContact(
+      request,
+      currentUser.id,
+      canViewRoster,
+    );
     const canFillCoverage = hasPermission({
       role: viewerRole,
       permission: { coverage: ["fill"] },
@@ -776,23 +798,33 @@ export class CoverageService implements ICoverageService {
         this.getVolunteerAvailability(currentUser.id),
       ]);
 
-      return getListCoverageRequestBase({
-        ...request,
-        hasScheduleConflict: hasConflict,
-        matchesAvailability: hasAnyAvailability(availability)
-          ? doesShiftMatchAvailability(
-              availability,
-              request.shift.startAt,
-              request.shift.endAt,
-            )
-          : null,
-      });
+      return getListCoverageRequestBase(
+        {
+          ...request,
+          hasScheduleConflict: hasConflict,
+          matchesAvailability: hasAnyAvailability(availability)
+            ? doesShiftMatchAvailability(
+                availability,
+                request.shift.startAt,
+                request.shift.endAt,
+              )
+            : null,
+        },
+        { includeContact },
+      );
     }
 
-    return getListCoverageRequestBase(request);
+    return getListCoverageRequestBase(request, { includeContact });
   }
 
   async getCoverageRequestByIds(ids: string[]): Promise<CoverageRequest[]> {
+    const entries = await this.loadCoverageRequestEntriesByIds(ids);
+    return entries.map(({ request }) => request);
+  }
+
+  private async loadCoverageRequestEntriesByIds(
+    ids: string[],
+  ): Promise<{ request: CoverageRequest; canViewRoster: boolean }[]> {
     if (ids.length === 0) return [];
 
     const coverageRequestDBs = await this.db
@@ -807,7 +839,15 @@ export class CoverageService implements ICoverageService {
       );
     }
 
-    return this.loadCoverageRequestModels(coverageRequestDBs);
+    const entries = await this.loadCoverageRequestEntries(coverageRequestDBs);
+    if (entries.length !== ids.length) {
+      throw new NeuronError(
+        "Unable to find coverage request",
+        NeuronErrorCodes.BAD_REQUEST,
+      );
+    }
+
+    return entries;
   }
 
   async createCoverageRequest(
@@ -889,6 +929,16 @@ export class CoverageService implements ICoverageService {
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
+      if (
+        !shiftRow ||
+        !isCourseAndTermVisible(this.currentSessionService.getUser(), shiftRow)
+      ) {
+        throw new NeuronError(
+          `Could not find coverage request with id ${coverageRequestId} requested by volunteer with id ${requestingVolunteerUserId}.`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
       const [request] = await tx
         .select({
           id: coverageRequest.id,
@@ -913,20 +963,18 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      if (shiftRow?.canceled) {
+      if (shiftRow.canceled) {
         throw new NeuronError(
           "Cannot withdraw a request for a cancelled shift.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
 
-      const [attendance] = shiftRow
-        ? await requesterAttendanceQuery(
-            tx,
-            shiftRow.id,
-            requestingVolunteerUserId,
-          ).limit(1)
-        : [];
+      const [attendance] = await requesterAttendanceQuery(
+        tx,
+        shiftRow.id,
+        requestingVolunteerUserId,
+      ).limit(1);
       if (attendance)
         throw new NeuronError(
           "The requester has already checked in.",
@@ -941,7 +989,6 @@ export class CoverageService implements ICoverageService {
       }
 
       if (
-        !shiftRow ||
         Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
       ) {
         throw new NeuronError(
@@ -975,13 +1022,7 @@ export class CoverageService implements ICoverageService {
     await this.db.transaction(async (tx) => {
       const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
       const currentUser = this.currentSessionService.getUser();
-      const canViewUnpublished =
-        currentUser &&
-        hasPermission({
-          user: currentUser,
-          permission: { terms: ["view-unpublished"] },
-        });
-      if (!shiftRow || (!shiftRow.published && !canViewUnpublished)) {
+      if (!shiftRow || !isCourseAndTermVisible(currentUser, shiftRow)) {
         throw new NeuronError(
           `Could not find shift for coverage request ${coverageRequestId}.`,
           NeuronErrorCodes.NOT_FOUND,
@@ -1126,6 +1167,16 @@ export class CoverageService implements ICoverageService {
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
+      if (
+        !shiftRow ||
+        !isCourseAndTermVisible(this.currentSessionService.getUser(), shiftRow)
+      ) {
+        throw new NeuronError(
+          `Could not find coverage request with id ${coverageRequestId} covered by volunteer with id ${coveredByVolunteerUserId}.`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
       const [request] = await tx
         .select({
           id: coverageRequest.id,
@@ -1150,7 +1201,6 @@ export class CoverageService implements ICoverageService {
       }
 
       if (
-        !shiftRow ||
         Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
       ) {
         throw new NeuronError(
@@ -1220,7 +1270,8 @@ export class CoverageService implements ICoverageService {
         canceled: shift.canceled,
         courseId: shift.courseId,
         courseName: course.name,
-        published: term.published,
+        termPublished: term.published,
+        coursePublished: course.published,
       })
       .from(shift)
       .innerJoin(coverageRequest, eq(coverageRequest.shiftId, shift.id))
@@ -1235,32 +1286,56 @@ export class CoverageService implements ICoverageService {
   private async loadCoverageRequestModels(
     requestDBs: CoverageRequestDB[],
   ): Promise<CoverageRequest[]> {
+    const entries = await this.loadCoverageRequestEntries(requestDBs);
+    return entries.map(({ request }) => request);
+  }
+
+  private async loadCoverageRequestEntries(
+    requestDBs: CoverageRequestDB[],
+  ): Promise<{ request: CoverageRequest; canViewRoster: boolean }[]> {
     if (requestDBs.length === 0) return [];
 
-    // Batch load shifts (includes class, instructors, volunteers)
+    // Batch load shifts (enforces term and class visibility)
     const shiftIds = uniqueDefined(requestDBs.map((r) => r.shiftId));
     const shiftModels = await this.shiftService.getShiftsByIds(shiftIds);
+    const viewer = this.currentSessionService.getUser();
 
-    // Build shift map with embedded shift data
-    const shiftMap = new Map<string, EmbeddedShift>(
-      shiftModels.map((s) => [
-        s.id,
-        {
-          id: s.id,
-          date: s.date,
-          startAt: s.startAt,
-          endAt: s.endAt,
-          canceled: s.canceled,
-          class: s.class,
-          instructors: s.instructors,
-          volunteers: s.volunteers.map((v) => getEmbeddedVolunteer(v)),
-        },
-      ]),
+    // Build shift map with viewer-aware embedded shift data
+    const shiftMap = new Map<
+      string,
+      { embedded: EmbeddedShift; canViewRoster: boolean }
+    >(
+      shiftModels.map((s) => {
+        const canViewRoster = !!viewer && canViewShiftRoster(s, viewer);
+        return [
+          s.id,
+          {
+            canViewRoster,
+            embedded: {
+              id: s.id,
+              date: s.date,
+              startAt: s.startAt,
+              endAt: s.endAt,
+              canceled: s.canceled,
+              class: s.class,
+              instructors: s.instructors,
+              volunteers: canViewRoster
+                ? s.volunteers.map((v) => getEmbeddedVolunteer(v))
+                : undefined,
+            },
+          },
+        ];
+      }),
     );
 
-    // Batch load volunteers for coverage requests
+    const visibleRequests = requestDBs.filter((req) =>
+      shiftMap.has(req.shiftId),
+    );
+    if (visibleRequests.length === 0) return [];
+
+    // Batch load volunteers for visible coverage requests
     const volunteerIds = uniqueDefined(
-      requestDBs
+      visibleRequests
         .flatMap((request) => [
           request.coveredByVolunteerUserId,
           request.requestingVolunteerUserId,
@@ -1278,16 +1353,20 @@ export class CoverageService implements ICoverageService {
         ),
       ),
     );
-    return requestDBs.map((req) =>
-      buildCoverageRequest(
-        req,
-        shiftMap.get(req.shiftId)!,
-        volunteers.get(req.requestingVolunteerUserId)!,
-        req.coveredByVolunteerUserId
-          ? volunteers.get(req.coveredByVolunteerUserId)!
-          : undefined,
-        checkedInByRequest.get(req.id) ?? false,
-      ),
-    );
+    return visibleRequests.map((req) => {
+      const shiftEntry = shiftMap.get(req.shiftId)!;
+      return {
+        canViewRoster: shiftEntry.canViewRoster,
+        request: buildCoverageRequest(
+          req,
+          shiftEntry.embedded,
+          volunteers.get(req.requestingVolunteerUserId)!,
+          req.coveredByVolunteerUserId
+            ? volunteers.get(req.coveredByVolunteerUserId)!
+            : undefined,
+          checkedInByRequest.get(req.id) ?? false,
+        ),
+      };
+    });
   }
 }

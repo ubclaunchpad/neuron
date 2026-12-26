@@ -76,7 +76,10 @@ function scheduleTimes(s: Schedule) {
   };
 }
 
-export function getSingleSchedule(s: Schedule) {
+export function getSingleSchedule(
+  s: Schedule,
+  { includeVolunteers }: { includeVolunteers: boolean },
+) {
   const { tzid, ...restRule } = s.rule;
 
   return {
@@ -89,7 +92,9 @@ export function getSingleSchedule(s: Schedule) {
     effectiveStart: s.effectiveStart,
     effectiveEnd: s.effectiveEnd,
     rule: restRule,
-    volunteers: s.volunteers.map(getEmbeddedUser),
+    volunteers: includeVolunteers
+      ? s.volunteers.map(getEmbeddedUser)
+      : undefined,
     preferredVolunteerCount: s.preferredVolunteerCount,
     instructors: s.instructors.map(getEmbeddedUser),
   } as const;

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
+import { useRefreshUser } from "@/components/members/use-refresh-user";
 import { UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
@@ -17,8 +17,7 @@ export function usePendingVerification({
   onRowRemoved?: (removedUserId: string, fallbackUserId: string | null) => void;
   onActionFailed?: (userId: string, action: PendingAction) => void;
 } = {}) {
-  const apiUtils = clientApi.useUtils();
-  const refreshShifts = useRefreshShiftDetails();
+  const refreshUser = useRefreshUser();
   const [pendingActions, setPendingActions] = useState<
     Record<string, PendingAction>
   >({});
@@ -34,15 +33,6 @@ export function usePendingVerification({
 
   const users = verificationQuery.data?.data ?? [];
   const totalCount = verificationQuery.data?.total ?? users.length;
-
-  const invalidateAll = (userId: string) => {
-    void refreshShifts();
-    return Promise.all([
-      apiUtils.user.byId.invalidate({ userId }),
-      apiUtils.user.list.invalidate(),
-      apiUtils.user.verificationCount.invalidate(),
-    ]);
-  };
 
   const findFallbackId = (userId: string) => {
     const idx = users.findIndex((u) => u.id === userId);
@@ -63,7 +53,7 @@ export function usePendingVerification({
     onSuccess: async ({ userId }: { userId: string }) => {
       const target = users.find((u) => u.id === userId);
       const fallbackId = findFallbackId(userId);
-      await invalidateAll(userId);
+      await refreshUser(userId);
       onRowRemoved?.(userId, fallbackId);
       toast.success(formatToast(target));
     },
@@ -73,7 +63,7 @@ export function usePendingVerification({
     ) => {
       if (error.data?.code === "CONFLICT") {
         const fallbackId = findFallbackId(variables.userId);
-        await invalidateAll(variables.userId);
+        await refreshUser(variables.userId);
         onRowRemoved?.(variables.userId, fallbackId);
         return;
       }

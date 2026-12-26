@@ -7,13 +7,12 @@ import { useEffect, useMemo } from "react";
 import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 
+/** The schedule's month cache: a plain query built from shift.list, outside tRPC. */
+export const SHIFT_RANGE_KEY = "shift-range";
+
 type UseShiftRangeOptions = {
   start: Temporal.Instant;
   end: Temporal.Instant;
-  userId?: string;
-  courseId?: string;
-  scheduleId?: string;
-  enabled?: boolean;
 };
 
 const toPlainDate = (instant: Temporal.Instant) =>
@@ -31,11 +30,8 @@ const offsetCursor = (cursor: string, offset: number) =>
   formatMonthCursor(monthFromCursor(cursor).add({ months: offset }));
 
 const monthsInRange = (start: Temporal.Instant, end: Temporal.Instant) => {
-  const orderedStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
-  const orderedEnd = orderedStart === start ? end : start;
-
-  let cursor = toPlainDate(orderedStart).with({ day: 1 });
-  const endMonth = toPlainDate(orderedEnd).with({ day: 1 });
+  let cursor = toPlainDate(start).with({ day: 1 });
+  const endMonth = toPlainDate(end).with({ day: 1 });
 
   const months: string[] = [];
   while (Temporal.PlainDate.compare(cursor, endMonth) <= 0) {
@@ -57,33 +53,17 @@ const isWithinRange = (
   );
 };
 
-export function useShiftRange({
-  start,
-  end,
-  userId,
-  courseId,
-  scheduleId,
-  enabled = true,
-}: UseShiftRangeOptions) {
-  const requiredMonths = useMemo(() => monthsInRange(start, end), [start, end]);
+export function useShiftRange({ start, end }: UseShiftRangeOptions) {
+  const requiredMonths = monthsInRange(start, end);
   const requiredMonthsKey = requiredMonths.join("|");
 
   const utils = clientApi.useUtils();
 
   const shiftQuery = useQuery({
-    queryKey: [
-      "shift-range",
-      // Inactive startup queries must not occupy a month key before cache seeding.
-      enabled ? requiredMonthsKey : null,
-      userId ?? null,
-      courseId ?? null,
-      scheduleId ?? null,
-    ],
-    enabled: enabled && requiredMonths.length > 0,
+    queryKey: [SHIFT_RANGE_KEY, requiredMonthsKey],
     initialData: () => {
-      if (!enabled) return undefined;
       const pages = requiredMonths.map((cursor) =>
-        utils.shift.list.getData({ cursor, userId, courseId, scheduleId }),
+        utils.shift.list.getData({ cursor }),
       );
       return pages.every((page) => page !== undefined) ? pages : undefined;
     },
@@ -93,7 +73,7 @@ export function useShiftRange({
       const pages = await Promise.all(
         requiredMonths.map((cursor) =>
           utils.shift.list.fetch(
-            { cursor, userId, courseId, scheduleId },
+            { cursor },
             {
               staleTime: 5 * 60 * 1000, // 5 min, these change not very often
             },
@@ -107,13 +87,7 @@ export function useShiftRange({
   // Opportunistically prefetch the month before and after the requested range
   useEffect(() => {
     // Keep speculative work out of the visible range's initial request batch.
-    if (
-      !enabled ||
-      !requiredMonths.length ||
-      !shiftQuery.isSuccess ||
-      shiftQuery.isFetching
-    )
-      return;
+    if (!shiftQuery.isSuccess || shiftQuery.isFetching) return;
 
     const beforeCursor = offsetCursor(requiredMonths[0]!, -1);
     const afterCursor = offsetCursor(
@@ -121,25 +95,11 @@ export function useShiftRange({
       1,
     );
 
-    void utils.shift.list.prefetch({
-      cursor: beforeCursor,
-      userId,
-      courseId,
-      scheduleId,
-    });
-    void utils.shift.list.prefetch({
-      cursor: afterCursor,
-      userId,
-      courseId,
-      scheduleId,
-    });
+    void utils.shift.list.prefetch({ cursor: beforeCursor });
+    void utils.shift.list.prefetch({ cursor: afterCursor });
   }, [
-    enabled,
     requiredMonths,
     requiredMonthsKey,
-    userId,
-    courseId,
-    scheduleId,
     utils.shift.list,
     shiftQuery.isSuccess,
     shiftQuery.isFetching,
@@ -163,18 +123,9 @@ export function useShiftRange({
     );
   }, [shiftQuery.data]);
 
-  const shifts = useMemo(() => {
-    const rangeStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
-    const rangeEnd = rangeStart === start ? end : start;
-    return monthShifts.filter((shift) =>
-      isWithinRange(shift.startAt, rangeStart, rangeEnd),
-    );
-  }, [monthShifts, start, end]);
+  const shifts = monthShifts.filter((shift) =>
+    isWithinRange(shift.startAt, start, end),
+  );
 
-  return {
-    shifts,
-    monthShifts,
-    months: requiredMonths,
-    query: shiftQuery,
-  };
+  return { shifts, monthShifts, query: shiftQuery };
 }

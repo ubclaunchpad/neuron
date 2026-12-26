@@ -17,13 +17,13 @@ import type { CoverageFilterValues } from "./types";
 
 const uuidSchema = z.string().uuid();
 
-export type CoverageFilterPermissions = {
+type CoverageFilterPermissions = {
   canViewAll?: boolean;
   canPreferClasses?: boolean;
   canFillCoverage?: boolean;
 };
 
-export type BuildFilterInputOptions = CoverageFilterPermissions & {
+type BuildFilterInputOptions = CoverageFilterPermissions & {
   search?: string;
   now?: Temporal.Instant;
 };

@@ -11,7 +11,7 @@ import {
 } from "./input-group";
 import { Spinner } from "./spinner";
 
-export type SearchInputState = {
+type SearchInputState = {
   syncedQuery: string;
   draft: string;
   isDirty: boolean;

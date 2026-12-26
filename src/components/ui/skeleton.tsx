@@ -102,27 +102,4 @@ function SkeletonListGroup({
   );
 }
 
-function UserListSkeleton({ count = 3 }: { count?: number }) {
-  return (
-    <div className="flex flex-col gap-3">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="inline-flex items-start gap-2">
-          <Skeleton className="rounded-lg size-10 flex-shrink-0" />
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-4 w-2/3 mb-1" />
-            <Skeleton className="h-3 w-1/2 mb-1" />
-            <Skeleton className="h-3 w-40" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export {
-  FormFieldSkeleton,
-  Skeleton,
-  SkeletonList,
-  SkeletonListGroup,
-  UserListSkeleton,
-};
+export { FormFieldSkeleton, Skeleton, SkeletonList, SkeletonListGroup };

@@ -13,22 +13,20 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { getMutationKey } from "@trpc/react-query";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { clientApi } from "@/trpc/client";
 import { diffEntityArray } from "@/utils/formUtils";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { toast } from "sonner";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { tryCatch } from "@/lib/try-catch";
 import { TermForm } from "./content/term-form";
 import { TermFormFooter } from "./content/term-form-footer";
-import {
-  refreshTermQueries,
-  TermFormProvider,
-  type TermSubmitOptions,
-} from "./term-form-provider";
+import { TermFormProvider, type TermSubmitOptions } from "./term-form-provider";
 import { termEditState, type TermEditSchemaOutput } from "./schema";
 import { ReviewShifts } from "../../../review-shifts";
+import { useRefreshClassQueries } from "@/components/classes/use-refresh-class-queries";
 import { TermFormSkeleton } from "@/components/classes/list/content/term-form-skeleton";
 
 export const TermFormDialog = NiceModal.create(
@@ -43,8 +41,7 @@ export const TermFormDialog = NiceModal.create(
     onDeleted?: () => Promise<unknown>;
   }) => {
     const modal = useModal();
-    const apiUtils = clientApi.useUtils();
-    const queryClient = useQueryClient();
+    const refreshClassQueries = useRefreshClassQueries();
     const editing = !!editingId;
 
     const {
@@ -147,7 +144,7 @@ export const TermFormDialog = NiceModal.create(
         // Close before refreshing: the refetched term would otherwise flip
         // the open dialog to its published layout for a moment.
         void modal.hide();
-        await refreshTermQueries(apiUtils, queryClient);
+        await refreshClassQueries();
         // After the refresh, so the caller can select a term that's loaded.
         if (!editingId) onCreated?.(saved.data);
       } finally {
@@ -165,29 +162,18 @@ export const TermFormDialog = NiceModal.create(
       0;
     const busy = saving || deleting || unpublishing;
 
-    const submitting = saving;
+    // Reopening refetches a term that failed to load.
+    const dialogProps = useModalDialog(busy);
     const published = editing && (termData?.published ?? false);
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          // Escape, the backdrop, and the close button all land here.
-          if (open) void modal.show();
-          else if (!busy) void modal.hide();
-        }}
-        // Unmount once closed, so reopening starts from fresh form state and
-        // refetches a term that failed to load.
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent asChild>
           <TermFormProvider
             key={editing ? editingId : "create"}
             initial={initial}
             onSubmit={(data, options) => void onSubmit(data, options)}
-            submitting={submitting}
+            submitting={saving}
             published={published}
             editing={editing}
             termId={editingId ?? undefined}

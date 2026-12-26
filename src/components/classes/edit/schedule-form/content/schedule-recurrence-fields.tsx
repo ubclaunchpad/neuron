@@ -1,7 +1,11 @@
-import { useFormState, useWatch, type FieldErrors } from "react-hook-form";
+import {
+  useController,
+  useFormState,
+  useWatch,
+  type FieldErrors,
+} from "react-hook-form";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { PrimitiveArrayController } from "@/components/form/utils/PrimitiveArrayController";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import {
@@ -172,68 +176,67 @@ function SingleDateFields({
   control: ScheduleFormControl;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
+  const { field } = useController({
+    control,
+    name: "rule.extraDates",
+    exact: false,
+  });
+  const dates = field.value ?? [];
+  const errors = fullErrors.rule?.extraDates;
+
   return (
     <FieldSet>
       <FieldLegend variant="label">Dates</FieldLegend>
       <FieldDescription>Each date this schedule runs.</FieldDescription>
 
-      <PrimitiveArrayController
-        control={control}
-        name="rule.extraDates"
-        render={({ fields, append, remove, update }) => (
-          <>
-            <FieldGroup spacing="compact">
-              {/* Rows read from the array itself so removing a row cannot leave
-                  index-keyed rows showing a neighbour's stale date */}
-              {fields.map((value, index) => (
-                <Field
-                  key={index}
-                  data-invalid={!!fullErrors.rule?.extraDates?.[index]}
-                >
-                  <div className="flex items-center gap-2">
-                    <DateInput
-                      aria-label={`Class date ${index + 1}`}
-                      aria-invalid={!!fullErrors.rule?.extraDates?.[index]}
-                      value={isoDateToJSDate(value)}
-                      onChange={(date) => update(index, jsDateToIsoDate(date))}
-                      className="min-w-0 flex-1"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost-muted"
-                      size="icon"
-                      aria-label={`Remove date ${index + 1}`}
-                      onClick={() => remove(index)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                  <FieldError errors={fullErrors.rule?.extraDates?.[index]} />
-                </Field>
-              ))}
+      <FieldGroup spacing="compact">
+        {/* Rows read from the array itself so removing a row cannot leave
+            index-keyed rows showing a neighbour's stale date */}
+        {dates.map((value, index) => (
+          <Field key={index} data-invalid={!!errors?.[index]}>
+            <div className="flex items-center gap-2">
+              <DateInput
+                aria-label={`Class date ${index + 1}`}
+                aria-invalid={!!errors?.[index]}
+                value={isoDateToJSDate(value)}
+                onChange={(date) =>
+                  field.onChange(
+                    dates.map((d, i) =>
+                      i === index ? jsDateToIsoDate(date) : d,
+                    ),
+                  )
+                }
+                className="min-w-0 flex-1"
+              />
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon"
+                aria-label={`Remove date ${index + 1}`}
+                onClick={() =>
+                  field.onChange(dates.filter((_, i) => i !== index))
+                }
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            <FieldError errors={errors?.[index]} />
+          </Field>
+        ))}
 
-              <div className="flex justify-start">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => append("")}
-                >
-                  <Plus />
-                  Add a date
-                </Button>
-              </div>
-            </FieldGroup>
-          </>
-        )}
-      />
-      <FieldError
-        errors={
-          Array.isArray(fullErrors.rule?.extraDates)
-            ? undefined
-            : fullErrors.rule?.extraDates
-        }
-      />
+        <div className="flex justify-start">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => field.onChange([...dates, ""])}
+          >
+            <Plus />
+            Add a date
+          </Button>
+        </div>
+      </FieldGroup>
+      <FieldError errors={Array.isArray(errors) ? undefined : errors} />
     </FieldSet>
   );
 }

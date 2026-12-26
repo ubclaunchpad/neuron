@@ -1,11 +1,11 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { infiniteScrollHandler } from "@/lib/infinite-scroll";
 import { cn } from "@/lib/utils";
 import { type Role, type UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
 import type React from "react";
-import { createContext, useContext, useMemo, useState, type JSX } from "react";
+import { createContext, useContext, useState, type JSX } from "react";
 import { ListEmptyState, ListStateWrapper } from "@/components/ui/list-state";
 import { ListBody } from "../list";
 import { SearchInput } from "@/components/ui/search-input";
@@ -17,7 +17,6 @@ type UsersViewShellContextValue = {
   setQuery: (value: string) => void;
   handleScroll: React.UIEventHandler<any>;
   users: ListUser[];
-  hasUsers: boolean;
   isLoading: boolean;
   isReloading: boolean;
   isEmpty: boolean;
@@ -77,34 +76,21 @@ export function UsersViewShell({
   const showNoMoreResults =
     !isLoading && hasUsers && !infiniteQuery.hasNextPage;
 
-  const handleScroll = useInfiniteScroll(infiniteQuery);
-
-  const value = useMemo<UsersViewShellContextValue>(
-    () => ({
-      query,
-      setQuery,
-      users,
-      handleScroll,
-      hasUsers,
-      isLoading,
-      isReloading,
-      isEmpty,
-      showNoMoreResults,
-    }),
-    [
-      query,
-      users,
-      handleScroll,
-      hasUsers,
-      isLoading,
-      isReloading,
-      isEmpty,
-      showNoMoreResults,
-    ],
-  );
+  const handleScroll = infiniteScrollHandler(infiniteQuery);
 
   return (
-    <UsersViewShellContext.Provider value={value}>
+    <UsersViewShellContext.Provider
+      value={{
+        query,
+        setQuery,
+        users,
+        handleScroll,
+        isLoading,
+        isReloading,
+        isEmpty,
+        showNoMoreResults,
+      }}
+    >
       <div
         className={cn(
           "w-full h-full min-h-0 grid grid-rows-[auto_1fr]",

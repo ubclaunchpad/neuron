@@ -9,6 +9,7 @@ import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import {
   buildSearchCondition,
   buildSimilarityExpression,
+  getNextCursor,
   getPagination,
 } from "@/utils/searchUtils";
 import {
@@ -28,6 +29,7 @@ import {
   volunteerAvailability,
   volunteerUserView,
 } from "../../db/schema/user";
+import { assertAllFound } from "./assert-all-found";
 
 export interface IVolunteerService {
   getVolunteersForRequest(
@@ -102,13 +104,11 @@ export class VolunteerService implements IVolunteerService {
       .offset(offset);
 
     const total = rows[0]?.count ?? 0;
-    const loadedSoFar = offset + rows.length;
-    const nextCursor = loadedSoFar < total ? loadedSoFar : null;
 
     return {
       data: rows.map((d) => buildVolunteer(d)),
       total,
-      nextCursor,
+      nextCursor: getNextCursor(offset, rows.length, total),
     };
   }
 
@@ -120,13 +120,7 @@ export class VolunteerService implements IVolunteerService {
       .from(volunteerUserView)
       .where(inArray(volunteerUserView.id, ids));
 
-    if (data.length !== ids.length) {
-      const firstMissing = ids.find((id) => !data.some((d) => d.id === id));
-      throw new NeuronError(
-        `Could not find Volunteer with id ${firstMissing}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    assertAllFound("Volunteer", ids, data);
 
     return data.map((d) => buildVolunteer(d));
   }

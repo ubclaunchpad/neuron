@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { fullName } from "@/lib/full-name";
 import { CoverageStatus } from "@/models/api/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { type Role, UserStatus } from "@/models/interfaces";
@@ -16,16 +17,14 @@ import type { Shift } from "@/models/shift";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { notificationEvent } from "@/server/db/schema/notification";
-import {
-  instructorToSchedule,
-  volunteerToSchedule,
-} from "@/server/db/schema/schedule";
+import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
   shift,
   shiftAttendance,
 } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
+import { getActiveInstructorRecipients } from "./userQueries";
 
 type VisibilityViewer = { role?: Role | null } | undefined;
 
@@ -99,6 +98,17 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
   return row;
 }
 
+async function getShiftScheduleId(
+  db: Drizzle | Transaction,
+  shiftId: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ scheduleId: shift.scheduleId })
+    .from(shift)
+    .where(eq(shift.id, shiftId));
+  return row?.scheduleId;
+}
+
 /**
  * Get the effective volunteer roster for a shift, accounting for coverage swaps.
  * Original volunteers with resolved coverage are replaced by covering volunteers.
@@ -155,7 +165,7 @@ export async function getEffectiveShiftVolunteers(
     .map((v) => ({
       userId: v.userId,
       email: v.email,
-      name: `${v.name} ${v.lastName}`,
+      name: fullName(v),
     }));
 
   // Add covering volunteers
@@ -179,7 +189,7 @@ export async function getEffectiveShiftVolunteers(
       effectiveVolunteers.push({
         userId: u.userId,
         email: u.email,
-        name: `${u.name} ${u.lastName}`,
+        name: fullName(u),
       });
     }
   }
@@ -195,27 +205,18 @@ export async function getShiftVolunteerRecipients(
   db: Drizzle | Transaction,
   shiftId: string,
 ) {
-  const [shiftRow] = await db
-    .select({ scheduleId: shift.scheduleId })
-    .from(shift)
-    .where(eq(shift.id, shiftId));
-  if (!shiftRow) return [];
-  return getEffectiveShiftVolunteers(db, shiftRow.scheduleId, shiftId);
+  const scheduleId = await getShiftScheduleId(db, shiftId);
+  if (!scheduleId) return [];
+  return getEffectiveShiftVolunteers(db, scheduleId, shiftId);
 }
 
 export async function getMissingShiftVolunteerNames(
   db: Drizzle | Transaction,
   shiftId: string,
-  scheduleId?: string,
+  knownScheduleId?: string,
 ): Promise<string[]> {
-  if (!scheduleId) {
-    const [row] = await db
-      .select({ scheduleId: shift.scheduleId })
-      .from(shift)
-      .where(eq(shift.id, shiftId));
-    if (!row) return [];
-    scheduleId = row.scheduleId;
-  }
+  const scheduleId = knownScheduleId ?? (await getShiftScheduleId(db, shiftId));
+  if (!scheduleId) return [];
   const roster = await getEffectiveShiftVolunteers(db, scheduleId, shiftId);
   if (roster.length === 0) return [];
   const attendance = await db
@@ -233,28 +234,46 @@ export async function getShiftNotificationRecipients(
   db: Drizzle | Transaction,
   shiftId: string,
 ) {
-  const [shiftRow] = await db
-    .select({ scheduleId: shift.scheduleId })
-    .from(shift)
-    .where(eq(shift.id, shiftId));
-  if (!shiftRow) return [];
+  const scheduleId = await getShiftScheduleId(db, shiftId);
+  if (!scheduleId) return [];
 
-  const volunteers = await getEffectiveShiftVolunteers(
-    db,
-    shiftRow.scheduleId,
-    shiftId,
-  );
-  const instructors = await db
-    .select({ userId: user.id, email: user.email })
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        eq(instructorToSchedule.scheduleId, shiftRow.scheduleId),
-        eq(user.status, UserStatus.active),
-      ),
-    );
+  const volunteers = await getEffectiveShiftVolunteers(db, scheduleId, shiftId);
+  const instructors = await getActiveInstructorRecipients(db, [scheduleId]);
   return [...volunteers, ...instructors];
+}
+
+/** Live shifts whose `column` falls in (after, until] and that have not been notified yet. */
+function dueShiftConditions(
+  db: Drizzle | Transaction,
+  column: typeof shift.startAt | typeof shift.endAt,
+  {
+    after,
+    until,
+    eventKeyPrefix,
+  }: {
+    after: Temporal.Instant;
+    until: Temporal.Instant;
+    eventKeyPrefix: string;
+  },
+) {
+  return and(
+    eq(term.published, true),
+    eq(course.published, true),
+    eq(shift.canceled, false),
+    gt(column, after),
+    lte(column, until),
+    notExists(
+      db
+        .select({ eventKey: notificationEvent.eventKey })
+        .from(notificationEvent)
+        .where(
+          eq(
+            notificationEvent.eventKey,
+            sql`${eventKeyPrefix}::text || ${shift.id}::text`,
+          ),
+        ),
+    ),
+  );
 }
 
 export async function findDueShiftReminders(
@@ -262,32 +281,16 @@ export async function findDueShiftReminders(
   { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
-    .select({
-      id: shift.id,
-      startAt: shift.startAt,
-    })
+    .select({ id: shift.id, startAt: shift.startAt })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
     .where(
-      and(
-        eq(term.published, true),
-        eq(course.published, true),
-        eq(shift.canceled, false),
-        gt(shift.startAt, now),
-        lte(shift.startAt, deadline),
-        notExists(
-          db
-            .select({ eventKey: notificationEvent.eventKey })
-            .from(notificationEvent)
-            .where(
-              eq(
-                notificationEvent.eventKey,
-                sql`'shift-reminder-' || ${shift.id}::text`,
-              ),
-            ),
-        ),
-      ),
+      dueShiftConditions(db, shift.startAt, {
+        after: now,
+        until: deadline,
+        eventKeyPrefix: "shift-reminder-",
+      }),
     );
 }
 
@@ -299,31 +302,15 @@ export async function findDueShiftNoCheckins(
   }: { earliest: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
-    .select({
-      id: shift.id,
-      endAt: shift.endAt,
-    })
+    .select({ id: shift.id, endAt: shift.endAt })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
     .where(
-      and(
-        eq(term.published, true),
-        eq(course.published, true),
-        eq(shift.canceled, false),
-        gt(shift.endAt, earliest),
-        lte(shift.endAt, deadline),
-        notExists(
-          db
-            .select({ eventKey: notificationEvent.eventKey })
-            .from(notificationEvent)
-            .where(
-              eq(
-                notificationEvent.eventKey,
-                sql`'shift-no-checkin-' || ${shift.id}::text`,
-              ),
-            ),
-        ),
-      ),
+      dueShiftConditions(db, shift.endAt, {
+        after: earliest,
+        until: deadline,
+        eventKeyPrefix: "shift-no-checkin-",
+      }),
     );
 }

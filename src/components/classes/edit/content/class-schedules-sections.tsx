@@ -200,7 +200,7 @@ export function ClassSchedulesSection() {
                             {displayRule ? (
                               <>
                                 {formatScheduleRecurrence(displayRule, {
-                                  noDatesLongLabel: "No scheduled meetings",
+                                  noDatesLabel: "No scheduled meetings",
                                 })}{" "}
                                 from{" "}
                                 {formatTimeRange(

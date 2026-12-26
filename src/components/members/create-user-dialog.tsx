@@ -1,7 +1,6 @@
 "use client";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { FormSelectField } from "@/components/form/FormSelect";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,15 +12,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { SelectItem } from "@/components/ui/select";
+import { fullName } from "@/lib/full-name";
 import { CreateUserInput } from "@/models/api/user";
-import { Role, RoleEnum } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type z from "zod";
+import { StaffRoleField } from "./staff-role-field";
 
 type CreateUserSchemaType = z.infer<typeof CreateUserInput>;
 
@@ -45,7 +44,7 @@ export const CreateUserDialog = NiceModal.create(() => {
     clientApi.user.create.useMutation({
       onSuccess: async (_, input) => {
         await apiUtils.user.list.invalidate();
-        toast.success(`${input.name} ${input.lastName} added.`);
+        toast.success(`${fullName(input)} added.`);
         void modal.hide();
         form.reset();
       },
@@ -71,21 +70,7 @@ export const CreateUserDialog = NiceModal.create(() => {
           onSubmit={form.handleSubmit(onSubmit)}
         >
           <FieldGroup>
-            <FormSelectField
-              control={form.control}
-              name="role"
-              label="Role"
-              placeholder="Select role"
-              required
-            >
-              {RoleEnum.options
-                .filter((r) => r !== Role.volunteer)
-                .map((roleValue) => (
-                  <SelectItem key={roleValue} value={roleValue}>
-                    {Role.getName(roleValue)}
-                  </SelectItem>
-                ))}
-            </FormSelectField>
+            <StaffRoleField control={form.control} name="role" />
 
             <FieldGroup className="sm:flex-row">
               <FormInputField
@@ -116,10 +101,12 @@ export const CreateUserDialog = NiceModal.create(() => {
           </FieldGroup>
 
           <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" size="sm" disabled={isCreating}>
-                Cancel
-              </Button>
+            <DialogClose
+              render={
+                <Button variant="outline" size="sm" disabled={isCreating} />
+              }
+            >
+              Cancel
             </DialogClose>
             <Button type="submit" size="sm" pending={isCreating}>
               Create User

@@ -14,11 +14,19 @@ export function toMap<T>(
   return new Map(array.map((item) => [item[key], item]));
 }
 
-export function range(start: number, end: number, step = 1) {
-  return Array.from(
-    { length: Math.floor((end - start) / step) },
-    (v, i) => start + i * step,
-  );
+/** Groups `value(item)` by `key(item)`, keeping the order of `items`. */
+export function groupValues<TItem, TKey, TValue>(
+  items: readonly TItem[],
+  key: (item: TItem) => TKey,
+  value: (item: TItem) => TValue,
+): Map<TKey, TValue[]> {
+  const groups = new Map<TKey, TValue[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(value(item));
+    else groups.set(key(item), [value(item)]);
+  }
+  return groups;
 }
 
 /**

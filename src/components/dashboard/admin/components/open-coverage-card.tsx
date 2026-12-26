@@ -3,9 +3,8 @@
 import { DashboardCard } from "@/components/dashboard/dashboard-layout";
 import {
   coverageBadges,
-  coveragePhase,
+  coverageRequestPhase,
 } from "@/components/coverage/detail-status";
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
@@ -21,8 +20,10 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import type { Temporal } from "@/lib/temporal";
+import { groupByDay } from "@/lib/group-by-day";
+import { fullName } from "@/lib/full-name";
 import type { ListCoverageRequestBase } from "@/models/coverage";
+import type { Temporal } from "@/lib/temporal";
 
 export function OpenCoverageCard({
   items,
@@ -45,7 +46,11 @@ export function OpenCoverageCard({
   selectedCoverageId: string | null;
   onSelectCoverage: (coverageId: string) => void;
 }) {
-  const groups = groupCoverageItemsByDay(items, NEURON_TIMEZONE);
+  const groups = groupByDay(
+    items,
+    (item) => item.shift.startAt,
+    NEURON_TIMEZONE,
+  );
   const hasMore = !isLoading && !isError && totalCount > items.length;
 
   return (
@@ -66,15 +71,8 @@ export function OpenCoverageCard({
           renderSkeleton={() => <ShiftItemSkeleton />}
           emptyMessage="No shifts need coverage"
           renderItem={(item) => {
-            const requester = `${item.requestingVolunteer.name} ${item.requestingVolunteer.lastName}`;
-            const phase = coveragePhase(
-              item.status,
-              now.epochMilliseconds >= item.shift.startAt.epochMilliseconds,
-              !!item.shift.canceled,
-              !!item.coveringVolunteer,
-              item.requesterCheckedIn,
-            );
-            const badge = coverageBadges[phase];
+            const requester = fullName(item.requestingVolunteer);
+            const badge = coverageBadges[coverageRequestPhase(item, now)];
 
             return (
               <ScheduleItemRow

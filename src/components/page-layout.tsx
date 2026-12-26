@@ -13,7 +13,6 @@ import { SidebarTrigger } from "./ui/sidebar";
 type PageLayoutContextValue = {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  toggle: () => void;
   asideWidth: string;
   mainMinWidth: string;
   isPageScrolled: boolean;
@@ -59,42 +58,23 @@ function PageLayout({
   // jump before hydration and useLayoutEffect measurement.
   const [headerHeight, setHeaderHeight] = React.useState(69);
 
-  const setOpen = React.useCallback(
-    (value: boolean) => {
-      if (!isControlled) setUncontrolledOpen(value);
-      onOpenChange?.(value);
-    },
-    [isControlled, onOpenChange],
-  );
-
-  const toggle = React.useCallback(() => setOpen(!isOpen), [setOpen, isOpen]);
+  const setOpen = (value: boolean) => {
+    if (!isControlled) setUncontrolledOpen(value);
+    onOpenChange?.(value);
+  };
 
   const state = isOpen ? "open" : "closed";
 
-  const ctx = React.useMemo<PageLayoutContextValue>(
-    () => ({
-      isOpen,
-      setOpen,
-      toggle,
-      asideWidth: asideWidth,
-      mainMinWidth,
-      setIsPageScrolled,
-      isPageScrolled,
-      headerHeight,
-      setHeaderHeight,
-    }),
-    [
-      isOpen,
-      setOpen,
-      toggle,
-      asideWidth,
-      mainMinWidth,
-      setIsPageScrolled,
-      isPageScrolled,
-      headerHeight,
-      setHeaderHeight,
-    ],
-  );
+  const ctx = {
+    isOpen,
+    setOpen,
+    asideWidth: asideWidth,
+    mainMinWidth,
+    setIsPageScrolled,
+    isPageScrolled,
+    headerHeight,
+    setHeaderHeight,
+  };
 
   return (
     <PageLayoutContext.Provider value={ctx}>
@@ -282,38 +262,11 @@ function PageLayoutAside({
   );
 }
 
-function PageAsideTrigger({
-  className,
-  onClick,
-  children,
-  ...props
-}: React.ComponentProps<typeof Button>) {
-  const { toggle } = usePageLayout();
-
-  return (
-    <Button
-      data-slot="page-aside-trigger"
-      variant="ghost"
-      size="icon-xs"
-      className={className}
-      onClick={(e) => {
-        onClick?.(e);
-        toggle();
-      }}
-      {...props}
-    >
-      {children ?? <span className="sr-only">Toggle Page Aside</span>}
-    </Button>
-  );
-}
-
 export {
-  PageAsideTrigger,
   PageLayout,
   PageLayoutAside,
   PageLayoutContent,
   PageLayoutHeader,
   PageLayoutHeaderContent,
   PageLayoutHeaderTitle,
-  usePageLayout as usePageAside,
 };

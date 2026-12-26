@@ -1,15 +1,9 @@
-import { cn } from "@/lib/utils";
-import type {
-  Control,
-  ControllerProps,
-  FieldPath,
-  FieldValues,
-} from "react-hook-form";
+import type { FieldPath, FieldValues } from "react-hook-form";
 import { Textarea } from "../ui/textarea";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout } from "./FormLayout";
+import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
-export interface FormTextareaProps extends Omit<
+interface FormTextareaProps extends Omit<
   React.ComponentProps<typeof Textarea>,
   "value" | "onChange"
 > {
@@ -27,20 +21,13 @@ function FormTextarea({ value, onChange, ...props }: FormTextareaProps) {
   );
 }
 
-export interface FormTextareaFieldProps<
+interface FormTextareaFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
-> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
-  required?: boolean;
-  hideErrors?: boolean;
+> extends FormFieldBaseProps<TFieldValues, TName, TTransformedValues> {
   placeholder?: string;
   rows?: number;
-  resizable?: boolean;
   className?: string;
 }
 
@@ -55,7 +42,6 @@ function FormTextareaField<
   description,
   required,
   hideErrors,
-  resizable = false,
   rows = 3,
   className,
   ...textareaProps
@@ -74,7 +60,6 @@ function FormTextareaField<
             value={value}
             onChange={onChange}
             rows={rows}
-            className={cn(resizable && "resize-none")}
             {...textareaProps}
             {...field}
           />
@@ -84,4 +69,4 @@ function FormTextareaField<
   );
 }
 
-export { FormTextarea, FormTextareaField };
+export { FormTextareaField };

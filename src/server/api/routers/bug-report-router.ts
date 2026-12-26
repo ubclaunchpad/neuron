@@ -14,6 +14,7 @@ export const bugReportRouter = createTRPCRouter({
         },
         extra: {
           description: input.description,
+          // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an untouched field submits ""
           email: input.email || "not provided",
         },
       });

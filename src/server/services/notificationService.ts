@@ -4,6 +4,7 @@ import {
   getShiftVolunteerRecipients,
 } from "@/server/services/entity/shiftQueries";
 import {
+  deduplicateRecipients,
   getActiveUserRecipient,
   getActiveUserRecipientsByIds,
   getActiveUserRecipientsByRole,
@@ -20,11 +21,7 @@ import {
   shallowEqualRecord,
 } from "@/server/notifications/delivery-policies";
 import { getNotificationTypeDefinition } from "@/server/notifications/registry";
-import type {
-  Audience,
-  NotificationChannel,
-  NotifyParams,
-} from "@/server/notifications/types";
+import type { Audience, NotifyParams } from "@/server/notifications/types";
 import type { IJobService } from "@/server/services/jobService";
 import type { IPreferenceService } from "@/server/services/preferenceService";
 import { parseNotificationCursor } from "@/models/api/notification";
@@ -191,41 +188,14 @@ export class NotificationService implements INotificationService {
   }
 
   async markAsRead(notificationId: string, userId: string): Promise<void> {
-    const rows = await this.db
-      .update(notification)
-      .set({ read: true, readAt: Temporal.Now.instant() })
-      .where(
-        and(
-          eq(notification.id, notificationId),
-          eq(notification.userId, userId),
-        ),
-      )
-      .returning({ id: notification.id });
-    if (rows.length === 0) {
-      throw new NeuronError(
-        "Notification not found",
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    await this.updateOwn(notificationId, userId, {
+      read: true,
+      readAt: Temporal.Now.instant(),
+    });
   }
 
   async markAsUnread(notificationId: string, userId: string): Promise<void> {
-    const rows = await this.db
-      .update(notification)
-      .set({ read: false, readAt: null })
-      .where(
-        and(
-          eq(notification.id, notificationId),
-          eq(notification.userId, userId),
-        ),
-      )
-      .returning({ id: notification.id });
-    if (rows.length === 0) {
-      throw new NeuronError(
-        "Notification not found",
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    await this.updateOwn(notificationId, userId, { read: false, readAt: null });
   }
 
   async markAllAsRead(userId: string): Promise<void> {
@@ -242,59 +212,20 @@ export class NotificationService implements INotificationService {
   }
 
   async archive(notificationId: string, userId: string): Promise<void> {
-    const now = Temporal.Now.instant();
-    const rows = await this.db
-      .update(notification)
-      .set({
-        archived: true,
-        archivedAt: now,
-        read: true,
-        readAt: now,
-      })
-      .where(
-        and(
-          eq(notification.id, notificationId),
-          eq(notification.userId, userId),
-        ),
-      )
-      .returning({ id: notification.id });
-    if (rows.length === 0) {
-      throw new NeuronError(
-        "Notification not found",
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    await this.updateOwn(notificationId, userId, archivedNow());
   }
 
   async unarchive(notificationId: string, userId: string): Promise<void> {
-    const rows = await this.db
-      .update(notification)
-      .set({ archived: false, archivedAt: null })
-      .where(
-        and(
-          eq(notification.id, notificationId),
-          eq(notification.userId, userId),
-        ),
-      )
-      .returning({ id: notification.id });
-    if (rows.length === 0) {
-      throw new NeuronError(
-        "Notification not found",
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    await this.updateOwn(notificationId, userId, {
+      archived: false,
+      archivedAt: null,
+    });
   }
 
   async archiveAll(userId: string): Promise<void> {
-    const now = Temporal.Now.instant();
     await this.db
       .update(notification)
-      .set({
-        archived: true,
-        archivedAt: now,
-        read: true,
-        readAt: now,
-      })
+      .set(archivedNow())
       .where(
         and(eq(notification.userId, userId), eq(notification.archived, false)),
       );
@@ -472,6 +403,29 @@ export class NotificationService implements INotificationService {
     });
   }
 
+  private async updateOwn(
+    notificationId: string,
+    userId: string,
+    changes: Partial<typeof notification.$inferInsert>,
+  ): Promise<void> {
+    const rows = await this.db
+      .update(notification)
+      .set(changes)
+      .where(
+        and(
+          eq(notification.id, notificationId),
+          eq(notification.userId, userId),
+        ),
+      )
+      .returning({ id: notification.id });
+    if (rows.length === 0) {
+      throw new NeuronError(
+        "Notification not found",
+        NeuronErrorCodes.NOT_FOUND,
+      );
+    }
+  }
+
   private async resolveAudience(
     tx: Transaction,
     audience: Audience,
@@ -500,11 +454,8 @@ export class NotificationService implements INotificationService {
   }
 }
 
-function deduplicateRecipients(recipients: UserRecipient[]): UserRecipient[] {
-  const seen = new Set<string>();
-  return recipients.filter((r) => {
-    if (seen.has(r.userId)) return false;
-    seen.add(r.userId);
-    return true;
-  });
+/** Archiving a notification also marks it as read. */
+function archivedNow() {
+  const now = Temporal.Now.instant();
+  return { archived: true, archivedAt: now, read: true, readAt: now };
 }

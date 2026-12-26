@@ -2,7 +2,7 @@
 import * as React from "react";
 
 import Link from "next/link";
-import { coveragePhase, coverageBadges } from "../detail-status";
+import { coverageBadges, coverageRequestPhase } from "../detail-status";
 import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
 import { ArrowRight, CalendarCheck } from "lucide-react";
 
@@ -20,13 +20,11 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsideNote,
   AsideNavigation,
   AsideSection,
   AsideSectionHeader,
   AsideSectionTitle,
-  AsideSectionCount,
   AsideSectionActions,
   AsideSectionContent,
 } from "@/components/aside";
@@ -43,6 +41,7 @@ import { useCurrentTime } from "@/hooks/use-current-time";
 import { CoverageRequestCategory } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 import { useCoveragePage } from "./coverage-page-context";
 
 export function CoverageAsideById({
@@ -78,19 +77,7 @@ export function CoverageAsideById({
   const unavailable = isUnavailable(error?.data?.code);
   const failed = unavailable || (isError && !request);
   const loading = !request && !failed;
-  const shift = request?.shift;
-  const started =
-    !!shift && now.epochMilliseconds >= shift.startAt.epochMilliseconds;
-  const phase =
-    request && shift
-      ? coveragePhase(
-          request.status,
-          started,
-          !!shift.canceled,
-          !!request.coveringVolunteer,
-          request.requesterCheckedIn,
-        )
-      : "open";
+  const phase = request ? coverageRequestPhase(request, now) : "open";
   const badge = coverageBadges[phase];
   const hasDetails =
     !!request && "details" in request && request.details !== "";

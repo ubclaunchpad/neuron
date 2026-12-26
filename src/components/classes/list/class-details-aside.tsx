@@ -45,13 +45,11 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsidePeople,
   AsideSection,
   AsideSectionHeader,
   AsideSectionTitle,
   AsideSectionCount,
-  AsideSectionActions,
   AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
@@ -66,7 +64,9 @@ import {
   getFrequencyLabel,
   weekdayLabel,
 } from "@/lib/schedule-fmt";
+import { fullName } from "@/lib/full-name";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";
@@ -96,15 +96,15 @@ export function ClassDetailsAside() {
         s.rule.type === "single"
           ? formatCompressedDateList(s.window?.dates ?? s.rule.extraDates) ||
             "No dates"
-          : weekdayLabel(s.rule.weekday, "long") + "s",
+          : weekdayLabel(s.rule.weekday) + "s",
       frequency: getFrequencyLabel(s.rule),
       period: s.window?.label,
       instructors: (s.instructors ?? []).map((i) => ({
-        fullName: `${i.name} ${i.lastName}`,
+        fullName: fullName(i),
         ...i,
       })),
       volunteers: (s.volunteers ?? []).map((v) => ({
-        fullName: `${v.name} ${v.lastName}`,
+        fullName: fullName(v),
         ...v,
       })),
     }));

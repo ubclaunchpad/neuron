@@ -101,32 +101,34 @@ export function NotificationInbox() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <SidebarMenuButton
-          aria-label={
-            unreadCount
-              ? `Notifications, ${unreadCount} unread`
-              : "Notifications"
-          }
-          tooltip={{ children: "Notifications", hidden: open }}
-        >
-          <span className="relative flex shrink-0">
-            <Inbox />
-            {unreadCount > 0 && (
-              <span className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive opacity-0 transition-opacity duration-200 group-data-[state=collapsed]:opacity-100" />
-            )}
-          </span>
-          <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
-            Notifications
-          </span>
+      <PopoverTrigger
+        render={
+          <SidebarMenuButton
+            aria-label={
+              unreadCount
+                ? `Notifications, ${unreadCount} unread`
+                : "Notifications"
+            }
+            tooltip={{ children: "Notifications", hidden: open }}
+          />
+        }
+      >
+        <span className="relative flex shrink-0">
+          <Inbox />
           {unreadCount > 0 && (
-            <span className="ml-auto shrink-0 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
-              <Badge variant="notification-sm">
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </Badge>
-            </span>
+            <span className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive opacity-0 transition-opacity duration-200 group-data-[state=collapsed]:opacity-100" />
           )}
-        </SidebarMenuButton>
+        </span>
+        <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+          Notifications
+        </span>
+        {unreadCount > 0 && (
+          <span className="ml-auto shrink-0 transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+            <Badge variant="notification-sm">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </Badge>
+          </span>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="start"

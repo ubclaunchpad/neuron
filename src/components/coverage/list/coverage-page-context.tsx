@@ -11,10 +11,10 @@ import {
   buildFilterInput,
   hasActiveCoverageFilters,
 } from "@/components/coverage/filters/utils";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { infiniteScrollHandler } from "@/lib/infinite-scroll";
 import { usePermission } from "@/hooks/use-permission";
 import { clientApi } from "@/trpc/client";
-import { groupCoverageItemsByDay } from "./utils";
+import { groupByDay } from "@/lib/group-by-day";
 import type {
   ListCoverageRequestBase,
   ListCoverageRequestWithReason,
@@ -78,14 +78,11 @@ function useCoveragePageValue({
     placeholderData: (prev) => prev,
   });
 
-  const handleScroll = useInfiniteScroll(infiniteQuery);
+  const handleScroll = infiniteScrollHandler(infiniteQuery);
 
-  const items = useMemo(
-    () => infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [infiniteQuery.data],
-  );
+  const items = infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
-  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt);
 
   return {
     selectedCoverageId: coverageId,

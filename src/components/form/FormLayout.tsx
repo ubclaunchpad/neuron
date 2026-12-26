@@ -11,6 +11,7 @@ import {
   type fieldVariants,
 } from "../ui/field";
 import { LabelRequiredMarker } from "../ui/label";
+import type { Control, FieldPath, FieldValues } from "react-hook-form";
 import { useFormFieldContext } from "./FormField";
 
 export interface FormFieldLayoutProps {
@@ -23,6 +24,19 @@ export interface FormFieldLayoutProps {
   children: React.ReactNode;
   className?: string;
 }
+
+/** What every `Form…Field` adapter takes besides its control's own props. */
+export type FormFieldBaseProps<
+  TFieldValues extends FieldValues,
+  TName extends FieldPath<TFieldValues>,
+  TTransformedValues,
+> = {
+  name: TName;
+  control: Control<TFieldValues, any, TTransformedValues>;
+} & Pick<
+  FormFieldLayoutProps,
+  "label" | "description" | "required" | "hideErrors"
+>;
 
 function FormFieldLayout({
   label,
@@ -102,10 +116,6 @@ function FormLabel({
   );
 }
 
-function FormDescription({ children }: { children: React.ReactNode }) {
-  return <FieldDescription>{children}</FieldDescription>;
-}
-
 type FieldErrorsType = ComponentProps<typeof FieldError>["errors"];
 
 function FormError({
@@ -125,11 +135,4 @@ function FormError({
   return <FieldError errors={errors ?? fieldState.error} />;
 }
 
-export {
-  FormContent,
-  FormDescription,
-  FormError,
-  FormField,
-  FormFieldLayout,
-  FormLabel,
-};
+export { FormError, FormField, FormFieldLayout, FormLabel };

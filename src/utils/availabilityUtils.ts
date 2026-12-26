@@ -5,7 +5,7 @@ import { Temporal } from "@/lib/temporal";
 /**
  * Validates that a bitstring is the correct format for availability
  */
-export function isValidAvailabilityBitstring(bitstring: string): boolean {
+function isValidAvailabilityBitstring(bitstring: string): boolean {
   return bitstring?.length === AVAILABILITY_SLOTS && /^[01]+$/.test(bitstring);
 }
 

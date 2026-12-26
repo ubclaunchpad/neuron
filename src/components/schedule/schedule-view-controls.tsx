@@ -21,7 +21,6 @@ export function ScheduleViewControls() {
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {layout === "calendar" && (
         <ToggleGroup
-          type="single"
           variant="tab"
           size="sm"
           aria-label="Schedule date range"
@@ -42,7 +41,6 @@ export function ScheduleViewControls() {
         </ToggleGroup>
       )}
       <ToggleGroup
-        type="single"
         variant="tab"
         size="sm"
         aria-label="Schedule layout"

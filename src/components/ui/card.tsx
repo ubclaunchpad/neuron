@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -21,24 +21,21 @@ function Card({
   className,
   size = "default",
   interactive,
-  asChild = false,
-  children,
   render,
   ...props
 }: useRender.ComponentProps<"div"> &
   React.ComponentProps<"div"> &
-  VariantProps<typeof cardVariants> & { asChild?: boolean }) {
+  VariantProps<typeof cardVariants>) {
   const defaultProps = {
     "data-slot": "card",
     "data-size": size,
     className: cn("group/card", cardVariants({ size, interactive }), className),
-    children: asChild ? undefined : children,
   };
 
   return useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(defaultProps, props),
-    render: asChild && React.isValidElement(children) ? children : render,
+    render,
     state: { slot: "card", size },
   });
 }
@@ -102,23 +99,9 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn(
-        "flex items-center px-6 group-data-[size=sm]/card:px-4 [.border-t]:pt-6 group-data-[size=sm]/card:[.border-t]:pt-4",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
   Card,
   CardHeader,
-  CardFooter,
   CardTitle,
   CardAction,
   CardDescription,

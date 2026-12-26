@@ -5,13 +5,14 @@ import {
 } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { fullName } from "@/lib/full-name";
 import { formatDate, formatTime } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { CancelShiftInput, GetShiftsInput } from "@/models/api/shift";
-import { AttendanceStatus, type Role } from "@/models/interfaces";
+import { AttendanceStatus } from "@/models/interfaces";
 import {
   buildAttendanceAlerts,
   type AttendanceAlert,
@@ -55,6 +56,7 @@ import {
   user,
   volunteerUserView,
 } from "@/server/db/schema/user";
+import { groupValues, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
@@ -75,7 +77,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { requesterAttendanceQuery } from "./coverageQueries";
+import { requesterHasCheckedIn } from "./coverageQueries";
 
 type ShiftRow = {
   shift: ShiftDB;
@@ -83,6 +85,8 @@ type ShiftRow = {
   schedule: ScheduleDB;
   termPublished: boolean;
 };
+
+type ShiftViewer = { id: string; canViewAll: boolean; canCheckIn: boolean };
 
 type ListShiftView =
   | ListShift
@@ -160,9 +164,7 @@ export class ShiftService implements IShiftService {
     this.notificationEventService = notificationEventService;
   }
 
-  private async getViewer(
-    userId?: string,
-  ): Promise<{ id: string; role: Role } | null> {
+  private async getViewer(userId?: string): Promise<ShiftViewer | null> {
     if (!userId) return null;
 
     const [userRow] = await this.db
@@ -181,7 +183,16 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    return userRow;
+    const can = (action: "view-all" | "check-in") =>
+      hasPermission({
+        role: userRow.role,
+        permission: { shifts: [action] },
+      });
+    return {
+      id: userRow.id,
+      canViewAll: can("view-all"),
+      canCheckIn: can("check-in"),
+    };
   }
 
   private buildVolunteerVisibilityCondition(
@@ -247,13 +258,9 @@ export class ShiftService implements IShiftService {
     // Gather references up front so the rest of the method can use cheap lookups.
     const shiftIds = rows.map((row) => row.shift.id);
     const scheduleIds = [...new Set(rows.map((s) => s.schedule.id))];
-    const cancelledByUserIds = [
-      ...new Set(
-        rows
-          .map((row) => row.shift.cancelledByUserId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
+    const cancelledByUserIds = uniqueDefined(
+      rows.map((row) => row.shift.cancelledByUserId),
+    );
 
     // Pull the latest roster assignments per schedule to avoid per-row queries.
     const volunteerAssignments = await this.db
@@ -313,39 +320,28 @@ export class ShiftService implements IShiftService {
           .from(user)
           .where(inArray(user.id, cancelledByUserIds))
       : [];
-    const cancelledByUsersById = new Map(
-      cancelledByUsers.map((u) => [u.id, buildUser(u)] as const),
-    );
+    const cancelledByUsersById = toMap(cancelledByUsers.map(buildUser));
 
     // Build reusable maps so we can merge roster, attendance, and coverage data.
     const volunteersById = new Map<string, ReturnType<typeof buildVolunteer>>();
-    const volunteersBySchedule = new Map<string, string[]>();
-    for (const record of volunteerAssignments) {
-      const volunteerModel = buildVolunteer(record.volunteer);
-      volunteersById.set(volunteerModel.id, volunteerModel);
-      const scheduleVolunteers =
-        volunteersBySchedule.get(record.scheduleId) ?? [];
-      scheduleVolunteers.push(volunteerModel.id);
-      volunteersBySchedule.set(record.scheduleId, scheduleVolunteers);
+    for (const { volunteer } of volunteerAssignments) {
+      volunteersById.set(volunteer.id, buildVolunteer(volunteer));
     }
-
-    // Coverage requests may reference volunteers not on the base schedule roster.
-    const coverageVolunteerIds = new Set<string>();
-    for (const record of coverageRecords) {
-      coverageVolunteerIds.add(record.requestingVolunteerUserId);
-      if (record.coveredByVolunteerUserId) {
-        coverageVolunteerIds.add(record.coveredByVolunteerUserId);
-      }
-    }
-
-    // Attendance rows similarly reference volunteers; capture everyone involved.
-    const attendanceVolunteerIds = new Set(
-      attendanceRecords.map((attendance) => attendance.userId),
+    const volunteersBySchedule = groupValues(
+      volunteerAssignments,
+      (record) => record.scheduleId,
+      (record) => record.volunteer.id,
     );
 
-    const missingVolunteerIds = Array.from(
-      new Set([...coverageVolunteerIds, ...attendanceVolunteerIds]),
-    ).filter((id) => !volunteersById.has(id));
+    // Coverage requests may reference volunteers not on the base schedule roster.
+    // Attendance rows similarly reference volunteers; capture everyone involved.
+    const missingVolunteerIds = uniqueDefined([
+      ...coverageRecords.flatMap((record) => [
+        record.requestingVolunteerUserId,
+        record.coveredByVolunteerUserId,
+      ]),
+      ...attendanceRecords.map((attendance) => attendance.userId),
+    ]).filter((id) => !volunteersById.has(id));
 
     if (missingVolunteerIds.length > 0) {
       const extraVolunteerRows = await this.db
@@ -384,8 +380,7 @@ export class ShiftService implements IShiftService {
     }
 
     // Group every coverage request with its shift so we can hydrate in one pass.
-    const coverageByShift = new Map<string, Shift["coverageRequests"]>();
-    for (const record of coverageRecords) {
+    const shiftCoverages = coverageRecords.map((record) => {
       const requestingVolunteer = volunteersById.get(
         record.requestingVolunteerUserId,
       );
@@ -400,7 +395,7 @@ export class ShiftService implements IShiftService {
         ? (volunteersById.get(record.coveredByVolunteerUserId) ?? null)
         : null;
 
-      const shiftCoverage = {
+      return {
         id: record.id,
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
@@ -414,24 +409,18 @@ export class ShiftService implements IShiftService {
         requestingVolunteer,
         coveredByVolunteer: coveredVolunteer,
       };
+    });
+    const coverageByShift = groupValues(
+      shiftCoverages,
+      (coverage) => coverage.shiftId,
+      (coverage) => coverage,
+    );
 
-      const coveragesForShift =
-        coverageByShift.get(record.shiftId) ??
-        ([] as Shift["coverageRequests"]);
-      coveragesForShift.push(shiftCoverage);
-      coverageByShift.set(record.shiftId, coveragesForShift);
-    }
-
-    const instructorsBySchedule = new Map<
-      string,
-      ReturnType<typeof buildUser>[]
-    >();
-    for (const record of instructorRecords) {
-      const instructorsForSchedule =
-        instructorsBySchedule.get(record.scheduleId) ?? [];
-      instructorsForSchedule.push(buildUser(record.instructor));
-      instructorsBySchedule.set(record.scheduleId, instructorsForSchedule);
-    }
+    const instructorsBySchedule = groupValues(
+      instructorRecords,
+      (record) => record.scheduleId,
+      (record) => buildUser(record.instructor),
+    );
 
     return rows.map((row) => {
       // Start with the roster that comes directly from the schedule assignment.
@@ -683,21 +672,12 @@ export class ShiftService implements IShiftService {
 
     const viewer = await this.getViewer(userId);
 
-    if (viewer) {
-      const canViewAll = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["view-all"] },
-      });
-      const canCheckIn = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["check-in"] },
-      });
-
-      if (!canViewAll && canCheckIn) {
-        conditions.push(this.buildVolunteerVisibilityCondition(viewer.id));
-      } else if (!canViewAll && !canCheckIn) {
-        conditions.push(this.buildInstructorVisibilityCondition(viewer.id));
-      }
+    if (viewer && !viewer.canViewAll) {
+      conditions.push(
+        viewer.canCheckIn
+          ? this.buildVolunteerVisibilityCondition(viewer.id)
+          : this.buildInstructorVisibilityCondition(viewer.id),
+      );
     }
 
     const shiftModels = await this.loadShiftModels(...conditions);
@@ -705,22 +685,11 @@ export class ShiftService implements IShiftService {
     return {
       cursor: normalizedCursor,
       shifts: shiftModels.map((shiftModel) => {
-        if (viewer) {
-          const canViewAll = hasPermission({
-            role: viewer.role,
-            permission: { shifts: ["view-all"] },
-          });
-          const canCheckIn = hasPermission({
-            role: viewer.role,
-            permission: { shifts: ["check-in"] },
-          });
-
-          if (canViewAll) {
-            return getListShiftWithRosterStatus(shiftModel);
-          }
-          if (canCheckIn) {
-            return getListShiftWithPersonalStatus(shiftModel, viewer.id);
-          }
+        if (viewer?.canViewAll) {
+          return getListShiftWithRosterStatus(shiftModel);
+        }
+        if (viewer?.canCheckIn) {
+          return getListShiftWithPersonalStatus(shiftModel, viewer.id);
         }
 
         return getListShift(shiftModel);
@@ -767,16 +736,7 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const canViewAll = hasPermission({
-      role: viewer.role,
-      permission: { shifts: ["view-all"] },
-    });
-    const canCheckIn = hasPermission({
-      role: viewer.role,
-      permission: { shifts: ["check-in"] },
-    });
-
-    if (canViewAll) {
+    if (viewer.canViewAll) {
       return getSingleShiftWithRosterContext(shiftModel);
     }
     const onRoster = isOnShiftRoster(shiftModel, viewer.id);
@@ -794,7 +754,7 @@ export class ShiftService implements IShiftService {
           cancelReason: undefined,
           cancelledByUser: undefined,
         };
-    if (canCheckIn) {
+    if (viewer.canCheckIn) {
       return getSingleShiftWithPersonalContext(projectedShift, viewer.id, {
         includeVolunteers: onRoster,
       });
@@ -986,9 +946,7 @@ export class ShiftService implements IShiftService {
           shiftDate: `${formatDate(shiftRow.startAt)} at ${formatTime(shiftRow.startAt)} (Vancouver)`,
           cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
-          cancelledByName: currentUser
-            ? `${currentUser.name} ${currentUser.lastName}`
-            : "System",
+          cancelledByName: currentUser ? fullName(currentUser) : "System",
         },
         tx,
       );
@@ -1055,12 +1013,7 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const [checkedIn] = await requesterAttendanceQuery(
-      db,
-      shiftId,
-      volunteerId,
-    ).limit(1);
-    if (checkedIn)
+    if (await requesterHasCheckedIn(db, shiftId, volunteerId))
       throw new NeuronError(
         "You already checked in to this shift.",
         NeuronErrorCodes.BAD_REQUEST,

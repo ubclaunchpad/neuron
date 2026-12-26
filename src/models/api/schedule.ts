@@ -30,27 +30,26 @@ const WeeklyRule = z.object({
   weekday: WeekdayEnum,
   interval: z.number().int().min(1).default(1),
 });
-export type WeeklyRule = z.infer<typeof WeeklyRule>;
+type WeeklyRule = z.infer<typeof WeeklyRule>;
 
 const MonthlyRule = z.object({
   type: z.literal(ScheduleType.monthly),
   weekday: WeekdayEnum,
   nth: z.number().int().min(1).max(5),
 });
-export type MonthlyRule = z.infer<typeof MonthlyRule>;
+type MonthlyRule = z.infer<typeof MonthlyRule>;
 
 const SingleRule = z.object({
   type: z.literal(ScheduleType.single),
   extraDates: z.array(z.iso.date()).min(1),
 });
-export type SingleRule = z.infer<typeof SingleRule>;
+type SingleRule = z.infer<typeof SingleRule>;
 
-export const ScheduleRule = z.discriminatedUnion("type", [
+const ScheduleRule = z.discriminatedUnion("type", [
   WeeklyRule,
   MonthlyRule,
   SingleRule,
 ]);
-export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
 export const ShiftImpact = z.object({
   effectiveFrom: z.iso.date().optional(),

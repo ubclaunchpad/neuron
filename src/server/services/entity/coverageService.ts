@@ -13,8 +13,8 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { fullName } from "@/lib/full-name";
 import { formatDate } from "@/server/lib/temporal";
-import type { Role } from "@/models/interfaces";
 import type { EmbeddedShift } from "@/models/shift";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
 import type { ListResponse } from "@/models/list-response";
@@ -36,7 +36,7 @@ import {
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { toMap, uniqueDefined } from "@/utils/arrayUtils";
-import { getPagination } from "@/utils/searchUtils";
+import { getNextCursor, getPagination } from "@/utils/searchUtils";
 import {
   aliasedTable,
   asc,
@@ -67,8 +67,11 @@ import type { INotificationEventService } from "../notificationEventService";
 
 import {
   escapeLikePattern,
+  ilikeEscaped,
+  nameMatches,
   hasVolunteerScheduleConflict,
   requesterAttendanceQuery,
+  requesterHasCheckedIn,
   shiftMatchesAvailabilitySql,
   volunteerScheduleConflictExists,
 } from "./coverageQueries";
@@ -183,18 +186,12 @@ export class CoverageService implements ICoverageService {
     includePreferredName: boolean,
   ): SQL<unknown> {
     const u = aliasedTable(user, `${aliasPrefix}_user`);
-    const baseNameConditions = [
-      sql`${u.name} ILIKE ${pattern} ESCAPE '\\'`,
-      sql`${u.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-      sql`(${u.name} || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
-    ];
-
     if (!includePreferredName) {
       return exists(
         this.db
           .select({ one: sql`1` })
           .from(u)
-          .where(and(eq(u.id, userIdCol), or(...baseNameConditions))),
+          .where(and(eq(u.id, userIdCol), nameMatches(u, pattern))),
       );
     }
 
@@ -208,9 +205,14 @@ export class CoverageService implements ICoverageService {
           and(
             eq(u.id, userIdCol),
             or(
-              ...baseNameConditions,
-              sql`COALESCE(${v.preferredName}, '') ILIKE ${pattern} ESCAPE '\\'`,
-              sql`(COALESCE(${v.preferredName}, '') || ' ' || ${u.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
+              nameMatches(u, pattern),
+              nameMatches(
+                {
+                  name: sql`COALESCE(${v.preferredName}, '')`,
+                  lastName: u.lastName,
+                },
+                pattern,
+              ),
             ),
           ),
         ),
@@ -447,9 +449,9 @@ export class CoverageService implements ICoverageService {
       const instSched = aliasedTable(instructorToSchedule, "search_inst_sched");
 
       const searchConditions: SQL<unknown>[] = [
-        sql`${course.name} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${course.category} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`COALESCE(${course.location}, '') ILIKE ${pattern} ESCAPE '\\'`,
+        ilikeEscaped(course.name, pattern),
+        ilikeEscaped(course.category, pattern),
+        ilikeEscaped(course.location, pattern),
         this.volunteerMatchesSearch(
           coverageRequest.requestingVolunteerUserId,
           pattern,
@@ -470,11 +472,7 @@ export class CoverageService implements ICoverageService {
             .where(
               and(
                 eq(instSched.scheduleId, shift.scheduleId),
-                or(
-                  sql`${instUser.name} ILIKE ${pattern} ESCAPE '\\'`,
-                  sql`${instUser.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-                  sql`(${instUser.name} || ' ' || ${instUser.lastName}) ILIKE ${pattern} ESCAPE '\\'`,
-                ),
+                nameMatches(instUser, pattern),
               ),
             ),
         ),
@@ -482,8 +480,8 @@ export class CoverageService implements ICoverageService {
 
       if (canViewAll) {
         searchConditions.push(
-          sql`${coverageRequest.details} ILIKE ${pattern} ESCAPE '\\'`,
-          sql`COALESCE(${coverageRequest.comments}, '') ILIKE ${pattern} ESCAPE '\\'`,
+          ilikeEscaped(coverageRequest.details, pattern),
+          ilikeEscaped(coverageRequest.comments, pattern),
         );
       }
 
@@ -588,11 +586,7 @@ export class CoverageService implements ICoverageService {
       }
     }
 
-    // Calculate pagination
     const total = rows[0]?.totalRecords ?? 0;
-    const loadedSoFar = offset + rows.length;
-    const nextCursor = loadedSoFar < total ? loadedSoFar : null;
-
     const availabilityByTerm = new Map(
       rows.map(({ termId, availability }) => [termId, availability]),
     );
@@ -628,7 +622,11 @@ export class CoverageService implements ICoverageService {
       );
     });
 
-    return { data, total, nextCursor };
+    return {
+      data,
+      total,
+      nextCursor: getNextCursor(offset, rows.length, total),
+    };
   }
 
   async getCoverageRequestById(
@@ -798,7 +796,7 @@ export class CoverageService implements ICoverageService {
             shiftEndAt: shiftInfo.endAt,
             requestingVolunteerUserId,
             requestingVolunteerName: currentUser
-              ? `${currentUser.name} ${currentUser.lastName}`
+              ? fullName(currentUser)
               : "A volunteer",
             reason: requestData.details,
           },
@@ -854,12 +852,9 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      const [attendance] = await requesterAttendanceQuery(
-        tx,
-        shiftRow.id,
-        requestingVolunteerUserId,
-      ).limit(1);
-      if (attendance)
+      if (
+        await requesterHasCheckedIn(tx, shiftRow.id, requestingVolunteerUserId)
+      )
         throw new NeuronError(
           "The requester has already checked in.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -953,12 +948,13 @@ export class CoverageService implements ICoverageService {
         );
       }
 
-      const [checkedIn] = await requesterAttendanceQuery(
-        tx,
-        shiftRow.id,
-        request.requestingVolunteerUserId,
-      ).limit(1);
-      if (checkedIn)
+      if (
+        await requesterHasCheckedIn(
+          tx,
+          shiftRow.id,
+          request.requestingVolunteerUserId,
+        )
+      )
         throw new NeuronError(
           "The requester has already checked in.",
           NeuronErrorCodes.BAD_REQUEST,
@@ -1033,11 +1029,11 @@ export class CoverageService implements ICoverageService {
           shiftDate: formatDate(shiftRow.startAt),
           coveredByVolunteerUserId,
           coveredByVolunteerName: currentUser
-            ? `${currentUser.name} ${currentUser.lastName}`
+            ? fullName(currentUser)
             : "A volunteer",
           requestingVolunteerUserId: request.requestingVolunteerUserId,
           requestingVolunteerName: requestingUser
-            ? `${requestingUser.name} ${requestingUser.lastName}`
+            ? fullName(requestingUser)
             : "A volunteer",
         },
         tx,

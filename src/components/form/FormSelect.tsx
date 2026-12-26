@@ -1,5 +1,5 @@
-import { Children, isValidElement, useMemo, type ComponentProps } from "react";
-import type { Control, FieldPath, FieldValues } from "react-hook-form";
+import { Children, isValidElement, type ComponentProps } from "react";
+import type { FieldPath, FieldValues } from "react-hook-form";
 import {
   Select,
   SelectContent,
@@ -7,7 +7,11 @@ import {
   SelectValue,
 } from "../ui/select";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout, type FormFieldLayoutProps } from "./FormLayout";
+import {
+  FormFieldLayout,
+  type FormFieldBaseProps,
+  type FormFieldLayoutProps,
+} from "./FormLayout";
 
 type SelectItemLikeProps = {
   value?: unknown;
@@ -30,7 +34,7 @@ function inferSelectItems(
   });
 }
 
-export interface FormSelectProps extends Omit<
+interface FormSelectProps extends Omit<
   React.ComponentProps<typeof Select>,
   "value" | "onValueChange"
 > {
@@ -57,7 +61,7 @@ function FormSelect({
   items,
   ...props
 }: FormSelectProps) {
-  const inferredItems = useMemo(() => inferSelectItems(children), [children]);
+  const inferredItems = inferSelectItems(children);
 
   return (
     <Select
@@ -79,18 +83,18 @@ function FormSelect({
   );
 }
 
-export interface FormSelectFieldProps<
+interface FormSelectFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
-> extends Omit<ComponentProps<typeof Select>, "value" | "onChange"> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
+>
+  extends
+    FormFieldBaseProps<TFieldValues, TName, TTransformedValues>,
+    Omit<
+      ComponentProps<typeof Select>,
+      "name" | "value" | "onChange" | "required"
+    > {
   orientation?: FormFieldLayoutProps["orientation"];
-  required?: boolean;
-  hideErrors?: boolean;
   placeholder?: string;
   className?: string;
   fieldClassName?: string;
@@ -143,4 +147,4 @@ function FormSelectField<
   );
 }
 
-export { FormSelect, FormSelectField };
+export { FormSelectField };

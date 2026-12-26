@@ -63,8 +63,8 @@ promote it into a variant or slot in `src/components/ui`.
 
 Use Base UI's `render` prop to compose a trigger with a link or another control.
 Style states through `data-open`, `data-closed`, `data-active` and `data-pressed`.
-[base-ui-compat.ts](../../src/lib/base-ui-compat.ts) supports legacy `asChild`
-callers. Avoid new compatibility shims and Radix state selectors.
+Avoid new Radix-style `asChild` props and Radix state selectors. `DialogContent`
+keeps `asChild` so that a form can be the dialog's scroll container.
 
 Wire forms through [form adapters](../../src/components/form) and `Field`,
 `FieldSet` and `FieldGroup` so controls own their spacing, labels and validation
@@ -129,6 +129,3 @@ without hook memoization. Read its source hook inside the helper or drop the
 
 Lint misses some bailouts, including `try`/`finally` and `throw` inside `try`,
 and Neuron has no compiler coverage test.
-[VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally
-uses `"use no memo"` with an explained `incompatible-library` suppression
-because TanStack Virtual's mutable methods must be read on each render.

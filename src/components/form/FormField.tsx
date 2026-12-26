@@ -8,7 +8,7 @@ import {
   type FieldValues,
 } from "react-hook-form";
 
-export type FormFieldProp<
+type FormFieldProp<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
@@ -39,7 +39,7 @@ export function useFormFieldContext() {
 }
 
 // Core field wrapper handles Controller and context
-export interface FormFieldProps<
+interface FormFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,

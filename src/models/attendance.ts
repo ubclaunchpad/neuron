@@ -1,3 +1,4 @@
+import { fullName } from "@/lib/full-name";
 import type { Temporal } from "@/lib/temporal";
 import { shiftTiming } from "./check-in";
 import { AttendanceStatus, UserStatus } from "./interfaces";
@@ -103,8 +104,6 @@ export function buildAttendanceAlerts(
     (a, b) =>
       alertPriority[a.status] - alertPriority[b.status] ||
       a.startAt.epochMilliseconds - b.startAt.epochMilliseconds ||
-      `${a.volunteer.name} ${a.volunteer.lastName}`.localeCompare(
-        `${b.volunteer.name} ${b.volunteer.lastName}`,
-      ),
+      fullName(a.volunteer).localeCompare(fullName(b.volunteer)),
   );
 }

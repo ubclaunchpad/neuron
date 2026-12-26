@@ -38,21 +38,23 @@ export function ScheduleDateSelect({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="min-w-0 justify-between"
-          aria-label={`Choose date, ${formatDate(value)}`}
-        >
-          <span className="hidden truncate font-normal sm:inline">
-            {showDay ? formatDate(value) : formatMonthYear(value)}
-          </span>
-          <span className="truncate font-normal sm:hidden">
-            {showDay ? formatShortDate(value) : formatMonthYear(value)}
-          </span>
-          <ChevronsUpDown className="text-muted-foreground" />
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-0 justify-between"
+            aria-label={`Choose date, ${formatDate(value)}`}
+          />
+        }
+      >
+        <span className="hidden truncate font-normal sm:inline">
+          {showDay ? formatDate(value) : formatMonthYear(value)}
+        </span>
+        <span className="truncate font-normal sm:hidden">
+          {showDay ? formatShortDate(value) : formatMonthYear(value)}
+        </span>
+        <ChevronsUpDown className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent padding="none" className="w-auto" align="start">
         <Calendar

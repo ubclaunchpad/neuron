@@ -114,6 +114,3 @@ export function getEmbeddedSchedule(s: Schedule) {
         : rule,
   } as const;
 }
-
-export type SingleSchedule = ReturnType<typeof getSingleSchedule>;
-export type EmbeddedSchedule = ReturnType<typeof getEmbeddedSchedule>;

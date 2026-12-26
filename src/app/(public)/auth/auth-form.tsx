@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { CheckCircle2, CircleX } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
 
 type AuthFormProps = Omit<ComponentProps<"form">, "title" | "className"> & {
@@ -49,5 +51,24 @@ export function AuthForm({
         </footer>
       </div>
     </section>
+  );
+}
+
+export function AuthErrorAlert({ children }: { children: ReactNode }) {
+  return (
+    <Alert variant="destructive-soft" role="alert" aria-live="assertive">
+      <CircleX />
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  );
+}
+
+export function AuthSuccessAlert({ children }: { children: ReactNode }) {
+  return (
+    <Alert variant="success" role="status" aria-live="polite">
+      <CheckCircle2 className="h-4 w-4" />
+      <AlertTitle>Success</AlertTitle>
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
   );
 }

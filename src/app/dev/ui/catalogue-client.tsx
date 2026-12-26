@@ -31,7 +31,7 @@ import {
   FieldSeparator,
   FieldSet,
 } from "@/components/ui/field";
-import { DatePicker, DateRangePicker } from "@/components/ui/date-input";
+import { DateInput, DateRangeInput } from "@/components/ui/date-input";
 import {
   Select,
   SelectTrigger,
@@ -135,10 +135,13 @@ import {
 } from "@/lib/entity-accent";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
+import type { DateRange } from "react-day-picker";
 
 function TermForm() {
   const id = useId();
+  const [startDate, setStartDate] = useState<Date>();
   const [holiday, setHoliday] = useState(true);
+  const [holidayDates, setHolidayDates] = useState<DateRange>();
   const [saved, setSaved] = useState(false);
   return (
     <form
@@ -161,14 +164,20 @@ function TermForm() {
           </Field>
           <Field>
             <Label htmlFor={`${id}-start`}>Start date</Label>
-            <DatePicker id={`${id}-start`} />
+            <DateInput
+              id={`${id}-start`}
+              value={startDate}
+              onChange={setStartDate}
+            />
           </Field>
           <Field>
             <Label htmlFor={`${id}-holiday`}>Holidays</Label>
             {holiday ? (
               <div className="flex items-center gap-2">
-                <DateRangePicker
+                <DateRangeInput
                   id={`${id}-holiday`}
+                  value={holidayDates}
+                  onChange={setHolidayDates}
                   className="min-w-0 flex-1"
                 />
                 <Button
@@ -705,7 +714,7 @@ export function CatalogueClient() {
                 </Toggle>
               ))}
             </div>
-            <ToggleGroup type="single" defaultValue="week" variant="tab">
+            <ToggleGroup defaultValue="week" variant="tab">
               <ToggleGroupItem value="day">Day</ToggleGroupItem>
               <ToggleGroupItem value="week">Week</ToggleGroupItem>
             </ToggleGroup>

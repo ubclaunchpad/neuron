@@ -1,16 +1,11 @@
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
 import type { ComponentProps } from "react";
-import type {
-  Control,
-  ControllerProps,
-  FieldPath,
-  FieldValues,
-} from "react-hook-form";
+import type { FieldPath, FieldValues } from "react-hook-form";
 import { DateInput } from "../ui/date-input";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout } from "./FormLayout";
+import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
-export interface FormDateInputProps extends Omit<
+interface FormDateInputProps extends Omit<
   React.ComponentProps<typeof DateInput>,
   "value" | "onChange"
 > {
@@ -57,17 +52,17 @@ function FormDateInput({
   );
 }
 
-export interface FormDateInputFieldProps<
+interface FormDateInputFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
-> extends Omit<ComponentProps<typeof DateInput>, "value" | "onChange"> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
-  required?: boolean;
-  hideErrors?: boolean;
+>
+  extends
+    FormFieldBaseProps<TFieldValues, TName, TTransformedValues>,
+    Omit<
+      ComponentProps<typeof DateInput>,
+      "name" | "value" | "onChange" | "required"
+    > {
   placeholder?: string;
   clearable?: boolean;
   fallbackDate?: string;
@@ -112,4 +107,4 @@ function FormDateInputField<
   );
 }
 
-export { FormDateInput, FormDateInputField };
+export { FormDateInputField };

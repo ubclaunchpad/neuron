@@ -6,44 +6,17 @@ import { useScheduleNavigation } from "@/components/schedule/schedule-navigation
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import {
-  DayGroupedList,
-  type DayGroup,
-} from "@/components/ui/day-grouped-list";
+import { DayGroupedList } from "@/components/ui/day-grouped-list";
+import { groupByDay } from "@/lib/group-by-day";
 import { Temporal } from "@/lib/temporal";
-import type { ListShift } from "@/models/shift";
 import type { PluginInput } from "@fullcalendar/react";
-import { useMemo } from "react";
-
-function groupByDay(shifts: ListShift[]): DayGroup<ListShift>[] {
-  const tz = Temporal.Now.timeZoneId();
-  const groups = new Map<
-    string,
-    { date: Temporal.PlainDate; items: ListShift[] }
-  >();
-
-  shifts.forEach((shift) => {
-    const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
-    const key = start.toString();
-    const group = groups.get(key) ?? { date: start, items: [] };
-    group.items.push(shift);
-    groups.set(key, group);
-  });
-
-  return Array.from(groups.values()).sort((a, b) =>
-    Temporal.PlainDate.compare(a.date, b.date),
-  );
-}
 
 export function ScheduleListView() {
   const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
   const { syncCalendarDate } = useScheduleNavigation();
 
-  const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
-  const dates = useMemo(
-    () => dayGroups.map((group) => group.date),
-    [dayGroups],
-  );
+  const dayGroups = groupByDay(shifts, (shift) => shift.startAt);
+  const dates = dayGroups.map((group) => group.date);
   const rootRef = useScheduleListScroll(dates);
 
   return (

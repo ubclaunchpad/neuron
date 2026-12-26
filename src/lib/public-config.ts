@@ -8,7 +8,7 @@ export interface PublicConfig {
 let cached: PublicConfig | null = null;
 let inflight: Promise<PublicConfig> | null = null;
 
-export async function getPublicConfig(): Promise<PublicConfig> {
+async function getPublicConfig(): Promise<PublicConfig> {
   if (cached) return cached;
   if (inflight) return inflight;
 

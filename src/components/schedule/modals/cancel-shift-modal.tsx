@@ -14,6 +14,7 @@ import {
 import { formatTime, formatWeekdayDate } from "@/lib/date-format";
 import type { SingleShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { X } from "lucide-react";
@@ -67,10 +68,12 @@ function CancelShiftForm({
       </FieldGroup>
 
       <DialogFooter>
-        <DialogClose asChild>
-          <Button size="sm" variant="outline" disabled={isSubmitting}>
-            Close
-          </Button>
+        <DialogClose
+          render={
+            <Button size="sm" variant="outline" disabled={isSubmitting} />
+          }
+        >
+          Close
         </DialogClose>
         {editing ? (
           <Button
@@ -134,16 +137,10 @@ export const CancelShiftModal = NiceModal.create(
     const startTime = formatTime(shift.startAt, dateOptions);
     const endTime = formatTime(shift.endAt, dateOptions);
 
+    const dialogProps = useModalDialog(isPending);
+
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>

@@ -8,6 +8,16 @@ import {
 
 export { GENERIC_ERROR_MESSAGE } from "@/lib/error-messages";
 
+/** The record is gone or no longer visible to this user, so retrying won't help. */
+export function isUnavailable(code?: string) {
+  return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
+}
+
+/** The action was refused because what's on screen no longer matches the server. */
+export function isOutdated(code?: string) {
+  return isUnavailable(code) || code === "CONFLICT";
+}
+
 /**
  * Turns a failed request into copy a user can act on.
  *

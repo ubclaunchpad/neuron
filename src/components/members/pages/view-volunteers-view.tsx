@@ -1,6 +1,3 @@
-import { UserAvatar } from "@/components/ui/avatar";
-
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,29 +5,16 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useImageUrl } from "@/lib/build-image-url";
 import { Role, UserStatus } from "@/models/interfaces";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
 import type { Term } from "@/models/term";
-import type { ListUser, User } from "@/models/user";
-import { useAuth } from "@/providers/client-auth-provider";
-import NiceModal from "@ebay/nice-modal-react";
-import {
-  Ban,
-  ChevronDown,
-  DownloadIcon,
-  MoreHorizontalIcon,
-  Power,
-} from "lucide-react";
+import { ChevronDown, DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ListItem } from "../list";
-import { StatusBadge } from "../status-badge";
-import { UserProfileDialog } from "../user-profile-dialog";
+import { MemberListItem } from "../member-list-item";
 import {
   ShellHeader,
   ShellSearchInput,
@@ -39,7 +23,6 @@ import {
   UsersViewShell,
 } from "./users-view-shell";
 import { formatAvailabilityByDay } from "@/utils/availabilityUtils";
-import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import type { RouterOutputs } from "@/trpc/types";
 
@@ -56,7 +39,7 @@ export function ViewVolunteersView({ className }: { className?: string }) {
       </ShellHeader>
 
       <UsersList>
-        {(user) => <ViewVolunteerListItem key={user.id} user={user} />}
+        {(user) => <MemberListItem key={user.id} user={user} />}
       </UsersList>
     </UsersViewShell>
   );
@@ -204,126 +187,4 @@ function triggerCsvDownload(csv: string, filename: string) {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-}
-
-export function ViewVolunteerListItem({
-  user: initialUser,
-}: {
-  user: ListUser;
-}) {
-  const { user: ownUser } = useAuth();
-  const apiUtils = clientApi.useUtils();
-  const { data: user } = clientApi.user.byId.useQuery(
-    { userId: initialUser.id },
-    {
-      initialData: initialUser as User,
-      // React Query timestamps initial data when the query is created.
-      placeholderData: (prev) => prev,
-    },
-  );
-
-  const avatarSrc = useImageUrl(user.image);
-  const refreshShifts = useRefreshShiftDetails();
-
-  const { mutate: activateMutation } = clientApi.user.activate.useMutation({
-    onSuccess: async ({ userId }) => {
-      await Promise.all([
-        apiUtils.user.byId.invalidate({ userId }),
-        refreshShifts(),
-      ]);
-    },
-  });
-  const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
-    onSuccess: async ({ userId }) => {
-      await Promise.all([
-        apiUtils.user.byId.invalidate({ userId }),
-        refreshShifts(),
-      ]);
-    },
-  });
-
-  return (
-    <ListItem
-      leadingContent={
-        <UserAvatar src={avatarSrc} fallbackText={user.name} size="lg" />
-      }
-      mainContent={
-        <>
-          <div className="flex gap-2 items-center">
-            <span className="truncate">
-              {user.name} {user.lastName}
-            </span>
-          </div>
-          <span className="block text-sm text-muted-foreground truncate">
-            {user.email}
-          </span>
-        </>
-      }
-      endContent={
-        <>
-          <StatusBadge status={user.status} className="self-center" />
-
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                aria-label={`Actions for ${user.name} ${user.lastName}`}
-                size="icon-sm"
-              >
-                <MoreHorizontalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent className="w-60" align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>User Actions</DropdownMenuLabel>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    void NiceModal.show(UserProfileDialog, {
-                      userId: user.id,
-                      initialUser: initialUser,
-                    });
-                  }}
-                >
-                  View Profile...
-                </DropdownMenuItem>
-                <DropdownMenuItem>Reset Password</DropdownMenuItem>
-                {ownUser?.id !== user.id && (
-                  <>
-                    <DropdownMenuSeparator />
-                    {user.status === "active" ? (
-                      <ConfirmDialog
-                        title={`Disable access for ${user.name} ${user.lastName}?`}
-                        description={`${user.name} ${user.lastName} will no longer be able to access Neuron and will receive a notification email. You can re-enable access later.`}
-                        confirmLabel="Disable access"
-                        cancelLabel="Keep access"
-                        confirmVariant="destructive"
-                      >
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() =>
-                            deactivateMutation({ userId: user.id })
-                          }
-                        >
-                          <Ban />
-                          <span>Disable Neuron Access</span>
-                        </DropdownMenuItem>
-                      </ConfirmDialog>
-                    ) : (
-                      <DropdownMenuItem
-                        onSelect={() => activateMutation({ userId: user.id })}
-                      >
-                        <Power />
-                        <span>Re-enable Neuron Access</span>
-                      </DropdownMenuItem>
-                    )}
-                  </>
-                )}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      }
-    />
-  );
 }

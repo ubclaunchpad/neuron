@@ -10,7 +10,6 @@ import {
   PageLayoutHeaderContent,
   PageLayoutHeaderTitle,
 } from "@/components/page-layout";
-import { Suspense } from "react";
 import { CoveragePageProvider } from "@/components/coverage/list/coverage-page-context";
 import { CoverageAside } from "@/components/coverage/list/coverage-aside";
 import { parseAsString, useQueryState } from "nuqs";

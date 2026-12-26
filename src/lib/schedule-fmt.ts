@@ -1,224 +1,163 @@
 import type { ScheduleType, Weekday } from "@/models/api/schedule";
-import type { Locale as DateFnsLocale } from "date-fns";
-import { addDays, compareAsc, format, isSameDay } from "date-fns";
-import { isoDateToJSDate, timeToJSDate } from "./temporal-conversions";
+import { Temporal } from "./temporal";
 
-export type ListSeparators = {
+type ListSeparators = {
   sep: string; // between items except the last two
   final?: string; // between the last two items
 };
 
-export interface BaseFormatOptions {
-  locale?: DateFnsLocale;
-}
-
-export interface TimeRangeFormatOptions extends BaseFormatOptions {
+interface TimeRangeFormatOptions {
   meridiemSeparator?: string;
-  rangeSeparator?: string; // e.g. " - " or " to " or "–"
+  rangeSeparator?: string;
 }
 
+function toPlainTime(time: Date | string): Temporal.PlainTime {
+  return typeof time === "string"
+    ? Temporal.PlainTime.from(time)
+    : new Temporal.PlainTime(time.getHours(), time.getMinutes());
+}
+
+function clockParts(time: Temporal.PlainTime) {
+  const minute = String(time.minute).padStart(2, "0");
+  return {
+    hour: time.hour % 12 || 12,
+    minute,
+    // "9" or "9:30"
+    short: `${time.hour % 12 || 12}${time.minute ? `:${minute}` : ""}`,
+    meridiem: time.hour < 12 ? "AM" : "PM",
+  };
+}
+
+/** e.g. "9:00 AM" */
+export function formatClockTime(time: Date | string): string {
+  const { hour, minute, meridiem } = clockParts(toPlainTime(time));
+  return `${hour}:${minute} ${meridiem}`;
+}
+
+/** e.g. "9–10:30AM" or "11AM–1PM" */
 export function formatTimeRange(
   start: Date | string,
   end: Date | string,
-  options: TimeRangeFormatOptions = {},
+  { rangeSeparator = "–", meridiemSeparator = "" }: TimeRangeFormatOptions = {},
 ): string {
-  const { locale, rangeSeparator = "–", meridiemSeparator = "" } = options;
-  const startTime = typeof start === "string" ? timeToJSDate(start)! : start;
-  const endTime = typeof end === "string" ? timeToJSDate(end)! : end;
+  if (start.valueOf() === end.valueOf()) return formatClockTime(start);
 
-  if (startTime.getTime() === endTime.getTime()) {
-    return format(startTime, "h:mm a", { locale });
-  }
-
-  let startPattern = "h";
-  if (startTime.getMinutes() !== 0) startPattern += ":mm";
-  if (format(startTime, "a", { locale }) !== format(endTime, "a", { locale }))
-    startPattern += meridiemSeparator + "a";
-
-  let endPattern = "h";
-  if (endTime.getMinutes() !== 0) endPattern += ":mm";
-  endPattern += meridiemSeparator + "a";
-
-  const startStr = format(startTime, startPattern, { locale });
-  const endStr = format(endTime, endPattern, { locale });
-
-  return `${startStr}${rangeSeparator}${endStr}`;
-}
-
-export interface CompressedDateListOptions extends BaseFormatOptions {
-  monthPattern?: string; // e.g. "MMM"
-  dayPattern?: string; // e.g. "d"
-  intraMonthDaySeparator?: string; // between days in same month, e.g. ", "
-  monthDayJoiner?: string; // between month and first day, e.g. " "
-  listSeparators?: ListSeparators; // between groups, e.g. ", " / ", and "
+  const from = clockParts(toPlainTime(start));
+  const to = clockParts(toPlainTime(end));
+  const fromMeridiem =
+    from.meridiem === to.meridiem ? "" : `${meridiemSeparator}${from.meridiem}`;
+  return `${from.short}${fromMeridiem}${rangeSeparator}${to.short}${meridiemSeparator}${to.meridiem}`;
 }
 
 export function joinWithSeparators(
   items: string[],
-  separators: ListSeparators,
-  empty?: string,
+  { sep, final = sep }: ListSeparators,
 ): string {
-  const { sep, final } = separators;
-
-  if (items.length === 0) return empty ?? "";
-  if (items.length === 1) return items[0]!;
-  if (items.length === 2) return `${items[0]}${final ?? sep}${items[1]}`;
-
-  const allButLast = items.slice(0, -1).join(sep);
-  const last = items[items.length - 1];
-  return `${allButLast}${final ?? sep}${last}`;
+  if (items.length < 2) return items[0] ?? "";
+  return `${items.slice(0, -1).join(sep)}${final}${items.at(-1)}`;
 }
 
-export function formatCompressedDateList(
-  dates: (Date | string)[],
-  options: CompressedDateListOptions = {},
-): string {
-  const {
-    locale,
-    monthPattern = "MMM",
-    dayPattern = "d",
-    intraMonthDaySeparator = ", ",
-    monthDayJoiner = " ",
-    listSeparators = {
-      sep: ", ",
-      final: ", ",
-    },
-  } = options;
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
-  if (dates.length === 0) return "";
-
-  // Date-only ISO strings are calendar dates, not UTC instants. `new Date(iso)`
-  // treats them as midnight UTC and displays the previous day in western time
-  // zones, so preserve the date in the browser's local calendar instead.
-  const realDates = dates.map((d) =>
-    typeof d === "string" ? isoDateToJSDate(d)! : d,
-  );
-  const sorted = [...realDates].sort(compareAsc);
-
-  type MonthGroup = { key: string; representative: Date; days: Date[] };
-  const groupsMap = new Map<string, MonthGroup>();
-
-  for (const date of sorted) {
-    const key = format(date, "yyyy-MM", { locale });
-    const existing = groupsMap.get(key);
-    if (!existing) {
-      groupsMap.set(key, { key, representative: date, days: [date] });
-    } else {
-      const alreadyHas = existing.days.some((d) => isSameDay(d, date));
-      if (!alreadyHas) existing.days.push(date);
-    }
+/** Groups ISO dates by month, e.g. "Sep 21, 28, Oct 5". */
+export function formatCompressedDateList(dates: string[]): string {
+  const daysByMonth = new Map<string, string[]>();
+  for (const iso of [...new Set(dates)].sort()) {
+    const date = Temporal.PlainDate.from(iso);
+    const month = date.toPlainYearMonth().toString();
+    const days = daysByMonth.get(month);
+    if (days) days.push(String(date.day));
+    else
+      daysByMonth.set(month, [`${MONTH_LABELS[date.month - 1]} ${date.day}`]);
   }
+  return [...daysByMonth.values()].flat().join(", ");
+}
 
-  const groups = Array.from(groupsMap.values()).sort((a, b) =>
-    compareAsc(a.representative, b.representative),
-  );
+const WEEKDAY_LABELS: Record<Weekday, string> = {
+  SU: "Sunday",
+  MO: "Monday",
+  TU: "Tuesday",
+  WE: "Wednesday",
+  TH: "Thursday",
+  FR: "Friday",
+  SA: "Saturday",
+};
 
-  const groupLabels = groups.map((group) => {
-    const monthLabel = format(group.representative, monthPattern, { locale });
-    const dayLabels = group.days
-      .sort(compareAsc)
-      .map((d) => format(d, dayPattern, { locale }));
+const NTH_LABELS: Record<number, string> = {
+  [-1]: "last",
+  1: "1st",
+  2: "2nd",
+  3: "3rd",
+  4: "4th",
+  5: "5th",
+};
 
-    if (dayLabels.length === 1) {
-      return `${monthLabel}${monthDayJoiner}${dayLabels[0]}`;
+type RecurrenceFormatOptions = {
+  style?: "short" | "long";
+  noDatesLabel?: string;
+};
+
+type Recurrence =
+  | {
+      type: typeof ScheduleType.weekly;
+      weekday: Weekday;
+      interval: number;
     }
-
-    return `${monthLabel}${monthDayJoiner}${dayLabels.join(
-      intraMonthDaySeparator,
-    )}`;
-  });
-
-  return joinWithSeparators(groupLabels, listSeparators);
-}
-
-const WEEKDAY_CODE_TO_INDEX: Record<Weekday, number> = {
-  // JS Date: 0 = Sunday ... 6 = Saturday
-  SU: 0,
-  MO: 1,
-  TU: 2,
-  WE: 3,
-  TH: 4,
-  FR: 5,
-  SA: 6,
-};
-
-export type RecurrenceFormatStyle = "short" | "long";
-
-export interface RecurrenceFormatOptions extends BaseFormatOptions {
-  style?: RecurrenceFormatStyle;
-
-  weekLabel?: string; // "week"
-  weeksLabel?: string; // "weeks"
-  lastLabel?: string; // "last"
-  onLabel?: string; // "On"
-  noDatesShortLabel?: string; // "No dates"
-  noDatesLongLabel?: string; // "No dates specified"
-
-  weekdayShortPattern?: string; // "EEE" -> "Mon"
-  weekdayLongPattern?: string; // "EEEE" -> "Monday"
-
-  compressedDateOptions?: Omit<CompressedDateListOptions, "locale">;
-}
-
-export type WeeklyRecurrence = {
-  type: typeof ScheduleType.weekly;
-  weekday: Weekday;
-  interval: number;
-};
-
-export type MonthlyRecurrence = {
-  type: typeof ScheduleType.monthly;
-  weekday: Weekday;
-  nth: number;
-};
-
-export type SingleRecurrence = {
-  type: typeof ScheduleType.single;
-  extraDates: string[];
-};
-
-export type Recurrence =
-  | WeeklyRecurrence
-  | MonthlyRecurrence
-  | SingleRecurrence;
+  | { type: typeof ScheduleType.monthly; weekday: Weekday; nth: number }
+  | { type: typeof ScheduleType.single; extraDates: string[] };
 
 export function formatScheduleRecurrence(
-  recurrence: Recurrence,
-  options: RecurrenceFormatOptions = {},
+  rule: Recurrence,
+  {
+    style = "long",
+    noDatesLabel = style === "short" ? "No dates" : "No dates specified",
+  }: RecurrenceFormatOptions = {},
 ): string {
-  switch (recurrence.type) {
-    case "weekly":
-      return formatWeeklyRecurrence(recurrence, options);
-    case "monthly":
-      return formatMonthlyRecurrence(recurrence, options);
-    case "single":
-      return formatDatesRecurrence(recurrence, options);
+  switch (rule.type) {
+    case "weekly": {
+      const weekday = weekdayLabel(rule.weekday);
+      // Form values can briefly contain numeric strings before schema parsing.
+      const interval = Number(rule.interval);
+      if (interval === 1)
+        return style === "short"
+          ? `${weekday}s weekly`
+          : `Weekly on ${weekday}s`;
+      if (interval === 2)
+        return style === "short"
+          ? `${weekday}s bi-weekly`
+          : `Every other week on ${weekday}`;
+      return `Every ${interval} weeks on ${weekday}`;
+    }
+    case "monthly": {
+      const weekday = weekdayLabel(rule.weekday);
+      return style === "short"
+        ? `${weekday}s monthly`
+        : `Monthly on the ${NTH_LABELS[rule.nth]} ${weekday}`;
+    }
+    case "single": {
+      if (rule.extraDates.length === 0) return noDatesLabel;
+      const dates = formatCompressedDateList(rule.extraDates);
+      return style === "short" ? dates : `On ${dates}`;
+    }
   }
 }
 
-export function weekdayLabel(
-  weekday: Weekday,
-  style: "short" | "long",
-  locale?: DateFnsLocale,
-  shortPattern = "EEE",
-  longPattern = "EEEE",
-): string {
-  // base Sunday (2021-01-03 is a Sunday)
-  const baseSunday = new Date(2021, 0, 3);
-  const index = WEEKDAY_CODE_TO_INDEX[weekday]; // 0..6
-  const date = addDays(baseSunday, index);
-  const pattern = style === "short" ? shortPattern : longPattern;
-  return format(date, pattern, { locale });
-}
-
-function nthToOrdinal(
-  nth: number,
-  locale?: DateFnsLocale,
-  lastLabel = "last",
-): string {
-  if (nth === -1) return lastLabel;
-  const dummyDate = new Date(2021, 0, nth);
-  return format(dummyDate, "do", { locale });
+/** e.g. "Monday" */
+export function weekdayLabel(weekday: Weekday): string {
+  return WEEKDAY_LABELS[weekday];
 }
 
 export function getFrequencyLabel(rule: Recurrence) {
@@ -232,115 +171,4 @@ export function getFrequencyLabel(rule: Recurrence) {
     case "single":
       return "";
   }
-}
-
-function formatWeeklyRecurrence(
-  recurrence: WeeklyRecurrence,
-  options: RecurrenceFormatOptions,
-): string {
-  const {
-    locale,
-    style = "long",
-    weekLabel = "week",
-    weeksLabel = "weeks",
-    weekdayShortPattern = "EEEE",
-    weekdayLongPattern = "EEEE",
-  } = options;
-
-  const weekday = weekdayLabel(
-    recurrence.weekday,
-    "long",
-    locale,
-    weekdayShortPattern,
-    weekdayLongPattern,
-  );
-
-  // Form values can briefly contain numeric strings before schema parsing.
-  const interval = Number(recurrence.interval);
-  const pluralWeeks = interval === 1 ? weekLabel : weeksLabel;
-
-  if (style === "short") {
-    if (interval === 1) {
-      return `${weekday}s weekly`; // "Mondays weekly"
-    }
-    if (interval === 2) {
-      return `${weekday}s bi-weekly`; // "Mondays bi-weekly"
-    }
-    return `Every ${interval} ${pluralWeeks} on ${weekday}`; // "Every 2 weeks on Mon"
-  }
-
-  if (interval === 1) {
-    return `Weekly on ${weekday}s`; // "Weekly on Mondays"
-  }
-  if (interval === 2) {
-    return `Every other week on ${weekday}`;
-  }
-  return `Every ${interval} ${pluralWeeks} on ${weekday}`;
-}
-
-function formatMonthlyRecurrence(
-  recurrence: MonthlyRecurrence,
-  options: RecurrenceFormatOptions,
-): string {
-  const {
-    locale,
-    style = "long",
-    lastLabel = "last",
-    weekdayShortPattern = "EEEE",
-    weekdayLongPattern = "EEEE",
-  } = options;
-
-  const weekdayShort = weekdayLabel(
-    recurrence.weekday,
-    "short",
-    locale,
-    weekdayShortPattern,
-    weekdayLongPattern,
-  );
-  const weekdayLong = weekdayLabel(
-    recurrence.weekday,
-    "long",
-    locale,
-    weekdayShortPattern,
-    weekdayLongPattern,
-  );
-
-  const nthOrdinal = nthToOrdinal(recurrence.nth, locale, lastLabel);
-
-  if (style === "short") {
-    return `${weekdayShort}s monthly`; // "Mondays monthly"
-  }
-
-  if (recurrence.nth === -1) {
-    return `Monthly on the ${lastLabel} ${weekdayLong}`;
-  }
-  return `Monthly on the ${nthOrdinal} ${weekdayLong}`;
-}
-
-function formatDatesRecurrence(
-  recurrence: SingleRecurrence,
-  options: RecurrenceFormatOptions,
-): string {
-  const {
-    locale,
-    style = "long",
-    onLabel = "On",
-    noDatesShortLabel = "No dates",
-    noDatesLongLabel = "No dates specified",
-    compressedDateOptions,
-  } = options;
-
-  if (recurrence.extraDates.length === 0) {
-    return style === "short" ? noDatesShortLabel : noDatesLongLabel;
-  }
-
-  const compressed = formatCompressedDateList(recurrence.extraDates, {
-    ...(compressedDateOptions ?? {}),
-    locale,
-  });
-
-  if (style === "short") {
-    return compressed; // just the list
-  }
-  return `${onLabel} ${compressed}`; // "On May 11, 21, March 13"
 }

@@ -74,29 +74,23 @@ export default function MembersPage() {
               </TabsTrigger>
             </TabsList>
             <TabsContent
-              forceMount
-              asChild
+              keepMounted
               value={MembersTabs.volunteers}
               className={cn(activeTab !== MembersTabs.volunteers && "hidden")}
-            >
-              <ViewVolunteersView />
-            </TabsContent>
+              render={<ViewVolunteersView />}
+            />
             <TabsContent
-              forceMount
-              asChild
+              keepMounted
               value={MembersTabs.users}
               className={cn(activeTab !== MembersTabs.users && "hidden")}
-            >
-              <ViewUsersView />
-            </TabsContent>
+              render={<ViewUsersView />}
+            />
             <TabsContent
-              forceMount
-              asChild
+              keepMounted
               value={MembersTabs.verification}
               className={cn(activeTab !== MembersTabs.verification && "hidden")}
-            >
-              <VerifyUsersView />
-            </TabsContent>
+              render={<VerifyUsersView />}
+            />
           </PageLayoutContent>
         </Tabs>
       </PageLayout>

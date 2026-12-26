@@ -6,7 +6,7 @@ import {
 import { formatDate, formatTime } from "@/server/lib/temporal";
 import type { RegisteredJob } from "../types";
 
-export type CheckShiftNotificationsPayload = {
+type CheckShiftNotificationsPayload = {
   shiftId: string;
   checkType: "reminder" | "no-checkin";
 };

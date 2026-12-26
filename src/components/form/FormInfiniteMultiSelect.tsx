@@ -1,21 +1,14 @@
-import type { ComponentProps } from "react";
-import type {
-  FieldPath,
-  FieldValues,
-  FieldArrayPath,
-  Control,
-  FieldArrayWithId,
-} from "react-hook-form";
+import type { FieldPath, FieldValues, FieldArrayPath } from "react-hook-form";
 import { useFieldArray } from "react-hook-form";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { FormFieldController, useFormFieldContext } from "./FormField";
-import { FormFieldLayout } from "./FormLayout";
+import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 import {
   type SelectEntity,
   InfiniteMultiSelect,
 } from "@/components/ui/infinite-multiselect";
 
-export type FormInfiniteMultiSelectProps<
+type FormInfiniteMultiSelectProps<
   TEntity extends SelectEntity,
   TQueryData extends { entities: TEntity[] },
 > = Omit<
@@ -44,22 +37,20 @@ function FormInfiniteMultiSelect<
   );
 }
 
-export interface FormInfiniteMultiSelectFieldProps<
+interface FormInfiniteMultiSelectFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TEntity extends SelectEntity = SelectEntity,
   TName extends FieldArrayPath<TFieldValues> = FieldArrayPath<TFieldValues>,
   TQueryData extends { entities: TEntity[] } = { entities: TEntity[] },
   TTransformedValues = TFieldValues,
-> extends Omit<
-  ComponentProps<typeof InfiniteMultiSelect<TEntity, TQueryData>>,
-  "values" | "onAppend" | "onRemove"
-> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
-  required?: boolean;
-  hideErrors?: boolean;
+>
+  extends
+    FormFieldBaseProps<
+      TFieldValues,
+      TName & FieldPath<TFieldValues>,
+      TTransformedValues
+    >,
+    FormInfiniteMultiSelectProps<TEntity, TQueryData> {
   className?: string;
   useInfiniteQuery: (search: string) => UseInfiniteQueryResult<TQueryData, any>;
 }
@@ -88,10 +79,7 @@ function FormInfiniteMultiSelectField<
   TTransformedValues
 >) {
   return (
-    <FormFieldController
-      name={name as FieldPath<TFieldValues>}
-      control={control}
-    >
+    <FormFieldController name={name} control={control}>
       {({ value, onChange, ...field }) => (
         <FormFieldLayout
           label={label}

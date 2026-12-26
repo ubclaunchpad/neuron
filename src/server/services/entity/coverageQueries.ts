@@ -14,13 +14,13 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
-import { hasRemainingSchedule } from "./classQueries";
+import { getScheduleIdsForClass } from "./classQueries";
 import { SLOTS_PER_DAY } from "@/constants";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
-import { schedule, volunteerToSchedule } from "@/server/db/schema/schedule";
+import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
   shift,
@@ -32,6 +32,26 @@ import {
  */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** Case-insensitive match against an already escaped pattern. */
+export function ilikeEscaped(
+  expression: SQLWrapper,
+  pattern: string,
+): SQL<unknown> {
+  return sql`${expression} ILIKE ${pattern} ESCAPE '\\'`;
+}
+
+/** Matches a first name, a last name, or both joined by a space. */
+export function nameMatches(
+  person: { name: SQLWrapper; lastName: SQLWrapper },
+  pattern: string,
+): SQL<unknown> {
+  return or(
+    ilikeEscaped(person.name, pattern),
+    ilikeEscaped(person.lastName, pattern),
+    ilikeEscaped(sql`(${person.name} || ' ' || ${person.lastName})`, pattern),
+  )!;
 }
 
 /**
@@ -221,6 +241,19 @@ export async function lockCoverageRequestForShare(
   return request;
 }
 
+export async function requesterHasCheckedIn(
+  db: Drizzle | Transaction,
+  shiftId: string,
+  volunteerUserId: string,
+): Promise<boolean> {
+  const rows = await requesterAttendanceQuery(
+    db,
+    shiftId,
+    volunteerUserId,
+  ).limit(1);
+  return rows.length > 0;
+}
+
 /**
  * Get volunteer user IDs for a class who do NOT have a conflicting shift
  * overlapping with the given time window.
@@ -239,12 +272,7 @@ export async function getEligibleCoverageVolunteerIds(
     excludeUserId: string;
   },
 ): Promise<string[]> {
-  const schedules = await db
-    .select({ id: schedule.id })
-    .from(schedule)
-    .where(and(eq(schedule.courseId, classId), hasRemainingSchedule(db)));
-
-  const scheduleIds = schedules.map((s) => s.id);
+  const scheduleIds = await getScheduleIdsForClass(db, classId);
   if (scheduleIds.length === 0) return [];
 
   const volunteers = await db

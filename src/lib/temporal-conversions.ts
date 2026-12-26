@@ -14,9 +14,3 @@ export function jsDateToIsoDate(date: Date | null | undefined): string {
   const plain = instant.toZonedDateTimeISO(tz).toPlainDate();
   return plain.toString();
 }
-
-export function timeToJSDate(time?: string): Date | undefined {
-  if (!time) return undefined;
-  const t = Temporal.PlainTime.from(time);
-  return new Date(1970, 0, 1, t.hour, t.minute, t.second, t.millisecond);
-}

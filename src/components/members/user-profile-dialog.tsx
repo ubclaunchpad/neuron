@@ -15,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/date-format";
 import { useImageUrl } from "@/lib/build-image-url";
+import { fullName } from "@/lib/full-name";
 import { Role } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
 import { clientApi } from "@/trpc/client";
@@ -62,14 +63,12 @@ export const UserProfileDialog = NiceModal.create(
           <div className="flex flex-col items-center gap-3">
             <UserAvatar
               src={avatarSrc}
-              fallbackText={`${user.name} ${user.lastName}`}
+              fallbackText={fullName(user)}
               size="xl"
             />
 
             <div className="space-y-1 text-center">
-              <p className="text-base font-semibold">
-                {user.name} {user.lastName}
-              </p>
+              <p className="text-base font-semibold">{fullName(user)}</p>
               <p className="text-sm text-muted-foreground">{user.email}</p>
             </div>
           </div>

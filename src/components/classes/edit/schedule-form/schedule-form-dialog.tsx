@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -62,13 +62,10 @@ export const ScheduleFormDialog = NiceModal.create(
       if (modal.visible) reset(initial);
     }, [initial, reset, modal.visible]);
 
-    const onSubmit = useCallback(
-      async (data: ScheduleEditSchemaOutput) => {
-        modal.resolve(data);
-        await modal.hide();
-      },
-      [modal],
-    );
+    const onSubmit = async (data: ScheduleEditSchemaOutput) => {
+      modal.resolve(data);
+      await modal.hide();
+    };
 
     return (
       <Dialog

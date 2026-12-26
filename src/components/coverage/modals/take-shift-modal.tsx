@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -20,9 +21,12 @@ import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { clientApi } from "@/trpc/client";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { coveragePhase } from "../detail-status";
-import { isUnavailable } from "@/components/aside";
-import { getUserFacingErrorMessage } from "@/trpc/error-message";
+import { coverageRequestPhase } from "../detail-status";
+import {
+  getUserFacingErrorMessage,
+  isOutdated,
+  isUnavailable,
+} from "@/trpc/error-message";
 
 export type CoverageToTake = Pick<
   ListCoverageRequestBase,
@@ -53,21 +57,11 @@ export const TakeShiftModal = NiceModal.create(
     const unavailable =
       isUnavailable(error?.data?.code) ||
       hasConflict ||
-      coveragePhase(
-        request.status,
-        now.epochMilliseconds >= shift.startAt.epochMilliseconds,
-        !!shift.canceled,
-        true,
-        request.requesterCheckedIn,
-      ) !== "open";
+      coverageRequestPhase(request, now) !== "open";
     const { mutate: fillCoverageRequest, isPending } =
       clientApi.coverage.fillCoverageRequest.useMutation({
         onError: (error) => {
-          if (
-            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
-              error.data?.code ?? "",
-            )
-          ) {
+          if (isOutdated(error.data?.code)) {
             dismissed.current = true;
             void modal.hide();
             void refresh();
@@ -96,16 +90,10 @@ export const TakeShiftModal = NiceModal.create(
       void refresh();
     }, [unavailable, isPending, modal, refresh, error, hasConflict]);
 
+    const dialogProps = useModalDialog(isPending);
+
     return (
-      <AlertDialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <AlertDialog {...dialogProps}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cover this shift?</AlertDialogTitle>

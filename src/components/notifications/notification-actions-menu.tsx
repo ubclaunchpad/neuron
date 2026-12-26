@@ -41,14 +41,16 @@ export function NotificationActionsMenu({
   return (
     <DropdownMenu modal={false}>
       <SimpleTooltip content={"More actions"}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost-muted"
-            size="icon-sm"
-            aria-label="Notification actions"
-          >
-            <MoreHorizontal />
-          </Button>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Notification actions"
+            />
+          }
+        >
+          <MoreHorizontal />
         </DropdownMenuTrigger>
       </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-48">

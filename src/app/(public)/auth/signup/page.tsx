@@ -19,6 +19,11 @@ import { FormInputField } from "@/components/form/FormInput";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
+import {
+  confirmPasswordSchema,
+  newPasswordSchema,
+  PASSWORDS_DIFFER_ERROR,
+} from "@/lib/auth/password-schema";
 
 const SignupSchema = z
   .object({
@@ -27,21 +32,13 @@ const SignupSchema = z
     email: z
       .email("Please enter a valid email address.")
       .nonempty("Please fill out this field."),
-    password: z
-      .string()
-      .nonempty("Please fill out this field.")
-      .min(8, "Password must be at least 8 characters long."),
-    confirmPassword: z.string().nonempty("Please fill out this field."),
+    password: newPasswordSchema,
+    confirmPassword: confirmPasswordSchema,
   })
-  .superRefine((val, ctx) => {
-    if (val.password !== val.confirmPassword) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["confirmPassword"],
-        message: "Passwords don't match.",
-      });
-    }
-  });
+  .refine(
+    (val) => val.password === val.confirmPassword,
+    PASSWORDS_DIFFER_ERROR,
+  );
 
 type SignupSchemaType = z.infer<typeof SignupSchema>;
 

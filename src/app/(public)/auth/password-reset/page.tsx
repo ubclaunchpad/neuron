@@ -13,6 +13,11 @@ import { z } from "zod";
 
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
+import {
+  confirmPasswordSchema,
+  newPasswordSchema,
+  PASSWORDS_DIFFER_ERROR,
+} from "@/lib/auth/password-schema";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,21 +25,13 @@ import { Button } from "@/components/ui/button";
 
 const PasswordResetSchema = z
   .object({
-    password: z
-      .string()
-      .nonempty("Please fill out this field.")
-      .min(8, "Password must be at least 8 characters long."),
-    confirmPassword: z.string().nonempty("Please fill out this field."),
+    password: newPasswordSchema,
+    confirmPassword: confirmPasswordSchema,
   })
-  .superRefine((val, ctx) => {
-    if (val.password !== val.confirmPassword) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["confirmPassword"],
-        message: "Passwords don't match.",
-      });
-    }
-  });
+  .refine(
+    (val) => val.password === val.confirmPassword,
+    PASSWORDS_DIFFER_ERROR,
+  );
 
 type PasswordResetSchemaType = z.infer<typeof PasswordResetSchema>;
 

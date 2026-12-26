@@ -9,6 +9,9 @@ import type { ListShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 
+/** The schedule's month cache: a plain query built from shift.list, outside tRPC. */
+export const SHIFT_RANGE_KEY = "shift-range";
+
 type UseShiftRangeOptions = {
   start: Temporal.Instant;
   end: Temporal.Instant;
@@ -81,7 +84,7 @@ export function useShiftRange({
   ) =>
     queryOptions({
       queryKey: [
-        "shift-range",
+        SHIFT_RANGE_KEY,
         // Keep required and spare cache entries separate so they never share
         // toast metadata while still sharing the "shift-range" invalidation prefix.
         scope,

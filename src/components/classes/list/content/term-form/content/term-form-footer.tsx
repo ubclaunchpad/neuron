@@ -8,8 +8,9 @@ import { EyeOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { getMutationKey } from "@trpc/react-query";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
-import { refreshTermQueries, useTermForm } from "../term-form-provider";
+import { useIsMutating } from "@tanstack/react-query";
+import { useRefreshClassQueries } from "@/components/classes/use-refresh-class-queries";
+import { useTermForm } from "../term-form-provider";
 
 const publishPermission = { permission: { terms: ["publish"] } } as const;
 
@@ -23,8 +24,7 @@ export function TermFormFooter() {
     termId,
     submitAndPublish,
   } = useTermForm();
-  const apiUtils = clientApi.useUtils();
-  const queryClient = useQueryClient();
+  const refreshClassQueries = useRefreshClassQueries();
 
   // Unpublishing is immediate and keeps the dialog open; unsaved edits stay.
   // The Unpublish button unmounts with the published layout, so focus moves to
@@ -35,7 +35,7 @@ export function TermFormFooter() {
     clientApi.term.unpublish.useMutation({
       onSuccess: async () => {
         focusPublishPending.current = true;
-        await refreshTermQueries(apiUtils, queryClient);
+        await refreshClassQueries();
         toast.success("Term unpublished.");
       },
     });

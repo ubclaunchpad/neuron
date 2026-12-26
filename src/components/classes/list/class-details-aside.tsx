@@ -96,7 +96,7 @@ export function ClassDetailsAside() {
         s.rule.type === "single"
           ? formatCompressedDateList(s.window?.dates ?? s.rule.extraDates) ||
             "No dates"
-          : weekdayLabel(s.rule.weekday, "long") + "s",
+          : weekdayLabel(s.rule.weekday) + "s",
       frequency: getFrequencyLabel(s.rule),
       period: s.window?.label,
       instructors: (s.instructors ?? []).map((i) => ({

@@ -25,6 +25,7 @@ import {
   gt,
   inArray,
   lte,
+  or,
   sql,
 } from "drizzle-orm";
 import { session } from "../../db/schema/auth";
@@ -427,20 +428,20 @@ export class UserService implements IUserService {
       }
 
       // Deleting the account would also erase them from these shifts.
-      const [started] = await tx
+      const [recorded] = await tx
         .select({ id: shift.id })
         .from(instructorToShift)
         .innerJoin(shift, eq(shift.id, instructorToShift.shiftId))
         .where(
           and(
             eq(instructorToShift.instructorUserId, id),
-            lte(shift.startAt, Temporal.Now.instant()),
+            or(shift.canceled, lte(shift.startAt, Temporal.Now.instant())),
           ),
         )
         .limit(1);
-      if (started) {
+      if (recorded) {
         throw new NeuronError(
-          "This instructor has past shifts. Deactivate their account instead.",
+          "This instructor has past or cancelled shifts. Deactivate their account instead.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }

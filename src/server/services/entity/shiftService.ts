@@ -123,6 +123,11 @@ export interface IShiftService {
   getShiftById(shiftId: string, userId: string): Promise<SingleShiftView>;
   getShiftsByIds(shiftIds: string[]): Promise<Shift[]>;
   createShift(input: CreateShiftParams, tx?: Transaction): Promise<string>;
+  createShifts(
+    scheduleId: string,
+    meetings: Omit<CreateShiftParams, "scheduleId">[],
+    tx: Transaction,
+  ): Promise<string[]>;
   syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(
@@ -791,43 +796,17 @@ export class ShiftService implements IShiftService {
   ): Promise<string> {
     // A shift and its staff must be saved together.
     if (!tx) return this.db.transaction((tx) => this.createShift(input, tx));
-    const scheduleRow = await tx.query.schedule.findFirst({
-      where: eq(schedule.id, input.scheduleId),
-      columns: {
-        id: true,
-        courseId: true,
-      },
-    });
-
-    if (!scheduleRow) {
-      throw new NeuronError(
-        `Schedule with id ${input.scheduleId} was not found`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
-
-    const date = input.date.toString();
-    const [row] = await tx
-      .insert(shift)
-      .values({
-        courseId: scheduleRow.courseId,
-        scheduleId: input.scheduleId,
-        date,
-        startAt: input.startAt,
-        endAt: input.endAt,
-      })
-      .onConflictDoNothing({ target: [shift.scheduleId, shift.date] })
-      .returning({ id: shift.id });
-    if (row) {
-      await this.assignScheduleStaff(tx, [row.id]);
-      return row.id;
-    }
+    const [created] = await this.createShifts(input.scheduleId, [input], tx);
+    if (created) return created;
 
     // A concurrent insert may only become visible in the next statement.
     // Reuse its ID without overwriting its staff, cancellation or other changes.
     const existing = await tx.query.shift.findFirst({
       columns: { id: true },
-      where: and(eq(shift.scheduleId, input.scheduleId), eq(shift.date, date)),
+      where: and(
+        eq(shift.scheduleId, input.scheduleId),
+        eq(shift.date, input.date.toString()),
+      ),
     });
     if (!existing) {
       throw new NeuronError(
@@ -836,6 +815,46 @@ export class ShiftService implements IShiftService {
       );
     }
     return existing.id;
+  }
+
+  /**
+   * Create a schedule's shifts with its current staff. Dates that already have a
+   * shift are left alone. Returns the IDs of the new shifts only.
+   */
+  async createShifts(
+    scheduleId: string,
+    meetings: Omit<CreateShiftParams, "scheduleId">[],
+    tx: Transaction,
+  ): Promise<string[]> {
+    if (!meetings.length) return [];
+    const scheduleRow = await tx.query.schedule.findFirst({
+      where: eq(schedule.id, scheduleId),
+      columns: { courseId: true },
+    });
+
+    if (!scheduleRow) {
+      throw new NeuronError(
+        `Schedule with id ${scheduleId} was not found`,
+        NeuronErrorCodes.NOT_FOUND,
+      );
+    }
+
+    const created = await tx
+      .insert(shift)
+      .values(
+        meetings.map(({ date, startAt, endAt }) => ({
+          courseId: scheduleRow.courseId,
+          scheduleId,
+          date: date.toString(),
+          startAt,
+          endAt,
+        })),
+      )
+      .onConflictDoNothing({ target: [shift.scheduleId, shift.date] })
+      .returning({ id: shift.id });
+    const ids = created.map(({ id }) => id);
+    if (ids.length) await this.assignScheduleStaff(tx, ids);
+    return ids;
   }
 
   private async assignScheduleStaff(tx: Transaction, shiftIds: string[]) {
@@ -878,8 +897,8 @@ export class ShiftService implements IShiftService {
    * except that a removed volunteer stays on a shift they already checked in to.
    */
   async syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void> {
-    const upcoming = await tx
-      .select({ id: shift.id })
+    const locked = await tx
+      .select({ id: shift.id, startAt: shift.startAt })
       .from(shift)
       .where(
         and(
@@ -890,8 +909,12 @@ export class ShiftService implements IShiftService {
       )
       .orderBy(shift.id)
       .for("no key update");
-    if (!upcoming.length) return;
-    const shiftIds = upcoming.map(({ id }) => id);
+    // A shift can start while we wait for its lock.
+    const lockedAt = Temporal.Now.instant();
+    const shiftIds = locked
+      .filter((row) => Temporal.Instant.compare(row.startAt, lockedAt) > 0)
+      .map(({ id }) => id);
+    if (!shiftIds.length) return;
 
     // Check-in and coverage take the same shift lock. Read attendance in a new
     // statement so a check-in that committed while we waited is seen.
@@ -933,10 +956,12 @@ export class ShiftService implements IShiftService {
         .where(
           and(
             eq(coverageRequest.status, CoverageStatus.open),
-            inArray(coverageRequest.shiftId, shiftIds),
+            // Match pairs. They may still be on another of these shifts.
             inArray(
-              coverageRequest.requestingVolunteerUserId,
-              removed.map((row) => row.volunteerUserId),
+              sql`(${coverageRequest.shiftId}, ${coverageRequest.requestingVolunteerUserId})`,
+              removed.map(
+                (row) => sql`(${row.shiftId}, ${row.volunteerUserId})`,
+              ),
             ),
           ),
         );

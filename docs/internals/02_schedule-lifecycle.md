@@ -142,8 +142,8 @@ to start when it saves, and emails the affected volunteers.
 - **Accepted coverage** stands, even if the requester leaves or returns.
 - **Open coverage requests** are withdrawn when the requester leaves. The edit may already have
   replaced them.
-- **Deleting an instructor** is refused once one of their shifts has started, because it would
-  erase them from it. Deactivate the account instead.
+- **Deleting an instructor** is refused once one of their shifts has started or been cancelled,
+  because it would erase them from it. Deactivate the account instead.
 - **Replacement schedules** staff their own new shifts. Displaced shifts keep the old staff.
 
 The [effective roster](../../src/server/services/entity/shiftQueries.ts) is the planned volunteers

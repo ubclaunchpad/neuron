@@ -382,6 +382,18 @@ describe("shift staffing", () => {
     expect((await staffOf(published.ids.next)).instructors).toEqual([]);
   });
 
+  it("refuses to delete an instructor whose upcoming shift was cancelled", async () => {
+    const { ids } = await publishClass();
+    await shiftService.cancelShift({
+      shiftId: ids.next,
+      cancelReason: "Weather",
+    });
+    await expect(
+      container.cradle.userService.deleteInstructor(oldInst),
+    ).rejects.toThrow("Deactivate their account instead");
+    expect((await staffOf(ids.next)).instructors).toEqual([oldInst]);
+  });
+
   // Lock a shift, wait for `blocked` to queue behind it, then run `first`.
   async function whileWaiting(
     shiftId: string,
@@ -424,6 +436,26 @@ describe("shift staffing", () => {
     expect(edit.status).toBe("fulfilled");
     expect((await staffOf(ids.next)).volunteers).toContain(oldVol);
     expect((await staffOf(ids.later)).volunteers).not.toContain(oldVol);
+  });
+
+  it("keeps the staff of a shift that starts while the staffing edit waits", async () => {
+    const published = await publishClass();
+    const { ids } = published;
+    setNow(Temporal.Instant.from("2099-09-28T16:59:59Z"));
+    const edit = await whileWaiting(
+      ids.next,
+      () => swapStaff(published),
+      () => setNow(Temporal.Instant.from("2099-09-28T17:00:01Z")),
+    );
+    expect(edit.status).toBe("fulfilled");
+    expect(await staffOf(ids.next)).toEqual({
+      volunteers: [oldVol, keptVol].sort(),
+      instructors: [oldInst],
+    });
+    expect(await staffOf(ids.later)).toEqual({
+      volunteers: [newVol, keptVol].sort(),
+      instructors: [newInst],
+    });
   });
 
   it("rejects a coverage request from someone removed while it waits", async () => {
@@ -511,6 +543,21 @@ describe("shift staffing", () => {
     expect(state(next)).toMatchObject({ status: "withdrawn", version: 2 });
     expect(state(other)).toMatchObject({ status: "open", version: 1 });
     expect(await monthFor(oldVol)).not.toContain(ids.next);
+  });
+
+  it("keeps a request on a shift its requester stays on after checking in", async () => {
+    const published = await publishClass();
+    const { ids } = published;
+    const next = await requestCoverage(ids.next);
+    const later = await requestCoverage(ids.later);
+    setNow(Temporal.Instant.from("2099-09-28T16:55:00Z"));
+    await caller.shift.checkIn({ shiftId: ids.next });
+    await swapStaff(published);
+
+    const requests = await db.select().from(coverageRequest);
+    const state = (id: string) => requests.find((row) => row.id === id);
+    expect(state(next)).toMatchObject({ status: "open", version: 1 });
+    expect(state(later)).toMatchObject({ status: "withdrawn", version: 2 });
   });
 
   it("keeps substitutes and withdrawn requesters on past shifts", async () => {
@@ -647,6 +694,39 @@ describe("shift staffing", () => {
     for (const localStartTime of ["12:00", "14:00", "16:00"])
       await publishClass({ localStartTime, volunteerUserIds: [newVol] });
     expect(await measure()).toEqual({ queries: one.queries, shifts: 16 });
+  });
+
+  it("publishes with the same number of queries however many shifts it has", async () => {
+    const measure = async (extraDates: string[]) => {
+      const classId = await classService.createClass(
+        CreateClass.parse({
+          termId,
+          name: "Math",
+          category: "Literacy",
+          schedules: [
+            {
+              localStartTime: "10:00",
+              localEndTime: "10:50",
+              preferredVolunteerCount: 2,
+              rule: { type: "single", extraDates },
+              volunteerUserIds: [oldVol, keptVol],
+              instructorUserIds: [oldInst],
+            },
+          ],
+        }),
+      );
+      queries = 0;
+      await classService.publishClass(classId);
+      const used = queries;
+      const rows = await db
+        .select()
+        .from(shift)
+        .where(eq(shift.courseId, classId));
+      expect(rows).toHaveLength(extraDates.length);
+      return used;
+    };
+    const one = await measure([dates.past]);
+    expect(await measure(Object.values(dates))).toBe(one);
   });
 
   it("backfills existing shifts from current staff and attendance", async () => {

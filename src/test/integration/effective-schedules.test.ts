@@ -737,12 +737,13 @@ describe("effective schedules", () => {
   });
   it("rolls back partial materialization and allows a clean retry", async () => {
     const c = await create([single(cutoff, "2099-10-11")], false);
-    const createShift = shifts.createShift.bind(shifts);
-    vi.spyOn(shifts, "createShift")
-      .mockImplementationOnce(createShift)
-      .mockRejectedValueOnce(new Error("second insert failed"));
+    const createShifts = shifts.createShifts.bind(shifts);
+    vi.spyOn(shifts, "createShifts").mockImplementationOnce(async (...args) => {
+      expect(await createShifts(...args)).toHaveLength(2);
+      throw new Error("failed after insert");
+    });
     await expect(classes.publishClass(c.id)).rejects.toThrow(
-      "second insert failed",
+      "failed after insert",
     );
     expect(await rows(c.id)).toEqual([]);
     expect((await classes.getClass(c.id)).published).toBe(false);

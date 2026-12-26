@@ -1266,23 +1266,18 @@ describe("durable transactional domain events", () => {
       });
       createdClassIds.push(rollbackClassId);
 
-      // Fail on the 2nd shift creation inside publishClass.
-      const realCreateShift = shiftService.createShift.bind(shiftService);
-      let createCalls = 0;
+      // Fail inside publishClass once its shifts are written.
+      const realCreateShifts = shiftService.createShifts.bind(shiftService);
       const createSpy = vi
-        .spyOn(shiftService, "createShift")
+        .spyOn(shiftService, "createShifts")
         .mockImplementation(async (...args) => {
-          createCalls++;
-          if (createCalls === 2) {
-            throw new Error("publish shift creation failure");
-          }
-          return realCreateShift(...args);
+          expect(await realCreateShifts(...args)).toHaveLength(2);
+          throw new Error("publish shift creation failure");
         });
 
       await expect(classService.publishClass(rollbackClassId)).rejects.toThrow(
         "publish shift creation failure",
       );
-      createCalls = 0;
       await expect(classService.publishAllClasses()).rejects.toThrow(
         "Failed to publish 1 of 1 classes.",
       );

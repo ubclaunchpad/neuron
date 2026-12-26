@@ -15,6 +15,7 @@ import type { CoveragePhase } from "./detail-status";
 import type { ReactNode } from "react";
 import { formatDateTime } from "@/lib/date-format";
 import type { ShiftCoverageSummary } from "@/models/shift";
+import type { CoverageVolunteer } from "@/models/volunteer";
 import { useAuth } from "@/providers/client-auth-provider";
 
 function CoverageStep({
@@ -53,7 +54,13 @@ export function CoverageTimeline({
   action,
   timeZone,
 }: {
-  request: ShiftCoverageSummary;
+  request: Omit<
+    ShiftCoverageSummary,
+    "requestingVolunteer" | "coveredByVolunteer"
+  > & {
+    requestingVolunteer: CoverageVolunteer;
+    coveredByVolunteer?: CoverageVolunteer | null;
+  };
   phase: CoveragePhase;
   cancelled?: boolean;
   reason?: ReactNode;

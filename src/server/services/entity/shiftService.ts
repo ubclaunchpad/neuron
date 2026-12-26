@@ -1,4 +1,8 @@
-import { getEffectiveShiftVolunteers } from "./shiftQueries";
+import {
+  getEffectiveShiftVolunteers,
+  isOnShiftRoster,
+  publishedVisibilityConditions,
+} from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatDate, formatTime } from "@/server/lib/temporal";
@@ -495,21 +499,12 @@ export class ShiftService implements IShiftService {
     });
   }
 
-  private canSeeUnpublishedTerms(): boolean {
-    const user = this.currentSessionService.getUser();
-    if (!user) return false;
-    return hasPermission({
-      user,
-      permission: { terms: ["view-unpublished"] },
-    });
-  }
-
   private async loadShiftModels(
     ...whereClauses: (SQL<unknown> | undefined)[]
   ): Promise<Shift[]> {
-    if (!this.canSeeUnpublishedTerms()) {
-      whereClauses.push(eq(term.published, true));
-    }
+    whereClauses.push(
+      ...publishedVisibilityConditions(this.currentSessionService.getUser()),
+    );
 
     const rows: ShiftRow[] = await this.db
       .select({
@@ -553,9 +548,9 @@ export class ShiftService implements IShiftService {
         .where(
           and(
             eq(shift.id, shiftId),
-            this.canSeeUnpublishedTerms()
-              ? undefined
-              : eq(term.published, true),
+            ...publishedVisibilityConditions(
+              this.currentSessionService.getUser(),
+            ),
           ),
         )
         .for("no key update", { of: shift });
@@ -675,7 +670,7 @@ export class ShiftService implements IShiftService {
     ];
 
     if (publishedOnly) {
-      conditions.push(eq(term.published, true));
+      conditions.push(eq(term.published, true), eq(course.published, true));
     }
 
     if (courseId) {
@@ -746,6 +741,7 @@ export class ShiftService implements IShiftService {
 
     const shiftModels = await this.loadShiftModels(
       eq(term.published, true),
+      eq(course.published, true),
       eq(shift.canceled, false),
       gte(shift.startAt, windowStart),
       lt(shift.startAt, windowEndExclusive),
@@ -764,44 +760,46 @@ export class ShiftService implements IShiftService {
     const shiftModels = await this.loadShiftModels(eq(shift.id, shiftId));
     const shiftModel = shiftModels[0];
 
-    if (!shiftModel) {
+    if (!shiftModel || !viewer) {
       throw new NeuronError(
         `Shift with id ${shiftId} was not found`,
         NeuronErrorCodes.NOT_FOUND,
       );
     }
 
-    if (viewer) {
-      const canViewAll = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["view-all"] },
-      });
-      const canCheckIn = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["check-in"] },
-      });
+    const canViewAll = hasPermission({
+      role: viewer.role,
+      permission: { shifts: ["view-all"] },
+    });
+    const canCheckIn = hasPermission({
+      role: viewer.role,
+      permission: { shifts: ["check-in"] },
+    });
 
-      if (canViewAll) {
-        return getSingleShiftWithRosterContext(shiftModel);
-      }
-      if (
-        !shiftModel.volunteers.some((v) => v.id === viewer.id) &&
-        !shiftModel.instructors.some((i) => i.id === viewer.id) &&
-        !shiftModel.coverageRequests.some(
-          (request) =>
-            request.status === CoverageStatus.cancelled &&
-            request.requestingVolunteer.id === viewer.id,
-        )
-      ) {
-        shiftModel.cancelReason = undefined;
-        shiftModel.cancelledByUser = undefined;
-      }
-      if (canCheckIn) {
-        return getSingleShiftWithPersonalContext(shiftModel, viewer.id);
-      }
+    if (canViewAll) {
+      return getSingleShiftWithRosterContext(shiftModel);
     }
-
-    return getSingleShift(shiftModel);
+    const onRoster = isOnShiftRoster(shiftModel, viewer.id);
+    const showCancellationDetails =
+      onRoster ||
+      shiftModel.coverageRequests.some(
+        (request) =>
+          request.status === CoverageStatus.cancelled &&
+          request.requestingVolunteer.id === viewer.id,
+      );
+    const projectedShift = showCancellationDetails
+      ? shiftModel
+      : {
+          ...shiftModel,
+          cancelReason: undefined,
+          cancelledByUser: undefined,
+        };
+    if (canCheckIn) {
+      return getSingleShiftWithPersonalContext(projectedShift, viewer.id, {
+        includeVolunteers: onRoster,
+      });
+    }
+    return getSingleShift(projectedShift, { includeVolunteers: onRoster });
   }
 
   async getShiftsByIds(shiftIds: string[]): Promise<Shift[]> {
@@ -1016,6 +1014,8 @@ export class ShiftService implements IShiftService {
         canceled: shift.canceled,
       })
       .from(shift)
+      .innerJoin(course, eq(shift.courseId, course.id))
+      .innerJoin(term, eq(course.termId, term.id))
       .innerJoin(
         volunteerToSchedule,
         eq(shift.scheduleId, volunteerToSchedule.scheduleId),
@@ -1024,6 +1024,9 @@ export class ShiftService implements IShiftService {
         and(
           eq(shift.id, shiftId),
           eq(volunteerToSchedule.volunteerUserId, volunteerId),
+          ...publishedVisibilityConditions(
+            this.currentSessionService.getUser(),
+          ),
         ),
       )
       .limit(1);

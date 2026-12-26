@@ -281,23 +281,29 @@ export function getListShiftWithRosterStatus(s: Shift) {
   } satisfies ListShiftWithRosterStatus;
 }
 
-export function getSingleShift(s: Shift) {
+export function getSingleShift(
+  s: Shift,
+  { includeVolunteers }: { includeVolunteers: boolean },
+) {
   return {
     ...getSingleShiftBase(s),
-    volunteers: s.volunteers.map(getSingleShiftVolunteer),
+    volunteers: includeVolunteers
+      ? s.volunteers.map(getSingleShiftVolunteer)
+      : undefined,
   } as const;
 }
 
 export function getSingleShiftWithPersonalContext(
   s: Shift,
   viewerVolunteerUserId: string,
+  { includeVolunteers }: { includeVolunteers: boolean },
 ) {
   const personalVolunteer = s.volunteers.find(
     (volunteer) => volunteer.id === viewerVolunteerUserId,
   );
   const personalCoverage = getPersonalCoverage(s, viewerVolunteerUserId);
   return {
-    ...getSingleShift(s),
+    ...getSingleShift(s, { includeVolunteers }),
     attendance: getAttendanceSummary(personalVolunteer?.attendance),
     coverageRequest: personalCoverage
       ? getCoverageSummary(personalCoverage)
@@ -325,7 +331,7 @@ export type EmbeddedShift = {
   endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
-  volunteers: EmbeddedVolunteer[];
+  volunteers?: EmbeddedVolunteer[];
 };
 
 export function getEmbeddedShift(s: {
@@ -336,7 +342,7 @@ export function getEmbeddedShift(s: {
   endAt: Temporal.Instant;
   class: EmbeddedClass;
   instructors: User[];
-  volunteers: EmbeddedVolunteer[];
+  volunteers?: EmbeddedVolunteer[];
 }): EmbeddedShift {
   return {
     canceled: s.canceled,
@@ -371,11 +377,10 @@ export type SingleShiftWithPersonalContext = SingleShift & {
   attendance?: ShiftAttendanceSummary;
   coverageRequest?: ShiftCoverageSummary;
 };
-export type SingleShiftWithRosterContext = SingleShift & {
+export type SingleShiftWithRosterContext = Omit<SingleShift, "volunteers"> & {
   volunteers: Array<
-    ReturnType<typeof getEmbeddedVolunteer> & {
+    ReturnType<typeof getSingleShiftVolunteer> & {
       status: UserStatus;
-      coveringFor?: ReturnType<typeof getEmbeddedVolunteer>;
       attendance: ShiftAttendanceSummary | null;
     }
   >;

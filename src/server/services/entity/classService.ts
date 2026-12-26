@@ -37,7 +37,7 @@ import {
   scheduleWindow,
 } from "./scheduleEdit";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { canEditClasses, canViewUnpublishedTerms } from "./shiftQueries";
 import { Role } from "@/models/interfaces";
 import type {
   ClassRequest,
@@ -155,20 +155,23 @@ export class ClassService implements IClassService {
     this.jobService = jobService;
   }
 
-  private visibleTermFilter() {
-    if (
-      hasPermission({
-        user: this.currentSessionService.getUser(),
-        permission: { terms: ["view-unpublished"] },
-      })
-    )
-      return undefined;
-    return inArray(
-      course.termId,
-      this.db
-        .select({ id: term.id })
-        .from(term)
-        .where(eq(term.published, true)),
+  private canEditClasses() {
+    return canEditClasses(this.currentSessionService.getUser());
+  }
+
+  private visibleClassFilter() {
+    const viewer = this.currentSessionService.getUser();
+    return and(
+      canEditClasses(viewer) ? undefined : eq(course.published, true),
+      canViewUnpublishedTerms(viewer)
+        ? undefined
+        : inArray(
+            course.termId,
+            this.db
+              .select({ id: term.id })
+              .from(term)
+              .where(eq(term.published, true)),
+          ),
     );
   }
 
@@ -176,7 +179,7 @@ export class ClassService implements IClassService {
     return this.db
       .select({ id: course.id, name: course.name })
       .from(course)
-      .where(this.visibleTermFilter())
+      .where(this.visibleClassFilter())
       .orderBy(course.name);
   }
 
@@ -197,7 +200,7 @@ export class ClassService implements IClassService {
     // A list has no rosters or holiday editors. Avoid hydrating those relations
     // and fetching the same term once per class.
     const courses = await this.db.query.course.findMany({
-      where: and(eq(course.termId, termData.id), this.visibleTermFilter()),
+      where: and(eq(course.termId, termData.id), this.visibleClassFilter()),
       orderBy: asc(course.id),
       with: { schedules: { orderBy: asc(schedule.id) } },
     });
@@ -952,7 +955,7 @@ export class ClassService implements IClassService {
     offset,
   }: ClassQuery): Promise<Class[]> {
     const courses = await this.db.query.course.findMany({
-      where: and(where, this.visibleTermFilter()),
+      where: and(where, this.visibleClassFilter()),
       orderBy: asc(course.id),
       limit,
       offset,
@@ -962,7 +965,11 @@ export class ClassService implements IClassService {
           orderBy: asc(schedule.id),
           with: {
             blackouts: true,
-            volunteers: true,
+            // Only editors need schedule assignments, including ended versions.
+            // Other viewers get their effective roster through shift.byId.
+            volunteers: {
+              where: this.canEditClasses() ? undefined : sql`false`,
+            },
             instructors: true,
           },
         },

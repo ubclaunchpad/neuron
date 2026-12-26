@@ -113,7 +113,9 @@ it("shows the cancelled request ahead of an earlier withdrawal", () => {
     { ...request, id: "second", status: "cancelled" },
   ];
   expect(
-    getSingleShiftWithPersonalContext(shift, volunteer.id).coverageRequest?.id,
+    getSingleShiftWithPersonalContext(shift, volunteer.id, {
+      includeVolunteers: true,
+    }).coverageRequest?.id,
   ).toBe("second");
 });
 

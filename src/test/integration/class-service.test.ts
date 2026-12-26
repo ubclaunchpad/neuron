@@ -977,6 +977,7 @@ describe("ClassService", () => {
 
     it("volunteer should not see classes in unpublished terms via getClass", async () => {
       const { classId } = await createTermAndClass({ publishTerm: false });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -985,6 +986,7 @@ describe("ClassService", () => {
 
     it("volunteer should see classes in published terms via getClass", async () => {
       const { classId } = await createTermAndClass({ publishTerm: true });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -1000,7 +1002,10 @@ describe("ClassService", () => {
     });
 
     it("volunteer should not see unpublished terms via getClassesForRequest", async () => {
-      const { termId } = await createTermAndClass({ publishTerm: false });
+      const { termId, classId } = await createTermAndClass({
+        publishTerm: false,
+      });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -1010,7 +1015,10 @@ describe("ClassService", () => {
     });
 
     it("volunteer should see published terms via getClassesForRequest", async () => {
-      const { termId } = await createTermAndClass({ publishTerm: true });
+      const { termId, classId } = await createTermAndClass({
+        publishTerm: true,
+      });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -1022,6 +1030,7 @@ describe("ClassService", () => {
 
     it("volunteer should not see classes from unpublished terms in getClassesForSelect", async () => {
       const { classId } = await createTermAndClass({ publishTerm: false });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -1031,6 +1040,7 @@ describe("ClassService", () => {
 
     it("volunteer should see classes from published terms in getClassesForSelect", async () => {
       const { classId } = await createTermAndClass({ publishTerm: true });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 
@@ -1040,6 +1050,7 @@ describe("ClassService", () => {
 
     it("volunteer should not see classes from unpublished terms via getClasses", async () => {
       const { classId } = await createTermAndClass({ publishTerm: false });
+      await classService.publishClass(classId);
 
       scope.mockSession.setAsVolunteer();
 

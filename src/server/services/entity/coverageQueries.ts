@@ -73,6 +73,7 @@ export function volunteerScheduleConflictExists(
           ne(conflictShift.id, excludeShiftId),
           eq(conflictShift.canceled, false),
           eq(conflictTerm.published, true),
+          eq(conflictCourse.published, true),
           lt(conflictShift.startAt, shiftEndAt),
           gt(conflictShift.endAt, shiftStartAt),
           or(
@@ -267,12 +268,16 @@ export async function getEligibleCoverageVolunteerIds(
     .selectDistinct({ userId: volunteerToSchedule.volunteerUserId })
     .from(volunteerToSchedule)
     .innerJoin(shift, eq(shift.scheduleId, volunteerToSchedule.scheduleId))
+    .innerJoin(course, eq(shift.courseId, course.id))
+    .innerJoin(term, eq(course.termId, term.id))
     .where(
       and(
         inArray(volunteerToSchedule.volunteerUserId, allVolunteerIds),
         lt(shift.startAt, shiftEndAt),
         gt(shift.endAt, shiftStartAt),
         eq(shift.canceled, false),
+        eq(term.published, true),
+        eq(course.published, true),
       ),
     );
 

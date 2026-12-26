@@ -1,5 +1,5 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { infiniteScrollHandler } from "@/lib/infinite-scroll";
 import { cn } from "@/lib/utils";
 import { type Role, type UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
@@ -76,7 +76,7 @@ export function UsersViewShell({
   const showNoMoreResults =
     !isLoading && hasUsers && !infiniteQuery.hasNextPage;
 
-  const handleScroll = useInfiniteScroll(infiniteQuery);
+  const handleScroll = infiniteScrollHandler(infiniteQuery);
 
   return (
     <UsersViewShellContext.Provider

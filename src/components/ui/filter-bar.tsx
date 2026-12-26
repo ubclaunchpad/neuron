@@ -49,7 +49,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import type { InfiniteQueryLike } from "@/hooks/use-infinite-scroll";
+import type { InfiniteQueryLike } from "@/lib/infinite-scroll";
 import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };

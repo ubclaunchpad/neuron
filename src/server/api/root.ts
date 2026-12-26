@@ -2,8 +2,6 @@ import { availabilityRouter } from "@/server/api/routers/availability-router";
 import { bugReportRouter } from "@/server/api/routers/bug-report-router";
 import { classRouter } from "@/server/api/routers/class-router";
 import { coverageRouter } from "@/server/api/routers/coverage-router";
-import { logRouter } from "@/server/api/routers/log-router";
-import { profileRouter } from "@/server/api/routers/profile-router";
 import { shiftRouter } from "@/server/api/routers/shift-router";
 import { termRouter } from "@/server/api/routers/term-router";
 import { userRouter } from "@/server/api/routers/user-router";
@@ -23,10 +21,8 @@ export const appRouter = createTRPCRouter({
   class: classRouter,
   shift: shiftRouter,
   coverage: coverageRouter,
-  log: logRouter,
   user: userRouter,
   term: termRouter,
-  profile: profileRouter,
   notification: notificationRouter,
   storage: storageRouter,
   bugReport: bugReportRouter,

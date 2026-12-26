@@ -68,10 +68,12 @@ function CancelShiftForm({
       </FieldGroup>
 
       <DialogFooter>
-        <DialogClose asChild>
-          <Button size="sm" variant="outline" disabled={isSubmitting}>
-            Close
-          </Button>
+        <DialogClose
+          render={
+            <Button size="sm" variant="outline" disabled={isSubmitting} />
+          }
+        >
+          Close
         </DialogClose>
         {editing ? (
           <Button

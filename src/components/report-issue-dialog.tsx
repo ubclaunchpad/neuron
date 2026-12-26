@@ -101,14 +101,16 @@ export const ReportIssueDialog = NiceModal.create(() => {
           </FieldGroup>
 
           <DialogFooter>
-            <DialogClose asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={submitBugReport.isPending}
-              >
-                Cancel
-              </Button>
+            <DialogClose
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={submitBugReport.isPending}
+                />
+              }
+            >
+              Cancel
             </DialogClose>
             <Button
               type="submit"

@@ -103,10 +103,12 @@ export const InviteUserDialog = NiceModal.create(() => {
           </FieldGroup>
 
           <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" size="sm" disabled={isInvitingUser}>
-                Cancel
-              </Button>
+            <DialogClose
+              render={
+                <Button variant="outline" size="sm" disabled={isInvitingUser} />
+              }
+            >
+              Cancel
             </DialogClose>
             <Button type="submit" size="sm" pending={isInvitingUser}>
               <span>Send Invite</span>

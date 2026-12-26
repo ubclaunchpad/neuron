@@ -420,17 +420,14 @@ const sidebarMenuButtonVariants = cva(
 
 function SidebarMenuButton({
   render,
-  asChild = false,
   isActive = false,
   variant = "default",
   size = "default",
   tooltip,
   className,
-  children,
   ...props
 }: useRender.ComponentProps<"button"> &
   React.ComponentProps<"button"> & {
-    asChild?: boolean;
     isActive?: boolean;
     tooltip?: string | React.ComponentProps<typeof TooltipContent>;
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
@@ -440,21 +437,10 @@ function SidebarMenuButton({
     props: mergeProps<"button">(
       {
         className: cn(sidebarMenuButtonVariants({ variant, size }), className),
-        children: asChild ? undefined : children,
       },
       props,
     ),
-    render: !tooltip ? (
-      asChild && React.isValidElement(children) ? (
-        children
-      ) : (
-        render
-      )
-    ) : (
-      <TooltipTrigger
-        render={asChild && React.isValidElement(children) ? children : render}
-      />
-    ),
+    render: tooltip ? <TooltipTrigger render={render} /> : render,
     state: {
       slot: "sidebar-menu-button",
       sidebar: "menu-button",

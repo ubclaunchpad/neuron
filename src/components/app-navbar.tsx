@@ -151,20 +151,20 @@ export function AppNavbar() {
                         {({ isActive }) => (
                           <SidebarMenuItem>
                             <SidebarMenuButton
-                              asChild
                               isActive={isActive}
                               tooltip={item.label}
+                              render={
+                                <Link
+                                  href={item.href as Route}
+                                  aria-current={isActive ? "page" : undefined}
+                                  aria-label={item.label}
+                                />
+                              }
                             >
-                              <Link
-                                href={item.href as Route}
-                                aria-current={isActive ? "page" : undefined}
-                                aria-label={item.label}
-                              >
-                                <item.icon aria-hidden="true" />
-                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
-                                  {item.label}
-                                </span>
-                              </Link>
+                              <item.icon aria-hidden="true" />
+                              <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+                                {item.label}
+                              </span>
                             </SidebarMenuButton>
                           </SidebarMenuItem>
                         )}

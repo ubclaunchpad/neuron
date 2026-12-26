@@ -75,16 +75,19 @@ export function TermSelect({
         sideOffset={6}
       >
         <span className={cn("inline-flex", className)}>
-          <DropdownMenuTrigger asChild disabled={isDisabled}>
-            <Button
-              variant="outline"
-              className="min-w-45 max-w-80 shrink justify-between"
-            >
-              <span className="truncate text-left">
-                {selectedTerm?.name ?? "Select term"}
-              </span>
-              <ChevronDown />
-            </Button>
+          <DropdownMenuTrigger
+            disabled={isDisabled}
+            render={
+              <Button
+                variant="outline"
+                className="min-w-45 max-w-80 shrink justify-between"
+              />
+            }
+          >
+            <span className="truncate text-left">
+              {selectedTerm?.name ?? "Select term"}
+            </span>
+            <ChevronDown />
           </DropdownMenuTrigger>
         </span>
       </SimpleTooltip>

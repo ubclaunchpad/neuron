@@ -4,31 +4,13 @@ import type * as React from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "@/lib/utils";
 import { CheckIcon } from "lucide-react";
-import {
-  childrenFromAsChild,
-  renderFromAsChild,
-  type AsChildProps,
-} from "@/lib/base-ui-compat";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-function DropdownMenuTrigger({
-  asChild,
-  children,
-  render,
-  ...props
-}: MenuPrimitive.Trigger.Props & AsChildProps) {
-  return (
-    <MenuPrimitive.Trigger
-      data-slot="dropdown-menu-trigger"
-      render={renderFromAsChild(asChild, children, render)}
-      {...props}
-    >
-      {childrenFromAsChild(asChild, children)}
-    </MenuPrimitive.Trigger>
-  );
+function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
+  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
 function DropdownMenuContent({

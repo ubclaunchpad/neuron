@@ -7,18 +7,28 @@ import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { isDashboardCheckInShift } from "./check-in-status";
+import { isDashboardCheckInShift, nextCheckInChange } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import { getDashboardShiftRange } from "./shift-range";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useMemo } from "react";
-import { useCurrentTime } from "@/hooks/use-current-time";
+import { useEffect, useState } from "react";
+import type { CheckInInput } from "@/models/api/shift";
+import { clientApi } from "@/trpc/client";
+import { useMutationState } from "@tanstack/react-query";
+import { getMutationKey } from "@trpc/react-query";
 
-function useCountdownToInstant(target: Temporal.Instant) {
-  const now = useCurrentTime();
+const TICK_MS = 10_000;
+
+type DashboardCheckIn = {
+  shift: ListShiftWithPersonalStatus;
+  /** The time `shift` was chosen at, so the tile's states change with it. */
+  now: Temporal.Instant;
+};
+
+function countdownTo(target: Temporal.Instant, now: Temporal.Instant) {
   const totalSeconds = Math.max(
     0,
     Math.floor(now.until(target).total({ unit: "seconds" })),
@@ -26,7 +36,7 @@ function useCountdownToInstant(target: Temporal.Instant) {
   const days = Math.floor(totalSeconds / (60 * 60 * 24));
   const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / (60 * 60));
   const minutes = Math.floor((totalSeconds % (60 * 60)) / 60);
-  return { days, hours, minutes, now };
+  return { days, hours, minutes };
 }
 
 function CountdownUnit({ value, label }: { value: number; label: string }) {
@@ -40,13 +50,13 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
   );
 }
 
-function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
-  const now = useCurrentTime(10000);
+function CheckInActiveCard({ shift, now }: DashboardCheckIn) {
   const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
-  // Keep that response while the related queries refresh.
-  const attendance = shift.attendance ?? checkIn.data;
+  // The mutation records it on the cached shift just before it settles.
+  const { attendance } = shift;
   const checkedIn = !!attendance && attendance.status !== "absent";
+  const pending = checkIn.isPending && !checkedIn;
   const timing = shiftTiming(shift.startAt, shift.endAt, now);
   const message = attendanceMessage(
     shift.startAt,
@@ -55,10 +65,11 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
     shift.coverageRequest?.status === "open",
   );
   const retry = checkIn.isError && !checkedIn && timing.canCheckIn;
-  const unavailable = checkedIn || checkIn.isPending || !timing.canCheckIn;
+  const unavailable = checkedIn || pending || !timing.canCheckIn;
   const title = checkedIn
-    ? (message?.heading ?? "Checked in")
-    : checkIn.isPending
+    ? // Once the class ends, the heading no longer says they checked in.
+      ((timing.finished ? message?.detail : message?.heading) ?? "Checked in")
+    : pending
       ? "Checking in…"
       : !timing.canCheckIn
         ? "Check-in closed"
@@ -73,11 +84,9 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
       <button
         type="button"
         data-slot="dashboard-check-in"
-        data-state={
-          checkedIn ? "checked-in" : checkIn.isPending ? "pending" : "ready"
-        }
+        data-state={checkedIn ? "checked-in" : pending ? "pending" : "ready"}
         aria-disabled={unavailable}
-        aria-busy={checkIn.isPending || undefined}
+        aria-busy={pending || undefined}
         aria-label={`${title} · ${shift.className}`}
         onClick={() => {
           if (!unavailable) checkIn.mutate({ shiftId: shift.id });
@@ -89,7 +98,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
             : "border-primary bg-primary text-primary-foreground",
           !unavailable &&
             "cursor-pointer transition-colors hover:bg-primary/90 motion-reduce:transition-none",
-          checkIn.isPending && "cursor-wait",
+          pending && "cursor-wait",
         )}
       >
         <span
@@ -98,7 +107,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
             checkedIn ? "flex-col items-start text-lg" : "items-center",
           )}
         >
-          {checkIn.isPending ? (
+          {pending ? (
             <LoaderCircle
               aria-hidden
               className="size-5 motion-safe:animate-spin"
@@ -141,7 +150,7 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
           ? title
           : retry
             ? "Couldn’t check in. Try again."
-            : checkIn.isPending
+            : pending
               ? "Checking in"
               : ""}
       </span>
@@ -157,19 +166,15 @@ function CheckInActiveCard({ shift }: { shift: ListShiftWithPersonalStatus }) {
   );
 }
 
-export function DashboardCheckInWidget({
-  shift,
-}: {
-  shift: ListShiftWithPersonalStatus;
-}) {
+export function DashboardCheckInWidget({ shift, now }: DashboardCheckIn) {
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
-  const { days, hours, minutes, now } = useCountdownToInstant(checkInOpensAt);
+  const { days, hours, minutes } = countdownTo(checkInOpensAt, now);
 
   // Switch to check-in card once window opens
   if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) {
     return (
       <WithPermission permissions={{ permission: { shifts: ["check-in"] } }}>
-        <CheckInActiveCard key={shift.id} shift={shift} />
+        <CheckInActiveCard key={shift.id} shift={shift} now={now} />
       </WithPermission>
     );
   }
@@ -193,16 +198,40 @@ export function DashboardCheckInWidget({
  * The shift the dashboard should offer a check-in countdown or action for, or
  * undefined while none is coming up (or the shifts query has no data yet).
  */
-export function useDashboardCheckInShift() {
-  const now = useCurrentTime();
+export function useDashboardCheckIn(): DashboardCheckIn | undefined {
+  const [now, setNow] = useState(() => Temporal.Now.instant());
   const { shifts } = useShiftRange(getDashboardShiftRange(now));
 
+  // The window can close while a check-in is on its way. Keep its shift until
+  // the server answers.
+  const checkingInIds = useMutationState({
+    filters: {
+      mutationKey: getMutationKey(clientApi.shift.checkIn),
+      status: "pending",
+    },
+    select: (mutation) => (mutation.state.variables as CheckInInput).shiftId,
+  });
+
   // Find the earliest upcoming shift within 12 hours or currently active
-  return useMemo(
-    () =>
-      (shifts as ListShiftWithPersonalStatus[]).find((s) =>
-        isDashboardCheckInShift(s, now),
-      ),
-    [shifts, now],
+  const shift = (shifts as ListShiftWithPersonalStatus[]).find(
+    (s) => isDashboardCheckInShift(s, now) || checkingInIds.includes(s.id),
   );
+
+  // Tick for the countdown and messages, and wake exactly when the tile changes.
+  const nextChange = shift && nextCheckInChange(shift, now)?.epochMilliseconds;
+  useEffect(() => {
+    const current = Temporal.Now.instant().epochMilliseconds;
+    const wakeAt = Math.min(current + TICK_MS, nextChange ?? Infinity);
+    const id = setTimeout(
+      () => {
+        // A timer can fire slightly early. Never land just before the change.
+        const time = Temporal.Now.instant().epochMilliseconds;
+        setNow(Temporal.Instant.fromEpochMilliseconds(Math.max(time, wakeAt)));
+      },
+      Math.max(0, wakeAt - current),
+    );
+    return () => clearTimeout(id);
+  }, [now, nextChange]);
+
+  return shift && { shift, now };
 }

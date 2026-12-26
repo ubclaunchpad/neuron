@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
-import { isDashboardCheckInShift } from "@/components/dashboard/check-in-status";
+import {
+  isDashboardCheckInShift,
+  nextCheckInChange,
+} from "@/components/dashboard/check-in-status";
 
 const startAt = Temporal.Instant.from("2026-12-21T18:00Z");
 const shift: ListShiftWithPersonalStatus = {
@@ -58,6 +61,20 @@ describe("Dashboard check-in eligibility", () => {
       expect(isDashboardCheckInShift(checkedIn, at(60))).toBe(false);
     }
   });
+  it("keeps a check-in from the end of a class visible for a minute", () => {
+    const halfHour = {
+      ...shift,
+      endAt: at(30),
+      attendance: {
+        shiftId: shift.id,
+        volunteerUserId: "volunteer",
+        status: "late" as const,
+        checkedInAt: at(30).subtract({ seconds: 5 }),
+      },
+    };
+    expect(isDashboardCheckInShift(halfHour, at(30))).toBe(true);
+    expect(isDashboardCheckInShift(halfHour, at(31))).toBe(false);
+  });
   it("does not offer missed shifts or roster responses", () => {
     expect(
       isDashboardCheckInShift(
@@ -75,5 +92,30 @@ describe("Dashboard check-in eligibility", () => {
     ).toBe(false);
     const { attendance: _attendance, ...roster } = shift;
     expect(isDashboardCheckInShift(roster, at(0))).toBe(false);
+  });
+});
+
+describe("Dashboard check-in changes", () => {
+  const closes = at(30).add({ milliseconds: 1 });
+  it.each([
+    ["before the window", at(-60), at(-15)],
+    ["when the window opens", at(-15), closes],
+    ["at the last inclusive moment", at(30), closes],
+    ["after the window closes", closes, at(60)],
+    ["after class", at(60), undefined],
+  ])("finds the next change %s", (_when, now, expected) => {
+    expect(nextCheckInChange(shift, now)).toEqual(expected);
+  });
+  it("changes when a short class ends before the window closes", () => {
+    expect(nextCheckInChange({ ...shift, endAt: at(20) }, at(0))).toEqual(
+      at(20),
+    );
+  });
+  it("agrees with eligibility on either side of closing", () => {
+    const change = nextCheckInChange(shift, at(0))!;
+    expect(
+      isDashboardCheckInShift(shift, change.subtract({ milliseconds: 1 })),
+    ).toBe(true);
+    expect(isDashboardCheckInShift(shift, change)).toBe(false);
   });
 });

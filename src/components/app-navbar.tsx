@@ -204,5 +204,3 @@ export function AppNavbar() {
     </>
   );
 }
-
-AppNavbar.displayName = "AppSidebar";

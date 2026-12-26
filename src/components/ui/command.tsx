@@ -1,7 +1,7 @@
 "use client";
 
 import { autofillProps } from "@/lib/autofill";
-import * as React from "react";
+import type * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "@/lib/utils";
 
@@ -66,32 +66,26 @@ function CommandList({
   );
 }
 
-const InfiniteCommandList = React.forwardRef<
-  React.ElementRef<typeof CommandPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof CommandPrimitive.List> & {
-    query: InfiniteQueryLike<any>;
-    threshold?: number;
-    loader?: React.ReactNode;
-  }
->(({ query, threshold = 100, loader, children, onScroll, ...rest }, ref) => {
-  const infiniteScroll = useInfiniteScroll(query, { threshold });
-  const handleScroll: React.UIEventHandler<HTMLDivElement> = (event) => {
-    onScroll?.(event);
-    infiniteScroll(event);
-  };
+function InfiniteCommandList({
+  query,
+  children,
+}: {
+  query: InfiniteQueryLike<any>;
+  children: React.ReactNode;
+}) {
+  const handleScroll = useInfiniteScroll(query, { threshold: 100 });
 
   return (
-    <CommandList ref={ref} onScroll={handleScroll} {...rest}>
+    <CommandList onScroll={handleScroll}>
       {children}
       {query.isFetchingNextPage && (
         <div className="flex items-center justify-center px-3 py-2 text-xs text-muted-foreground">
-          {loader ?? <Spinner />}
+          <Spinner />
         </div>
       )}
     </CommandList>
   );
-});
-InfiniteCommandList.displayName = "InfiniteCommandList";
+}
 
 function CommandEmpty({
   className,

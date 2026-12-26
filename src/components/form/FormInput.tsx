@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
-import type { Control, FieldPath, FieldValues } from "react-hook-form";
+import type { FieldPath, FieldValues } from "react-hook-form";
 import { Input, PasswordInput } from "../ui/input";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout } from "./FormLayout";
+import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 import type { VariantProps } from "class-variance-authority";
 import type { fieldVariants } from "../ui/field";
 
@@ -29,13 +29,10 @@ export interface FormInputFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
-> extends Omit<ComponentProps<"input">, "value" | "onChange"> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
-  required?: boolean;
-  hideErrors?: boolean;
+>
+  extends
+    FormFieldBaseProps<TFieldValues, TName, TTransformedValues>,
+    Omit<ComponentProps<"input">, "name" | "value" | "onChange" | "required"> {
   orientation?: VariantProps<typeof fieldVariants>["orientation"];
   fieldClassName?: string;
 }

@@ -12,7 +12,7 @@ import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { CancelShiftInput, GetShiftsInput } from "@/models/api/shift";
-import { AttendanceStatus, type Role } from "@/models/interfaces";
+import { AttendanceStatus } from "@/models/interfaces";
 import {
   buildAttendanceAlerts,
   type AttendanceAlert,
@@ -85,6 +85,8 @@ type ShiftRow = {
   schedule: ScheduleDB;
   termPublished: boolean;
 };
+
+type ShiftViewer = { id: string; canViewAll: boolean; canCheckIn: boolean };
 
 type ListShiftView =
   | ListShift
@@ -162,9 +164,7 @@ export class ShiftService implements IShiftService {
     this.notificationEventService = notificationEventService;
   }
 
-  private async getViewer(
-    userId?: string,
-  ): Promise<{ id: string; role: Role } | null> {
+  private async getViewer(userId?: string): Promise<ShiftViewer | null> {
     if (!userId) return null;
 
     const [userRow] = await this.db
@@ -183,7 +183,16 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    return userRow;
+    const can = (action: "view-all" | "check-in") =>
+      hasPermission({
+        role: userRow.role,
+        permission: { shifts: [action] },
+      });
+    return {
+      id: userRow.id,
+      canViewAll: can("view-all"),
+      canCheckIn: can("check-in"),
+    };
   }
 
   private buildVolunteerVisibilityCondition(
@@ -663,21 +672,12 @@ export class ShiftService implements IShiftService {
 
     const viewer = await this.getViewer(userId);
 
-    if (viewer) {
-      const canViewAll = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["view-all"] },
-      });
-      const canCheckIn = hasPermission({
-        role: viewer.role,
-        permission: { shifts: ["check-in"] },
-      });
-
-      if (!canViewAll && canCheckIn) {
-        conditions.push(this.buildVolunteerVisibilityCondition(viewer.id));
-      } else if (!canViewAll && !canCheckIn) {
-        conditions.push(this.buildInstructorVisibilityCondition(viewer.id));
-      }
+    if (viewer && !viewer.canViewAll) {
+      conditions.push(
+        viewer.canCheckIn
+          ? this.buildVolunteerVisibilityCondition(viewer.id)
+          : this.buildInstructorVisibilityCondition(viewer.id),
+      );
     }
 
     const shiftModels = await this.loadShiftModels(...conditions);
@@ -685,22 +685,11 @@ export class ShiftService implements IShiftService {
     return {
       cursor: normalizedCursor,
       shifts: shiftModels.map((shiftModel) => {
-        if (viewer) {
-          const canViewAll = hasPermission({
-            role: viewer.role,
-            permission: { shifts: ["view-all"] },
-          });
-          const canCheckIn = hasPermission({
-            role: viewer.role,
-            permission: { shifts: ["check-in"] },
-          });
-
-          if (canViewAll) {
-            return getListShiftWithRosterStatus(shiftModel);
-          }
-          if (canCheckIn) {
-            return getListShiftWithPersonalStatus(shiftModel, viewer.id);
-          }
+        if (viewer?.canViewAll) {
+          return getListShiftWithRosterStatus(shiftModel);
+        }
+        if (viewer?.canCheckIn) {
+          return getListShiftWithPersonalStatus(shiftModel, viewer.id);
         }
 
         return getListShift(shiftModel);
@@ -747,16 +736,7 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const canViewAll = hasPermission({
-      role: viewer.role,
-      permission: { shifts: ["view-all"] },
-    });
-    const canCheckIn = hasPermission({
-      role: viewer.role,
-      permission: { shifts: ["check-in"] },
-    });
-
-    if (canViewAll) {
+    if (viewer.canViewAll) {
       return getSingleShiftWithRosterContext(shiftModel);
     }
     const onRoster = isOnShiftRoster(shiftModel, viewer.id);
@@ -774,7 +754,7 @@ export class ShiftService implements IShiftService {
           cancelReason: undefined,
           cancelledByUser: undefined,
         };
-    if (canCheckIn) {
+    if (viewer.canCheckIn) {
       return getSingleShiftWithPersonalContext(projectedShift, viewer.id, {
         includeVolunteers: onRoster,
       });

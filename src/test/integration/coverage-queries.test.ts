@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "crypto";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
 import {
   course,
@@ -13,14 +13,10 @@ import {
   volunteerAvailability,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { shiftMatchesAvailabilitySql } from "@/server/services/entity/coverageQueries";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
 import type { ITermService } from "@/server/services/entity/termService";
-import {
-  doesShiftMatchAvailability,
-  getShiftAvailabilitySlots,
-} from "@/utils/availabilityUtils";
+import { getShiftAvailabilitySlots } from "@/utils/availabilityUtils";
 import {
   createTestScope,
   type ITestServiceScope,
@@ -220,79 +216,86 @@ describe("CoverageService DB queries", () => {
     );
   });
 
-  it("matches JS and Postgres SQL availability across normal, wrap, and DST shifts", async () => {
-    const sun0100 = 6 * SLOTS_PER_DAY + 2;
-    const sun0130 = 6 * SLOTS_PER_DAY + 3;
-    const sun0300 = 6 * SLOTS_PER_DAY + 6;
-    const sun2330 = AVAILABILITY_SLOTS - 1;
-
-    const cases = [
-      // Normal Mon 09:00-10:00 PST (slots 18, 19)
-      {
-        start: "2026-01-05T17:00:00Z",
-        end: "2026-01-05T18:00:00Z",
-        bits: availabilityWithSlots([18, 19]),
-        expected: true,
-      },
-      {
-        start: "2026-01-05T17:00:00Z",
-        end: "2026-01-05T18:00:00Z",
-        bits: availabilityWithSlots([18]),
-        expected: false,
-      },
-      // Fall-back DST 2025-11-02: 01:30 PDT -> 01:00 PST (slot 291 only)
-      {
-        start: "2025-11-02T08:30:00Z",
-        end: "2025-11-02T09:00:00Z",
-        bits: availabilityWithSlots([sun0130]),
-        expected: true,
-      },
-      // Fall-back DST 2025-11-02: 01:30 PDT -> 01:30 PST (slots 290 and 291)
-      {
-        start: "2025-11-02T08:30:00Z",
-        end: "2025-11-02T09:30:00Z",
-        bits: availabilityWithSlots([sun0130]),
-        expected: false,
-      },
-      {
-        start: "2025-11-02T08:30:00Z",
-        end: "2025-11-02T09:30:00Z",
-        bits: availabilityWithSlots([sun0100, sun0130]),
-        expected: true,
-      },
-      // Spring-forward DST 2025-03-09: 01:30 PST -> 03:30 PDT (slots 291 and 294 only)
-      {
-        start: "2025-03-09T09:30:00Z",
-        end: "2025-03-09T10:30:00Z",
-        bits: availabilityWithSlots([sun0130, sun0300]),
-        expected: true,
-      },
-      // Sunday 23:30 -> Monday 00:30 wraparound
-      {
-        start: "2026-01-12T07:30:00Z",
-        end: "2026-01-12T08:30:00Z",
-        bits: availabilityWithSlots([sun2330, 0]),
-        expected: true,
-      },
-    ];
-
-    for (const tc of cases) {
-      const startAt = Temporal.Instant.from(tc.start);
-      const endAt = Temporal.Instant.from(tc.end);
-      const jsMatch = doesShiftMatchAvailability(tc.bits, startAt, endAt);
-      const [row] = await scope.db
-        .select({
-          sqlMatch: shiftMatchesAvailabilitySql(
-            sql`${tc.bits}::varbit`,
-            sql`${tc.start}::timestamptz`,
-            sql`${tc.end}::timestamptz`,
-          ).mapWith(Boolean),
-        })
-        .from(sql`(SELECT 1) AS _avail_check`);
-
-      expect(jsMatch).toBe(tc.expected);
-      expect(row?.sqlMatch).toBe(tc.expected);
+  it("pages and counts only requests that match the viewer's availability", async () => {
+    const shiftDate = Temporal.Now.plainDateISO().add({ days: 40 });
+    const classId = await classService.createClass({
+      termId: createdTermIds[0]!,
+      name: `Three Shift Class ${randomUUID()}`,
+      lowerLevel: 1,
+      upperLevel: 2,
+      category: "literacy",
+      schedules: [9, 12, 15].map((hour) => ({
+        localStartTime: Temporal.PlainTime.from({ hour }),
+        localEndTime: Temporal.PlainTime.from({ hour: hour + 1 }),
+        volunteerUserIds: [volunteer1Id],
+        preferredVolunteerCount: 1,
+        instructorUserIds: [instructorId],
+        rule: { type: "single", extraDates: [shiftDate.toString()] },
+      })),
+    });
+    createdClassIds.push(classId);
+    await classService.publishClass(classId);
+    const shifts = await scope.db
+      .select({ id: shift.id, startAt: shift.startAt })
+      .from(shift)
+      .where(eq(shift.courseId, classId))
+      .orderBy(shift.startAt);
+    const requestIds: string[] = [];
+    for (const { id } of shifts) {
+      requestIds.push(
+        await coverageService.createCoverageRequest(volunteer1Id, {
+          shiftId: id,
+          category: "emergency",
+          details: "Out",
+        }),
+      );
     }
+
+    // Free for the first and last shifts, but not the one between them.
+    const dayStart = (shiftDate.dayOfWeek - 1) * SLOTS_PER_DAY;
+    await scope.db.insert(volunteerAvailability).values({
+      volunteerUserId: volunteer3Id,
+      termId: createdTermIds[0]!,
+      slots: availabilityWithSlots(
+        [18, 19, 30, 31].map((slot) => dayStart + slot),
+      ),
+    });
+    scope.mockSession.setAsVolunteer({ id: volunteer3Id });
+
+    const page = async (cursor?: number) => {
+      const { data, total, nextCursor } =
+        await coverageService.listCoverageRequests({
+          matchesAvailability: true,
+          sortOrder: "asc",
+          perPage: 1,
+          cursor,
+        });
+      return {
+        ids: data.map(({ id }) => id),
+        matches: data.map((request) => request.matchesAvailability),
+        total,
+        nextCursor,
+      };
+    };
+    expect(await page()).toEqual({
+      ids: [requestIds[0]],
+      matches: [true],
+      total: 2,
+      nextCursor: 1,
+    });
+    expect(await page(1)).toEqual({
+      ids: [requestIds[2]],
+      matches: [true],
+      total: 2,
+      nextCursor: null,
+    });
+    // A stale cursor past the last match still reports how many match.
+    expect(await page(2)).toEqual({
+      ids: [],
+      matches: [],
+      total: 2,
+      nextCursor: null,
+    });
   });
 
   it("enforces permission boundaries, private search exclusions, and role-scoped filters", async () => {

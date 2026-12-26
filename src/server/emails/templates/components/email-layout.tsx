@@ -85,7 +85,7 @@ export function EmailLayout({ preview, children }: EmailLayoutProps) {
               <Row>
                 <Column className="w-10">
                   <Img
-                    src={`${baseUrl}/assets/logo.png`}
+                    src={new URL("/assets/logo.png", baseUrl).toString()}
                     width="40"
                     height="38"
                     alt="BC BWP"

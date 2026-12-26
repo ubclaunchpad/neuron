@@ -32,6 +32,7 @@ import {
 } from "drizzle-orm";
 import { session } from "../../db/schema/auth";
 import { user } from "../../db/schema/user";
+import { assertAllFound } from "./assert-all-found";
 import {
   assertDirectProvisionRole,
   provisionUser,
@@ -147,13 +148,7 @@ export class UserService implements IUserService {
 
     const data = await this.db.select().from(user).where(inArray(user.id, ids));
 
-    if (data.length !== ids.length) {
-      const firstMissing = ids.find((id) => !data.some((d) => d.id === id));
-      throw new NeuronError(
-        `Could not find User with id ${firstMissing}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    assertAllFound("User", ids, data);
 
     return data.map((d) => buildUser(d));
   }

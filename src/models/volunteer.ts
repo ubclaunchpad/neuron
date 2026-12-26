@@ -51,6 +51,16 @@ export function getEmbeddedVolunteer(v: Volunteer) {
   } as const;
 }
 
+export function getCoverageVolunteer(v: Volunteer, includeContact: boolean) {
+  return {
+    id: v.id,
+    name: v.name,
+    lastName: v.lastName,
+    email: includeContact ? v.email : undefined,
+    image: v.image,
+  } as const;
+}
+
 export function getListVolunteer(v: Volunteer) {
   return {
     id: v.id,
@@ -64,3 +74,4 @@ export function getListVolunteer(v: Volunteer) {
 
 export type ListVolunteer = ReturnType<typeof getListVolunteer>;
 export type EmbeddedVolunteer = ReturnType<typeof getEmbeddedVolunteer>;
+export type CoverageVolunteer = ReturnType<typeof getCoverageVolunteer>;

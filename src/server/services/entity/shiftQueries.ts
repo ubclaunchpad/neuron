@@ -7,9 +7,12 @@ import {
   lte,
   notExists,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { CoverageStatus } from "@/models/api/coverage";
-import { UserStatus } from "@/models/interfaces";
+import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { type Role, UserStatus } from "@/models/interfaces";
+import type { Shift } from "@/models/shift";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { notificationEvent } from "@/server/db/schema/notification";
@@ -23,6 +26,60 @@ import {
   shiftAttendance,
 } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
+
+type VisibilityViewer = { role?: Role | null } | undefined;
+
+export function canEditClasses(viewer: VisibilityViewer): boolean {
+  if (!viewer?.role) return false;
+  return hasPermission({
+    role: viewer.role,
+    permission: { classes: ["update"] },
+  });
+}
+
+export function canViewUnpublishedTerms(viewer: VisibilityViewer): boolean {
+  if (!viewer?.role) return false;
+  return hasPermission({
+    role: viewer.role,
+    permission: { terms: ["view-unpublished"] },
+  });
+}
+
+export function publishedVisibilityConditions(
+  viewer: VisibilityViewer,
+  { publishedOnly = false }: { publishedOnly?: boolean } = {},
+): SQL<unknown>[] {
+  const conditions: SQL<unknown>[] = [];
+  if (publishedOnly || !canViewUnpublishedTerms(viewer)) {
+    conditions.push(eq(term.published, true));
+  }
+  if (publishedOnly || !canEditClasses(viewer)) {
+    conditions.push(eq(course.published, true));
+  }
+  return conditions;
+}
+
+export function isOnShiftRoster(
+  shiftModel: Pick<Shift, "volunteers" | "instructors">,
+  viewerId: string,
+): boolean {
+  return (
+    shiftModel.volunteers.some((v) => v.id === viewerId) ||
+    shiftModel.instructors.some((i) => i.id === viewerId)
+  );
+}
+
+export function canViewShiftRoster(
+  shiftModel: Pick<Shift, "volunteers" | "instructors">,
+  viewer: { id: string; role: Role },
+): boolean {
+  return (
+    hasPermission({
+      role: viewer.role,
+      permission: { shifts: ["view-all"] },
+    }) || isOnShiftRoster(shiftModel, viewer.id)
+  );
+}
 
 export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
   if (typeof shiftId !== "string") return undefined;

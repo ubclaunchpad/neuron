@@ -1,5 +1,5 @@
 import { Button, Heading, Section, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
+import { baseUrl, EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
 
 interface CoverageAvailableEmailProps {
@@ -27,7 +27,10 @@ export function CoverageAvailableEmail({
       </Text>
       <Section className="my-4 text-center">
         <Button
-          href={`${process.env.NEXT_PUBLIC_APP_URL}/coverage?requestId=${coverageRequestId}`}
+          href={new URL(
+            `/coverage?requestId=${coverageRequestId}`,
+            baseUrl,
+          ).toString()}
           className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
         >
           View Coverage Request

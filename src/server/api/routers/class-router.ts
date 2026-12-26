@@ -12,6 +12,7 @@ import {
 } from "@/models/class";
 import { authorizedProcedure } from "@/server/api/procedures";
 import { createTRPCRouter } from "@/server/api/trpc";
+import { canEditClasses } from "@/server/services/entity/shiftQueries";
 
 export const classRouter = createTRPCRouter({
   forSelect: authorizedProcedure({ permission: { classes: ["view"] } }).query(
@@ -28,7 +29,9 @@ export const classRouter = createTRPCRouter({
     .input(ClassIdInput)
     .query(async ({ input, ctx }): Promise<SingleClass> => {
       const cls = await ctx.classService.getClass(input.classId);
-      return getSingleClass(cls);
+      return getSingleClass(cls, {
+        includeVolunteers: canEditClasses(ctx.currentSessionService.getUser()),
+      });
     }),
   create: authorizedProcedure({ permission: { classes: ["create"] } })
     .input(CreateClass)

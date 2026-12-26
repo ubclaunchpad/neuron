@@ -167,7 +167,7 @@ export function ShiftRoster({
   finished = false,
 }: {
   instructors: Person[];
-  volunteers: Volunteer[];
+  volunteers?: Volunteer[];
   control?: ReactNode;
   replacement?: { original: Person; cover: Person };
   finished?: boolean;
@@ -179,37 +179,22 @@ export function ShiftRoster({
       fullName: fullName(person) + (user?.id === person.id ? " (you)" : ""),
     };
   }
-  const replaced = new Set(volunteers.map((v) => v.coveringFor?.id));
-  const current = volunteers.filter(
+  const roster = volunteers ?? [];
+  const replaced = new Set(roster.map((v) => v.coveringFor?.id));
+  const current = roster.filter(
     (v) =>
       !replaced.has(v.id) &&
       v.id !== replacement?.original.id &&
       v.id !== replacement?.cover.id,
   );
-  return (
-    <div className="flex flex-col gap-5">
-      <AsideSection>
-        <AsideSectionHeader>
-          <AsideSectionTitle>Instructors</AsideSectionTitle>
-          {!!instructors.length && (
-            <AsideSectionCount>{instructors.length}</AsideSectionCount>
-          )}
-        </AsideSectionHeader>
-        <AsideSectionContent>
-          <UserList
-            users={instructors.map(item)}
-            emptyLabel="No instructors assigned"
-          />
-        </AsideSectionContent>
-      </AsideSection>
+  function renderVolunteers() {
+    if (!volunteers && !replacement) return null;
+    const count = volunteers ? current.length + (replacement ? 1 : 0) : 0;
+    return (
       <AsideSection>
         <AsideSectionHeader>
           <AsideSectionTitle>Volunteers</AsideSectionTitle>
-          {!!(current.length + (replacement ? 1 : 0)) && (
-            <AsideSectionCount>
-              {current.length + (replacement ? 1 : 0)}
-            </AsideSectionCount>
-          )}
+          {!!count && <AsideSectionCount>{count}</AsideSectionCount>}
           <AsideSectionActions>{control}</AsideSectionActions>
         </AsideSectionHeader>
         <AsideSectionContent>
@@ -255,6 +240,26 @@ export function ShiftRoster({
           )}
         </AsideSectionContent>
       </AsideSection>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <AsideSection>
+        <AsideSectionHeader>
+          <AsideSectionTitle>Instructors</AsideSectionTitle>
+          {!!instructors.length && (
+            <AsideSectionCount>{instructors.length}</AsideSectionCount>
+          )}
+        </AsideSectionHeader>
+        <AsideSectionContent>
+          <UserList
+            users={instructors.map(item)}
+            emptyLabel="No instructors assigned"
+          />
+        </AsideSectionContent>
+      </AsideSection>
+      {renderVolunteers()}
     </div>
   );
 }

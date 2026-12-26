@@ -218,6 +218,7 @@ describe("Authorization boundaries, active status enforcement, and session revoc
       lowerLevel: 1,
       upperLevel: 2,
       category: "literacy",
+      published: true,
     });
     createdCourseIds.push(courseId);
 

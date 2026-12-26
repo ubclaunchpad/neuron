@@ -21,6 +21,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { z } from "zod";
+import { course, term } from "../../db/schema/course";
 import {
   coursePreference,
   volunteer,
@@ -141,6 +142,26 @@ export class VolunteerService implements IVolunteerService {
   ): Promise<void> {
     // These are idempotent, no need to error if value is already correct
     if (preferred) {
+      const [visibleClass] = await this.db
+        .select({ id: course.id })
+        .from(course)
+        .innerJoin(term, eq(course.termId, term.id))
+        .where(
+          and(
+            eq(course.id, classId),
+            eq(course.published, true),
+            eq(term.published, true),
+          ),
+        )
+        .limit(1);
+
+      if (!visibleClass) {
+        throw new NeuronError(
+          `Could not find Class with id ${classId}`,
+          NeuronErrorCodes.NOT_FOUND,
+        );
+      }
+
       await this.db
         .insert(coursePreference)
         .values({ volunteerUserId, courseId: classId })

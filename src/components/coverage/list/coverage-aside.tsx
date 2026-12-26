@@ -98,7 +98,8 @@ export function CoverageAsideById({
   const showNavigation = !!onSelectCoverage && orderedIds.length > 0;
   const isMyRequest = !!request && user?.id === request.requestingVolunteer.id;
   const isOnShift =
-    !!request && request.shift.volunteers.some((v) => v.id === user?.id);
+    !!request &&
+    (request.shift.volunteers?.some((v) => v.id === user?.id) ?? false);
   const showScheduleConflict =
     !!request &&
     phase === "open" &&

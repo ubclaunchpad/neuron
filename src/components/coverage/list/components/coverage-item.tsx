@@ -95,14 +95,16 @@ export function CoverageItem({
                     .join(", ")
                 : "None assigned"}
             </ScheduleItemRowDescription>
-            <ScheduleItemRowDescription>
-              Volunteer(s):{" "}
-              {coverageRequest.shift.volunteers.length > 0
-                ? coverageRequest.shift.volunteers
-                    .map((v) => `${v.name} ${v.lastName}`)
-                    .join(", ")
-                : "None assigned"}
-            </ScheduleItemRowDescription>
+            {coverageRequest.shift.volunteers !== undefined && (
+              <ScheduleItemRowDescription>
+                Volunteer(s):{" "}
+                {coverageRequest.shift.volunteers.length > 0
+                  ? coverageRequest.shift.volunteers
+                      .map((v) => `${v.name} ${v.lastName}`)
+                      .join(", ")
+                  : "None assigned"}
+              </ScheduleItemRowDescription>
+            )}
           </ScheduleItemRowContent>
           <ScheduleItemRowContent>
             <ScheduleItemRowTitle>

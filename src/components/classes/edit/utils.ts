@@ -31,7 +31,7 @@ export function classToFormValues(
         localStartTime: s.localStartTime,
         localEndTime: s.localEndTime,
         tzid: s.tzid,
-        volunteers: s.volunteers.map((v) => ({
+        volunteers: (s.volunteers ?? []).map((v) => ({
           id: v.id,
           label: `${v.name} ${v.lastName}`,
           email: v.email,

@@ -56,6 +56,7 @@ import {
   user,
   volunteerUserView,
 } from "@/server/db/schema/user";
+import { groupValues, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
@@ -248,13 +249,9 @@ export class ShiftService implements IShiftService {
     // Gather references up front so the rest of the method can use cheap lookups.
     const shiftIds = rows.map((row) => row.shift.id);
     const scheduleIds = [...new Set(rows.map((s) => s.schedule.id))];
-    const cancelledByUserIds = [
-      ...new Set(
-        rows
-          .map((row) => row.shift.cancelledByUserId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
+    const cancelledByUserIds = uniqueDefined(
+      rows.map((row) => row.shift.cancelledByUserId),
+    );
 
     // Pull the latest roster assignments per schedule to avoid per-row queries.
     const volunteerAssignments = await this.db
@@ -314,39 +311,28 @@ export class ShiftService implements IShiftService {
           .from(user)
           .where(inArray(user.id, cancelledByUserIds))
       : [];
-    const cancelledByUsersById = new Map(
-      cancelledByUsers.map((u) => [u.id, buildUser(u)] as const),
-    );
+    const cancelledByUsersById = toMap(cancelledByUsers.map(buildUser));
 
     // Build reusable maps so we can merge roster, attendance, and coverage data.
     const volunteersById = new Map<string, ReturnType<typeof buildVolunteer>>();
-    const volunteersBySchedule = new Map<string, string[]>();
-    for (const record of volunteerAssignments) {
-      const volunteerModel = buildVolunteer(record.volunteer);
-      volunteersById.set(volunteerModel.id, volunteerModel);
-      const scheduleVolunteers =
-        volunteersBySchedule.get(record.scheduleId) ?? [];
-      scheduleVolunteers.push(volunteerModel.id);
-      volunteersBySchedule.set(record.scheduleId, scheduleVolunteers);
+    for (const { volunteer } of volunteerAssignments) {
+      volunteersById.set(volunteer.id, buildVolunteer(volunteer));
     }
-
-    // Coverage requests may reference volunteers not on the base schedule roster.
-    const coverageVolunteerIds = new Set<string>();
-    for (const record of coverageRecords) {
-      coverageVolunteerIds.add(record.requestingVolunteerUserId);
-      if (record.coveredByVolunteerUserId) {
-        coverageVolunteerIds.add(record.coveredByVolunteerUserId);
-      }
-    }
-
-    // Attendance rows similarly reference volunteers; capture everyone involved.
-    const attendanceVolunteerIds = new Set(
-      attendanceRecords.map((attendance) => attendance.userId),
+    const volunteersBySchedule = groupValues(
+      volunteerAssignments,
+      (record) => record.scheduleId,
+      (record) => record.volunteer.id,
     );
 
-    const missingVolunteerIds = Array.from(
-      new Set([...coverageVolunteerIds, ...attendanceVolunteerIds]),
-    ).filter((id) => !volunteersById.has(id));
+    // Coverage requests may reference volunteers not on the base schedule roster.
+    // Attendance rows similarly reference volunteers; capture everyone involved.
+    const missingVolunteerIds = uniqueDefined([
+      ...coverageRecords.flatMap((record) => [
+        record.requestingVolunteerUserId,
+        record.coveredByVolunteerUserId,
+      ]),
+      ...attendanceRecords.map((attendance) => attendance.userId),
+    ]).filter((id) => !volunteersById.has(id));
 
     if (missingVolunteerIds.length > 0) {
       const extraVolunteerRows = await this.db
@@ -385,8 +371,7 @@ export class ShiftService implements IShiftService {
     }
 
     // Group every coverage request with its shift so we can hydrate in one pass.
-    const coverageByShift = new Map<string, Shift["coverageRequests"]>();
-    for (const record of coverageRecords) {
+    const shiftCoverages = coverageRecords.map((record) => {
       const requestingVolunteer = volunteersById.get(
         record.requestingVolunteerUserId,
       );
@@ -401,7 +386,7 @@ export class ShiftService implements IShiftService {
         ? (volunteersById.get(record.coveredByVolunteerUserId) ?? null)
         : null;
 
-      const shiftCoverage = {
+      return {
         id: record.id,
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
@@ -415,24 +400,18 @@ export class ShiftService implements IShiftService {
         requestingVolunteer,
         coveredByVolunteer: coveredVolunteer,
       };
+    });
+    const coverageByShift = groupValues(
+      shiftCoverages,
+      (coverage) => coverage.shiftId,
+      (coverage) => coverage,
+    );
 
-      const coveragesForShift =
-        coverageByShift.get(record.shiftId) ??
-        ([] as Shift["coverageRequests"]);
-      coveragesForShift.push(shiftCoverage);
-      coverageByShift.set(record.shiftId, coveragesForShift);
-    }
-
-    const instructorsBySchedule = new Map<
-      string,
-      ReturnType<typeof buildUser>[]
-    >();
-    for (const record of instructorRecords) {
-      const instructorsForSchedule =
-        instructorsBySchedule.get(record.scheduleId) ?? [];
-      instructorsForSchedule.push(buildUser(record.instructor));
-      instructorsBySchedule.set(record.scheduleId, instructorsForSchedule);
-    }
+    const instructorsBySchedule = groupValues(
+      instructorRecords,
+      (record) => record.scheduleId,
+      (record) => buildUser(record.instructor),
+    );
 
     return rows.map((row) => {
       // Start with the roster that comes directly from the schedule assignment.

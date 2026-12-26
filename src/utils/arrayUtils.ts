@@ -14,6 +14,21 @@ export function toMap<T>(
   return new Map(array.map((item) => [item[key], item]));
 }
 
+/** Groups `value(item)` by `key(item)`, keeping the order of `items`. */
+export function groupValues<TItem, TKey, TValue>(
+  items: readonly TItem[],
+  key: (item: TItem) => TKey,
+  value: (item: TItem) => TValue,
+): Map<TKey, TValue[]> {
+  const groups = new Map<TKey, TValue[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(value(item));
+    else groups.set(key(item), [value(item)]);
+  }
+  return groups;
+}
+
 /**
  * Collects the rejection reasons from `Promise.allSettled` results.
  * `PromiseRejectedResult.reason` is typed `any`; this narrows it to `unknown`.

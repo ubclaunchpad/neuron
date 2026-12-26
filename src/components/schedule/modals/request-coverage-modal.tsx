@@ -25,6 +25,7 @@ import {
 import type { SingleShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 import { isOutdated } from "@/trpc/error-message";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -172,16 +173,10 @@ export const RequestCoverageModal = NiceModal.create(
     const startTime = formatTime(shift.startAt);
     const endTime = formatTime(shift.endAt);
 
+    const dialogProps = useModalDialog(isPending);
+
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Request Coverage for {shift.class.name}</DialogTitle>

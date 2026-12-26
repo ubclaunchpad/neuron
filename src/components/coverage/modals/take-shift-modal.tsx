@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -89,16 +90,10 @@ export const TakeShiftModal = NiceModal.create(
       void refresh();
     }, [unavailable, isPending, modal, refresh, error, hasConflict]);
 
+    const dialogProps = useModalDialog(isPending);
+
     return (
-      <AlertDialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <AlertDialog {...dialogProps}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cover this shift?</AlertDialogTitle>

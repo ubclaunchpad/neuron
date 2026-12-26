@@ -149,4 +149,3 @@ export function getEmbeddedSchedule(s: Schedule) {
 }
 
 export type SingleSchedule = ReturnType<typeof getSingleSchedule>;
-export type EmbeddedSchedule = ReturnType<typeof getEmbeddedSchedule>;

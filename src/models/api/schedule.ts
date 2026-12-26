@@ -51,7 +51,6 @@ export const ScheduleRule = z.discriminatedUnion("type", [
   MonthlyRule,
   SingleRule,
 ]);
-export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
 // The browser leaves empty arrays out of its requests, so these lists default.
 const ReviewedShift = z.object({

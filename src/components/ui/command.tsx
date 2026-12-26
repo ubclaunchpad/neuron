@@ -75,13 +75,10 @@ const InfiniteCommandList = React.forwardRef<
   }
 >(({ query, threshold = 100, loader, children, onScroll, ...rest }, ref) => {
   const infiniteScroll = useInfiniteScroll(query, { threshold });
-  const handleScroll: React.UIEventHandler<HTMLDivElement> = React.useCallback(
-    (event) => {
-      onScroll?.(event);
-      infiniteScroll(event);
-    },
-    [onScroll, infiniteScroll],
-  );
+  const handleScroll: React.UIEventHandler<HTMLDivElement> = (event) => {
+    onScroll?.(event);
+    infiniteScroll(event);
+  };
 
   return (
     <CommandList ref={ref} onScroll={handleScroll} {...rest}>

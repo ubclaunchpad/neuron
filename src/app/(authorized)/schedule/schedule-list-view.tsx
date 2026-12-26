@@ -10,20 +10,13 @@ import { DayGroupedList } from "@/components/ui/day-grouped-list";
 import { groupByDay } from "@/lib/group-by-day";
 import { Temporal } from "@/lib/temporal";
 import type { PluginInput } from "@fullcalendar/react";
-import { useMemo } from "react";
 
 export function ScheduleListView() {
   const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
   const { syncCalendarDate } = useScheduleNavigation();
 
-  const dayGroups = useMemo(
-    () => groupByDay(shifts, (shift) => shift.startAt),
-    [shifts],
-  );
-  const dates = useMemo(
-    () => dayGroups.map((group) => group.date),
-    [dayGroups],
-  );
+  const dayGroups = groupByDay(shifts, (shift) => shift.startAt);
+  const dates = dayGroups.map((group) => group.date);
   const rootRef = useScheduleListScroll(dates);
 
   return (

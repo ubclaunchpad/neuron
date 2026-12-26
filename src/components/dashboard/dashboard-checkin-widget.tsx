@@ -12,7 +12,6 @@ import { CHECK_IN, shiftTiming } from "@/models/check-in";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useCurrentMonthShifts } from "./use-current-month-shifts";
 
@@ -197,11 +196,7 @@ export function useDashboardCheckInShift() {
   const { shifts } = useCurrentMonthShifts(now);
 
   // Find the earliest upcoming shift within 12 hours or currently active
-  return useMemo(
-    () =>
-      (shifts as ListShiftWithPersonalStatus[]).find((s) =>
-        isDashboardCheckInShift(s, now),
-      ),
-    [shifts, now],
+  return (shifts as ListShiftWithPersonalStatus[]).find((s) =>
+    isDashboardCheckInShift(s, now),
   );
 }

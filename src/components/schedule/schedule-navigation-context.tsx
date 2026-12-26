@@ -9,9 +9,7 @@ import { Temporal } from "@/lib/temporal";
 import { createParser, parseAsStringEnum, useQueryStates } from "nuqs";
 import {
   createContext,
-  useCallback,
   useContext,
-  useMemo,
   useState,
   type PropsWithChildren,
 } from "react";
@@ -43,70 +41,41 @@ function useNavigationState() {
   const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(
     null,
   );
-  const selectDate = useCallback(
-    (date: Temporal.PlainDate) => {
-      setPassiveScrollDate(null);
-      void setParams({ date });
-      setDateSelectionId((id) => id + 1);
-    },
-    [setParams],
-  );
-  const syncCalendarDate = useCallback(
-    (
-      date: Temporal.PlainDate,
-      {
-        history,
-        scroll = true,
-      }: { history?: "push" | "replace"; scroll?: boolean } = {},
-    ) => {
-      setPassiveScrollDate(scroll ? null : date.toString());
-      // Read the latest URL selection without changing the calendar callback.
-      void setParams(
-        (prev) => ((prev.date ?? today).equals(date) ? {} : { date }),
-        { history },
-      );
-    },
-    [today, setParams],
-  );
-  const setPeriod = useCallback(
-    (period: SchedulePeriod) => setParams({ period }),
-    [setParams],
-  );
-  const setLayout = useCallback(
-    (view: ScheduleLayout) => setParams({ view }),
-    [setParams],
-  );
-  const showCalendarDay = useCallback(
-    () => setParams({ view: "calendar", period: "day" }),
-    [setParams],
-  );
+  const selectDate = (date: Temporal.PlainDate) => {
+    setPassiveScrollDate(null);
+    void setParams({ date });
+    setDateSelectionId((id) => id + 1);
+  };
+  const syncCalendarDate = (
+    date: Temporal.PlainDate,
+    {
+      history,
+      scroll = true,
+    }: { history?: "push" | "replace"; scroll?: boolean } = {},
+  ) => {
+    setPassiveScrollDate(scroll ? null : date.toString());
+    // Read the latest URL selection without changing the calendar callback.
+    void setParams(
+      (prev) => ((prev.date ?? today).equals(date) ? {} : { date }),
+      { history },
+    );
+  };
+  const setPeriod = (period: SchedulePeriod) => setParams({ period });
+  const setLayout = (view: ScheduleLayout) => setParams({ view });
+  const showCalendarDay = () => setParams({ view: "calendar", period: "day" });
 
-  return useMemo(
-    () => ({
-      layout: params.view,
-      period: params.period,
-      selectedDate,
-      dateSelectionId,
-      passiveScrollDate,
-      selectDate,
-      syncCalendarDate,
-      setPeriod,
-      setLayout,
-      showCalendarDay,
-    }),
-    [
-      params.view,
-      params.period,
-      selectedDate,
-      dateSelectionId,
-      passiveScrollDate,
-      selectDate,
-      syncCalendarDate,
-      setPeriod,
-      setLayout,
-      showCalendarDay,
-    ],
-  );
+  return {
+    layout: params.view,
+    period: params.period,
+    selectedDate,
+    dateSelectionId,
+    passiveScrollDate,
+    selectDate,
+    syncCalendarDate,
+    setPeriod,
+    setLayout,
+    showCalendarDay,
+  };
 }
 
 const ScheduleNavigationContext = createContext<ReturnType<

@@ -11,7 +11,6 @@ import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useCurrentMonthShifts } from "./use-current-month-shifts";
 
@@ -20,20 +19,11 @@ export function DashboardUpcomingShifts() {
   const now = useCurrentTime();
   const { shifts, query } = useCurrentMonthShifts(now);
 
-  const upcomingShifts = useMemo(
-    () =>
-      shifts
-        .filter(
-          (s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0,
-        )
-        .slice(0, 7),
-    [shifts, now],
-  );
+  const upcomingShifts = shifts
+    .filter((s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0)
+    .slice(0, 7);
 
-  const dayGroups = useMemo(
-    () => groupByDay(upcomingShifts, (shift) => shift.startAt),
-    [upcomingShifts],
-  );
+  const dayGroups = groupByDay(upcomingShifts, (shift) => shift.startAt);
 
   const handleOpen = (shiftId: string) => {
     router.push(`/schedule?shiftId=${shiftId}&view=list`);

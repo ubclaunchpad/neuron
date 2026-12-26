@@ -13,10 +13,8 @@ import type { ListShift } from "@/models/shift";
 import { clientApi } from "@/trpc/client";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   type PropsWithChildren,
 } from "react";
@@ -64,17 +62,13 @@ export function SchedulePageProvider({
   const { isNarrow } = useFullCalendarContext();
   const { layout, period, selectedDate, syncCalendarDate } =
     useScheduleNavigation();
-  const dateRange = useMemo(
-    () =>
-      getScheduleDateRange(
-        selectedDate,
-        getDisplayedSchedulePeriod(layout, period, isNarrow),
-        {
-          firstDay: FIRST_DAY_OF_WEEK,
-          monthGrid: layout === "calendar" && period === "month",
-        },
-      ),
-    [selectedDate, layout, period, isNarrow],
+  const dateRange = getScheduleDateRange(
+    selectedDate,
+    getDisplayedSchedulePeriod(layout, period, isNarrow),
+    {
+      firstDay: FIRST_DAY_OF_WEEK,
+      monthGrid: layout === "calendar" && period === "month",
+    },
   );
 
   const { shifts, monthShifts, query } = useShiftRange({
@@ -109,13 +103,10 @@ export function SchedulePageProvider({
     syncCalendarDate(shiftDate, { history: "replace" });
   }, [shiftId, shiftData?.startAt, syncCalendarDate]);
 
-  const openAsideFor = useCallback(
-    (id: string, { followDate = false } = {}) => {
-      lastNavigatedShiftIdRef.current = followDate ? null : id;
-      void setShiftId(id);
-    },
-    [setShiftId],
-  );
+  const openAsideFor = (id: string, { followDate = false } = {}) => {
+    lastNavigatedShiftIdRef.current = followDate ? null : id;
+    void setShiftId(id);
+  };
 
   const isLoadingShifts = query.isLoading;
   const isShiftsReady = query.isSuccess;
@@ -125,30 +116,17 @@ export function SchedulePageProvider({
     null;
   const isLoadingSelectedShift = !!shiftId && isSelectedShiftPending;
 
-  const value = useMemo(
-    () => ({
-      dateRange,
-      isShiftsReady,
-      isLoadingShifts,
-      shifts,
-      calendarShifts: monthShifts,
-      selectedShiftId: shiftId,
-      selectedShiftStartAt,
-      isLoadingSelectedShift,
-      openAsideFor,
-    }),
-    [
-      dateRange,
-      isShiftsReady,
-      isLoadingShifts,
-      shifts,
-      monthShifts,
-      shiftId,
-      selectedShiftStartAt,
-      isLoadingSelectedShift,
-      openAsideFor,
-    ],
-  );
+  const value = {
+    dateRange,
+    isShiftsReady,
+    isLoadingShifts,
+    shifts,
+    calendarShifts: monthShifts,
+    selectedShiftId: shiftId,
+    selectedShiftStartAt,
+    isLoadingSelectedShift,
+    openAsideFor,
+  };
 
   return (
     <SchedulePageContext.Provider value={value}>

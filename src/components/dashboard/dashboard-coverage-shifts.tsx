@@ -25,7 +25,6 @@ import { clientApi } from "@/trpc/client";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 
 function DashboardCoverageItem({
   item,
@@ -85,17 +84,10 @@ export function DashboardCoverageShifts() {
       },
     );
 
-  const items = useMemo(
-    () =>
-      (data?.pages.flatMap((page) => page.data) ??
-        []) as ListCoverageRequestBase[],
-    [data],
-  );
+  const items = (data?.pages.flatMap((page) => page.data) ??
+    []) as ListCoverageRequestBase[];
 
-  const dayGroups = useMemo(
-    () => groupByDay(items, (item) => item.shift.startAt),
-    [items],
-  );
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt);
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);

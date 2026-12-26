@@ -6,10 +6,8 @@ import { parseAsString, useQueryState } from "nuqs";
 import {
   createContext,
   Suspense,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   type RefObject,
 } from "react";
@@ -68,16 +66,13 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
     parseAsString.withDefault("current"),
   );
 
-  const openAsideFor = useCallback(
-    (id: string) => {
-      void setClassId(id);
-    },
-    [setClassId],
-  );
+  const openAsideFor = (id: string) => {
+    void setClassId(id);
+  };
 
-  const closeAside = useCallback(() => {
+  const closeAside = () => {
     void setClassId(null);
-  }, [setClassId]);
+  };
 
   // When a classId is present (e.g. from URL), fetch the class and navigate
   // to its term so the list shows the correct term's classes.
@@ -116,15 +111,12 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
     }
   }, [classId, linkedClass?.termId, selectedTermId, setQueryTerm]);
 
-  const handleSelectTerm = useCallback(
-    (termId: string) => {
-      if (termId === selectedTermId) return;
+  const handleSelectTerm = (termId: string) => {
+    if (termId === selectedTermId) return;
 
-      closeAside();
-      void setQueryTerm(termId);
-    },
-    [closeAside, selectedTermId, setQueryTerm],
-  );
+    closeAside();
+    void setQueryTerm(termId);
+  };
 
   const hasTerms = (terms?.length ?? 0) > 0;
 
@@ -145,39 +137,23 @@ export function ClassListView({ classId, setClassId }: ClassListViewProps) {
   const isLoadingContent =
     isInitializing || (!!selectedTermId && isLoadingClassList);
 
-  const groups = useMemo(
-    () => groupClasses(classListData?.classes ?? []),
-    [classListData],
-  );
-  const contextValue = useMemo(
-    () => ({
-      orderedIds: groups
-        .flatMap((group) => [
-          ...group.classesWithoutSubCategory,
-          ...group.subcategories.flatMap((sub) => sub.items),
-        ])
-        .map((item) => item.id),
-      selectedClassId: classId,
-      selectedTermId,
-      hasTerms,
-      setSelectedClassId: setClassId,
-      setSelectedTermId: handleSelectTerm,
-      openAsideFor,
-      closeAside,
-      contentScrollRef,
-    }),
-    [
-      groups,
-      classId,
-      selectedTermId,
-      hasTerms,
-      setClassId,
-      handleSelectTerm,
-      openAsideFor,
-      closeAside,
-      contentScrollRef,
-    ],
-  );
+  const groups = groupClasses(classListData?.classes ?? []);
+  const contextValue = {
+    orderedIds: groups
+      .flatMap((group) => [
+        ...group.classesWithoutSubCategory,
+        ...group.subcategories.flatMap((sub) => sub.items),
+      ])
+      .map((item) => item.id),
+    selectedClassId: classId,
+    selectedTermId,
+    hasTerms,
+    setSelectedClassId: setClassId,
+    setSelectedTermId: handleSelectTerm,
+    openAsideFor,
+    closeAside,
+    contentScrollRef,
+  };
 
   return (
     <ClassesPageContext.Provider value={contextValue}>

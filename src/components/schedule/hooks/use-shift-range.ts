@@ -54,7 +54,7 @@ const isWithinRange = (
 };
 
 export function useShiftRange({ start, end }: UseShiftRangeOptions) {
-  const requiredMonths = useMemo(() => monthsInRange(start, end), [start, end]);
+  const requiredMonths = monthsInRange(start, end);
   const requiredMonthsKey = requiredMonths.join("|");
 
   const utils = clientApi.useUtils();
@@ -123,10 +123,8 @@ export function useShiftRange({ start, end }: UseShiftRangeOptions) {
     );
   }, [shiftQuery.data]);
 
-  const shifts = useMemo(
-    () =>
-      monthShifts.filter((shift) => isWithinRange(shift.startAt, start, end)),
-    [monthShifts, start, end],
+  const shifts = monthShifts.filter((shift) =>
+    isWithinRange(shift.startAt, start, end),
   );
 
   return { shifts, monthShifts, query: shiftQuery };

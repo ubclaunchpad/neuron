@@ -1,3 +1,5 @@
+import type { Temporal } from "@/lib/temporal";
+import type { ListCoverageRequestBase } from "@/models/coverage";
 import type { ShiftCoverageSummary } from "@/models/shift";
 
 // Only open requests can expire. Completed handoffs keep their outcome.
@@ -13,6 +15,23 @@ export function coveragePhase(
   if (cancelled) return "cancelled";
   if (requesterCheckedIn) return "checked-in";
   return started ? "expired" : "open";
+}
+
+export function coverageRequestPhase(
+  request: Pick<
+    ListCoverageRequestBase,
+    "status" | "shift" | "requesterCheckedIn"
+  > &
+    Partial<Pick<ListCoverageRequestBase, "coveringVolunteer">>,
+  now: Temporal.Instant,
+) {
+  return coveragePhase(
+    request.status,
+    now.epochMilliseconds >= request.shift.startAt.epochMilliseconds,
+    !!request.shift.canceled,
+    !!request.coveringVolunteer,
+    request.requesterCheckedIn,
+  );
 }
 
 export type CoveragePhase = ReturnType<typeof coveragePhase>;

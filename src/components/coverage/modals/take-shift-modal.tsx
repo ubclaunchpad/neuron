@@ -22,7 +22,7 @@ import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { coveragePhase } from "../detail-status";
+import { coverageRequestPhase } from "../detail-status";
 import { isUnavailable } from "@/components/aside";
 import { getUserFacingErrorMessage } from "@/trpc/error-message";
 
@@ -59,13 +59,7 @@ export const TakeShiftModal = NiceModal.create(
     const unavailable =
       isUnavailable(error?.data?.code) ||
       hasConflict ||
-      coveragePhase(
-        request.status,
-        now.epochMilliseconds >= shift.startAt.epochMilliseconds,
-        !!shift.canceled,
-        true,
-        request.requesterCheckedIn,
-      ) !== "open";
+      coverageRequestPhase(request, now) !== "open";
     const { mutate: fillCoverageRequest, isPending } =
       clientApi.coverage.fillCoverageRequest.useMutation({
         onError: (error) => {

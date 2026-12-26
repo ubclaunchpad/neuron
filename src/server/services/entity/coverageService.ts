@@ -34,7 +34,7 @@ import {
 } from "@/server/db/schema/user";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { toMap, uniqueDefined } from "@/utils/arrayUtils";
-import { getPagination } from "@/utils/searchUtils";
+import { getNextCursor, getPagination } from "@/utils/searchUtils";
 import {
   aliasedTable,
   asc,
@@ -567,11 +567,7 @@ export class CoverageService implements ICoverageService {
       }
     }
 
-    // Calculate pagination
     const total = matches?.length ?? rows[0]?.totalRecords ?? 0;
-    const loadedSoFar = offset + rows.length;
-    const nextCursor = loadedSoFar < total ? loadedSoFar : null;
-
     const availabilityByTerm = new Map(
       rows.map(({ termId, availability }) => [termId, availability]),
     );
@@ -607,7 +603,11 @@ export class CoverageService implements ICoverageService {
       );
     });
 
-    return { data, total, nextCursor };
+    return {
+      data,
+      total,
+      nextCursor: getNextCursor(offset, rows.length, total),
+    };
   }
 
   async getCoverageRequestById(

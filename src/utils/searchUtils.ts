@@ -10,6 +10,16 @@ export const getPagination = <T extends ListRequest>(listRequest: T) => {
   } as const;
 };
 
+/** The offset of the next page, or null once every record has been loaded. */
+export const getNextCursor = (
+  offset: number,
+  loaded: number,
+  total: number,
+) => {
+  const next = offset + loaded;
+  return next < total ? next : null;
+};
+
 /**
  * Build an ORDER BY expression by summing the similarity of the columns with the query input.
  */

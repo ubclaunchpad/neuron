@@ -1,7 +1,7 @@
-import type { Control, FieldPath, FieldValues } from "react-hook-form";
+import type { FieldPath, FieldValues } from "react-hook-form";
 import { Textarea } from "../ui/textarea";
 import { FormFieldController } from "./FormField";
-import { FormFieldLayout } from "./FormLayout";
+import { FormFieldLayout, type FormFieldBaseProps } from "./FormLayout";
 
 export interface FormTextareaProps extends Omit<
   React.ComponentProps<typeof Textarea>,
@@ -25,13 +25,7 @@ export interface FormTextareaFieldProps<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
-> {
-  name: TName;
-  control: Control<TFieldValues, any, TTransformedValues>;
-  label?: React.ReactNode;
-  description?: React.ReactNode;
-  required?: boolean;
-  hideErrors?: boolean;
+> extends FormFieldBaseProps<TFieldValues, TName, TTransformedValues> {
   placeholder?: string;
   rows?: number;
   className?: string;

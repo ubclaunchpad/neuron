@@ -47,8 +47,6 @@ export function ScheduleAdvancedDatesSection({
 
   return (
     <Accordion
-      type="single"
-      collapsible
       value={open ? "effective-dates" : ""}
       onValueChange={(value) => setOpen(value === "effective-dates")}
     >

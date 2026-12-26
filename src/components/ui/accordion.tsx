@@ -2,70 +2,29 @@ import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 
-type AccordionBaseProps = Omit<
+type AccordionProps = Omit<
   AccordionPrimitive.Root.Props<string>,
   "value" | "defaultValue" | "onValueChange" | "multiple"
->;
+> & {
+  /** The open item, or `""` when all are closed. */
+  value?: string;
+  onValueChange?: (value: string) => void;
+};
 
-type AccordionSelectionProps =
-  | {
-      type?: "single";
-      collapsible?: boolean;
-      value?: string;
-      defaultValue?: string;
-      onValueChange?: (value: string) => void;
-    }
-  | {
-      type: "multiple";
-      collapsible?: boolean;
-      value?: string[];
-      defaultValue?: string[];
-      onValueChange?: (value: string[]) => void;
-    };
-
+/** Shows one item at a time. */
 function Accordion({
   className,
-  type = "single",
   value,
-  defaultValue,
   onValueChange,
-  collapsible: _collapsible,
   ...props
-}: AccordionBaseProps & AccordionSelectionProps) {
-  // An empty single value means "all closed" and must stay controlled.
-  const normalizedValue =
-    type === "multiple"
-      ? (value as string[] | undefined)
-      : value === undefined
-        ? undefined
-        : value
-          ? [value as string]
-          : [];
-  const normalizedDefaultValue =
-    type === "multiple"
-      ? (defaultValue as string[] | undefined)
-      : defaultValue
-        ? [defaultValue as string]
-        : undefined;
-
+}: AccordionProps) {
   return (
     <AccordionPrimitive.Root
       data-slot="accordion"
       className={cn("flex w-full flex-col", className)}
-      multiple={type === "multiple"}
-      value={normalizedValue}
-      defaultValue={normalizedDefaultValue}
-      onValueChange={(nextValue) => {
-        if (type === "multiple") {
-          (onValueChange as ((value: string[]) => void) | undefined)?.(
-            nextValue,
-          );
-        } else {
-          (onValueChange as ((value: string) => void) | undefined)?.(
-            nextValue[0] ?? "",
-          );
-        }
-      }}
+      // An empty value means "all closed" and must stay controlled.
+      value={value === undefined ? undefined : value ? [value] : []}
+      onValueChange={([next]) => onValueChange?.(next ?? "")}
       {...props}
     />
   );

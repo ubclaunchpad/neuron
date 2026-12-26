@@ -267,7 +267,7 @@ export class UserService implements IUserService {
         .for("update");
       if (existing?.status !== UserStatus.active) {
         throw new NeuronError(
-          "This volunteer isn't active.",
+          "This account isn't active.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }

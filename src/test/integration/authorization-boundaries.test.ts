@@ -562,6 +562,10 @@ describe("Authorization boundaries, active status enforcement, and session revoc
         .from(session)
         .where(eq(session.userId, otherUserId));
       expect(otherSessions).toHaveLength(1);
+
+      await expect(userService.deactivateUser(targetUserId)).rejects.toThrow(
+        "This account isn't active.",
+      );
     });
   });
 

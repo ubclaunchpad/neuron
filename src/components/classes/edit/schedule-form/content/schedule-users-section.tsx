@@ -85,8 +85,7 @@ export function ScheduleUsersSection({
         label="Instructors"
         placeholder="Search instructors"
         entityName="instructors"
-        renderListItem={renderUser}
-        renderTooltip={renderUser}
+        renderEntity={renderUser}
         useInfiniteQuery={useInstructorsInfiniteQuery}
       />
 
@@ -133,8 +132,7 @@ export function ScheduleUsersSection({
             <FormInfiniteMultiSelect
               placeholder="Search volunteers"
               entityName="volunteers"
-              renderListItem={renderUser}
-              renderTooltip={renderUser}
+              renderEntity={renderUser}
               useInfiniteQuery={useVolunteersInfiniteQuery}
               {...field}
             />

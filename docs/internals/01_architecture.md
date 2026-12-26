@@ -147,6 +147,8 @@ meeting and why, even after the handoff closes.
 [term saves](../../src/components/classes/list/content/term-form/term-form-provider.tsx)
 refresh class, term, shift and coverage queries. The calendar also caches months under
 `shift-range` outside tRPC. Invalidating only the router leaves those months stale.
+[Month cursors](../../src/lib/shift-months.ts) are Vancouver months in both the browser and the
+server. Resolving either side in UTC or the browser's time zone drops evening shifts at month end.
 
 See the [glossary](./00_glossary.md) for shared terms and the [repository guide](../../AGENTS.md#verifying)
 for verification.

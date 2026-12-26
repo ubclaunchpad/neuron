@@ -31,8 +31,3 @@ export const CancelShiftInput = ShiftIdInput.extend({
   cancelReason: z.string(),
 });
 export type CancelShiftInput = z.infer<typeof CancelShiftInput>;
-
-export const AbsenceRequestInput = z.object({
-  details: z.string(),
-  comments: z.string().optional(),
-});

@@ -22,7 +22,6 @@ export type CoverageInvolvement = z.infer<typeof CoverageInvolvementEnum>;
 export const CoverageInvolvement = createStringEnum(CoverageInvolvementEnum);
 
 export const PreferredClassFilterEnum = z.enum(["only", "exclude"] as const);
-export type PreferredClassFilter = z.infer<typeof PreferredClassFilterEnum>;
 
 export const CoverageRequestCategoryEnum = z.enum([
   "emergency",

@@ -329,28 +329,6 @@ export type EmbeddedShift = {
   volunteers?: EmbeddedVolunteer[];
 };
 
-export function getEmbeddedShift(s: {
-  canceled?: boolean;
-  id: string;
-  date: string;
-  startAt: Temporal.Instant;
-  endAt: Temporal.Instant;
-  class: EmbeddedClass;
-  instructors: User[];
-  volunteers?: EmbeddedVolunteer[];
-}): EmbeddedShift {
-  return {
-    canceled: s.canceled,
-    id: s.id,
-    date: s.date,
-    startAt: s.startAt,
-    endAt: s.endAt,
-    class: s.class,
-    instructors: s.instructors,
-    volunteers: s.volunteers,
-  };
-}
-
 export type ListShift = ReturnType<typeof getListShift>;
 export type ListShiftWithPersonalStatus = ListShift & {
   assigned?: boolean;

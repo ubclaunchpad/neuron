@@ -50,7 +50,6 @@ export const ScheduleRule = z.discriminatedUnion("type", [
   MonthlyRule,
   SingleRule,
 ]);
-export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
 export const ShiftImpact = z.object({
   effectiveFrom: z.iso.date().optional(),

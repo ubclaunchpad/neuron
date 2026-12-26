@@ -29,6 +29,9 @@ export function useCheckInMutation({ showSuccessToast = true } = {}) {
   const refresh = useRefreshShiftDetails();
   const queryClient = useQueryClient();
   return clientApi.shift.checkIn.useMutation({
+    // Fail right away when offline. A check-in queued until the connection
+    // returns could arrive after the window closes.
+    networkMode: "always",
     onError: (error) => {
       if (
         ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(

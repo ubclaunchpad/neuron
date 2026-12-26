@@ -26,6 +26,8 @@ type DashboardCheckIn = {
   shift: ListShiftWithPersonalStatus;
   /** The time `shift` was chosen at, so the tile's states change with it. */
   now: Temporal.Instant;
+  /** A check-in for `shift` is in flight, from this tile or the shift list. */
+  checkingIn: boolean;
 };
 
 function countdownTo(target: Temporal.Instant, now: Temporal.Instant) {
@@ -50,13 +52,13 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
   );
 }
 
-function CheckInActiveCard({ shift, now }: DashboardCheckIn) {
+function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
   const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
   // The mutation records it on the cached shift just before it settles.
   const { attendance } = shift;
   const checkedIn = !!attendance && attendance.status !== "absent";
-  const pending = checkIn.isPending && !checkedIn;
+  const pending = checkingIn && !checkedIn;
   const timing = shiftTiming(shift.startAt, shift.endAt, now);
   const message = attendanceMessage(
     shift.startAt,
@@ -64,7 +66,7 @@ function CheckInActiveCard({ shift, now }: DashboardCheckIn) {
     attendance,
     shift.coverageRequest?.status === "open",
   );
-  const retry = checkIn.isError && !checkedIn && timing.canCheckIn;
+  const retry = checkIn.isError && !checkedIn && !pending && timing.canCheckIn;
   const unavailable = checkedIn || pending || !timing.canCheckIn;
   const title = checkedIn
     ? // Once the class ends, the heading no longer says they checked in.
@@ -126,7 +128,8 @@ function CheckInActiveCard({ shift, now }: DashboardCheckIn) {
           </span>
           <span>{formatTimeRange(shift.startAt, shift.endAt)}</span>
         </span>
-        {!checkedIn && (
+        {/* Past closing the message says they missed it. Wait for the server. */}
+        {!checkedIn && (timing.canCheckIn || !pending) && (
           <span className="text-xs leading-5">
             <span className="block font-medium">
               {retry
@@ -166,7 +169,11 @@ function CheckInActiveCard({ shift, now }: DashboardCheckIn) {
   );
 }
 
-export function DashboardCheckInWidget({ shift, now }: DashboardCheckIn) {
+export function DashboardCheckInWidget({
+  shift,
+  now,
+  checkingIn,
+}: DashboardCheckIn) {
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes } = countdownTo(checkInOpensAt, now);
 
@@ -174,7 +181,12 @@ export function DashboardCheckInWidget({ shift, now }: DashboardCheckIn) {
   if (Temporal.Instant.compare(now, checkInOpensAt) >= 0) {
     return (
       <WithPermission permissions={{ permission: { shifts: ["check-in"] } }}>
-        <CheckInActiveCard key={shift.id} shift={shift} now={now} />
+        <CheckInActiveCard
+          key={shift.id}
+          shift={shift}
+          now={now}
+          checkingIn={checkingIn}
+        />
       </WithPermission>
     );
   }
@@ -233,5 +245,5 @@ export function useDashboardCheckIn(): DashboardCheckIn | undefined {
     return () => clearTimeout(id);
   }, [now, nextChange]);
 
-  return shift && { shift, now };
+  return shift && { shift, now, checkingIn: checkingInIds.includes(shift.id) };
 }

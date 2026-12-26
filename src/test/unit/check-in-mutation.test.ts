@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { TRPCClientError, type TRPCLink } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
@@ -10,10 +14,17 @@ import type {
   ListShiftWithPersonalStatus,
   ShiftAttendanceSummary,
 } from "@/models/shift";
-import { useDashboardCheckIn } from "@/components/dashboard/dashboard-checkin-widget";
+import {
+  DashboardCheckInWidget,
+  useDashboardCheckIn,
+} from "@/components/dashboard/dashboard-checkin-widget";
 import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
 import { clientApi } from "@/trpc/client";
 import type { AppRouter, RouterOutputs } from "@/trpc/types";
+
+vi.mock("@/components/utils/with-permission", () => ({
+  WithPermission: ({ children }: { children: ReactNode }) => children,
+}));
 
 type ShiftPage = RouterOutputs["shift"]["list"];
 
@@ -63,31 +74,39 @@ const link: TRPCLink<AppRouter> = () => () =>
 
 // Server rendering runs the real hooks against the cache without a DOM. It does
 // not run effects, so set the clock and render again to move time forward.
-function run<T>(useHook: () => T): T {
-  let result!: T;
-  function Harness() {
-    result = useHook();
-    return null;
-  }
-  const withClient = (children: ReactNode) =>
-    createElement(QueryClientProvider, { client: queryClient }, children);
-  renderToString(
-    withClient(
+function render(Component: () => ReactNode) {
+  return renderToString(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
       createElement(
         clientApi.Provider,
         {
           client: clientApi.createClient({ links: [link] }),
           queryClient,
         } as Parameters<typeof clientApi.Provider>[0],
-        createElement(Harness),
+        createElement(Component),
       ),
     ),
   );
+}
+function run<T>(useHook: () => T): T {
+  let result!: T;
+  render(function Harness() {
+    result = useHook();
+    return null;
+  });
   return result;
 }
 const setTime = (now: Temporal.Instant) =>
   vi.setSystemTime(now.epochMilliseconds);
 const tile = () => run(useDashboardCheckIn);
+const tileMarkup = () =>
+  render(function Tile() {
+    const checkIn = useDashboardCheckIn();
+    return checkIn && createElement(DashboardCheckInWidget, checkIn);
+  });
+// A separate mutation from the tile's own, as when using the shift list.
 const checkIn = () =>
   run(() => useCheckInMutation({ showSuccessToast: false })).mutateAsync({
     shiftId: shift.id,
@@ -107,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
   queryClient.clear();
 });
 
@@ -144,25 +164,54 @@ it("releases the shift when a check-in fails after closing", async () => {
   expect(tile()).toBeUndefined();
 });
 
-it("ignores a refetch that started before the check-in", async () => {
-  let finishRefetch!: (page: ShiftPage) => void;
-  const refetch = queryClient
-    .fetchQuery({
-      queryKey: listKey,
-      queryFn: () =>
-        new Promise<ShiftPage>((resolve) => (finishRefetch = resolve)),
-    })
-    .catch(() => undefined);
+it("shows only progress while a check-in crosses closing", async () => {
   const saved = checkIn();
   await vi.waitFor(() => expect(respond).toBeDefined());
+  expect(tileMarkup()).toContain('data-state="pending"');
+  setTime(afterClose);
+  expect(tileMarkup()).toContain('data-state="pending"');
+  expect(tileMarkup()).toContain("Checking in…");
+  expect(tileMarkup()).not.toMatch(/closed|missed/i);
+
   respond!();
   await saved;
-  finishRefetch(month(shift));
-  await refetch;
-  expect(queryClient.getQueryData<ShiftPage>(listKey)?.shifts[0]).toMatchObject(
-    { attendance },
-  );
+  expect(tileMarkup()).toContain('data-state="checked-in"');
+  expect(tileMarkup()).toContain("Checked in late at");
 });
+
+it("fails a check-in made offline instead of queueing it", async () => {
+  onlineManager.setOnline(false);
+  const saved = checkIn();
+  await vi.waitFor(() => expect(respond).toBeDefined());
+  respond!(new Error("Offline"));
+  await expect(saved).rejects.toThrow("Offline");
+  setTime(afterClose);
+  expect(tile()).toBeUndefined();
+});
+
+it.each([
+  ["shift.list", listKey, month(shift)],
+  ["shift-range", rangeKey, [month(shift)]],
+])(
+  "ignores a %s refetch that started before the check-in",
+  async (_name, queryKey, stale) => {
+    let finishRefetch!: (data: unknown) => void;
+    const refetch = queryClient
+      .fetchQuery({
+        queryKey,
+        queryFn: () => new Promise((resolve) => (finishRefetch = resolve)),
+      })
+      .catch(() => undefined);
+    const saved = checkIn();
+    await vi.waitFor(() => expect(respond).toBeDefined());
+    respond!();
+    await saved;
+    finishRefetch(stale);
+    await refetch;
+    const data = queryClient.getQueryData<ShiftPage | ShiftPage[]>(queryKey);
+    expect([data].flat()[0]?.shifts[0]).toMatchObject({ attendance });
+  },
+);
 
 it("leaves other shifts and rosters unchanged", async () => {
   const other = { ...shift, id: "other" };

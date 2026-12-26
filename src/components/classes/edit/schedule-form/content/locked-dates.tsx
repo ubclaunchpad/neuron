@@ -42,10 +42,8 @@ export function LockedDates({
         <Field key={id}>
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
           <DateInput
-            // Start over once the date is known. It can't be edited here.
-            key={value}
             id={id}
-            defaultValue={isoDateToJSDate(value)}
+            value={isoDateToJSDate(value)}
             placeholder={fallback}
             disabled
           />

@@ -46,7 +46,7 @@ export function HolidayRow({
               to: jsDateToIsoDate(dateRange?.to),
             })
           }
-          calendarProps={{ today }}
+          today={today}
           className="min-w-0 flex-1"
           aria-label={`Holiday ${index + 1}`}
           aria-invalid={invalid}

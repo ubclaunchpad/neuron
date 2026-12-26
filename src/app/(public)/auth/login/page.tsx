@@ -1,9 +1,8 @@
 "use client";
 
-import { AuthForm } from "../auth-form";
+import { AuthErrorAlert, AuthForm } from "../auth-form";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleX } from "lucide-react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -14,7 +13,6 @@ import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth
 import { FormFieldController } from "@/components/form/FormField";
 import { FormInput, FormInputField } from "@/components/form/FormInput";
 import { FormError, FormField, FormLabel } from "@/components/form/FormLayout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 const LoginSchema = z.object({
@@ -110,10 +108,7 @@ export default function LoginForm() {
       </FormFieldController>
       {/* Root error */}
       {errors.root?.message && (
-        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
-          <CircleX />
-          <AlertDescription>{errors.root.message}</AlertDescription>
-        </Alert>
+        <AuthErrorAlert>{errors.root.message}</AuthErrorAlert>
       )}
     </AuthForm>
   );

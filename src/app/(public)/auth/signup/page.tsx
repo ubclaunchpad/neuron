@@ -1,6 +1,6 @@
 "use client";
 
-import { AuthForm } from "../auth-form";
+import { AuthErrorAlert, AuthForm, AuthSuccessAlert } from "../auth-form";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { CircleX, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { Spinner } from "@/components/ui/spinner";
@@ -218,19 +218,10 @@ export default function SignupForm() {
     >
       {/* Root error */}
       {errors.root?.message && (
-        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
-          <CircleX />
-          <AlertDescription>{errors.root.message}</AlertDescription>
-        </Alert>
+        <AuthErrorAlert>{errors.root.message}</AuthErrorAlert>
       )}
       {/* Success Message */}
-      {successMessage && (
-        <Alert variant="success" role="status" aria-live="polite">
-          <CheckCircle2 className="h-4 w-4" />
-          <AlertTitle>Success</AlertTitle>
-          <AlertDescription>{successMessage}</AlertDescription>
-        </Alert>
-      )}
+      {successMessage && <AuthSuccessAlert>{successMessage}</AuthSuccessAlert>}
       {isLoadingInvitation && (
         <Alert role="status" aria-live="polite">
           <Spinner />
@@ -241,10 +232,7 @@ export default function SignupForm() {
         </Alert>
       )}
       {!!invitationId && !isInviteFlow && (
-        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
-          <CircleX />
-          <AlertDescription>The invitation link is invalid.</AlertDescription>
-        </Alert>
+        <AuthErrorAlert>The invitation link is invalid.</AuthErrorAlert>
       )}
       {isInviteFlow && !!invitation && (
         <Alert role="status" aria-live="polite">

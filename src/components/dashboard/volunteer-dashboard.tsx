@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { DashboardAvailabilityPrompt } from "./dashboard-availability-prompt";
 import {
   DashboardCheckInWidget,
-  useDashboardCheckInShift,
+  useDashboardCheckIn,
 } from "./dashboard-checkin-widget";
 import { DashboardCoverageShifts } from "./dashboard-coverage-shifts";
 import { DashboardGrid, DashboardLayout } from "./dashboard-layout";
@@ -14,7 +14,7 @@ import { WithPermission } from "@/components/utils/with-permission";
 export function VolunteerDashboard() {
   // The check-in tile only exists while a check-in is coming up. Without it,
   // drop its grid row so the two cards fill the page instead of leaving a gap.
-  const checkInShift = useDashboardCheckInShift();
+  const checkIn = useDashboardCheckIn();
 
   return (
     <DashboardLayout>
@@ -27,19 +27,18 @@ export function VolunteerDashboard() {
       </WithPermission>
       <DashboardGrid
         className={cn(
-          checkInShift &&
-            "@min-[56rem]/dashboard:grid-rows-[minmax(0,1fr)_auto]",
+          checkIn && "@min-[56rem]/dashboard:grid-rows-[minmax(0,1fr)_auto]",
         )}
       >
-        {checkInShift && (
+        {checkIn && (
           <div className="min-w-0 @min-[56rem]/dashboard:col-start-2 @min-[56rem]/dashboard:row-start-2">
-            <DashboardCheckInWidget shift={checkInShift} />
+            <DashboardCheckInWidget {...checkIn} />
           </div>
         )}
         <div
           className={cn(
             "h-full min-h-0 min-w-0 @min-[56rem]/dashboard:col-start-1 @min-[56rem]/dashboard:row-start-1",
-            checkInShift && "@min-[56rem]/dashboard:row-span-2",
+            checkIn && "@min-[56rem]/dashboard:row-span-2",
           )}
         >
           <DashboardUpcomingShifts />

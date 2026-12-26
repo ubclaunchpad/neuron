@@ -89,7 +89,6 @@ export function CoverageFilters() {
       <FilterBarRow>
         <ToggleGroup
           className="flex-wrap"
-          type="single"
           variant="tab"
           size="sm"
           spacing={0.5}

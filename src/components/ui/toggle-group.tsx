@@ -52,24 +52,18 @@ const toggleGroupItemVariants = cva(
   },
 );
 
-type BaseToggleGroupProps = Omit<
+type ToggleGroupProps = Omit<
   ToggleGroupPrimitive.Props,
   "value" | "defaultValue" | "onValueChange" | "multiple"
->;
-
-type ToggleGroupSelectionProps =
-  | {
-      type?: "single";
-      value?: string;
-      defaultValue?: string;
-      onValueChange?: (value: string) => void;
-    }
-  | {
-      type: "multiple";
-      value?: string[];
-      defaultValue?: string[];
-      onValueChange?: (value: string[]) => void;
-    };
+> &
+  VariantProps<typeof toggleVariants> & {
+    value?: string;
+    defaultValue?: string;
+    /** Called with `""` when the pressed item is toggled off. */
+    onValueChange?: (value: string) => void;
+    spacing?: number;
+    orientation?: "horizontal" | "vertical";
+  };
 
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
@@ -83,6 +77,7 @@ const ToggleGroupContext = React.createContext<
   orientation: "horizontal",
 });
 
+/** Presses one item at a time. */
 function ToggleGroup({
   className,
   variant,
@@ -90,30 +85,11 @@ function ToggleGroup({
   spacing = 0,
   orientation = "horizontal",
   children,
-  type = "single",
   value,
   defaultValue,
   onValueChange,
   ...props
-}: BaseToggleGroupProps &
-  ToggleGroupSelectionProps &
-  VariantProps<typeof toggleVariants> & {
-    spacing?: number;
-    orientation?: "horizontal" | "vertical";
-  }) {
-  const normalizedValue =
-    type === "multiple"
-      ? (value as string[] | undefined)
-      : value
-        ? [value as string]
-        : undefined;
-  const normalizedDefaultValue =
-    type === "multiple"
-      ? (defaultValue as string[] | undefined)
-      : defaultValue
-        ? [defaultValue as string]
-        : undefined;
-
+}: ToggleGroupProps) {
   return (
     <ToggleGroupPrimitive
       data-slot="toggle-group"
@@ -127,20 +103,9 @@ function ToggleGroup({
         "gap-[--spacing(var(--gap))] data-[spacing=default]:data-[variant=outline]:shadow-xs data-[orientation=vertical]:flex-col",
         className,
       )}
-      multiple={type === "multiple"}
-      value={normalizedValue}
-      defaultValue={normalizedDefaultValue}
-      onValueChange={(nextValue) => {
-        if (type === "multiple") {
-          (onValueChange as ((value: string[]) => void) | undefined)?.(
-            nextValue,
-          );
-        } else {
-          (onValueChange as ((value: string) => void) | undefined)?.(
-            nextValue[0] ?? "",
-          );
-        }
-      }}
+      value={value ? [value] : undefined}
+      defaultValue={defaultValue ? [defaultValue] : undefined}
+      onValueChange={([next]) => onValueChange?.(next ?? "")}
       {...props}
     >
       <ToggleGroupContext.Provider

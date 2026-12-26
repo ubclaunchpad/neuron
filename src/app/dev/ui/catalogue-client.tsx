@@ -714,7 +714,7 @@ export function CatalogueClient() {
                 </Toggle>
               ))}
             </div>
-            <ToggleGroup type="single" defaultValue="week" variant="tab">
+            <ToggleGroup defaultValue="week" variant="tab">
               <ToggleGroupItem value="day">Day</ToggleGroupItem>
               <ToggleGroupItem value="week">Week</ToggleGroupItem>
             </ToggleGroup>

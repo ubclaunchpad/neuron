@@ -78,8 +78,6 @@ export function TermDangerZone({
       <FieldSeparator />
       {/* Collapsed by default so delete is never one stray click away. */}
       <Accordion
-        type="single"
-        collapsible
         onValueChange={(value) => {
           if (!value) setConfirming(false);
         }}

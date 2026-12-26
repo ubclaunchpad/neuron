@@ -1,5 +1,6 @@
 "use client";
 
+import { offsetShiftMonth, shiftMonthsInRange } from "@/lib/shift-months";
 import { Temporal } from "@/lib/temporal";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -14,36 +15,6 @@ type UseShiftRangeOptions = {
   courseId?: string;
   scheduleId?: string;
   enabled?: boolean;
-};
-
-const toPlainDate = (instant: Temporal.Instant) =>
-  instant.toZonedDateTimeISO(Temporal.Now.timeZoneId()).toPlainDate();
-
-const formatMonthCursor = (pd: Temporal.PlainDate) =>
-  `${pd.year.toString().padStart(4, "0")}-${pd.month
-    .toString()
-    .padStart(2, "0")}`;
-
-const monthFromCursor = (cursor: string) =>
-  Temporal.PlainDate.from(`${cursor}-01`);
-
-const offsetCursor = (cursor: string, offset: number) =>
-  formatMonthCursor(monthFromCursor(cursor).add({ months: offset }));
-
-const monthsInRange = (start: Temporal.Instant, end: Temporal.Instant) => {
-  const orderedStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
-  const orderedEnd = orderedStart === start ? end : start;
-
-  let cursor = toPlainDate(orderedStart).with({ day: 1 });
-  const endMonth = toPlainDate(orderedEnd).with({ day: 1 });
-
-  const months: string[] = [];
-  while (Temporal.PlainDate.compare(cursor, endMonth) <= 0) {
-    months.push(formatMonthCursor(cursor));
-    cursor = cursor.add({ months: 1 });
-  }
-
-  return months;
 };
 
 const isWithinRange = (
@@ -65,7 +36,10 @@ export function useShiftRange({
   scheduleId,
   enabled = true,
 }: UseShiftRangeOptions) {
-  const requiredMonths = useMemo(() => monthsInRange(start, end), [start, end]);
+  const requiredMonths = useMemo(
+    () => shiftMonthsInRange(start, end),
+    [start, end],
+  );
   const requiredMonthsKey = requiredMonths.join("|");
 
   const utils = clientApi.useUtils();
@@ -115,8 +89,8 @@ export function useShiftRange({
     )
       return;
 
-    const beforeCursor = offsetCursor(requiredMonths[0]!, -1);
-    const afterCursor = offsetCursor(
+    const beforeCursor = offsetShiftMonth(requiredMonths[0]!, -1);
+    const afterCursor = offsetShiftMonth(
       requiredMonths[requiredMonths.length - 1]!,
       1,
     );
@@ -164,10 +138,8 @@ export function useShiftRange({
   }, [shiftQuery.data]);
 
   const shifts = useMemo(() => {
-    const rangeStart = Temporal.Instant.compare(start, end) <= 0 ? start : end;
-    const rangeEnd = rangeStart === start ? end : start;
     return monthShifts.filter((shift) =>
-      isWithinRange(shift.startAt, rangeStart, rangeEnd),
+      isWithinRange(shift.startAt, start, end),
     );
   }, [monthShifts, start, end]);
 

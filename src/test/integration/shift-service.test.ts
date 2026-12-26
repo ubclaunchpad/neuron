@@ -590,6 +590,35 @@ describe("ShiftService", () => {
       expect(result.shifts.length).toBeGreaterThanOrEqual(1);
     });
 
+    it("listWindow month cursors follow Vancouver months at both edges", async () => {
+      const termId = await termService.createTerm({
+        name: `Test Term ${randomUUID()}`,
+        startDate: "2026-06-01",
+        endDate: "2026-08-31",
+        holidays: [],
+      });
+      createdTermIds.push(termId);
+      await termService.publishTerm(termId);
+      // July 31 at 5 p.m. PDT is already August in UTC, as is June 30 for July.
+      const classId = await createClass(termId, [
+        slot([volunteerId], "2026-06-30", 17),
+        slot([volunteerId], "2026-07-31", 17),
+      ]);
+      await publish(classId);
+      scope.mockSession.setAsVolunteer({ id: volunteerId });
+
+      const datesFor = async (cursor: string) => {
+        const { shifts } = await shiftService.listWindow({
+          cursor,
+          userId: volunteerId,
+        });
+        return shifts.map((s) => s.date);
+      };
+      expect(await datesFor("2026-06")).toEqual(["2026-06-30"]);
+      expect(await datesFor("2026-07")).toEqual(["2026-07-31"]);
+      expect(await datesFor("2026-08")).toEqual([]);
+    });
+
     it("instructor listWindow should return assigned shifts via exists() visibility query", async () => {
       const { shiftId } = await createPublishedClassInTerm({
         publishTerm: true,

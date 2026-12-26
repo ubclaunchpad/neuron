@@ -7,6 +7,7 @@ import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
+import { getDashboardShiftRange } from "./shift-range";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShift } from "@/models/shift";
 import { ChevronRight } from "lucide-react";
@@ -33,24 +34,7 @@ function groupByDay(shifts: ListShift[]): DayGroup[] {
 export function DashboardUpcomingShifts() {
   const router = useRouter();
   const now = useCurrentTime();
-  const { rangeStart, rangeEnd } = useMemo(() => {
-    const tz = Temporal.Now.timeZoneId();
-    const zdt = now.toZonedDateTimeISO(tz);
-    const startOfMonth = zdt.with({ day: 1 }).startOfDay();
-    const endOfMonth = startOfMonth
-      .add({ months: 1 })
-      .subtract({ milliseconds: 1 });
-    return {
-      rangeStart: startOfMonth.toInstant(),
-      rangeEnd: endOfMonth.toInstant(),
-    };
-  }, [now]);
-
-  const { shifts, query } = useShiftRange({
-    start: rangeStart,
-    end: rangeEnd,
-    enabled: true,
-  });
+  const { shifts, query } = useShiftRange(getDashboardShiftRange(now));
 
   const upcomingShifts = useMemo(
     () =>

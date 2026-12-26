@@ -5,6 +5,7 @@ import {
 } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { offsetShiftMonth, shiftMonthWindow } from "@/lib/shift-months";
 import { formatDate, formatTime } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
@@ -1120,32 +1121,21 @@ export class ShiftService implements IShiftService {
     prevCursor: string;
     nextCursor: string;
   } {
-    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(cursor);
-    if (!match) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(cursor)) {
       throw new NeuronError(
         "Cursor must be in YYYY-MM format",
         NeuronErrorCodes.BAD_REQUEST,
       );
     }
 
-    const yearMonth = Temporal.PlainYearMonth.from({
-      year: Number(match[1]),
-      month: Number(match[2]),
-    });
-    const nextMonth = yearMonth.add({ months: 1 });
+    const { start, endExclusive } = shiftMonthWindow(cursor);
 
     return {
-      cursor: yearMonth.toString(),
-      windowStart: yearMonth
-        .toPlainDate({ day: 1 })
-        .toZonedDateTime("UTC")
-        .toInstant(),
-      windowEndExclusive: nextMonth
-        .toPlainDate({ day: 1 })
-        .toZonedDateTime("UTC")
-        .toInstant(),
-      prevCursor: yearMonth.subtract({ months: 1 }).toString(),
-      nextCursor: nextMonth.toString(),
+      cursor,
+      windowStart: start,
+      windowEndExclusive: endExclusive,
+      prevCursor: offsetShiftMonth(cursor, -1),
+      nextCursor: offsetShiftMonth(cursor, 1),
     };
   }
 }

@@ -1,3 +1,4 @@
+import type * as ReactModule from "react";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -7,7 +8,6 @@ import { GeneralProfileFormProvider } from "@/components/settings/pages/profile/
 import { ProfileImageInput } from "@/components/settings/pages/profile/general/profile-image-input";
 import type { Button } from "@/components/ui/button";
 import type * as ButtonModule from "@/components/ui/button";
-import type * as FileDropzoneModule from "@/hooks/use-file-dropzone";
 
 type ButtonProps = ComponentProps<typeof Button>;
 
@@ -27,14 +27,13 @@ vi.mock("@/components/ui/button", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/hooks/use-file-dropzone", async (importOriginal) => {
-  const original = await importOriginal<typeof FileDropzoneModule>();
+// Refs stay empty too, so stand in for the file input the button clicks.
+vi.mock("react", async (importOriginal) => {
+  const original = await importOriginal<typeof ReactModule>();
   return {
     ...original,
-    useFileDropzone: (...args: Parameters<typeof original.useFileDropzone>) => {
-      const [state, actions] = original.useFileDropzone(...args);
-      return [state, { ...actions, openFileDialog: mocks.openFileDialog }];
-    },
+    useRef: (initial: unknown) =>
+      original.useRef(initial ?? { click: mocks.openFileDialog }),
   };
 });
 

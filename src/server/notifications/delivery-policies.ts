@@ -2,7 +2,7 @@ import { formatDate } from "@/server/lib/temporal";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
-  requesterAttendanceQuery,
+  requesterHasCheckedIn,
   lockCoverageRequestForShare,
 } from "@/server/services/entity/coverageQueries";
 import {
@@ -211,17 +211,12 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       ) {
         return null;
       }
-      if (
-        (
-          await requesterAttendanceQuery(
-            tx,
-            context.shiftId,
-            request.requestingVolunteerUserId,
-          ).limit(1)
-        ).length
-      )
-        return null;
-      return { context };
+      const checkedIn = await requesterHasCheckedIn(
+        tx,
+        context.shiftId,
+        request.requestingVolunteerUserId,
+      );
+      return checkedIn ? null : { context };
     },
   },
 
@@ -243,17 +238,12 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       ) {
         return null;
       }
-      if (
-        (
-          await requesterAttendanceQuery(
-            tx,
-            context.shiftId,
-            request.requestingVolunteerUserId,
-          ).limit(1)
-        ).length
-      )
-        return null;
-      return { context };
+      const checkedIn = await requesterHasCheckedIn(
+        tx,
+        context.shiftId,
+        request.requestingVolunteerUserId,
+      );
+      return checkedIn ? null : { context };
     },
   },
 

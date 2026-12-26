@@ -221,6 +221,19 @@ export async function lockCoverageRequestForShare(
   return request;
 }
 
+export async function requesterHasCheckedIn(
+  db: Drizzle | Transaction,
+  shiftId: string,
+  volunteerUserId: string,
+): Promise<boolean> {
+  const rows = await requesterAttendanceQuery(
+    db,
+    shiftId,
+    volunteerUserId,
+  ).limit(1);
+  return rows.length > 0;
+}
+
 /**
  * Get volunteer user IDs for a class who do NOT have a conflicting shift
  * overlapping with the given time window.

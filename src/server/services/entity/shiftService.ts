@@ -76,7 +76,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
-import { requesterAttendanceQuery } from "./coverageQueries";
+import { requesterHasCheckedIn } from "./coverageQueries";
 
 type ShiftRow = {
   shift: ShiftDB;
@@ -1054,12 +1054,7 @@ export class ShiftService implements IShiftService {
       );
     }
 
-    const [checkedIn] = await requesterAttendanceQuery(
-      db,
-      shiftId,
-      volunteerId,
-    ).limit(1);
-    if (checkedIn)
+    if (await requesterHasCheckedIn(db, shiftId, volunteerId))
       throw new NeuronError(
         "You already checked in to this shift.",
         NeuronErrorCodes.BAD_REQUEST,

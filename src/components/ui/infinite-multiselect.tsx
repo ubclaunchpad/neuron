@@ -22,7 +22,7 @@ import {
 } from "../ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import type { InfiniteQueryLike } from "@/hooks/use-infinite-scroll";
+import type { InfiniteQueryLike } from "@/lib/infinite-scroll";
 
 export type SelectEntity = {
   id: string;

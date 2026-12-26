@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 
 import { SearchIcon } from "lucide-react";
 import {
-  useInfiniteScroll,
+  infiniteScrollHandler,
   type InfiniteQueryLike,
-} from "@/hooks/use-infinite-scroll";
+} from "@/lib/infinite-scroll";
 import { Spinner } from "./spinner";
 
 function Command({
@@ -73,7 +73,7 @@ function InfiniteCommandList({
   query: InfiniteQueryLike<any>;
   children: React.ReactNode;
 }) {
-  const handleScroll = useInfiniteScroll(query, { threshold: 100 });
+  const handleScroll = infiniteScrollHandler(query);
 
   return (
     <CommandList onScroll={handleScroll}>

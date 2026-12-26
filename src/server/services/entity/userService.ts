@@ -74,56 +74,35 @@ export class UserService implements IUserService {
   ): Promise<ListResponse<User>> {
     const { perPage, offset, rolesToInclude, statusesToInclude } =
       getPagination(listRequest);
-    const queryInput = listRequest.search?.trim();
-    const hasQuery = !!queryInput;
-
-    const similarity = hasQuery
-      ? buildSimilarityExpression(
-          [user.name, user.lastName, user.email],
-          queryInput,
-        )
+    const query = listRequest.search?.trim();
+    const similarity = query
+      ? buildSimilarityExpression([user.name, user.lastName, user.email], query)
       : undefined;
 
-    const baseSelect = {
-      totalRecords: sql<number>`count(*) over()`.mapWith(Number),
-      ...getTableColumns(user),
-    } as const;
-
-    const selectShape = hasQuery
-      ? { ...baseSelect, similarity: similarity! }
-      : baseSelect;
-
-    let builder = this.db.select(selectShape).from(user).$dynamic();
-
-    if (hasQuery) {
-      builder = builder.orderBy(desc(similarity!), asc(user.id));
-    } else {
-      builder = builder.orderBy(
-        asc(user.lastName),
-        asc(user.name),
-        asc(user.id),
-      );
-    }
-
-    const whereConditions = [];
-
-    if (hasQuery) {
-      whereConditions.push(gt(similarity!, 0.4));
-    }
-
-    if (rolesToInclude && rolesToInclude.length > 0) {
-      whereConditions.push(inArray(user.role, rolesToInclude));
-    }
-
-    if (statusesToInclude && statusesToInclude.length > 0) {
-      whereConditions.push(inArray(user.status, statusesToInclude));
-    }
-
-    if (whereConditions.length > 0) {
-      builder = builder.where(and(...whereConditions));
-    }
-
-    const rows = await builder.limit(perPage).offset(offset).execute();
+    const rows = await this.db
+      .select({
+        totalRecords: sql<number>`count(*) over()`.mapWith(Number),
+        ...getTableColumns(user),
+      })
+      .from(user)
+      .where(
+        and(
+          similarity && gt(similarity, 0.4),
+          rolesToInclude?.length
+            ? inArray(user.role, rolesToInclude)
+            : undefined,
+          statusesToInclude?.length
+            ? inArray(user.status, statusesToInclude)
+            : undefined,
+        ),
+      )
+      .orderBy(
+        ...(similarity
+          ? [desc(similarity), asc(user.id)]
+          : [asc(user.lastName), asc(user.name), asc(user.id)]),
+      )
+      .limit(perPage)
+      .offset(offset);
 
     const total = rows[0]?.totalRecords ?? 0;
 

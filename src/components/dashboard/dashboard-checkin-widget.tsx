@@ -20,8 +20,6 @@ import { clientApi } from "@/trpc/client";
 import { useMutationState } from "@tanstack/react-query";
 import { getMutationKey } from "@trpc/react-query";
 
-const TICK_MS = 10_000;
-
 type DashboardCheckIn = {
   shift: ListShiftWithPersonalStatus;
   /** The time `shift` was chosen at, so the tile's states change with it. */
@@ -229,11 +227,15 @@ export function useDashboardCheckIn(): DashboardCheckIn | undefined {
     (s) => isDashboardCheckInShift(s, now) || checkingInIds.includes(s.id),
   );
 
-  // Tick for the countdown and messages, and wake exactly when the tile changes.
+  // Tick faster while the tile says how long ago class started, and wake
+  // exactly when the tile changes.
+  const open =
+    shift && shiftTiming(shift.startAt, shift.endAt, now).untilOpen <= 0;
+  const tickMs = open ? 10_000 : 30_000;
   const nextChange = shift && nextCheckInChange(shift, now)?.epochMilliseconds;
   useEffect(() => {
     const current = Temporal.Now.instant().epochMilliseconds;
-    const wakeAt = Math.min(current + TICK_MS, nextChange ?? Infinity);
+    const wakeAt = Math.min(current + tickMs, nextChange ?? Infinity);
     const id = setTimeout(
       () => {
         // A timer can fire slightly early. Never land just before the change.
@@ -243,7 +245,7 @@ export function useDashboardCheckIn(): DashboardCheckIn | undefined {
       Math.max(0, wakeAt - current),
     );
     return () => clearTimeout(id);
-  }, [now, nextChange]);
+  }, [now, nextChange, tickMs]);
 
   return shift && { shift, now, checkingIn: checkingInIds.includes(shift.id) };
 }

@@ -179,6 +179,15 @@ it("shows only progress while a check-in crosses closing", async () => {
   expect(tileMarkup()).toContain("Checked in late at");
 });
 
+it("still confirms a check-in once a short class has ended", () => {
+  queryClient.setQueryData(rangeKey, [
+    month({ ...shift, endAt: startAt.add({ minutes: 30 }), attendance }),
+  ]);
+  setTime(afterClose);
+  expect(tileMarkup()).toContain("Checked in late at");
+  expect(tileMarkup()).not.toContain("Shift complete");
+});
+
 it("fails a check-in made offline instead of queueing it", async () => {
   onlineManager.setOnline(false);
   const saved = checkIn();

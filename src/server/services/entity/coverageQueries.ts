@@ -15,8 +15,6 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { hasRemainingSchedule } from "./classQueries";
-import { SLOTS_PER_DAY } from "@/constants";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
@@ -141,42 +139,6 @@ export async function hasVolunteerScheduleConflict(
     .from(sql`(SELECT 1) AS _conflict_check`);
 
   return Boolean(row?.hasConflict);
-}
-
-/**
- * SQL boolean expression checking whether every 30-minute slot spanned by
- * [shiftStartAt, shiftEndAt) in `timeZone` is '1' in the 336-bit availability string.
- * Mirrors `doesShiftMatchAvailability` in `src/utils/availabilityUtils.ts`.
- */
-export function shiftMatchesAvailabilitySql(
-  availabilityBits: SQLWrapper,
-  shiftStartAt: SQLWrapper,
-  shiftEndAt: SQLWrapper,
-  timeZone: string = NEURON_TIMEZONE,
-): SQL<boolean> {
-  // Sample actual instants every 30 minutes across [shiftStartAt, shiftEndAt)
-  // plus the final microsecond before shiftEndAt (capped at ~1 week) so week
-  // wraparound and DST transitions match `doesShiftMatchAvailability`.
-  const sampleLocal = sql`(sample_points.ts AT TIME ZONE ${timeZone})`;
-  const sampleSlot = sql`((EXTRACT(ISODOW FROM ${sampleLocal})::int - 1) * ${SLOTS_PER_DAY} + (EXTRACT(HOUR FROM ${sampleLocal})::int * 60 + EXTRACT(MINUTE FROM ${sampleLocal})::int) / 30)`;
-
-  return sql<boolean>`(
-    ${shiftEndAt} > ${shiftStartAt}
-    AND NOT EXISTS (
-      SELECT 1
-      FROM (
-        SELECT ts
-        FROM generate_series(
-          ${shiftStartAt},
-          LEAST(${shiftEndAt} - interval '1 microsecond', ${shiftStartAt} + interval '7 days 2 hours'),
-          interval '30 minutes'
-        ) AS ts
-        UNION ALL
-        SELECT ${shiftEndAt} - interval '1 microsecond'
-      ) AS sample_points
-      WHERE substring(${availabilityBits}::text, ${sampleSlot} + 1, 1) <> '1'
-    )
-  )`;
 }
 
 // Attendance is authoritative, including a check-in recorded before class starts.

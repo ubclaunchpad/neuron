@@ -106,7 +106,7 @@ function RequestCoverageSchemaForm({
         <FormTextareaField
           control={control}
           name="comments"
-          label="Additionally Comments"
+          label="Additional comments"
           placeholder="Provide any additional information..."
           rows={3}
         />
@@ -116,7 +116,7 @@ function RequestCoverageSchemaForm({
         <FormCheckboxField
           control={control}
           name="ack"
-          label="By checking this box I acknowledge that submitting form does not guarantee that this shift will be covered."
+          label="I understand that submitting this form does not guarantee that this shift will be covered."
         />
       </FieldGroup>
 
@@ -189,7 +189,7 @@ export const RequestCoverageModal = NiceModal.create(
           <DialogHeader>
             <DialogTitle>Request Coverage for {shift.class.name}</DialogTitle>
             <DialogDescription>
-              Request coverage for {day}, from {startTime} to {endTime}.
+              Request coverage for the {startTime} to {endTime} shift on {day}.
             </DialogDescription>
           </DialogHeader>
 

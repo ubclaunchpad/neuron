@@ -153,8 +153,8 @@ export const CancelShiftModal = NiceModal.create(
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? `${shift.class.name} on ${day}, from ${startTime} to ${endTime}. Changes are visible on the shift. No new notification will be sent.`
-                : `Cancel only the shift on ${day}, from ${startTime} to ${endTime}.`}
+                ? `${shift.class.name}, ${startTime} to ${endTime} on ${day}. Changes are visible on the shift. No new notification will be sent.`
+                : `Cancel only the ${startTime} to ${endTime} shift on ${day}.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -164,7 +164,7 @@ export const CancelShiftModal = NiceModal.create(
             initialReason={shift.cancelReason ?? ""}
             onSubmit={onSubmit}
             isSubmitting={isPending}
-            shiftLabel={`${shift.class.name} on ${day} from ${startTime} to ${endTime}`}
+            shiftLabel={`the ${startTime} to ${endTime} ${shift.class.name} shift on ${day}`}
           />
         </DialogContent>
       </Dialog>

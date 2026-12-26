@@ -1,6 +1,12 @@
 "use client";
 
-import { SimpleTooltip } from "@/components/ui/tooltip";
+import {
+  createPreviewCardHandle,
+  PreviewCard,
+  PreviewCardContent,
+  PreviewCardTrigger,
+  type PreviewCardHandle,
+} from "@/components/ui/preview-card";
 import { formatDateRange, formatWeekday } from "@/lib/date-format";
 import { isVerticalScroller, scrollToElement } from "@/lib/dom";
 import { getEntityAccentColor } from "@/lib/entity-accent";
@@ -30,6 +36,8 @@ import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import {
   createContext,
+  type ComponentProps,
+  type ReactNode,
   type RefObject,
   useCallback,
   useContext,
@@ -54,6 +62,13 @@ const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 // Context updates the event content without changing FullCalendar options,
 // which would rebuild custom views and discard their scroll position.
 const SelectedEventContext = createContext<string | null>(null);
+
+// One preview card serves every event; each event is only a trigger for it.
+const EventPreviewContext = createContext<PreviewCardHandle<string> | null>(
+  null,
+);
+/** Long enough that moving the mouse across the grid opens nothing. */
+const EVENT_PREVIEW_DELAY_MS = 500;
 
 type RevealRequest = { eventId: string; id: number };
 const RevealEventContext = createContext<{
@@ -335,13 +350,20 @@ type FullCalendarProps = Omit<
   selectedEventId?: string | null;
   /** null waits for a selected event's time; undefined keeps the 8 AM default. */
   initialScrollTime?: string | null;
+  /**
+   * Content for a card that previews an event under the mouse or keyboard
+   * focus. The selected event, already open elsewhere, gets no preview.
+   */
+  renderEventPreview?: (eventId: string) => ReactNode;
 };
 
 export function FullCalendar({
   selectedEventId = null,
   eventClick,
+  renderEventPreview,
   ...props
 }: FullCalendarProps) {
+  const [previewHandle] = useState(() => createPreviewCardHandle<string>());
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
     null,
   );
@@ -364,14 +386,57 @@ export function FullCalendar({
   return (
     <SelectedEventContext value={selectedEventId}>
       <RevealEventContext value={reveal}>
-        <FullCalendarBody
-          {...props}
-          eventClick={eventClick ? handleEventClick : undefined}
-        />
+        <EventPreviewContext value={renderEventPreview ? previewHandle : null}>
+          <FullCalendarBody
+            {...props}
+            eventClick={eventClick ? handleEventClick : undefined}
+          />
+        </EventPreviewContext>
       </RevealEventContext>
+      {renderEventPreview && (
+        <PreviewCard handle={previewHandle}>
+          {({ payload }) => {
+            const content =
+              payload && payload !== selectedEventId
+                ? renderEventPreview(payload)
+                : null;
+            return (
+              content && (
+                <PreviewCardContent side="right" align="start">
+                  {content}
+                </PreviewCardContent>
+              )
+            );
+          }}
+        </PreviewCard>
+      )}
     </SelectedEventContext>
   );
 }
+
+/**
+ * Makes an event's content a trigger for the shared preview card. Pointer
+ * hover reaches it directly; keyboard focus lands on FullCalendar's event
+ * element around it, so the calendar opens the card for that.
+ */
+function EventPreviewTrigger({
+  eventId,
+  ...props
+}: ComponentProps<"div"> & { eventId: string }) {
+  const handle = useContext(EventPreviewContext);
+  if (!handle) return <div {...props} />;
+  return (
+    <PreviewCardTrigger
+      handle={handle}
+      payload={eventId}
+      delay={EVENT_PREVIEW_DELAY_MS}
+      closeDelay={100}
+      render={<div {...props} />}
+    />
+  );
+}
+
+const PREVIEW_TRIGGER_SELECTOR = "[data-slot='preview-card-trigger']";
 
 /**
  * Scrolls a clicked event fully into view once the layout settles. Opening
@@ -420,6 +485,7 @@ function FullCalendarBody({
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
+  const previewHandle = useContext(EventPreviewContext);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -480,17 +546,51 @@ function FullCalendarBody({
     disableBufferDays(calendarContainerRef.current, visibleDays);
   }, [mountedView, shading, visibleDays]);
 
-  const handleScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
-    const target = event.target;
-    if (
-      target instanceof HTMLElement &&
-      target.closest("[data-calendar-scrolled]") &&
-      !target.closest("[role='columnheader']") &&
-      target.scrollHeight > target.clientHeight
-    ) {
-      setIsScrolled(target.scrollTop > 0);
-    }
-  }, []);
+  // A preview stays put while the days scroll or slide under it, so moving
+  // them, or pressing anywhere, puts it away.
+  const closePreview = useCallback(() => {
+    if (previewHandle?.isOpen) previewHandle.close();
+  }, [previewHandle]);
+
+  // FullCalendar focuses the element around an event's content, which holds
+  // the trigger. Only keyboard focus opens it, as a click focuses it too.
+  const handleFocus = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (!previewHandle || !(event.target instanceof HTMLElement)) return;
+      const trigger = event.target.querySelector(PREVIEW_TRIGGER_SELECTOR);
+      if (trigger?.id && event.target.matches(":focus-visible")) {
+        previewHandle.open(trigger.id);
+      }
+    },
+    [previewHandle],
+  );
+  const handleBlur = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.querySelector(PREVIEW_TRIGGER_SELECTOR)
+      ) {
+        closePreview();
+      }
+    },
+    [closePreview],
+  );
+
+  const handleScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      closePreview();
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("[data-calendar-scrolled]") &&
+        !target.closest("[role='columnheader']") &&
+        target.scrollHeight > target.clientHeight
+      ) {
+        setIsScrolled(target.scrollTop > 0);
+      }
+    },
+    [closePreview],
+  );
 
   const handleNowIndicatorLineDidMount = useCallback(
     (info: NowIndicatorLineInfo & { el: HTMLElement }) => {
@@ -603,6 +703,10 @@ function FullCalendarBody({
         !isTodayVisible ? "hidden" : shading.todayColumn ? "visible" : "first"
       }
       onScrollCapture={handleScroll}
+      onWheelCapture={closePreview}
+      onPointerDownCapture={closePreview}
+      onFocusCapture={handleFocus}
+      onBlurCapture={handleBlur}
     >
       <FullCalendarComponent
         controller={controller}
@@ -698,59 +802,33 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   const isSelected = selectedEventId === event.id;
   const color = getEntityAccentColor(event.title);
   const timeRangeLabel = getEventTimeLabel(event);
-  const [hoverOpen, setHoverOpen] = useState(false);
-  const [focusOpen, setFocusOpen] = useState(false);
-
-  // FullCalendar puts keyboard focus on the outer event element; mirror :focus-visible
-  // so keyboard users can open the tooltip without a second tab stop, while clicks
-  // and Escape still dismiss it cleanly.
-  useEffect(() => {
-    const eventEl = revealRef.current?.closest<HTMLElement>("[tabindex], a");
-    if (!eventEl) return;
-    const onFocus = () => setFocusOpen(eventEl.matches(":focus-visible"));
-    const onBlur = () => setFocusOpen(false);
-    eventEl.addEventListener("focus", onFocus);
-    eventEl.addEventListener("blur", onBlur);
-    return () => {
-      eventEl.removeEventListener("focus", onFocus);
-      eventEl.removeEventListener("blur", onBlur);
-    };
-  }, [revealRef]);
 
   return (
-    <SimpleTooltip
-      open={hoverOpen || focusOpen}
-      onOpenChange={(nextOpen) => {
-        setHoverOpen(nextOpen);
-        if (!nextOpen) setFocusOpen(false);
-      }}
-      content={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
+    <EventPreviewTrigger
+      eventId={event.id}
+      ref={revealRef}
+      data-event-selected={isSelected}
+      className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
     >
-      <div
-        ref={revealRef}
-        data-event-selected={isSelected}
-        className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
-      >
-        <span
-          aria-hidden
-          className="h-3 w-1 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-        <span className="min-w-0 truncate font-medium">{event.title}</span>
-        {isSelected && <span className="sr-only">Selected</span>}
-        {timeRangeLabel && (
-          <>
-            <span className="sr-only">{timeRangeLabel}</span>
-            <span
-              aria-hidden
-              className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
-            >
-              {timeRangeLabel}
-            </span>
-          </>
-        )}
-      </div>
-    </SimpleTooltip>
+      <span
+        aria-hidden
+        className="h-3 w-1 shrink-0 rounded-full"
+        style={{ backgroundColor: color }}
+      />
+      <span className="min-w-0 truncate font-medium">{event.title}</span>
+      {isSelected && <span className="sr-only">Selected</span>}
+      {timeRangeLabel && (
+        <>
+          <span className="sr-only">{timeRangeLabel}</span>
+          <span
+            aria-hidden
+            className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
+          >
+            {timeRangeLabel}
+          </span>
+        </>
+      )}
+    </EventPreviewTrigger>
   );
 }
 
@@ -785,7 +863,8 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
     !timeRangeLabel || innerEventHeight < titleHeight + timeLineHeight;
 
   return (
-    <div
+    <EventPreviewTrigger
+      eventId={event.id}
       ref={revealRef}
       data-event-selected={isSelected}
       className={cn(
@@ -829,6 +908,6 @@ function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
           <span className="truncate text-xs leading-3">{timeRangeLabel}</span>
         </div>
       </div>
-    </div>
+    </EventPreviewTrigger>
   );
 }

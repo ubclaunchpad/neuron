@@ -8,6 +8,7 @@ import {
 } from "@/components/fullcalendar";
 import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
+import { ShiftPreview } from "@/components/schedule/shift-preview";
 import { Temporal } from "@/lib/temporal";
 import { scheduleScrollTime } from "@/lib/schedule-navigation";
 import type {
@@ -103,6 +104,15 @@ export function ScheduleCalendarView() {
     [layout, calendarShifts],
   );
 
+  // Reads the loaded shifts, so a preview never waits on a request.
+  const renderShiftPreview = useCallback(
+    (shiftId: string) => {
+      const shift = calendarShifts.find(({ id }) => id === shiftId);
+      return shift ? <ShiftPreview shift={shift} /> : null;
+    },
+    [calendarShifts],
+  );
+
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {
       openAsideFor(info.event.id);
@@ -160,6 +170,7 @@ export function ScheduleCalendarView() {
       dateClick={handleDateClick}
       navLinkDayClick={handleNavLinkDayClick}
       moreLinkClick={handleMoreLinkClick}
+      renderEventPreview={layout === "list" ? undefined : renderShiftPreview}
     />
   );
 }

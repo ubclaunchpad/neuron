@@ -3,7 +3,24 @@ import type { Temporal } from "@/lib/temporal";
 import { isExpectedAttendee } from "@/models/attendance";
 import { CHECK_IN, type shiftTiming } from "@/models/check-in";
 import type { UserStatus } from "@/models/interfaces";
-import type { ShiftAttendanceSummary } from "@/models/shift";
+import { CoverageStatus } from "@/models/api/coverage";
+import type {
+  ListShift,
+  ListShiftWithPersonalStatus,
+  ListShiftWithRosterStatus,
+  ShiftAttendanceSummary,
+} from "@/models/shift";
+
+/** The shift's place in its day, as the status badge names it. */
+export function shiftBadge(
+  cancelled: boolean,
+  { finished, started, soon }: ReturnType<typeof shiftTiming>,
+) {
+  if (cancelled) return { label: "Cancelled", color: "error" } as const;
+  if (finished) return { label: "Complete", color: "success" } as const;
+  if (started) return { label: "In progress", color: "warning" } as const;
+  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
+}
 
 export function attendanceMessage(
   start: Temporal.Instant,
@@ -189,4 +206,60 @@ export function rosterAttendanceMessage(
     detail,
     tone: "warning",
   } as const;
+}
+
+type StaffingShift =
+  | ListShift
+  | ListShiftWithPersonalStatus
+  | ListShiftWithRosterStatus;
+
+/**
+ * One line on who covers a shift, from what the shift list already loaded:
+ * the whole roster for staff who see every shift, the viewer's own place for
+ * volunteers, and nothing for anyone else. Coverage stops mattering once the
+ * shift is over or cancelled, and a volunteer's line turns to the past.
+ */
+export function shiftStaffingSummary(
+  shift: StaffingShift,
+  viewerId: string | undefined,
+  { finished }: { finished: boolean },
+): string | null {
+  const needsCover = !finished && !shift.canceled;
+
+  if ("coverageRequests" in shift) {
+    const count = shift.attendance.filter(({ volunteer, attendance }) =>
+      isExpectedAttendee({ status: volunteer.status, attendance }),
+    ).length;
+    const open = needsCover
+      ? shift.coverageRequests.filter(
+          (request) => request.status === CoverageStatus.open,
+        ).length
+      : 0;
+    const volunteers =
+      count === 0
+        ? "No volunteers"
+        : `${count} ${count === 1 ? "volunteer" : "volunteers"}`;
+    return open ? `${volunteers} · ${open} needs cover` : volunteers;
+  }
+
+  if (!("assigned" in shift)) return null;
+  const request = shift.coverageRequest;
+  const isRequester =
+    !!viewerId && request?.requestingVolunteer.id === viewerId;
+  if (isRequester && request.status === CoverageStatus.resolved) {
+    return finished ? "Someone covered for you" : "Someone is covering for you";
+  }
+  if (
+    isRequester &&
+    needsCover &&
+    request.status === CoverageStatus.open &&
+    !request.requesterCheckedIn
+  ) {
+    return "You asked for cover";
+  }
+  if (!!viewerId && request?.coveredByVolunteer?.id === viewerId) {
+    return finished ? "You covered this shift" : "You’re covering this shift";
+  }
+  if (!shift.assigned) return null;
+  return finished ? "You were on this shift" : "You’re on this shift";
 }

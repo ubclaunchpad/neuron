@@ -5,10 +5,17 @@ import {
   attendanceMessage,
   formatRosterAttendanceSummary,
   rosterAttendanceMessage,
+  shiftStaffingSummary,
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
 import { shiftTiming } from "@/models/check-in";
 import { UserStatus } from "@/models/interfaces";
+import type {
+  ListShift,
+  ListShiftWithPersonalStatus,
+  ListShiftWithRosterStatus,
+  ShiftCoverageSummary,
+} from "@/models/shift";
 
 const start = Temporal.Instant.from("2026-05-19T17:00Z");
 const end = start.add({ hours: 1 });
@@ -263,5 +270,144 @@ describe("admin roster attendance summary", () => {
       detail: "2 of 3 checked in · 1 excused",
       tone: "error",
     });
+  });
+});
+
+describe("shift preview staffing", () => {
+  const base = {
+    id: "s1",
+    date: "2026-05-19",
+    startAt: start,
+    endAt: end,
+    canceled: false,
+    termPublished: true,
+    status: "scheduled",
+    className: "Art",
+    classDescription: null,
+  } as unknown as ListShift;
+  const person = (id: string) =>
+    ({
+      id,
+      name: id,
+      lastName: "",
+    }) as ShiftCoverageSummary["requestingVolunteer"];
+  const request = (
+    status: ShiftCoverageSummary["status"],
+    requester: string,
+    coveredBy?: string,
+  ) =>
+    ({
+      id: `r-${requester}`,
+      requestedAt: start,
+      status,
+      requesterCheckedIn: false,
+      requestingVolunteer: person(requester),
+      coveredByVolunteer: coveredBy ? person(coveredBy) : null,
+    }) satisfies ShiftCoverageSummary;
+  const roster = (
+    statuses: UserStatus[],
+    requests: ShiftCoverageSummary[] = [],
+    overrides: Partial<ListShift> = {},
+  ): ListShiftWithRosterStatus => ({
+    ...base,
+    ...overrides,
+    attendance: statuses.map((status, index) => ({
+      volunteer: { ...person(`v${index}`), status },
+      attendance: null,
+    })),
+    coverageRequests: requests,
+  });
+  const personal = (
+    overrides: Partial<ListShiftWithPersonalStatus>,
+  ): ListShiftWithPersonalStatus => ({
+    ...base,
+    assigned: false,
+    ...overrides,
+  });
+  const upcoming = { finished: false };
+
+  it("counts the active roster and its open requests", () => {
+    const shift = roster(
+      [UserStatus.active, UserStatus.active, UserStatus.inactive],
+      [request("open", "v0"), request("resolved", "v1", "v9")],
+    );
+    expect(shiftStaffingSummary(shift, "admin", upcoming)).toBe(
+      "2 volunteers · 1 needs cover",
+    );
+    expect(shiftStaffingSummary(roster([]), "admin", upcoming)).toBe(
+      "No volunteers",
+    );
+  });
+
+  it("stops asking for cover once a shift is over or cancelled", () => {
+    const requests = [request("open", "v0")];
+    expect(
+      shiftStaffingSummary(roster([UserStatus.active], requests), "admin", {
+        finished: true,
+      }),
+    ).toBe("1 volunteer");
+    expect(
+      shiftStaffingSummary(
+        roster([UserStatus.active], requests, { canceled: true }),
+        "admin",
+        upcoming,
+      ),
+    ).toBe("1 volunteer");
+  });
+
+  it("tells a volunteer where they stand", () => {
+    expect(
+      shiftStaffingSummary(personal({ assigned: true }), "me", upcoming),
+    ).toBe("You’re on this shift");
+    expect(
+      shiftStaffingSummary(
+        personal({ assigned: true, coverageRequest: request("open", "me") }),
+        "me",
+        upcoming,
+      ),
+    ).toBe("You asked for cover");
+    expect(
+      shiftStaffingSummary(
+        personal({ coverageRequest: request("resolved", "me", "v2") }),
+        "me",
+        upcoming,
+      ),
+    ).toBe("Someone is covering for you");
+    expect(
+      shiftStaffingSummary(
+        personal({
+          assigned: true,
+          coverageRequest: request("resolved", "v2", "me"),
+        }),
+        "me",
+        upcoming,
+      ),
+    ).toBe("You’re covering this shift");
+    expect(shiftStaffingSummary(personal({}), "me", upcoming)).toBeNull();
+  });
+
+  it("puts a volunteer's line in the past once the shift is over", () => {
+    const finished = { finished: true };
+    expect(
+      shiftStaffingSummary(personal({ assigned: true }), "me", finished),
+    ).toBe("You were on this shift");
+    expect(
+      shiftStaffingSummary(
+        personal({ assigned: true, coverageRequest: request("open", "me") }),
+        "me",
+        finished,
+      ),
+    ).toBe("You were on this shift");
+    expect(
+      shiftStaffingSummary(
+        personal({ coverageRequest: request("resolved", "me", "v2") }),
+        "me",
+        finished,
+      ),
+    ).toBe("Someone covered for you");
+  });
+
+  it("says nothing about staffing to viewers without a roster", () => {
+    expect(shiftStaffingSummary(base, "instructor", upcoming)).toBeNull();
   });
 });

@@ -57,7 +57,11 @@ import type {
 } from "@/models/shift";
 import { shiftTiming } from "@/models/check-in";
 import { ShiftClassTitle, ShiftFacts, ShiftRoster } from "./detail-roster";
-import { attendanceMessage, rosterAttendanceMessage } from "./detail-status";
+import {
+  attendanceMessage,
+  rosterAttendanceMessage,
+  shiftBadge,
+} from "./detail-status";
 import { clientApi } from "@/trpc/client";
 import { WithPermission } from "../utils/with-permission";
 
@@ -85,16 +89,6 @@ const summaryStyles = {
   },
   info: { icon: Clock3, border: "border-primary", color: "text-primary" },
 };
-
-function shiftBadge(
-  cancelled: boolean,
-  { finished, started, soon }: ReturnType<typeof shiftTiming>,
-) {
-  if (cancelled) return { label: "Cancelled", color: "error" } as const;
-  if (finished) return { label: "Complete", color: "success" } as const;
-  if (started) return { label: "In progress", color: "warning" } as const;
-  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
-}
 
 export function ShiftDetailsAsideById({
   shiftId,

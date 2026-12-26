@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
+import { fullName } from "@/lib/full-name";
 import { CreateUserInput } from "@/models/api/user";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
@@ -43,7 +44,7 @@ export const CreateUserDialog = NiceModal.create(() => {
     clientApi.user.create.useMutation({
       onSuccess: async (_, input) => {
         await apiUtils.user.list.invalidate();
-        toast.success(`${input.name} ${input.lastName} added.`);
+        toast.success(`${fullName(input)} added.`);
         void modal.hide();
         form.reset();
       },

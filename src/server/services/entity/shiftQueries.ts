@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { fullName } from "@/lib/full-name";
 import { CoverageStatus } from "@/models/api/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { type Role, UserStatus } from "@/models/interfaces";
@@ -155,7 +156,7 @@ export async function getEffectiveShiftVolunteers(
     .map((v) => ({
       userId: v.userId,
       email: v.email,
-      name: `${v.name} ${v.lastName}`,
+      name: fullName(v),
     }));
 
   // Add covering volunteers
@@ -179,7 +180,7 @@ export async function getEffectiveShiftVolunteers(
       effectiveVolunteers.push({
         userId: u.userId,
         email: u.email,
-        name: `${u.name} ${u.lastName}`,
+        name: fullName(u),
       });
     }
   }

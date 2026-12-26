@@ -5,6 +5,7 @@ import {
 } from "./shiftQueries";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { fullName } from "@/lib/full-name";
 import { formatDate, formatTime } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
@@ -986,9 +987,7 @@ export class ShiftService implements IShiftService {
           shiftDate: `${formatDate(shiftRow.startAt)} at ${formatTime(shiftRow.startAt)} (Vancouver)`,
           cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
-          cancelledByName: currentUser
-            ? `${currentUser.name} ${currentUser.lastName}`
-            : "System",
+          cancelledByName: currentUser ? fullName(currentUser) : "System",
         },
         tx,
       );

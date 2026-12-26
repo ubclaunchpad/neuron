@@ -8,6 +8,7 @@ import { FormInput } from "@/components/form/FormInput";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormLabel } from "@/components/form/FormLayout";
 import { Field } from "@/components/ui/field";
+import { fullName } from "@/lib/full-name";
 import { Role } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
 import { type UseInfiniteQueryResult } from "@tanstack/react-query";
@@ -35,7 +36,7 @@ function createUseUsersInfiniteQuery(
           entities: (data.pages?.flatMap((page) => page.data ?? []) ?? []).map(
             (user) => ({
               ...user,
-              label: `${user.name} ${user.lastName}`,
+              label: fullName(user),
             }),
           ),
         }),

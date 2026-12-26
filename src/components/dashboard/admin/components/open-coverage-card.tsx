@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/schedule-item-row";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { groupByDay } from "@/lib/group-by-day";
+import { fullName } from "@/lib/full-name";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import type { Temporal } from "@/lib/temporal";
 
@@ -70,7 +71,7 @@ export function OpenCoverageCard({
           renderSkeleton={() => <ShiftItemSkeleton />}
           emptyMessage="No shifts need coverage"
           renderItem={(item) => {
-            const requester = `${item.requestingVolunteer.name} ${item.requestingVolunteer.lastName}`;
+            const requester = fullName(item.requestingVolunteer);
             const badge = coverageBadges[coverageRequestPhase(item, now)];
 
             return (

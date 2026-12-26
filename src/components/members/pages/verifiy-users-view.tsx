@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { fullName } from "@/lib/full-name";
 import { UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
@@ -70,9 +71,7 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
       mainContent={
         <>
           <div className="flex gap-2 items-center">
-            <span className="truncate">
-              {user.name} {user.lastName}
-            </span>
+            <span className="truncate">{fullName(user)}</span>
             <StatusBadge status={user.status} className="self-center" />
           </div>
           <span className="block text-sm text-muted-foreground truncate">
@@ -96,7 +95,7 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
             <span>Verify</span>
           </Button>
           <ConfirmDialog
-            title={`Deny ${user.name} ${user.lastName}’s request?`}
+            title={`Deny ${fullName(user)}’s request?`}
             description="Their account request will be rejected and removed from the pending requests list. You can review rejected users later."
             confirmLabel="Deny request"
             cancelLabel="Keep pending"

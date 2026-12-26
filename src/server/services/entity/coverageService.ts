@@ -13,6 +13,7 @@ import {
   type ListCoverageRequestWithReason,
 } from "@/models/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
+import { fullName } from "@/lib/full-name";
 import { formatDate } from "@/server/lib/temporal";
 import type { EmbeddedShift } from "@/models/shift";
 import { getEmbeddedVolunteer } from "@/models/volunteer";
@@ -797,7 +798,7 @@ export class CoverageService implements ICoverageService {
             shiftEndAt: shiftInfo.endAt,
             requestingVolunteerUserId,
             requestingVolunteerName: currentUser
-              ? `${currentUser.name} ${currentUser.lastName}`
+              ? fullName(currentUser)
               : "A volunteer",
             reason: requestData.details,
           },
@@ -1032,11 +1033,11 @@ export class CoverageService implements ICoverageService {
           shiftDate: formatDate(shiftRow.startAt),
           coveredByVolunteerUserId,
           coveredByVolunteerName: currentUser
-            ? `${currentUser.name} ${currentUser.lastName}`
+            ? fullName(currentUser)
             : "A volunteer",
           requestingVolunteerUserId: request.requestingVolunteerUserId,
           requestingVolunteerName: requestingUser
-            ? `${requestingUser.name} ${requestingUser.lastName}`
+            ? fullName(requestingUser)
             : "A volunteer",
         },
         tx,

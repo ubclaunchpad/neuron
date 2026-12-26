@@ -14,6 +14,7 @@ import {
 import type { CoveragePhase } from "./detail-status";
 import type { ReactNode } from "react";
 import { formatDateTime } from "@/lib/date-format";
+import { fullName } from "@/lib/full-name";
 import type { ShiftCoverageSummary } from "@/models/shift";
 import type { CoverageVolunteer } from "@/models/volunteer";
 import { useAuth } from "@/providers/client-auth-provider";
@@ -70,7 +71,7 @@ export function CoverageTimeline({
   const { user } = useAuth();
   const { requestingVolunteer: requester, coveredByVolunteer: cover } = request;
   const mine = requester.id === user?.id;
-  const requestedBy = mine ? "You" : `${requester.name} ${requester.lastName}`;
+  const requestedBy = mine ? "You" : fullName(requester);
 
   const currentAction = mine ? (
     <WithPermission permissions={{ permission: { coverage: ["request"] } }}>
@@ -108,7 +109,7 @@ export function CoverageTimeline({
               ? "Covered"
               : cover.id === user?.id
                 ? "You took this shift"
-                : `Covered by ${cover.name} ${cover.lastName}`
+                : `Covered by ${fullName(cover)}`
           }
         />
       )}

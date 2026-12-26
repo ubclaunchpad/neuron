@@ -64,6 +64,7 @@ import {
   getFrequencyLabel,
   weekdayLabel,
 } from "@/lib/schedule-fmt";
+import { fullName } from "@/lib/full-name";
 import { clientApi } from "@/trpc/client";
 import { isUnavailable } from "@/trpc/error-message";
 
@@ -99,11 +100,11 @@ export function ClassDetailsAside() {
       frequency: getFrequencyLabel(s.rule),
       period: s.window?.label,
       instructors: (s.instructors ?? []).map((i) => ({
-        fullName: `${i.name} ${i.lastName}`,
+        fullName: fullName(i),
         ...i,
       })),
       volunteers: (s.volunteers ?? []).map((v) => ({
-        fullName: `${v.name} ${v.lastName}`,
+        fullName: fullName(v),
         ...v,
       })),
     }));

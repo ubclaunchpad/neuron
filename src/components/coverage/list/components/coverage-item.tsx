@@ -16,6 +16,7 @@ import {
 import { formatShortDate } from "@/lib/date-format";
 import { coverageRequestPhase } from "@/components/coverage/detail-status";
 import { CoverageItemActions } from "@/components/coverage/primitives/coverage-item-actions";
+import { fullName } from "@/lib/full-name";
 import { useAuth } from "@/providers/client-auth-provider";
 import {
   useCoveragePage,
@@ -78,18 +79,14 @@ export function CoverageItem({
             <ScheduleItemRowDescription>
               Instructor:{" "}
               {coverageRequest.shift.instructors.length > 0
-                ? coverageRequest.shift.instructors
-                    .map((i) => `${i.name} ${i.lastName}`)
-                    .join(", ")
+                ? coverageRequest.shift.instructors.map(fullName).join(", ")
                 : "None assigned"}
             </ScheduleItemRowDescription>
             {coverageRequest.shift.volunteers !== undefined && (
               <ScheduleItemRowDescription>
                 Volunteer(s):{" "}
                 {coverageRequest.shift.volunteers.length > 0
-                  ? coverageRequest.shift.volunteers
-                      .map((v) => `${v.name} ${v.lastName}`)
-                      .join(", ")
+                  ? coverageRequest.shift.volunteers.map(fullName).join(", ")
                   : "None assigned"}
               </ScheduleItemRowDescription>
             )}
@@ -98,8 +95,7 @@ export function CoverageItem({
             <ScheduleItemRowTitle>
               Requested by:{" "}
               <span className="font-bold">
-                {coverageRequest.requestingVolunteer.name}{" "}
-                {coverageRequest.requestingVolunteer.lastName}
+                {fullName(coverageRequest.requestingVolunteer)}
               </span>
             </ScheduleItemRowTitle>
             <ScheduleItemRowDescription>

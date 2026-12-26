@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useImageUrl } from "@/lib/build-image-url";
+import { fullName } from "@/lib/full-name";
 import { Role } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
@@ -62,9 +63,7 @@ export function MemberListItem({
       mainContent={
         <>
           <div className="flex gap-2 items-center">
-            <span className="truncate">
-              {user.name} {user.lastName}
-            </span>
+            <span className="truncate">{fullName(user)}</span>
             {showRole && (
               <Badge variant="outline">{Role.getName(user.role)}</Badge>
             )}
@@ -82,7 +81,7 @@ export function MemberListItem({
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
-                aria-label={`Actions for ${user.name} ${user.lastName}`}
+                aria-label={`Actions for ${fullName(user)}`}
                 size="icon-sm"
               >
                 <MoreHorizontalIcon />
@@ -108,8 +107,8 @@ export function MemberListItem({
                     <DropdownMenuSeparator />
                     {user.status === "active" ? (
                       <ConfirmDialog
-                        title={`Disable access for ${user.name} ${user.lastName}?`}
-                        description={`${user.name} ${user.lastName} will no longer be able to access Neuron and will receive a notification email. You can re-enable access later.`}
+                        title={`Disable access for ${fullName(user)}?`}
+                        description={`${fullName(user)} will no longer be able to access Neuron and will receive a notification email. You can re-enable access later.`}
                         confirmLabel="Disable access"
                         cancelLabel="Keep access"
                         confirmVariant="destructive"

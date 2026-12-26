@@ -11,6 +11,7 @@ import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
+import { fullName } from "@/lib/full-name";
 import type { ListUser } from "@/models/user";
 import {
   usePendingVerification,
@@ -35,21 +36,16 @@ function PendingVerificationRow({
   onVerify: (user: ListUser) => void;
   onDeny: (user: ListUser) => void;
 }) {
-  const fullName = `${user.name} ${user.lastName}`;
+  const name = fullName(user);
   const avatarSrc = useImageUrl(user.image);
   const busy = isVerifying || isDenying;
 
   return (
     <li data-user-id={user.id} className="@container/applicant">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 @min-[26rem]/applicant:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <UserAvatar
-          size="md"
-          shape="lg"
-          src={avatarSrc}
-          fallbackText={fullName}
-        />
+        <UserAvatar size="md" shape="lg" src={avatarSrc} fallbackText={name} />
         <div className="min-w-0">
-          <p className="truncate text-sm leading-5 font-medium">{fullName}</p>
+          <p className="truncate text-sm leading-5 font-medium">{name}</p>
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </div>
         <WithPermission permissions={{ permission: { users: ["activate"] } }}>
@@ -58,7 +54,7 @@ function PendingVerificationRow({
               data-action="verify"
               variant="default"
               size="sm"
-              aria-label={`Verify ${fullName}`}
+              aria-label={`Verify ${name}`}
               pending={isVerifying}
               disabled={busy}
               onClick={() => onVerify(user)}
@@ -67,7 +63,7 @@ function PendingVerificationRow({
               <span>Verify</span>
             </Button>
             <ConfirmDialog
-              title={`Deny ${fullName}’s request?`}
+              title={`Deny ${name}’s request?`}
               description="Their account request will be rejected and removed from the pending requests list. You can review rejected users later."
               confirmLabel="Deny request"
               cancelLabel="Keep pending"
@@ -77,7 +73,7 @@ function PendingVerificationRow({
                 data-action="deny"
                 variant="destructive-outline"
                 size="sm"
-                aria-label={`Deny ${fullName}`}
+                aria-label={`Deny ${name}`}
                 pending={isDenying}
                 disabled={busy}
                 onClick={() => onDeny(user)}

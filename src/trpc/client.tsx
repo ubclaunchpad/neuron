@@ -9,7 +9,7 @@ import cleanDeep from "clean-deep";
 import type { SuperJSONResult, SuperJSONValue } from "superjson";
 
 import { createQueryClient } from "./query-client";
-import type { AppRouter, RouterInputs, RouterOutputs } from "./types";
+import type { AppRouter } from "./types";
 
 let clientQueryClientSingleton: QueryClient | undefined = undefined;
 const getQueryClient = () => {

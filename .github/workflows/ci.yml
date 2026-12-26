@@ -135,6 +135,10 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Fail if any job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+      # Every job shares the same condition, so they either all run or all skip.
+      - name: Check job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq 'map_values(.result)' <<< "$NEEDS"
+          jq -e '[.[].result] | unique | . == ["success"] or . == ["skipped"]' <<< "$NEEDS"

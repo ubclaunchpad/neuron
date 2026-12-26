@@ -85,9 +85,9 @@ function RequestCoverageSchemaForm({
             orientation="horizontal"
             hideErrors
           >
-            {CoverageRequestCategory.getSelectOptions().map(({ id, label }) => (
-              <SelectItem key={id} value={id}>
-                {label}
+            {CoverageRequestCategory.values.map((category) => (
+              <SelectItem key={category} value={category}>
+                {CoverageRequestCategory.getName(category)}
               </SelectItem>
             ))}
           </FormSelectField>

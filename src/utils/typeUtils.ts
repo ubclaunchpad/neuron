@@ -1,26 +1,27 @@
-import type { z } from "zod";
-
-type EnumRecordFromUnion<
-  TEnum extends z.ZodEnum<any>,
-  TValue = TEnum["options"][number],
-> = {
-  [K in TValue extends string ? TValue : never]: K;
-} & {
-  readonly values: [TValue, ...TValue[]];
-  getName: (value: TValue) => string;
+type StringEnum<T extends string> = { readonly [K in T]: K } & {
+  readonly values: [T, ...T[]];
 };
 
-export function createStringEnum<E extends z.ZodEnum<any>>(
-  e: E,
-): EnumRecordFromUnion<E> {
-  const record = Object.fromEntries(e.options.map((v) => [v, v]));
-  // zod types `def.entries` as `any` for `ZodEnum<any>`.
-  const entries: Record<string, string> = e.def.entries;
-
-  return Object.assign(record, {
-    values: e.options,
-    getName: (value: string) => entries[value],
-  }) as EnumRecordFromUnion<E>;
+/**
+ * Turns a zod string enum into a runtime record: `Role.admin`, `Role.values`
+ * and, when display labels are given, `Role.getName(value)`.
+ */
+export function createStringEnum<T extends string>(schema: {
+  options: T[];
+}): StringEnum<T>;
+export function createStringEnum<T extends string>(
+  schema: { options: T[] },
+  labels: Record<T, string>,
+): StringEnum<T> & { getName: (value: T) => string };
+export function createStringEnum<T extends string>(
+  schema: { options: T[] },
+  labels?: Record<T, string>,
+) {
+  return {
+    ...Object.fromEntries(schema.options.map((value) => [value, value])),
+    values: schema.options,
+    ...(labels && { getName: (value: T) => labels[value] }),
+  };
 }
 
 type IsPlainObject<T> = T extends object

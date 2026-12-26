@@ -1,5 +1,5 @@
 import { Button, Heading, Section, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
+import { baseUrl, EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
 
 interface VolunteerApprovedEmailProps {
@@ -24,7 +24,7 @@ export function VolunteerApprovedEmail({
       </Text>
       <Section className="my-4 text-center">
         <Button
-          href={`${process.env.NEXT_PUBLIC_APP_URL}/schedule`}
+          href={new URL("/schedule", baseUrl).toString()}
           className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
         >
           View Schedule

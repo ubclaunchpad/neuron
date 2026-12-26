@@ -144,6 +144,7 @@ describe("shift staffing", () => {
   async function publishClass({
     localStartTime = "10:00",
     volunteerUserIds = [oldVol, keptVol],
+    weekly = false,
   } = {}) {
     const classId = await classService.createClass(
       CreateClass.parse({
@@ -155,7 +156,13 @@ describe("shift staffing", () => {
             localStartTime,
             localEndTime: localStartTime.replace(":00", ":50"),
             preferredVolunteerCount: 2,
-            rule: { type: "single", extraDates: Object.values(dates) },
+            // Both give the same meetings, but only a weekly rule can be extended.
+            ...(weekly
+              ? {
+                  rule: { type: "weekly", weekday: "MO", interval: 1 },
+                  effectiveEnd: dates.later,
+                }
+              : { rule: { type: "single", extraDates: Object.values(dates) } }),
             volunteerUserIds,
             instructorUserIds: [oldInst],
           },
@@ -197,13 +204,13 @@ describe("shift staffing", () => {
     });
 
   // Swap the old volunteer and instructor for the new ones.
-  const swapStaff = (published: Published) =>
-    editStaff(published, {
-      addedVolunteerUserIds: [newVol],
-      removedVolunteerUserIds: [oldVol],
-      addedInstructorUserIds: [newInst],
-      removedInstructorUserIds: [oldInst],
-    });
+  const staffSwap = () => ({
+    addedVolunteerUserIds: [newVol],
+    removedVolunteerUserIds: [oldVol],
+    addedInstructorUserIds: [newInst],
+    removedInstructorUserIds: [oldInst],
+  });
+  const swapStaff = (published: Published) => editStaff(published, staffSwap());
 
   const requestCoverage = (shiftId: string, volunteerId = oldVol) => {
     session.setAsVolunteer({ id: volunteerId });
@@ -458,6 +465,29 @@ describe("shift staffing", () => {
     });
   });
 
+  it("keeps the staff of a shift cancelled while the staffing edit waits", async () => {
+    const published = await publishClass();
+    const { ids } = published;
+    const edit = await whileWaiting(
+      ids.next,
+      () => swapStaff(published),
+      (tx) =>
+        shiftService.cancelShift(
+          { shiftId: ids.next, cancelReason: "Weather" },
+          tx,
+        ),
+    );
+    expect(edit.status).toBe("fulfilled");
+    expect(await staffOf(ids.next)).toEqual({
+      volunteers: [oldVol, keptVol].sort(),
+      instructors: [oldInst],
+    });
+    expect(await staffOf(ids.later)).toEqual({
+      volunteers: [newVol, keptVol].sort(),
+      instructors: [newInst],
+    });
+  });
+
   it("rejects a coverage request from someone removed while it waits", async () => {
     const { scheduleId, ids } = await publishClass();
     const request = await whileWaiting(
@@ -664,6 +694,74 @@ describe("shift staffing", () => {
         instructors: [oldInst],
       });
   });
+
+  it.each([
+    {
+      edit: "a longer schedule",
+      changeFrom: "2099-10-06",
+      change: { effectiveEnd: "2099-10-12" },
+      cancelled: [],
+      staffed: [dates.next, dates.later, "2099-10-12"],
+    },
+    {
+      edit: "a shorter schedule",
+      changeFrom: "2099-09-29",
+      change: { effectiveEnd: dates.next },
+      cancelled: [dates.later],
+      staffed: [dates.next],
+    },
+    {
+      edit: "a new holiday",
+      changeFrom: undefined,
+      change: { holidays: [{ from: dates.next, to: dates.next }] },
+      cancelled: [dates.next],
+      staffed: [dates.later],
+    },
+  ])(
+    "swaps staff in the same save as $edit",
+    async ({ changeFrom, change, cancelled, staffed }) => {
+      const { classId, scheduleId } = await publishClass({ weekly: true });
+      setNow(now);
+      notifications.clear();
+      await save({
+        id: classId,
+        revision: (await classService.getClass(classId)).revision,
+        changeFrom,
+        updatedSchedules: [{ id: scheduleId, ...change, ...staffSwap() }],
+      });
+
+      const rows = await db
+        .select()
+        .from(shift)
+        .where(eq(shift.courseId, classId))
+        .orderBy(shift.date);
+      expect(rows.filter((row) => row.canceled).map((row) => row.date)).toEqual(
+        cancelled,
+      );
+      const upcoming = rows.filter(
+        (row) => !row.canceled && row.date > dates.started,
+      );
+      expect(upcoming.map((row) => row.date)).toEqual(staffed);
+      for (const row of rows)
+        expect(await staffOf(row.id)).toEqual(
+          upcoming.includes(row)
+            ? { volunteers: [newVol, keptVol].sort(), instructors: [newInst] }
+            : { volunteers: [oldVol, keptVol].sort(), instructors: [oldInst] },
+        );
+
+      // Cancellations are news to the people who had planned on those shifts.
+      const notices = notifications.calls.filter(
+        ({ type }) => type === "shift.cancelled",
+      );
+      expect(notices).toHaveLength(cancelled.length);
+      for (const { audience } of notices) {
+        for (const id of [oldVol, keptVol, oldInst])
+          expect(JSON.stringify(audience)).toContain(id);
+        for (const id of [newVol, newInst])
+          expect(JSON.stringify(audience)).not.toContain(id);
+      }
+    },
+  );
 
   it("keeps a shift's staff when its creation is retried", async () => {
     const { scheduleId, ids } = await publishClass();

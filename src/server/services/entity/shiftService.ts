@@ -59,7 +59,7 @@ import {
   user,
   volunteerUserView,
 } from "@/server/db/schema/user";
-import { toMap } from "@/utils/arrayUtils";
+import { groupBy, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
@@ -272,13 +272,9 @@ export class ShiftService implements IShiftService {
 
     // Gather references up front so the rest of the method can use cheap lookups.
     const shiftIds = rows.map((row) => row.shift.id);
-    const cancelledByUserIds = [
-      ...new Set(
-        rows
-          .map((row) => row.shift.cancelledByUserId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
+    const cancelledByUserIds = uniqueDefined(
+      rows.map((row) => row.shift.cancelledByUserId),
+    );
 
     // A month has far more assignments than people, so load only the IDs here
     // and each person once below.
@@ -323,18 +319,16 @@ export class ShiftService implements IShiftService {
       })
       .from(instructorToShift)
       .where(inArray(instructorToShift.shiftId, shiftIds));
-    const instructorIds = [
-      ...new Set(instructorAssignments.map((row) => row.instructorUserId)),
-    ];
+    const instructorIds = uniqueDefined(
+      instructorAssignments.map((row) => row.instructorUserId),
+    );
     const instructorRows = instructorIds.length
       ? await this.db
           .select()
           .from(instructorUserView)
           .where(inArray(instructorUserView.id, instructorIds))
       : [];
-    const instructorsById = new Map(
-      instructorRows.map((row) => [row.id, buildUser(row)] as const),
-    );
+    const instructorsById = toMap(instructorRows.map(buildUser));
 
     // Only load cancel authors if at least one shift was cancelled.
     const cancelledByUsers = cancelledByUserIds.length
@@ -343,37 +337,30 @@ export class ShiftService implements IShiftService {
           .from(user)
           .where(inArray(user.id, cancelledByUserIds))
       : [];
-    const cancelledByUsersById = new Map(
-      cancelledByUsers.map((u) => [u.id, buildUser(u)] as const),
-    );
+    const cancelledByUsersById = toMap(cancelledByUsers.map(buildUser));
 
     // Coverage and attendance may reference people outside the planned staff.
-    const volunteerIds = new Set([
+    const volunteerIds = uniqueDefined([
       ...volunteerAssignments.map((row) => row.volunteerUserId),
       ...attendanceRecords.map((row) => row.userId),
+      ...coverageRecords.flatMap((record) => [
+        record.requestingVolunteerUserId,
+        record.coveredByVolunteerUserId,
+      ]),
     ]);
-    for (const record of coverageRecords) {
-      volunteerIds.add(record.requestingVolunteerUserId);
-      if (record.coveredByVolunteerUserId) {
-        volunteerIds.add(record.coveredByVolunteerUserId);
-      }
-    }
-    const volunteerRows = volunteerIds.size
+    const volunteerRows = volunteerIds.length
       ? await this.db
           .select()
           .from(volunteerUserView)
-          .where(inArray(volunteerUserView.id, [...volunteerIds]))
+          .where(inArray(volunteerUserView.id, volunteerIds))
       : [];
-    const volunteersById = new Map(
-      volunteerRows.map((row) => [row.id, buildVolunteer(row)] as const),
-    );
+    const volunteersById = toMap(volunteerRows.map(buildVolunteer));
 
-    const plannedByShift = new Map<string, string[]>();
-    for (const { shiftId, volunteerUserId } of volunteerAssignments) {
-      const planned = plannedByShift.get(shiftId) ?? [];
-      planned.push(volunteerUserId);
-      plannedByShift.set(shiftId, planned);
-    }
+    const plannedByShift = groupBy(
+      volunteerAssignments,
+      (row) => row.shiftId,
+      (row) => row.volunteerUserId,
+    );
 
     // Create a dense map keyed by shift + volunteer to speed up lookups below.
     const attendanceByShiftUser = new Map<
@@ -398,8 +385,7 @@ export class ShiftService implements IShiftService {
     }
 
     // Group every coverage request with its shift so we can hydrate in one pass.
-    const coverageByShift = new Map<string, Shift["coverageRequests"]>();
-    for (const record of coverageRecords) {
+    const shiftCoverages = coverageRecords.map((record) => {
       const requestingVolunteer = volunteersById.get(
         record.requestingVolunteerUserId,
       );
@@ -414,7 +400,7 @@ export class ShiftService implements IShiftService {
         ? (volunteersById.get(record.coveredByVolunteerUserId) ?? null)
         : null;
 
-      const shiftCoverage = {
+      return {
         id: record.id,
         shiftId: record.shiftId,
         requestedAt: record.requestedAt,
@@ -428,25 +414,18 @@ export class ShiftService implements IShiftService {
         requestingVolunteer,
         coveredByVolunteer: coveredVolunteer,
       };
+    });
+    const coverageByShift = groupBy(
+      shiftCoverages,
+      (coverage) => coverage.shiftId,
+      (coverage) => coverage,
+    );
 
-      const coveragesForShift =
-        coverageByShift.get(record.shiftId) ??
-        ([] as Shift["coverageRequests"]);
-      coveragesForShift.push(shiftCoverage);
-      coverageByShift.set(record.shiftId, coveragesForShift);
-    }
-
-    const instructorsByShift = new Map<
-      string,
-      ReturnType<typeof buildUser>[]
-    >();
-    for (const { shiftId, instructorUserId } of instructorAssignments) {
-      const instructor = instructorsById.get(instructorUserId);
-      if (!instructor) continue;
-      const instructorsForShift = instructorsByShift.get(shiftId) ?? [];
-      instructorsForShift.push(instructor);
-      instructorsByShift.set(shiftId, instructorsForShift);
-    }
+    const instructorsByShift = groupBy(
+      instructorAssignments,
+      (row) => row.shiftId,
+      (row) => row.instructorUserId,
+    );
 
     return rows.map((row) => {
       const coverageForShift = sortCoverageRequestsByStatus(
@@ -489,7 +468,9 @@ export class ShiftService implements IShiftService {
       }
       for (const { from, to } of handoffs) addToRoster(to, from);
 
-      const instructors = instructorsByShift.get(row.shift.id) ?? [];
+      const instructors = (instructorsByShift.get(row.shift.id) ?? []).flatMap(
+        (id) => instructorsById.get(id) ?? [],
+      );
 
       return buildShift(
         row.shift,

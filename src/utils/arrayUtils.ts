@@ -14,13 +14,26 @@ export function toMap<T>(
   return new Map(array.map((item) => [item[key], item]));
 }
 
-/** Groups items by key, in the order each key first appears. */
-export function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
-  const groups = new Map<K, T[]>();
+/** Groups items, or a value from each, in the order each key first appears. */
+export function groupBy<T, K>(
+  items: readonly T[],
+  key: (item: T) => K,
+): Map<K, T[]>;
+export function groupBy<T, K, V>(
+  items: readonly T[],
+  key: (item: T) => K,
+  value: (item: T) => V,
+): Map<K, V[]>;
+export function groupBy<T, K>(
+  items: readonly T[],
+  key: (item: T) => K,
+  value: (item: T) => unknown = (item) => item,
+): Map<K, unknown[]> {
+  const groups = new Map<K, unknown[]>();
   for (const item of items) {
     const group = groups.get(key(item));
-    if (group) group.push(item);
-    else groups.set(key(item), [item]);
+    if (group) group.push(value(item));
+    else groups.set(key(item), [value(item)]);
   }
   return groups;
 }

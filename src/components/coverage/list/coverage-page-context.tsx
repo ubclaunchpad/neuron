@@ -91,15 +91,9 @@ function useCoveragePageValue({
 
   const handleScroll = useInfiniteScroll(infiniteQuery);
 
-  const items = useMemo(
-    () => infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [infiniteQuery.data],
-  );
+  const items = infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
-  const dayGroups = useMemo(
-    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
-    [items, timeZone],
-  );
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt, timeZone);
 
   return {
     selectedCoverageId: coverageId,

@@ -1,4 +1,4 @@
-import { Children, isValidElement, useMemo, type ComponentProps } from "react";
+import { Children, isValidElement, type ComponentProps } from "react";
 import type { FieldPath, FieldValues } from "react-hook-form";
 import {
   Select,
@@ -61,7 +61,7 @@ function FormSelect({
   items,
   ...props
 }: FormSelectProps) {
-  const inferredItems = useMemo(() => inferSelectItems(children), [children]);
+  const inferredItems = inferSelectItems(children);
 
   return (
     <Select

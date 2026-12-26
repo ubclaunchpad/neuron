@@ -59,42 +59,26 @@ function PageLayout({
   // jump before hydration and useLayoutEffect measurement.
   const [headerHeight, setHeaderHeight] = React.useState(69);
 
-  const setOpen = React.useCallback(
-    (value: boolean) => {
-      if (!isControlled) setUncontrolledOpen(value);
-      onOpenChange?.(value);
-    },
-    [isControlled, onOpenChange],
-  );
+  const setOpen = (value: boolean) => {
+    if (!isControlled) setUncontrolledOpen(value);
+    onOpenChange?.(value);
+  };
 
-  const toggle = React.useCallback(() => setOpen(!isOpen), [setOpen, isOpen]);
+  const toggle = () => setOpen(!isOpen);
 
   const state = isOpen ? "open" : "closed";
 
-  const ctx = React.useMemo<PageLayoutContextValue>(
-    () => ({
-      isOpen,
-      setOpen,
-      toggle,
-      asideWidth: asideWidth,
-      mainMinWidth,
-      setIsPageScrolled,
-      isPageScrolled,
-      headerHeight,
-      setHeaderHeight,
-    }),
-    [
-      isOpen,
-      setOpen,
-      toggle,
-      asideWidth,
-      mainMinWidth,
-      setIsPageScrolled,
-      isPageScrolled,
-      headerHeight,
-      setHeaderHeight,
-    ],
-  );
+  const ctx = {
+    isOpen,
+    setOpen,
+    toggle,
+    asideWidth: asideWidth,
+    mainMinWidth,
+    setIsPageScrolled,
+    isPageScrolled,
+    headerHeight,
+    setHeaderHeight,
+  };
 
   return (
     <PageLayoutContext.Provider value={ctx}>

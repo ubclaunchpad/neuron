@@ -47,23 +47,13 @@ export function useShiftRange({
   overscanDays = 0,
 }: UseShiftRangeOptions) {
   const timeZone = useDisplayTimeZone();
-  const requiredMonths = useMemo(
-    () => shiftMonthsInRange(start, end),
-    [start, end],
+  const requiredMonths = shiftMonthsInRange(start, end);
+  const loadedMonths = shiftMonthsInRange(
+    addDays(start, -overscanDays, timeZone),
+    addDays(end, overscanDays, timeZone),
   );
-  const loadedMonths = useMemo(
-    () =>
-      overscanDays > 0
-        ? shiftMonthsInRange(
-            addDays(start, -overscanDays, timeZone),
-            addDays(end, overscanDays, timeZone),
-          )
-        : requiredMonths,
-    [start, end, overscanDays, timeZone, requiredMonths],
-  );
-  const spareMonths = useMemo(
-    () => loadedMonths.filter((month) => !requiredMonths.includes(month)),
-    [loadedMonths, requiredMonths],
+  const spareMonths = loadedMonths.filter(
+    (month) => !requiredMonths.includes(month),
   );
 
   const utils = clientApi.useUtils();
@@ -154,10 +144,8 @@ export function useShiftRange({
     );
   }, [shiftQuery.data, spareQuery.data]);
 
-  const shifts = useMemo(
-    () =>
-      monthShifts.filter((shift) => isWithinRange(shift.startAt, start, end)),
-    [monthShifts, start, end],
+  const shifts = monthShifts.filter((shift) =>
+    isWithinRange(shift.startAt, start, end),
   );
 
   return { shifts, monthShifts, query: shiftQuery };

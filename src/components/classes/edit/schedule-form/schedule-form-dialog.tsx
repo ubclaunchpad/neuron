@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { settleTimeAfter, type UpcomingMeetings } from "../schedule-changes";
 import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
@@ -90,17 +90,14 @@ export const ScheduleFormDialog = NiceModal.create(
       if (modal.visible) reset(initial);
     }, [initial, reset, modal.visible]);
 
-    const onSubmit = useCallback(
-      async (data: ScheduleEditSchemaOutput) => {
-        modal.resolve(
-          upcoming
-            ? { ...data, timeAfter: settleTimeAfter(upcoming, data) }
-            : data,
-        );
-        await modal.hide();
-      },
-      [modal, upcoming],
-    );
+    const onSubmit = async (data: ScheduleEditSchemaOutput) => {
+      modal.resolve(
+        upcoming
+          ? { ...data, timeAfter: settleTimeAfter(upcoming, data) }
+          : data,
+      );
+      await modal.hide();
+    };
 
     return (
       <Dialog

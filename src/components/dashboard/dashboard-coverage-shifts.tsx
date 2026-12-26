@@ -26,7 +26,6 @@ import { clientApi } from "@/trpc/client";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 import { DASHBOARD_POLL_MS } from "./admin/hooks/use-admin-dashboard-data";
 
 function DashboardCoverageItem({
@@ -93,17 +92,10 @@ export function DashboardCoverageShifts() {
       },
     );
 
-  const items = useMemo(
-    () =>
-      (data?.pages.flatMap((page) => page.data) ??
-        []) as ListCoverageRequestBase[],
-    [data],
-  );
+  const items = (data?.pages.flatMap((page) => page.data) ??
+    []) as ListCoverageRequestBase[];
 
-  const dayGroups = useMemo(
-    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
-    [items, timeZone],
-  );
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt, timeZone);
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);

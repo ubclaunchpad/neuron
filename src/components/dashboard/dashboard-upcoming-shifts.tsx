@@ -13,7 +13,6 @@ import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
@@ -24,19 +23,14 @@ export function DashboardUpcomingShifts() {
   const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
   const { shifts, query } = useShiftRange(getDashboardShiftRange(now));
 
-  const upcomingShifts = useMemo(
-    () =>
-      shifts
-        .filter(
-          (s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0,
-        )
-        .slice(0, 7),
-    [shifts, now],
-  );
+  const upcomingShifts = shifts
+    .filter((s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0)
+    .slice(0, 7);
 
-  const dayGroups = useMemo(
-    () => groupByDay(upcomingShifts, (shift) => shift.startAt, timeZone),
-    [upcomingShifts, timeZone],
+  const dayGroups = groupByDay(
+    upcomingShifts,
+    (shift) => shift.startAt,
+    timeZone,
   );
 
   const handleOpen = (shiftId: string) => {

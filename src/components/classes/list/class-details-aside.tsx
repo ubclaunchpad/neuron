@@ -67,9 +67,9 @@ import {
 } from "@/lib/schedule-fmt";
 import { fullName } from "@/lib/full-name";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 import { classTimeZoneSuffix } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
-import { isUnavailable } from "@/trpc/error-message";
 
 import { PublishClassButton } from "../primitives/publish-class-button";
 import { StarClassButton } from "../primitives/star-class-button";
@@ -104,7 +104,7 @@ export function ClassDetailsAside() {
       dates:
         s.rule.type === "single"
           ? formatCompressedDateList(s.rule.extraDates) || "No dates"
-          : weekdayLabel(s.rule.weekday, "long") + "s",
+          : weekdayLabel(s.rule.weekday) + "s",
       frequency: getFrequencyLabel(s.rule),
       left: s.ended
         ? "No shifts left"

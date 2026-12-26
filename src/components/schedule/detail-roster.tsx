@@ -187,7 +187,62 @@ export function ShiftRoster({
       v.id !== replacement?.original.id &&
       v.id !== replacement?.cover.id,
   );
-  const showVolunteers = volunteers !== undefined || !!replacement;
+  function renderVolunteers() {
+    if (!volunteers && !replacement) return null;
+    const count = volunteers ? current.length + (replacement ? 1 : 0) : 0;
+    return (
+      <AsideSection>
+        <AsideSectionHeader>
+          <AsideSectionTitle>Volunteers</AsideSectionTitle>
+          {!!count && <AsideSectionCount>{count}</AsideSectionCount>}
+          <AsideSectionActions>{control}</AsideSectionActions>
+        </AsideSectionHeader>
+        <AsideSectionContent>
+          {replacement && (
+            <ReplacementRoster
+              cover={item(replacement.cover)}
+              original={item(replacement.original)}
+            />
+          )}
+          {!current.length && !replacement && (
+            <p className="text-muted-foreground">No volunteers assigned</p>
+          )}
+          {current.length > 0 && (
+            <ul className="flex flex-col gap-3">
+              {current.map((v) => {
+                const expected =
+                  !v.status ||
+                  isExpectedAttendee({
+                    status: v.status,
+                    attendance: v.attendance,
+                  });
+                const status = expected
+                  ? (v.attendance?.status ??
+                    (finished && "attendance" in v ? "absent" : null))
+                  : null;
+                return v.coveringFor ? (
+                  <li key={v.id}>
+                    <ReplacementRoster
+                      cover={item(v)}
+                      original={item(v.coveringFor)}
+                      attendance={status}
+                    />
+                  </li>
+                ) : (
+                  <UserRow
+                    key={v.id}
+                    user={item(v)}
+                    nameBadge={status && <AttendanceBadge status={status} />}
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </AsideSectionContent>
+      </AsideSection>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <AsideSection>
@@ -204,62 +259,7 @@ export function ShiftRoster({
           />
         </AsideSectionContent>
       </AsideSection>
-      {showVolunteers && (
-        <AsideSection>
-          <AsideSectionHeader>
-            <AsideSectionTitle>Volunteers</AsideSectionTitle>
-            {volunteers !== undefined &&
-              !!(current.length + (replacement ? 1 : 0)) && (
-                <AsideSectionCount>
-                  {current.length + (replacement ? 1 : 0)}
-                </AsideSectionCount>
-              )}
-            <AsideSectionActions>{control}</AsideSectionActions>
-          </AsideSectionHeader>
-          <AsideSectionContent>
-            {replacement && (
-              <ReplacementRoster
-                cover={item(replacement.cover)}
-                original={item(replacement.original)}
-              />
-            )}
-            {volunteers !== undefined && !current.length && !replacement && (
-              <p className="text-muted-foreground">No volunteers assigned</p>
-            )}
-            {current.length > 0 && (
-              <ul className="flex flex-col gap-3">
-                {current.map((v) => {
-                  const expected =
-                    !v.status ||
-                    isExpectedAttendee({
-                      status: v.status,
-                      attendance: v.attendance,
-                    });
-                  const status = expected
-                    ? (v.attendance?.status ??
-                      (finished && "attendance" in v ? "absent" : null))
-                    : null;
-                  return v.coveringFor ? (
-                    <li key={v.id}>
-                      <ReplacementRoster
-                        cover={item(v)}
-                        original={item(v.coveringFor)}
-                        attendance={status}
-                      />
-                    </li>
-                  ) : (
-                    <UserRow
-                      key={v.id}
-                      user={item(v)}
-                      nameBadge={status && <AttendanceBadge status={status} />}
-                    />
-                  );
-                })}
-              </ul>
-            )}
-          </AsideSectionContent>
-        </AsideSection>
-      )}
+      {renderVolunteers()}
     </div>
   );
 }

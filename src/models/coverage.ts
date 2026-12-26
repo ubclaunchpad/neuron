@@ -30,10 +30,6 @@ export function buildCoverageRequest(
   requestingVolunteer: Volunteer,
   coveringVolunteer?: Volunteer,
   requesterCheckedIn = false,
-  scheduleFit?: {
-    hasScheduleConflict?: boolean;
-    matchesAvailability?: boolean | null;
-  },
 ): CoverageRequest {
   return {
     id: coverageDB.id,
@@ -46,8 +42,6 @@ export function buildCoverageRequest(
     comments: coverageDB.comments ?? undefined,
     requestingVolunteer: requestingVolunteer,
     coveringVolunteer: coveringVolunteer,
-    hasScheduleConflict: scheduleFit?.hasScheduleConflict,
-    matchesAvailability: scheduleFit?.matchesAvailability,
   } as const;
 }
 

@@ -59,16 +59,6 @@ export function publishedVisibilityConditions(
   return conditions;
 }
 
-export function isCourseAndTermVisible(
-  viewer: VisibilityViewer,
-  flags: { termPublished: boolean; coursePublished: boolean },
-): boolean {
-  return (
-    (flags.termPublished || canViewUnpublishedTerms(viewer)) &&
-    (flags.coursePublished || canEditClasses(viewer))
-  );
-}
-
 export function isOnShiftRoster(
   shiftModel: Pick<Shift, "volunteers" | "instructors">,
   viewerId: string,

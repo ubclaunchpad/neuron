@@ -43,6 +43,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -64,11 +65,15 @@ const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 const SelectedEventContext = createContext<string | null>(null);
 
 // One preview card serves every event; each event is only a trigger for it.
-const EventPreviewContext = createContext<PreviewCardHandle<string> | null>(
-  null,
-);
+type EventPreview = { handle: PreviewCardHandle<string>; popupId: string };
+const EventPreviewContext = createContext<EventPreview | null>(null);
 /** Long enough that moving the mouse across the grid opens nothing. */
 const EVENT_PREVIEW_DELAY_MS = 500;
+/**
+ * Focusing an event scrolls it into view a frame later. Scrolling this soon
+ * after a keyboard open moves the card with its event instead of closing it.
+ */
+const FOCUS_SCROLL_MS = 150;
 
 type RevealRequest = { eventId: string; id: number };
 const RevealEventContext = createContext<{
@@ -364,6 +369,17 @@ export function FullCalendar({
   ...props
 }: FullCalendarProps) {
   const [previewHandle] = useState(() => createPreviewCardHandle<string>());
+  const previewPopupId = useId();
+  const preview = useMemo(
+    () => ({ handle: previewHandle, popupId: previewPopupId }),
+    [previewHandle, previewPopupId],
+  );
+  // A selected event is open elsewhere, so a card for it, or one waiting to
+  // open, goes away. The card's own event can also become selected from the
+  // side panel's next and previous buttons.
+  useEffect(() => {
+    previewHandle.close();
+  }, [previewHandle, selectedEventId]);
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
     null,
   );
@@ -374,19 +390,20 @@ export function FullCalendar({
   );
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {
+      previewHandle.close();
       setRevealRequest((prev) => ({
         eventId: info.event.id,
         id: (prev?.id ?? 0) + 1,
       }));
       eventClick?.(info);
     },
-    [eventClick],
+    [eventClick, previewHandle],
   );
 
   return (
     <SelectedEventContext value={selectedEventId}>
       <RevealEventContext value={reveal}>
-        <EventPreviewContext value={renderEventPreview ? previewHandle : null}>
+        <EventPreviewContext value={renderEventPreview ? preview : null}>
           <FullCalendarBody
             {...props}
             eventClick={eventClick ? handleEventClick : undefined}
@@ -396,13 +413,14 @@ export function FullCalendar({
       {renderEventPreview && (
         <PreviewCard handle={previewHandle}>
           {({ payload }) => {
-            const content =
-              payload && payload !== selectedEventId
-                ? renderEventPreview(payload)
-                : null;
+            const content = payload ? renderEventPreview(payload) : null;
             return (
               content && (
-                <PreviewCardContent side="right" align="start">
+                <PreviewCardContent
+                  id={previewPopupId}
+                  side="right"
+                  align="start"
+                >
                   {content}
                 </PreviewCardContent>
               )
@@ -417,17 +435,20 @@ export function FullCalendar({
 /**
  * Makes an event's content a trigger for the shared preview card. Pointer
  * hover reaches it directly; keyboard focus lands on FullCalendar's event
- * element around it, so the calendar opens the card for that.
+ * element around it, so the calendar opens the card for that. The selected
+ * event is no trigger at all, so the card can never open, or wait to open,
+ * for an event already open in the side panel.
  */
 function EventPreviewTrigger({
   eventId,
   ...props
 }: ComponentProps<"div"> & { eventId: string }) {
-  const handle = useContext(EventPreviewContext);
-  if (!handle) return <div {...props} />;
+  const preview = useContext(EventPreviewContext);
+  const selectedEventId = useContext(SelectedEventContext);
+  if (!preview || selectedEventId === eventId) return <div {...props} />;
   return (
     <PreviewCardTrigger
-      handle={handle}
+      handle={preview.handle}
       payload={eventId}
       delay={EVENT_PREVIEW_DELAY_MS}
       closeDelay={100}
@@ -437,6 +458,19 @@ function EventPreviewTrigger({
 }
 
 const PREVIEW_TRIGGER_SELECTOR = "[data-slot='preview-card-trigger']";
+
+/**
+ * The preview trigger inside a focused event element. A focused grid or
+ * scroller also holds triggers, including those of the inert spare days, so
+ * only an event's own element counts.
+ */
+function getFocusedEventTrigger(target: EventTarget) {
+  if (!(target instanceof HTMLElement)) return null;
+  const trigger = target.querySelector<HTMLElement>(PREVIEW_TRIGGER_SELECTOR);
+  if (!trigger?.id || trigger.closest("[inert]")) return null;
+  const eventElement = trigger.parentElement?.closest("[tabindex], a");
+  return eventElement === target ? trigger : null;
+}
 
 /**
  * Scrolls a clicked event fully into view once the layout settles. Opening
@@ -485,7 +519,9 @@ function FullCalendarBody({
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
-  const previewHandle = useContext(EventPreviewContext);
+  const preview = useContext(EventPreviewContext);
+  const lastKey = useRef<string | null>(null);
+  const focusOpenedAt = useRef(-Infinity);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -547,38 +583,49 @@ function FullCalendarBody({
   }, [mountedView, shading, visibleDays]);
 
   // A preview stays put while the days scroll or slide under it, so moving
-  // them, or pressing anywhere, puts it away.
-  const closePreview = useCallback(() => {
-    if (previewHandle?.isOpen) previewHandle.close();
-  }, [previewHandle]);
+  // them, or pressing anywhere, puts it away. Closing also cancels a card
+  // still waiting out its delay, which would otherwise open after a click.
+  const closePreview = () => preview?.handle.close();
 
-  // FullCalendar focuses the element around an event's content, which holds
-  // the trigger. Only keyboard focus opens it, as a click focuses it too.
-  const handleFocus = useCallback(
-    (event: React.FocusEvent<HTMLDivElement>) => {
-      if (!previewHandle || !(event.target instanceof HTMLElement)) return;
-      const trigger = event.target.querySelector(PREVIEW_TRIGGER_SELECTOR);
-      if (trigger?.id && event.target.matches(":focus-visible")) {
-        previewHandle.open(trigger.id);
-      }
-    },
-    [previewHandle],
-  );
-  const handleBlur = useCallback(
-    (event: React.FocusEvent<HTMLDivElement>) => {
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.querySelector(PREVIEW_TRIGGER_SELECTOR)
-      ) {
-        closePreview();
-      }
-    },
-    [closePreview],
-  );
+  // Only Tab opens the card on focus. Focus also lands on an event after a
+  // click, or when the side panel closes and hands focus back, and neither
+  // asks for a preview.
+  useEffect(() => {
+    if (!preview) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      lastKey.current = event.key;
+    };
+    const onPointerDown = () => {
+      lastKey.current = null;
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [preview]);
+
+  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!preview || lastKey.current !== "Tab") return;
+    const trigger = getFocusedEventTrigger(event.target);
+    if (!trigger) return;
+    focusOpenedAt.current = event.timeStamp;
+    preview.handle.open(trigger.id);
+    // The card is the event's description while it is open.
+    event.target.setAttribute("aria-describedby", preview.popupId);
+  };
+  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!getFocusedEventTrigger(event.target)) return;
+    event.target.removeAttribute("aria-describedby");
+    closePreview();
+  };
 
   const handleScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
-      closePreview();
+      if (event.timeStamp - focusOpenedAt.current > FOCUS_SCROLL_MS) {
+        preview?.handle.close();
+      }
       const target = event.target;
       if (
         target instanceof HTMLElement &&
@@ -589,7 +636,7 @@ function FullCalendarBody({
         setIsScrolled(target.scrollTop > 0);
       }
     },
-    [closePreview],
+    [preview],
   );
 
   const handleNowIndicatorLineDidMount = useCallback(

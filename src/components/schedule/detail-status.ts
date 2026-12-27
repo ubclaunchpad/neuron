@@ -2,13 +2,14 @@ import { formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import { isExpectedAttendee } from "@/models/attendance";
 import { CHECK_IN, type shiftTiming } from "@/models/check-in";
-import type { UserStatus } from "@/models/interfaces";
-import { CoverageStatus } from "@/models/api/coverage";
+import { AttendanceStatus, type UserStatus } from "@/models/interfaces";
+import { coveragePhase } from "@/components/coverage/detail-status";
 import type {
   ListShift,
   ListShiftWithPersonalStatus,
   ListShiftWithRosterStatus,
   ShiftAttendanceSummary,
+  ShiftCoverageSummary,
 } from "@/models/shift";
 
 /** The shift's place in its day, as the status badge names it. */
@@ -213,53 +214,71 @@ type StaffingShift =
   | ListShiftWithPersonalStatus
   | ListShiftWithRosterStatus;
 
+// The phase the side panel and dashboard give a request, so the card agrees
+// with them: an open request expires once the shift starts, and one whose
+// requester checked in no longer needs anyone.
+function requestPhase(
+  request: ShiftCoverageSummary,
+  { started, canceled }: { started: boolean; canceled: boolean },
+) {
+  return coveragePhase(
+    request.status,
+    started,
+    canceled,
+    !!request.coveredByVolunteer,
+    request.requesterCheckedIn,
+  );
+}
+
 /**
  * One line on who covers a shift, from what the shift list already loaded:
  * the whole roster for staff who see every shift, the viewer's own place for
- * volunteers, and nothing for anyone else. Coverage stops mattering once the
- * shift is over or cancelled, and a volunteer's line turns to the past.
+ * volunteers, and nothing for anyone else. A volunteer's line turns to the
+ * past once the shift is over.
  */
 export function shiftStaffingSummary(
   shift: StaffingShift,
   viewerId: string | undefined,
-  { finished }: { finished: boolean },
+  { started, finished }: { started: boolean; finished: boolean },
 ): string | null {
-  const needsCover = !finished && !shift.canceled;
+  const timing = { started, canceled: shift.canceled };
 
   if ("coverageRequests" in shift) {
     const count = shift.attendance.filter(({ volunteer, attendance }) =>
       isExpectedAttendee({ status: volunteer.status, attendance }),
     ).length;
-    const open = needsCover
-      ? shift.coverageRequests.filter(
-          (request) => request.status === CoverageStatus.open,
-        ).length
-      : 0;
+    const open = shift.coverageRequests.filter(
+      (request) => requestPhase(request, timing) === "open",
+    ).length;
     const volunteers =
       count === 0
         ? "No volunteers"
         : `${count} ${count === 1 ? "volunteer" : "volunteers"}`;
-    return open ? `${volunteers} · ${open} needs cover` : volunteers;
+    if (!open) return volunteers;
+    return `${volunteers} · ${open} ${open === 1 ? "needs" : "need"} cover`;
   }
 
-  if (!("assigned" in shift)) return null;
+  if (!("assigned" in shift) || !viewerId) return null;
   const request = shift.coverageRequest;
-  const isRequester =
-    !!viewerId && request?.requestingVolunteer.id === viewerId;
-  if (isRequester && request.status === CoverageStatus.resolved) {
-    return finished ? "Someone covered for you" : "Someone is covering for you";
+  const phase = request && requestPhase(request, timing);
+  if (request?.requestingVolunteer.id === viewerId) {
+    if (phase === "resolved") {
+      return finished
+        ? "Someone covered for you"
+        : "Someone is covering for you";
+    }
+    if (phase === "open") return "You asked for cover";
+    // Otherwise nobody took the shift, and it stays the requester's.
   }
-  if (
-    isRequester &&
-    needsCover &&
-    request.status === CoverageStatus.open &&
-    !request.requesterCheckedIn
-  ) {
-    return "You asked for cover";
-  }
-  if (!!viewerId && request?.coveredByVolunteer?.id === viewerId) {
+  if (phase === "resolved" && request?.coveredByVolunteer?.id === viewerId) {
     return finished ? "You covered this shift" : "You’re covering this shift";
   }
   if (!shift.assigned) return null;
-  return finished ? "You were on this shift" : "You’re on this shift";
+  if (!finished) return "You’re on this shift";
+  // Matches the side panel, which counts a shift with no check-in as missed.
+  const attended = shift.attendance?.status;
+  if (attended === AttendanceStatus.excused) return "You were excused";
+  return !attended || attended === AttendanceStatus.absent
+    ? "You missed this shift"
+    : "You were on this shift";
 }

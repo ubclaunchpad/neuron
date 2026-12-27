@@ -389,90 +389,99 @@ describe("shift preview staffing", () => {
   });
 
   describe("for a volunteer", () => {
-    const say = (
-      overrides: Partial<ListShiftWithPersonalStatus>,
-      timing: { started: boolean; finished: boolean } = upcoming,
-    ) => shiftStaffingSummary(personal(overrides), "me", timing);
-
-    it("says where they stand before the shift", () => {
-      expect(say({ assigned: true })).toBe("You’re on this shift");
-      expect(
-        say({ assigned: true, coverageRequest: request("open", "me") }),
-      ).toBe("You asked for cover");
-      expect(
-        say({
-          coverageRequest: request("resolved", "me", { coveredBy: "v2" }),
-        }),
-      ).toBe("Someone is covering for you");
-      expect(
-        say({
-          assigned: true,
-          coverageRequest: request("resolved", "v2", { coveredBy: "me" }),
-        }),
-      ).toBe("You’re covering this shift");
-      expect(say({})).toBeNull();
-    });
-
-    it("keeps the shift theirs once a request can no longer be taken", () => {
-      const asked = { assigned: true, coverageRequest: request("open", "me") };
-      expect(say(asked, inProgress)).toBe("You’re on this shift");
-      expect(
-        say({
+    const covered = (requester: string, coveredBy: string) =>
+      request("resolved", requester, { coveredBy });
+    const present = attended(AttendanceStatus.present);
+    it.each([
+      ["assigned", { assigned: true }, upcoming, "You’re on this shift"],
+      ["not on it", {}, upcoming, null],
+      [
+        "asking for cover",
+        { assigned: true, coverageRequest: request("open", "me") },
+        upcoming,
+        "You asked for cover",
+      ],
+      [
+        "covered by someone",
+        { coverageRequest: covered("me", "v2") },
+        upcoming,
+        "Someone is covering for you",
+      ],
+      [
+        "covering",
+        { assigned: true, coverageRequest: covered("v2", "me") },
+        upcoming,
+        "You’re covering this shift",
+      ],
+      // Requests that can no longer be taken leave the shift theirs.
+      [
+        "still asking once it starts",
+        { assigned: true, coverageRequest: request("open", "me") },
+        inProgress,
+        "You’re on this shift",
+      ],
+      [
+        "checked in after asking",
+        {
           assigned: true,
           coverageRequest: request("open", "me", { checkedIn: true }),
-        }),
-      ).toBe("You’re on this shift");
-      expect(
-        say({ assigned: true, coverageRequest: request("resolved", "me") }),
-      ).toBe("You’re on this shift");
-    });
-
-    it("puts the line in the past once the shift is over", () => {
-      expect(
-        say(
-          { assigned: true, attendance: attended(AttendanceStatus.present) },
-          finished,
-        ),
-      ).toBe("You were on this shift");
-      expect(
-        say(
-          { assigned: true, attendance: attended(AttendanceStatus.late) },
-          finished,
-        ),
-      ).toBe("You were on this shift");
-      expect(
-        say(
-          {
-            coverageRequest: request("resolved", "me", { coveredBy: "v2" }),
-          },
-          finished,
-        ),
-      ).toBe("Someone covered for you");
-      expect(
-        say(
-          {
-            assigned: true,
-            coverageRequest: request("resolved", "v2", { coveredBy: "me" }),
-          },
-          finished,
-        ),
-      ).toBe("You covered this shift");
-    });
-
-    it("says when they missed or were excused from a past shift", () => {
-      expect(say({ assigned: true }, finished)).toBe("You missed this shift");
-      expect(
-        say(
-          { assigned: true, attendance: attended(AttendanceStatus.absent) },
-          finished,
-        ),
-      ).toBe("You missed this shift");
-      expect(
-        say(
-          { assigned: true, attendance: attended(AttendanceStatus.excused) },
-          finished,
-        ),
-      ).toBe("You were excused");
+        },
+        upcoming,
+        "You’re on this shift",
+      ],
+      [
+        "resolved with nobody taking it",
+        { assigned: true, coverageRequest: request("resolved", "me") },
+        upcoming,
+        "You’re on this shift",
+      ],
+      // Past shifts.
+      [
+        "present",
+        { assigned: true, attendance: present },
+        finished,
+        "You were on this shift",
+      ],
+      [
+        "late",
+        { assigned: true, attendance: attended(AttendanceStatus.late) },
+        finished,
+        "You were on this shift",
+      ],
+      [
+        "never checked in",
+        { assigned: true },
+        finished,
+        "You missed this shift",
+      ],
+      [
+        "absent",
+        { assigned: true, attendance: attended(AttendanceStatus.absent) },
+        finished,
+        "You missed this shift",
+      ],
+      [
+        "excused",
+        { assigned: true, attendance: attended(AttendanceStatus.excused) },
+        finished,
+        "You were excused",
+      ],
+      [
+        "covered by someone, after",
+        { coverageRequest: covered("me", "v2") },
+        finished,
+        "Someone covered for you",
+      ],
+      [
+        "covering, after",
+        { assigned: true, coverageRequest: covered("v2", "me") },
+        finished,
+        "You covered this shift",
+      ],
+    ] as const)("%s", (_, overrides, timing, expected) => {
+      expect(shiftStaffingSummary(personal(overrides), "me", timing)).toBe(
+        expected,
+      );
     });
   });
 

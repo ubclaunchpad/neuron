@@ -69,11 +69,6 @@ type EventPreview = { handle: PreviewCardHandle<string>; popupId: string };
 const EventPreviewContext = createContext<EventPreview | null>(null);
 /** Long enough that moving the mouse across the grid opens nothing. */
 const EVENT_PREVIEW_DELAY_MS = 500;
-/**
- * Focusing an event scrolls it into view a frame later. Scrolling this soon
- * after a keyboard open moves the card with its event instead of closing it.
- */
-const FOCUS_SCROLL_MS = 150;
 
 type RevealRequest = { eventId: string; id: number };
 const RevealEventContext = createContext<{
@@ -368,18 +363,11 @@ export function FullCalendar({
   renderEventPreview,
   ...props
 }: FullCalendarProps) {
-  const [previewHandle] = useState(() => createPreviewCardHandle<string>());
-  const previewPopupId = useId();
-  const preview = useMemo(
-    () => ({ handle: previewHandle, popupId: previewPopupId }),
-    [previewHandle, previewPopupId],
-  );
-  // A selected event is open elsewhere, so a card for it, or one waiting to
-  // open, goes away. The card's own event can also become selected from the
-  // side panel's next and previous buttons.
-  useEffect(() => {
-    previewHandle.close();
-  }, [previewHandle, selectedEventId]);
+  const popupId = useId();
+  const [preview] = useState<EventPreview>(() => ({
+    handle: createPreviewCardHandle(),
+    popupId,
+  }));
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
     null,
   );
@@ -390,14 +378,15 @@ export function FullCalendar({
   );
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {
-      previewHandle.close();
+      // The clicked event becomes selected, which has no card.
+      preview.handle.close();
       setRevealRequest((prev) => ({
         eventId: info.event.id,
         id: (prev?.id ?? 0) + 1,
       }));
       eventClick?.(info);
     },
-    [eventClick, previewHandle],
+    [eventClick, preview],
   );
 
   return (
@@ -411,13 +400,13 @@ export function FullCalendar({
         </EventPreviewContext>
       </RevealEventContext>
       {renderEventPreview && (
-        <PreviewCard handle={previewHandle}>
+        <PreviewCard handle={preview.handle}>
           {({ payload }) => {
             const content = payload ? renderEventPreview(payload) : null;
             return (
               content && (
                 <PreviewCardContent
-                  id={previewPopupId}
+                  id={preview.popupId}
                   side="right"
                   align="start"
                 >
@@ -464,7 +453,7 @@ const PREVIEW_TRIGGER_SELECTOR = "[data-slot='preview-card-trigger']";
  * scroller also holds triggers, including those of the inert spare days, so
  * only an event's own element counts.
  */
-function getFocusedEventTrigger(target: EventTarget) {
+function getFocusedEventTrigger(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return null;
   const trigger = target.querySelector<HTMLElement>(PREVIEW_TRIGGER_SELECTOR);
   if (!trigger?.id || trigger.closest("[inert]")) return null;
@@ -520,8 +509,6 @@ function FullCalendarBody({
 }: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
   const preview = useContext(EventPreviewContext);
-  const lastKey = useRef<string | null>(null);
-  const focusOpenedAt = useRef(-Infinity);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -582,38 +569,27 @@ function FullCalendarBody({
     disableBufferDays(calendarContainerRef.current, visibleDays);
   }, [mountedView, shading, visibleDays]);
 
-  // A preview stays put while the days scroll or slide under it, so moving
-  // them, or pressing anywhere, puts it away. Closing also cancels a card
-  // still waiting out its delay, which would otherwise open after a click.
+  // A hovered card stays put while the days scroll or slide under it, so
+  // moving them, or pressing anywhere, puts it away. Closing also cancels a
+  // card still waiting out its delay, which would otherwise open after a click.
   const closePreview = () => preview?.handle.close();
+  // A card for a focused event follows it, including the scroll that brings
+  // a tabbed-to event into view.
+  const closeHoverPreview = () => {
+    if (!getFocusedEventTrigger(document.activeElement)) closePreview();
+  };
 
-  // Only Tab opens the card on focus. Focus also lands on an event after a
-  // click, or when the side panel closes and hands focus back, and neither
-  // asks for a preview.
-  useEffect(() => {
-    if (!preview) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      lastKey.current = event.key;
-    };
-    const onPointerDown = () => {
-      lastKey.current = null;
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-    };
-  }, [preview]);
-
-  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!preview || lastKey.current !== "Tab") return;
-    const trigger = getFocusedEventTrigger(event.target);
-    if (!trigger) return;
-    focusOpenedAt.current = event.timeStamp;
+  // Tab's keyup lands on the element it focused. Opening there rather than
+  // on focus leaves out focus that a click or the closing side panel hands
+  // back to an event.
+  const handleKeyUp = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const trigger = event.key === "Tab" && getFocusedEventTrigger(event.target);
+    if (!preview || !trigger) return;
     preview.handle.open(trigger.id);
     // The card is the event's description while it is open.
-    event.target.setAttribute("aria-describedby", preview.popupId);
+    trigger.parentElement
+      ?.closest("[tabindex], a")
+      ?.setAttribute("aria-describedby", preview.popupId);
   };
   const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
     if (!getFocusedEventTrigger(event.target)) return;
@@ -621,23 +597,17 @@ function FullCalendarBody({
     closePreview();
   };
 
-  const handleScroll = useCallback(
-    (event: React.UIEvent<HTMLDivElement>) => {
-      if (event.timeStamp - focusOpenedAt.current > FOCUS_SCROLL_MS) {
-        preview?.handle.close();
-      }
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.closest("[data-calendar-scrolled]") &&
-        !target.closest("[role='columnheader']") &&
-        target.scrollHeight > target.clientHeight
-      ) {
-        setIsScrolled(target.scrollTop > 0);
-      }
-    },
-    [preview],
-  );
+  const handleScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      target.closest("[data-calendar-scrolled]") &&
+      !target.closest("[role='columnheader']") &&
+      target.scrollHeight > target.clientHeight
+    ) {
+      setIsScrolled(target.scrollTop > 0);
+    }
+  }, []);
 
   const handleNowIndicatorLineDidMount = useCallback(
     (info: NowIndicatorLineInfo & { el: HTMLElement }) => {
@@ -749,10 +719,15 @@ function FullCalendarBody({
       data-calendar-today={
         !isTodayVisible ? "hidden" : shading.todayColumn ? "visible" : "first"
       }
-      onScrollCapture={handleScroll}
+      onScrollCapture={(event) => {
+        closeHoverPreview();
+        handleScroll(event);
+      }}
+      // A sideways swipe slides the days without scrolling, which a card
+      // could not follow.
       onWheelCapture={closePreview}
       onPointerDownCapture={closePreview}
-      onFocusCapture={handleFocus}
+      onKeyUpCapture={handleKeyUp}
       onBlurCapture={handleBlur}
     >
       <FullCalendarComponent

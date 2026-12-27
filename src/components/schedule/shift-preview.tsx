@@ -27,12 +27,8 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
       <div className="flex items-start gap-2">
         <span
           aria-hidden
-          className="mt-1 h-3.5 w-1 shrink-0 rounded-full bg-(--accent-color)"
-          style={
-            {
-              "--accent-color": getEntityAccentColor(shift.className),
-            } as React.CSSProperties
-          }
+          className="mt-1 h-3.5 w-1 shrink-0 rounded-full"
+          style={{ backgroundColor: getEntityAccentColor(shift.className) }}
         />
         <p className="min-w-0 flex-1 leading-snug font-medium">
           {shift.className}
@@ -41,23 +37,17 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
           {status.label}
         </Badge>
       </div>
-      <dl className="flex flex-col gap-1 text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">When</dt>
-          <Clock aria-hidden className="size-3.5 shrink-0" />
-          <dd>
-            {formatDayHeading(day, { showMonth: true })} ·{" "}
-            {formatTimeRange(shift.startAt, shift.endAt)}
-          </dd>
-        </div>
-        {staffing && (
-          <div className="flex items-center gap-2">
-            <dt className="sr-only">Volunteers</dt>
-            <Users aria-hidden className="size-3.5 shrink-0" />
-            <dd>{staffing}</dd>
-          </div>
-        )}
-      </dl>
+      <p className="flex items-center gap-2 text-muted-foreground">
+        <Clock aria-hidden className="size-3.5 shrink-0" />
+        {formatDayHeading(day, { showMonth: true })} ·{" "}
+        {formatTimeRange(shift.startAt, shift.endAt)}
+      </p>
+      {staffing && (
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <Users aria-hidden className="size-3.5 shrink-0" />
+          {staffing}
+        </p>
+      )}
       {shift.classDescription && (
         <p className="line-clamp-2 text-muted-foreground">
           {shift.classDescription}

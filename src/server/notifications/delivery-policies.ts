@@ -1,10 +1,13 @@
 import { formatDate } from "@/server/lib/temporal";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
+import { getClassInstructorUserIds } from "@/server/services/entity/classQueries";
 import {
+  getEligibleCoverageVolunteerIds,
   requesterAttendanceQuery,
   lockCoverageRequestForShare,
 } from "@/server/services/entity/coverageQueries";
+import { getActiveUserRecipientsByRole } from "@/server/services/entity/userQueries";
 import {
   getEffectiveShiftVolunteers,
   getMissingShiftVolunteerNames,
@@ -22,6 +25,8 @@ export interface FanoutDeliveryInput<TContext = Record<string, unknown>> {
 export interface FanoutDeliveryResult<TContext = Record<string, unknown>> {
   context: TContext;
   audience?: Audience | Audience[];
+  // Narrow the queued audience without inviting people added after the event.
+  eligibleUserIds?: ReadonlySet<string>;
 }
 
 export interface EmailDeliveryInput<TContext = Record<string, unknown>> {
@@ -88,7 +93,13 @@ function versionMatches(expected: unknown, actual: number): boolean {
   return typeof expected !== "number" || expected === actual;
 }
 
-async function validateCoverageFilled<
+async function coverageStaffIds(tx: Transaction, classId: string) {
+  const admins = await getActiveUserRecipientsByRole(tx, "admin");
+  const instructors = await getClassInstructorUserIds(tx, classId);
+  return new Set([...admins.map((admin) => admin.userId), ...instructors]);
+}
+
+async function validatedFilledClassId<
   TContext extends {
     shiftId: string;
     coverageRequestId: string;
@@ -100,7 +111,7 @@ async function validateCoverageFilled<
   context: TContext,
   actorId: string | undefined,
   fallbackRequesterId: string | undefined,
-): Promise<{ context: TContext } | null> {
+): Promise<string | null> {
   const shiftRow = await lockShiftForShare(tx, context.shiftId);
   if (!shiftRow || shiftRow.canceled) return null;
 
@@ -126,7 +137,7 @@ async function validateCoverageFilled<
     return null;
   }
 
-  return { context };
+  return shiftRow.classId;
 }
 
 export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
@@ -213,7 +224,10 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      return {
+        context,
+        eligibleUserIds: await coverageStaffIds(tx, shiftRow.classId),
+      };
     },
   },
 
@@ -245,13 +259,26 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      const eligible = await getEligibleCoverageVolunteerIds(tx, {
+        classId: shiftRow.classId,
+        shiftStartAt: shiftRow.startAt,
+        shiftEndAt: shiftRow.endAt,
+        excludeUserId: request.requestingVolunteerUserId,
+      });
+      return { context, eligibleUserIds: new Set(eligible) };
     },
   },
 
   "coverage.filled": {
     async prepareFanout(tx, { context, actorId }) {
-      return validateCoverageFilled(tx, context, actorId, undefined);
+      const classId = await validatedFilledClassId(
+        tx,
+        context,
+        actorId,
+        undefined,
+      );
+      if (!classId) return null;
+      return { context, eligibleUserIds: await coverageStaffIds(tx, classId) };
     },
   },
 
@@ -261,7 +288,13 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         !Array.isArray(audience) && audience.kind === "user"
           ? audience.userId
           : undefined;
-      return validateCoverageFilled(tx, context, actorId, fallbackRequesterId);
+      const classId = await validatedFilledClassId(
+        tx,
+        context,
+        actorId,
+        fallbackRequesterId,
+      );
+      return classId ? { context } : null;
     },
   },
 };

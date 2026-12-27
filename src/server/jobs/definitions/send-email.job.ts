@@ -38,17 +38,22 @@ export const sendEmailJob: RegisteredJob<SendEmailPayload> = {
         }
         const policy = getNotificationDeliveryPolicy(delivery.type);
         if (!policy) return null;
-        return policy.prepareEmail
-          ? policy.prepareEmail(tx, {
-              context: delivery.context,
-              actorId: delivery.actorId,
-              recipientUserId: delivery.recipientUserId,
-            })
-          : policy.prepareFanout(tx, {
-              context: delivery.context,
-              actorId: delivery.actorId,
-              audience: { kind: "user", userId: delivery.recipientUserId },
-            });
+        const { context, actorId, recipientUserId } = delivery;
+        if (policy.prepareEmail) {
+          return policy.prepareEmail(tx, { context, actorId, recipientUserId });
+        }
+        const result = await policy.prepareFanout(tx, {
+          context,
+          actorId,
+          audience: { kind: "user", userId: recipientUserId },
+        });
+        if (
+          result?.eligibleUserIds &&
+          !result.eligibleUserIds.has(recipientUserId)
+        ) {
+          return null;
+        }
+        return result;
       });
       if (!prepared) return;
 

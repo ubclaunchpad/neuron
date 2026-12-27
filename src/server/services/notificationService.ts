@@ -339,6 +339,7 @@ export class NotificationService implements INotificationService {
       // Keep source validation and the audience snapshot valid through fan-out.
       let context = eventContext;
       let effectiveAudience = audience;
+      let eligibleUserIds: ReadonlySet<string> | undefined;
       if (policy) {
         const prepared = await policy.prepareFanout(tx, {
           context: eventContext,
@@ -348,6 +349,7 @@ export class NotificationService implements INotificationService {
         if (!prepared) return;
         context = prepared.context;
         effectiveAudience = prepared.audience ?? audience;
+        eligibleUserIds = prepared.eligibleUserIds;
       }
 
       if (idempotencyKey !== undefined) {
@@ -377,12 +379,13 @@ export class NotificationService implements INotificationService {
         (first, second) => first.userId.localeCompare(second.userId),
       );
 
-      // Apply exclusions
+      // Apply exclusions and current eligibility before creating either channel.
       const excludeSet = new Set(excludeUserIds ?? []);
-      const recipients =
-        excludeSet.size > 0
-          ? deduplicated.filter((r) => !excludeSet.has(r.userId))
-          : deduplicated;
+      const recipients = deduplicated.filter(
+        ({ userId }) =>
+          !excludeSet.has(userId) &&
+          (!eligibleUserIds || eligibleUserIds.has(userId)),
+      );
       if (recipients.length === 0) return;
 
       // Resolve preferences in bulk

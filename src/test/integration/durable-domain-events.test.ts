@@ -16,6 +16,7 @@ import * as schema from "@/server/db/schema";
 import {
   course,
   coverageRequest,
+  instructorToSchedule,
   notification,
   notificationEvent,
   notificationPreference,
@@ -2100,6 +2101,117 @@ describe("durable transactional domain events", () => {
           coverageRequestId: requestId,
         }),
       ).toHaveLength(1);
+    });
+
+    it.each(["fan-out", "email"])(
+      "rechecks coverage recipients before %s",
+      async (stage) => {
+        deferNotificationJobs({ email: true });
+        const { shiftId, scheduleId, shifts } =
+          await createPublishedClassWithShift({
+            includeSecondScheduleForEligibleVolunteer: true,
+          });
+        await assignVolunteer(shifts[1]!.scheduleId, volunteer3Id);
+        const requestId =
+          await container.cradle.coverageService.createCoverageRequest(
+            volunteer1Id,
+            { shiftId, category: "conflict", details: "Private reason" },
+          );
+        const context = { container, cradle: container.cradle };
+        const changeStaffing = async () => {
+          await db
+            .delete(instructorToSchedule)
+            .where(eq(instructorToSchedule.instructorUserId, instructorId));
+          if (stage === "fan-out") {
+            await db
+              .delete(volunteerToSchedule)
+              .where(eq(volunteerToSchedule.volunteerUserId, volunteer2Id));
+          } else {
+            // Still in the class, but no longer free to cover this shift.
+            await assignVolunteer(scheduleId, volunteer2Id);
+          }
+        };
+        if (stage === "fan-out") await changeStaffing();
+        const jobs = await findNotificationJobs({
+          coverageRequestId: requestId,
+        });
+        expect(jobs).toHaveLength(2);
+        for (const job of jobs) {
+          await processNotificationJob.handler(
+            job.data as ProcessNotificationPayload,
+            context,
+          );
+        }
+        const current = [adminId, volunteer3Id];
+        const expected =
+          stage === "fan-out"
+            ? current
+            : [...current, instructorId, volunteer2Id];
+        const delivered = await db
+          .select()
+          .from(notification)
+          .where(
+            inArray(notification.type, [
+              "coverage.requested",
+              "coverage.available",
+            ]),
+          );
+        expect(delivered.map((row) => row.userId).sort()).toEqual(
+          [...expected].sort(),
+        );
+        const emails = (
+          await findEmailJobs({ coverageRequestId: requestId })
+        ).map((job) => job.data as SendEmailPayload);
+        expect(
+          emails.map((email) => email.notification!.recipientUserId).sort(),
+        ).toEqual([...expected].sort());
+        if (stage === "email") await changeStaffing();
+        for (const email of emails) {
+          emailService.clear();
+          await sendEmailJob.handler(email, context);
+          expect(emailService.getEmailsTo(email.to)).toHaveLength(
+            current.includes(email.notification!.recipientUserId) ? 1 : 0,
+          );
+        }
+      },
+    );
+
+    it("rechecks coverage recipients for filled requests without dropping the personal notice", async () => {
+      deferNotificationJobs({ email: true });
+      const { shiftId } = await createPublishedClassWithShift();
+      const service = container.cradle.coverageService;
+      const requestId = await service.createCoverageRequest(volunteer1Id, {
+        shiftId,
+        category: "conflict",
+        details: "Exam",
+      });
+      await service.fulfillCoverageRequest(volunteer2Id, requestId);
+      await db
+        .delete(instructorToSchedule)
+        .where(eq(instructorToSchedule.instructorUserId, instructorId));
+      for (const type of ["coverage.filled", "coverage.filled-personal"]) {
+        const [job] = await findNotificationJobs({
+          type,
+          coverageRequestId: requestId,
+        });
+        await processNotificationJob.handler(
+          job!.data as ProcessNotificationPayload,
+          {
+            container,
+            cradle: container.cradle,
+          },
+        );
+        const emails = await findEmailJobs({
+          type,
+          coverageRequestId: requestId,
+        });
+        expect(
+          emails.map(
+            (job) =>
+              (job.data as SendEmailPayload).notification!.recipientUserId,
+          ),
+        ).toEqual([type === "coverage.filled" ? adminId : volunteer1Id]);
+      }
     });
 
     it("suppresses original requester notices after coverage reopens under the coverer", async () => {

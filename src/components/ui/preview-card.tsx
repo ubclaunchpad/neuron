@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * A small card that previews a trigger's target while the mouse rests on it.
- * It opens on mouse hover and keyboard focus only, never on touch, so it
- * suits read-only summaries; put anything interactive behind the click.
+ * It opens on mouse hover and keyboard focus only, never on touch, and the
+ * mouse passes through it, so what it covers can still be hovered, clicked
+ * and scrolled. Keep it to read-only summaries of what the click opens.
  */
 function PreviewCard<Payload>(props: PreviewCardPrimitive.Root.Props<Payload>) {
   return <PreviewCardPrimitive.Root data-slot="preview-card" {...props} />;
@@ -41,7 +42,7 @@ function PreviewCardContent({
         side={side}
         sideOffset={sideOffset}
         collisionPadding={8}
-        className="isolate z-50"
+        className="pointer-events-none isolate z-50"
       >
         <PreviewCardPrimitive.Popup
           data-slot="preview-card-content"

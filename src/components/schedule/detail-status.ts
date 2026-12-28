@@ -244,9 +244,9 @@ export function shiftStaffingSummary(
   const timing = { started, canceled: shift.canceled };
 
   if ("coverageRequests" in shift) {
-    const count = shift.attendance.filter(({ volunteer, attendance }) =>
-      isExpectedAttendee({ status: volunteer.status, attendance }),
-    ).length;
+    // Everyone the side panel lists, including deactivated volunteers, whose
+    // requests for cover still stand.
+    const count = shift.attendance.length;
     const open = shift.coverageRequests.filter(
       (request) => requestPhase(request, timing) === "open",
     ).length;
@@ -270,15 +270,17 @@ export function shiftStaffingSummary(
     if (phase === "open") return "You asked for cover";
     // Otherwise nobody took the shift, and it stays the requester's.
   }
-  if (phase === "resolved" && request?.coveredByVolunteer?.id === viewerId) {
-    return finished ? "You covered this shift" : "You’re covering this shift";
+  const covering =
+    phase === "resolved" && request?.coveredByVolunteer?.id === viewerId;
+  if (!shift.assigned && !covering) return null;
+  if (!finished) {
+    return covering ? "You’re covering this shift" : "You’re on this shift";
   }
-  if (!shift.assigned) return null;
-  if (!finished) return "You’re on this shift";
   // Matches the side panel, which counts a shift with no check-in as missed.
   const attended = shift.attendance?.status;
   if (attended === AttendanceStatus.excused) return "You were excused";
-  return !attended || attended === AttendanceStatus.absent
-    ? "You missed this shift"
-    : "You were on this shift";
+  if (!attended || attended === AttendanceStatus.absent) {
+    return "You missed this shift";
+  }
+  return covering ? "You covered this shift" : "You were on this shift";
 }

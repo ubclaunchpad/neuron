@@ -341,16 +341,23 @@ describe("shift preview staffing", () => {
   const active = [UserStatus.active, UserStatus.active];
 
   describe("for staff who see the roster", () => {
-    it("counts the active roster and its open requests", () => {
-      const shift = roster(
-        [...active, UserStatus.inactive],
-        [request("open", "v0"), request("resolved", "v1", { coveredBy: "v9" })],
-      );
+    it("counts the roster and its open requests", () => {
+      const shift = roster(active, [
+        request("open", "v0"),
+        request("resolved", "v1", { coveredBy: "v9" }),
+      ]);
       expect(shiftStaffingSummary(shift, "admin", upcoming)).toBe(
         "2 volunteers · 1 needs cover",
       );
       expect(shiftStaffingSummary(roster([]), "admin", upcoming)).toBe(
         "No volunteers",
+      );
+    });
+
+    it("counts deactivated volunteers, whose requests still stand", () => {
+      const shift = roster([UserStatus.inactive], [request("open", "v0")]);
+      expect(shiftStaffingSummary(shift, "admin", upcoming)).toBe(
+        "1 volunteer · 1 needs cover",
       );
     });
 
@@ -472,12 +479,27 @@ describe("shift preview staffing", () => {
         finished,
         "Someone covered for you",
       ],
-      [
-        "covering, after",
-        { assigned: true, coverageRequest: covered("v2", "me") },
-        finished,
-        "You covered this shift",
-      ],
+      ...(
+        [
+          [AttendanceStatus.present, "You covered this shift"],
+          [AttendanceStatus.late, "You covered this shift"],
+          [AttendanceStatus.excused, "You were excused"],
+          [AttendanceStatus.absent, "You missed this shift"],
+          [null, "You missed this shift"],
+        ] as const
+      ).map(
+        ([status, expected]) =>
+          [
+            `covering, after, ${status ?? "never checked in"}`,
+            {
+              assigned: true,
+              coverageRequest: covered("v2", "me"),
+              attendance: status ? attended(status) : undefined,
+            },
+            finished,
+            expected,
+          ] as const,
+      ),
     ] as const)("%s", (_, overrides, timing, expected) => {
       expect(shiftStaffingSummary(personal(overrides), "me", timing)).toBe(
         expected,

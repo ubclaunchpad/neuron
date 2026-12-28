@@ -44,12 +44,14 @@ function PreviewCardContent({
         // card open while the mouse rests in the gap between the two. They
         // overlap by a pixel because it counts one on either side.
         sideOffset={-1}
-        className="pointer-events-none isolate z-50 data-[side=bottom]:pt-1.5 data-[side=left]:pr-1.5 data-[side=right]:pl-1.5 data-[side=top]:pb-1.5"
+        className="pointer-events-none isolate z-50 data-[anchor-hidden]:invisible data-[side=bottom]:pt-1.5 data-[side=left]:pr-1.5 data-[side=right]:pl-1.5 data-[side=top]:pb-1.5"
       >
         <PreviewCardPrimitive.Popup
           data-slot="preview-card-content"
+          // Exit immediately. An event can unmount before a fade-out finishes,
+          // leaving the positioner without an anchor.
           className={cn(
-            "w-72 max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-md outline-none duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "w-72 max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-md outline-none data-open:duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:invisible",
             className,
           )}
           {...props}
@@ -60,7 +62,6 @@ function PreviewCardContent({
 }
 
 const createPreviewCardHandle = PreviewCardPrimitive.createHandle;
-type PreviewCardActions = PreviewCardPrimitive.Root.Actions;
 type PreviewCardHandle<Payload> = PreviewCardPrimitive.Handle<Payload>;
 
 export {
@@ -68,6 +69,5 @@ export {
   PreviewCardContent,
   PreviewCardTrigger,
   createPreviewCardHandle,
-  type PreviewCardActions,
   type PreviewCardHandle,
 };

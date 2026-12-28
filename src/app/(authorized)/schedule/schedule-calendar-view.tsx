@@ -105,10 +105,13 @@ export function ScheduleCalendarView() {
   );
 
   // Reads the loaded shifts, so a preview never waits on a request.
-  const renderShiftPreview = (shiftId: string) => {
-    const shift = calendarShifts.find(({ id }) => id === shiftId);
-    return shift ? <ShiftPreview shift={shift} /> : null;
-  };
+  const renderShiftPreview = useCallback(
+    (shiftId: string) => {
+      const shift = calendarShifts.find(({ id }) => id === shiftId);
+      return shift ? <ShiftPreview shift={shift} /> : null;
+    },
+    [calendarShifts],
+  );
 
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {

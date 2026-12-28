@@ -10,7 +10,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "../../ui/empty";
-import { useClassesPage } from "./class-list-view";
+import { useClassesPage } from "./classes-page-context";
 import { TermFormDialog } from "./content/term-form/term-form-dialog";
 import { usePermission } from "@/hooks/use-permission";
 

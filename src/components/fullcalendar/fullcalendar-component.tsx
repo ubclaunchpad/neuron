@@ -435,7 +435,7 @@ function FullCalendarBody({
   const { controller, viewType } = useFullCalendarContext();
   const selectedEventId = useContext(SelectedEventContext);
   const {
-    close: closePreview,
+    onDatesSet: onPreviewDatesSet,
     onScroll: onPreviewScroll,
     onDayMove,
     handlers: previewHandlers,
@@ -480,7 +480,7 @@ function FullCalendarBody({
   const [shading, setShading] = useState({ todayColumn: -1, offset: 0 });
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
-      closePreview();
+      onPreviewDatesSet();
       const { calendar } = info.view;
       const firstDay = toPlainDate(calendar, calendar.getDate());
       setShading({
@@ -488,7 +488,7 @@ function FullCalendarBody({
         offset: isShadedDay(firstDay) ? 0 : 1,
       });
     },
-    [closePreview],
+    [onPreviewDatesSet],
   );
 
   const isTodayVisible =

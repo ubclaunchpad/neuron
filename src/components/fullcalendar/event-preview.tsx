@@ -104,6 +104,9 @@ export function EventPreviews({
 export function useEventPreview(selectedEventId: string | null) {
   const preview = useContext(PreviewContext);
   const wheelTimer = useRef<number | undefined>(undefined);
+  // A swipe replaces dates mid-gesture. Close the old anchor but let the
+  // timer find the event under the pointer once the new dates settle.
+  const onDatesSet = useCallback(() => preview?.handle.close(), [preview]);
   const close = useCallback(() => {
     window.clearTimeout(wheelTimer.current);
     wheelTimer.current = undefined;
@@ -130,7 +133,7 @@ export function useEventPreview(selectedEventId: string | null) {
     return () => document.removeEventListener("keydown", onEscape, true);
   }, [preview, close]);
 
-  if (!preview) return { close };
+  if (!preview) return { onDatesSet };
   const { handle, id } = preview;
 
   function closeHover() {
@@ -153,7 +156,7 @@ export function useEventPreview(selectedEventId: string | null) {
   // only for a wheel gesture, never for a touch swipe.
   function onDayMove(container: HTMLElement) {
     if (!wheelTimer.current) return;
-    handle.close();
+    if (handle.isOpen) handle.close();
     resumeHover(container);
   }
 
@@ -180,5 +183,5 @@ export function useEventPreview(selectedEventId: string | null) {
     },
   };
 
-  return { close, onScroll: closeHover, onDayMove, handlers };
+  return { onDatesSet, onScroll: closeHover, onDayMove, handlers };
 }

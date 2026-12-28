@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import {
@@ -42,9 +43,9 @@ export function TermDangerZone({
   const { mutate: deleteTerm, isPending: isDeleting } =
     clientApi.term.delete.useMutation({
       onSuccess: async () => {
-        // Unmount first: a still-mounted dialog would refetch the deleted
-        // term and fail with "not found".
-        modal.remove();
+        // Unmount now, before the refresh: a still-mounted dialog would
+        // refetch the deleted term and fail with "not found".
+        flushSync(() => modal.remove());
         toast.success("Term deleted.");
         // Its classes are gone too; let the page close any open class first
         // so the refresh doesn't refetch it and report "not found".

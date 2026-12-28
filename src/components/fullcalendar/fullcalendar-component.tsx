@@ -437,8 +437,9 @@ function FullCalendarBody({
   const {
     close: closePreview,
     onScroll: onPreviewScroll,
+    onDayMove,
     handlers: previewHandlers,
-  } = useEventPreview(selectedEventId, viewType);
+  } = useEventPreview(selectedEventId);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
@@ -471,6 +472,7 @@ function FullCalendarBody({
     enabled: !!onDayShift && isTimeGridView(viewType),
     visibleDays,
     onShift: (days) => onDayShift?.(days),
+    onMove: onDayMove,
   });
 
   // FullCalendar keeps slot lane classes when only the dates change, so the

@@ -19,7 +19,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { isTimeGridView } from "./utils";
 
 const DELAY_MS = 500;
 const TRIGGER = "[data-slot='preview-card-trigger']";
@@ -102,10 +101,7 @@ export function EventPreviews({
 }
 
 /** Base UI handles hover. The calendar also moves events under a still mouse. */
-export function useEventPreview(
-  selectedEventId: string | null,
-  viewType: string | undefined,
-) {
+export function useEventPreview(selectedEventId: string | null) {
   const preview = useContext(PreviewContext);
   const wheelTimer = useRef<number | undefined>(undefined);
   const close = useCallback(() => {
@@ -148,21 +144,22 @@ export function useEventPreview(
     wheelTimer.current = window.setTimeout(() => {
       wheelTimer.current = undefined;
       if (handle.isOpen) return;
-      // A sideways swipe may still be gliding to a stop.
-      if (container.style.getPropertyValue("--calendar-drag")) {
-        resumeHover(container);
-        return;
-      }
       const trigger = container.querySelector(`${TRIGGER}:hover`);
       if (trigger) handle.open(trigger.id);
     }, DELAY_MS);
   }
 
+  // Sliding days do not fire scroll events. Keep waiting through the glide
+  // only for a wheel gesture, never for a touch swipe.
+  function onDayMove(container: HTMLElement) {
+    if (!wheelTimer.current) return;
+    handle.close();
+    resumeHover(container);
+  }
+
   const handlers: ComponentProps<"div"> = {
-    onWheelCapture({ currentTarget, deltaX, deltaY }) {
-      if (isTimeGridView(viewType) && Math.abs(deltaX) > Math.abs(deltaY))
-        close();
-      else closeHover();
+    onWheelCapture({ currentTarget }) {
+      closeHover();
       resumeHover(currentTarget);
     },
     onMouseOver({ currentTarget }) {
@@ -171,13 +168,17 @@ export function useEventPreview(
     onPointerDownCapture: close,
     // Only Tab, never focus restored by a click or by the side panel.
     onKeyUpCapture({ key, target }) {
-      const trigger = key === "Tab" && focusedTrigger(target);
-      if (trigger) handle.open(trigger.id);
+      if (key !== "Tab") return;
+      const trigger = focusedTrigger(target);
+      if (!trigger) return;
+      // A pending hover must not replace the event we just tabbed to.
+      close();
+      handle.open(trigger.id);
     },
     onBlurCapture({ target }) {
       if (focusedTrigger(target)) close();
     },
   };
 
-  return { close, onScroll: closeHover, handlers };
+  return { close, onScroll: closeHover, onDayMove, handlers };
 }

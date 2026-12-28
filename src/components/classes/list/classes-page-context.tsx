@@ -51,7 +51,11 @@ function useClassesPageValue({
     data: terms,
     isPending: isLoadingTerms,
     isFetching: isFetchingTerms,
-  } = clientApi.term.all.useQuery();
+    isError: isTermsError,
+    refetch: refetchTerms,
+  } = clientApi.term.all.useQuery(undefined, {
+    meta: { suppressToast: true },
+  });
   const hasTerms = (terms?.length ?? 0) > 0;
 
   const { data: currentTerm, isFetching: isFetchingCurrentTerm } =
@@ -74,11 +78,15 @@ function useClassesPageValue({
     if (termParam !== requestedTermId) void setRequestedTermId(termParam);
   }, [termParam, requestedTermId, setRequestedTermId]);
 
-  const { data: classListData, isPending: isLoadingClassList } =
-    clientApi.class.list.useQuery(
-      { term: selectedTermId ?? "" },
-      { meta: { suppressToast: true }, enabled: !!selectedTermId },
-    );
+  const {
+    data: classListData,
+    isPending: isLoadingClassList,
+    isError: isClassListError,
+    refetch: refetchClassList,
+  } = clientApi.class.list.useQuery(
+    { term: selectedTermId ?? "" },
+    { meta: { suppressToast: true }, enabled: !!selectedTermId },
+  );
   const groups = groupClasses(classListData?.classes ?? []);
 
   const closeAside = () => void setClassId(null);
@@ -95,6 +103,13 @@ function useClassesPageValue({
     groups,
     // The class list query stays pending until there is a term to load
     isLoadingClasses: isLoadingTerms || (hasTerms && isLoadingClassList),
+    // A failed background refresh keeps showing the loaded classes
+    isError: (isTermsError && !terms) || (isClassListError && !classListData),
+    retry: () => {
+      // The classes can fail because their term is gone, so check both
+      void refetchTerms();
+      if (selectedTermId) void refetchClassList();
+    },
     orderedIds: groups
       .flatMap((group) => [
         ...group.classesWithoutSubCategory,

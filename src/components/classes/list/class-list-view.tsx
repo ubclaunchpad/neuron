@@ -4,6 +4,7 @@ import { SkeletonAside } from "@/components/aside";
 import { Plus } from "lucide-react";
 import { Suspense } from "react";
 
+import { ListErrorState } from "@/components/ui/list-state";
 import { Loader } from "@/components/utils/loader";
 import { usePermission } from "@/hooks/use-permission";
 
@@ -31,6 +32,8 @@ export function ClassListView() {
     hasTerms,
     groups,
     isLoadingClasses,
+    isError,
+    retry,
     contentScrollRef,
   } = useClassesPage();
   const canCreateTerm = usePermission({ permission: { terms: ["create"] } });
@@ -80,7 +83,13 @@ export function ClassListView() {
           )}
 
           <Loader isLoading={isLoadingClasses} fallback={<ClassListSkeleton />}>
-            {hasClasses ? <ClassList /> : <ClassesEmptyView />}
+            {isError ? (
+              <ListErrorState onRetry={retry} />
+            ) : hasClasses ? (
+              <ClassList />
+            ) : (
+              <ClassesEmptyView />
+            )}
           </Loader>
         </div>
       </PageLayoutContent>

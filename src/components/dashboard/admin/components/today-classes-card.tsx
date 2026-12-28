@@ -44,6 +44,7 @@ function shiftStatusBadge(
 export function TodayClassesCard({
   shifts,
   today,
+  programDay,
   now,
   isLoading,
   isError,
@@ -53,6 +54,8 @@ export function TodayClassesCard({
 }: {
   shifts: ListShift[];
   today: Temporal.PlainDate;
+  /** The day the classes are from, if it isn't the reader's own. */
+  programDay: string | null;
   now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
@@ -64,7 +67,10 @@ export function TodayClassesCard({
   const groups = groupByDay(shifts, (shift) => shift.startAt, timeZone);
 
   return (
-    <DashboardCard title="Today’s Classes" href="/schedule">
+    <DashboardCard
+      title={programDay ? `Classes on ${programDay}` : "Today’s Classes"}
+      href="/schedule"
+    >
       {isError ? (
         <ListErrorState onRetry={onRetry} />
       ) : (
@@ -74,7 +80,9 @@ export function TodayClassesCard({
           groups={groups}
           isLoading={isLoading}
           renderSkeleton={() => <ShiftItemSkeleton />}
-          emptyMessage="No classes scheduled today"
+          emptyMessage={
+            programDay ? "No classes scheduled" : "No classes scheduled today"
+          }
           renderItem={(shift) => {
             const state = shiftTiming(shift.startAt, shift.endAt, now);
             const rosterShift = isRosterShift(shift) ? shift : null;

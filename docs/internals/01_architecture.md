@@ -161,7 +161,8 @@ stored. See [Web UI](./03_web-ui.md#dates-and-time-zones) for how components rea
   time, which has no single equivalent in a zone that changes its clocks. Class screens name the
   zone when it differs from the viewer's, and shift details add the class's own time.
 - **The admin dashboard shows the program's day.** Its cards query today in Vancouver and format
-  the times in the admin's display zone.
+  the times in the admin's display zone. An admin elsewhere sees that date and zone instead of
+  "today".
 
 A browser also has its own rules. An out-of-date one can show a Vancouver time an hour off even
 when the server is right. The fix is a browser or system update.

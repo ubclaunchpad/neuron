@@ -7,7 +7,7 @@ import { groupByDay } from "@/lib/group-by-day";
 import { Temporal } from "@/lib/temporal";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
-import { sortTodayShifts } from "../utils";
+import { programDayLabel, sortTodayShifts } from "../utils";
 
 export const DASHBOARD_POLL_MS = 60_000;
 
@@ -20,10 +20,8 @@ export function useAdminDashboardData() {
   const timeZone = useDisplayTimeZone();
   const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
   // The classes to run are the program's day, wherever they're read from.
-  const programDate = now
-    .toZonedDateTimeISO(NEURON_TIMEZONE)
-    .toPlainDate()
-    .toString();
+  const programToday = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
+  const programDate = programToday.toString();
 
   const shiftsQuery = clientApi.shift.list.useQuery(
     { date: programDate, publishedOnly: true },
@@ -77,6 +75,7 @@ export function useAdminDashboardData() {
   return {
     now,
     today,
+    programDay: programDayLabel(programToday, timeZone),
     orderedToday,
     shiftsQuery,
     attendanceAlerts,

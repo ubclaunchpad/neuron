@@ -38,6 +38,7 @@ const alertBadges: Record<
 
 export function MissingCheckInsCard({
   items,
+  programDay,
   now,
   isLoading,
   isError,
@@ -46,6 +47,8 @@ export function MissingCheckInsCard({
   onSelectAlert,
 }: {
   items: AttendanceAlert[];
+  /** The day the alerts are from, if it isn't the reader's own. */
+  programDay: string | null;
   now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
@@ -67,7 +70,8 @@ export function MissingCheckInsCard({
         <ListErrorState onRetry={onRetry} />
       ) : items.length === 0 ? (
         <ListEmptyState title="No attendance alerts">
-          No overdue, missed, or late check-ins today
+          No overdue, missed, or late check-ins{" "}
+          {programDay ? `on ${programDay}` : "today"}
         </ListEmptyState>
       ) : (
         <div className="flex flex-col gap-0.5">

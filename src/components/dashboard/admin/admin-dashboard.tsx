@@ -34,6 +34,7 @@ export function AdminDashboard() {
   const {
     now,
     today,
+    programDay,
     orderedToday,
     shiftsQuery,
     attendanceAlerts,
@@ -97,6 +98,7 @@ export function AdminDashboard() {
             <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
               <MissingCheckInsCard
                 items={attendanceAlerts}
+                programDay={programDay}
                 now={now}
                 isLoading={attendanceAlertsQuery.isPending}
                 isError={
@@ -124,6 +126,7 @@ export function AdminDashboard() {
             <TodayClassesCard
               shifts={orderedToday}
               today={today}
+              programDay={programDay}
               now={now}
               isLoading={shiftsQuery.isPending}
               isError={shiftsQuery.isError && !shiftsQuery.data}

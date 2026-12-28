@@ -5,6 +5,7 @@ import {
   PreviewCard,
   PreviewCardContent,
   PreviewCardTrigger,
+  type PreviewCardActions,
   type PreviewCardHandle,
 } from "@/components/ui/preview-card";
 import { formatDateRange, formatWeekday } from "@/lib/date-format";
@@ -365,15 +366,6 @@ export function FullCalendar({
   ...props
 }: FullCalendarProps) {
   const [preview] = useState(() => createPreviewCardHandle<string>());
-  const previewId = useId();
-  const describedEvent = useRef<Element | null>(null);
-  // FullCalendar owns the element that takes focus, so the open card is tied
-  // to it by hand. Every way a card opens, moves or closes comes through here.
-  const handlePreviewChange = (open: boolean, trigger: Element | undefined) => {
-    describedEvent.current?.removeAttribute("aria-describedby");
-    describedEvent.current = open && trigger ? getEventElement(trigger) : null;
-    describedEvent.current?.setAttribute("aria-describedby", previewId);
-  };
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
     null,
   );
@@ -384,15 +376,13 @@ export function FullCalendar({
   );
   const handleEventClick = useCallback(
     (info: EventClickInfo) => {
-      // The clicked event becomes selected, which has no card.
-      preview.close();
       setRevealRequest((prev) => ({
         eventId: info.event.id,
         id: (prev?.id ?? 0) + 1,
       }));
       eventClick?.(info);
     },
-    [eventClick, preview],
+    [eventClick],
   );
 
   return (
@@ -406,25 +396,75 @@ export function FullCalendar({
         </EventPreviewContext>
       </RevealEventContext>
       {renderEventPreview && (
-        <PreviewCard
+        <EventPreviewCard
           handle={preview}
-          onOpenChange={(open, { trigger }) =>
-            handlePreviewChange(open, trigger)
-          }
-        >
-          {({ payload }) => {
-            const content = payload ? renderEventPreview(payload) : null;
-            return (
-              content && (
-                <PreviewCardContent id={previewId} side="right" align="start">
-                  {content}
-                </PreviewCardContent>
-              )
-            );
-          }}
-        </PreviewCard>
+          selectedEventId={selectedEventId}
+          renderEventPreview={renderEventPreview}
+        />
       )}
     </SelectedEventContext>
+  );
+}
+
+/** The one card, and everything that puts it away from outside the calendar. */
+function EventPreviewCard({
+  handle,
+  selectedEventId,
+  renderEventPreview,
+}: {
+  handle: PreviewCardHandle<string>;
+  selectedEventId: string | null;
+  renderEventPreview: (eventId: string) => ReactNode;
+}) {
+  const id = useId();
+  const actions = useRef<PreviewCardActions>(null);
+  const describedEvent = useRef<Element | null>(null);
+
+  // The side panel and browser history can select the event being previewed,
+  // which takes away the trigger the card is placed against. Fading out with
+  // nothing to sit beside, it would jump to the corner of the window.
+  useLayoutEffect(() => {
+    handle.close();
+    actions.current?.unmount();
+  }, [handle, selectedEventId]);
+
+  // The card is the topmost layer, so it takes Escape before the side panel.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !handle.isOpen) return;
+      event.stopPropagation();
+      handle.close();
+    };
+    document.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () =>
+      document.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, [handle]);
+
+  // FullCalendar owns the element that takes focus, so the open card is tied
+  // to it by hand. Every way a card opens, moves or closes comes through here.
+  const handleOpenChange = (open: boolean, trigger: Element | undefined) => {
+    describedEvent.current?.removeAttribute("aria-describedby");
+    describedEvent.current = open && trigger ? getEventElement(trigger) : null;
+    describedEvent.current?.setAttribute("aria-describedby", id);
+  };
+
+  return (
+    <PreviewCard
+      handle={handle}
+      actionsRef={actions}
+      onOpenChange={(open, { trigger }) => handleOpenChange(open, trigger)}
+    >
+      {({ payload }) => {
+        const content = payload ? renderEventPreview(payload) : null;
+        return (
+          content && (
+            <PreviewCardContent id={id} side="right" align="start">
+              {content}
+            </PreviewCardContent>
+          )
+        );
+      }}
+    </PreviewCard>
   );
 }
 
@@ -587,8 +627,11 @@ function FullCalendarBody({
   // A card for a focused event follows it, including the scroll that brings
   // a tabbed-to event into view.
   const closeHoverPreview = () => {
-    if (!getFocusedEventTrigger(document.activeElement)) closePreview();
+    const focused = getFocusedEventTrigger(document.activeElement);
+    if (!focused?.hasAttribute("data-popup-open")) closePreview();
   };
+  // New dates replace the event a card was placed against.
+  useEffect(() => preview?.close(), [preview, shading]);
 
   // Tab's keyup lands on the element it focused. Opening there rather than
   // on focus leaves out focus that a click or the closing side panel hands
@@ -610,10 +653,11 @@ function FullCalendarBody({
   };
   const startWheelRest = () => {
     stopWheelRest();
+    if (!preview) return;
     wheelRest.current = window.setTimeout(() => {
       wheelRest.current = undefined;
       const container = calendarContainerRef.current;
-      if (!container || !preview || preview.isOpen) return;
+      if (!container || preview.isOpen) return;
       // Days that were swiped can still be gliding into place.
       if (container.style.getPropertyValue("--calendar-drag")) {
         startWheelRest();
@@ -625,6 +669,8 @@ function FullCalendarBody({
       if (trigger) preview.open(trigger.id);
     }, EVENT_PREVIEW_DELAY_MS);
   };
+
+  useEffect(() => () => window.clearTimeout(wheelRest.current), []);
 
   const handleScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
     const target = event.target;
@@ -754,8 +800,10 @@ function FullCalendarBody({
       }}
       // A sideways swipe slides the days without scrolling, which a card
       // could not follow.
-      onWheelCapture={() => {
-        closePreview();
+      onWheelCapture={({ deltaX, deltaY }) => {
+        if (isTimeGridView(viewType) && Math.abs(deltaX) > Math.abs(deltaY))
+          closePreview();
+        else closeHoverPreview();
         startWheelRest();
       }}
       // Moving to another event starts the wait again, as it does on hover.

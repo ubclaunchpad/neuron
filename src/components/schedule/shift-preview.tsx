@@ -18,6 +18,7 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
   const timing = shiftTiming(shift.startAt, shift.endAt, now);
   const status = shiftBadge(shift.canceled, timing);
   const staffing = shiftStaffingSummary(shift, user?.id, timing);
+  const description = shift.classDescription?.trim();
   const day = shift.startAt
     .toZonedDateTimeISO(Temporal.Now.timeZoneId())
     .toPlainDate();
@@ -48,10 +49,8 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
           {staffing}
         </p>
       )}
-      {shift.classDescription && (
-        <p className="line-clamp-2 text-muted-foreground">
-          {shift.classDescription}
-        </p>
+      {description && (
+        <p className="line-clamp-2 text-muted-foreground">{description}</p>
       )}
     </div>
   );

@@ -25,14 +25,13 @@ function PreviewCardTrigger<Payload>(
 function PreviewCardContent({
   className,
   side = "bottom",
-  sideOffset = 6,
   align = "center",
   alignOffset = 0,
   ...props
 }: PreviewCardPrimitive.Popup.Props &
   Pick<
     PreviewCardPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side"
   >) {
   return (
     <PreviewCardPrimitive.Portal>
@@ -40,9 +39,12 @@ function PreviewCardContent({
         align={align}
         alignOffset={alignOffset}
         side={side}
-        sideOffset={sideOffset}
         collisionPadding={8}
-        className="pointer-events-none isolate z-50"
+        // Padding rather than an offset sets the card apart: Base UI holds a
+        // card open while the mouse rests in the gap between the two. They
+        // overlap by a pixel because it counts one on either side.
+        sideOffset={-1}
+        className="pointer-events-none isolate z-50 data-[side=bottom]:pt-1.5 data-[side=left]:pr-1.5 data-[side=right]:pl-1.5 data-[side=top]:pb-1.5"
       >
         <PreviewCardPrimitive.Popup
           data-slot="preview-card-content"
@@ -58,6 +60,7 @@ function PreviewCardContent({
 }
 
 const createPreviewCardHandle = PreviewCardPrimitive.createHandle;
+type PreviewCardActions = PreviewCardPrimitive.Root.Actions;
 type PreviewCardHandle<Payload> = PreviewCardPrimitive.Handle<Payload>;
 
 export {
@@ -65,5 +68,6 @@ export {
   PreviewCardContent,
   PreviewCardTrigger,
   createPreviewCardHandle,
+  type PreviewCardActions,
   type PreviewCardHandle,
 };

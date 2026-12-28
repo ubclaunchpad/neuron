@@ -55,7 +55,7 @@ import {
   AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
-import { useClassesPage } from "@/components/classes/list/class-list-view";
+import { useClassesPage } from "@/components/classes/list/classes-page-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";

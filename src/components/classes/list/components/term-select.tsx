@@ -3,7 +3,6 @@
 import { SimpleTooltip } from "@/components/ui/tooltip";
 
 import { WithPermission } from "@/components/utils/with-permission";
-import { clientApi } from "@/trpc/client";
 
 import { TermFormDialog } from "@/components/classes/list/content/term-form/term-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -21,8 +20,7 @@ import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import NiceModal from "@ebay/nice-modal-react";
 import { Check, ChevronDown, SquarePen, Plus } from "lucide-react";
-import { useClassesPage } from "../class-list-view";
-import { useEffect } from "react";
+import { useClassesPage } from "../classes-page-context";
 
 export function TermSelect({
   disableIfSingle,
@@ -31,30 +29,12 @@ export function TermSelect({
   disableIfSingle?: boolean;
   className?: string;
 }) {
-  const { selectedTermId, setSelectedTermId, setSelectedClassId } =
+  const { terms, selectedTermId, setSelectedTermId, setSelectedClassId } =
     useClassesPage();
-  const {
-    data: terms,
-    isPending: isLoadingTerms,
-    isRefetching,
-  } = clientApi.term.all.useQuery();
 
-  // If the selected term no longer exists (e.g. deleted), fall back to the first term.
-  // Only runs when selectedTermId is already set — initial selection is handled by class-list-view.
-  useEffect(() => {
-    const selectedTerm = terms?.find((t) => t.id === selectedTermId);
-    if (selectedTermId && !selectedTerm && terms?.[0] && !isRefetching)
-      setSelectedTermId(terms[0].id);
-  }, [terms, selectedTermId, setSelectedTermId]);
-
-  // Show loading skeleton while terms are loading
-  if (isLoadingTerms || !selectedTermId) {
+  // Show loading skeleton until a term is selected
+  if (!selectedTermId) {
     return <Skeleton className={cn("h-10 w-60", className)} />;
-  }
-
-  // Don't render if no terms
-  if (!terms?.length) {
-    return null;
   }
 
   const isDisabled = disableIfSingle && terms.length <= 1;

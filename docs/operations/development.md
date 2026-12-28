@@ -176,20 +176,14 @@ It needs 2026b or later, when Vancouver stopped changing its clocks. Development
 [production image](../../Dockerfile) all use Node.js 26, and the rules update with each Node
 release. When a relevant rule changes, upgrade Node locally, then rebuild and redeploy the image
 without a cached base layer. A [unit test](../../src/test/unit/server-temporal.test.ts) fails on
-data that is too old.
+data that is too old in development and CI. The image build checks its own copy, prints the version
+and stops if it is too old.
 
 PostgreSQL's copy can be older without affecting the app, which never converts to a named zone in
 SQL. Queries you run by hand are the exception.
 
-After a rule change, look for upcoming shifts published under the old one:
-
-```sh
-pnpm db:check-shift-times
-```
-
-It reads `DATABASE_URL` from the environment, then `.env`, and only reads. See
-[when time zone rules change](../internals/02_schedule-lifecycle.md#when-time-zone-rules-change)
-before correcting anything.
+Shifts published before a rule change keep their old instant. See
+[when time zone rules change](../internals/02_schedule-lifecycle.md#when-time-zone-rules-change).
 
 ## Checks and tests
 

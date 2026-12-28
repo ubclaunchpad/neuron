@@ -7,7 +7,6 @@
   "scripts": {
     "build": "next build",
     "check": "pnpm lint && pnpm typecheck",
-    "db:check-shift-times": "tsx --env-file-if-exists=.env scripts/check-shift-times.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

@@ -2,7 +2,9 @@ import {
   buildScheduleRuleFromRRule,
   buildRRuleFromScheduleRule,
   expandScheduleOccurrences,
+  planMeeting,
   scheduleTimeZone,
+  type Meeting,
 } from "./scheduleRule";
 import {
   sql,
@@ -67,6 +69,7 @@ import {
   schedule,
   user,
   volunteerToSchedule,
+  type TermDB,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import { toMap, uniqueDefined } from "@/utils/arrayUtils";
@@ -302,8 +305,16 @@ export class ClassService implements IClassService {
         .values(dbClassCreate)
         .returning({ id: course.id });
 
+      const scheduleIds: string[] = [];
       for (const slot of schedules)
-        await this.insertSchedule(tx, row!.id, prepareSchedule(slot, calendar));
+        scheduleIds.push(
+          await this.insertSchedule(
+            tx,
+            row!.id,
+            prepareSchedule(slot, calendar),
+          ),
+        );
+      await this.planDrafts(tx, inArray(schedule.id, scheduleIds), calendar);
 
       return row!.id;
     });
@@ -454,7 +465,7 @@ export class ClassService implements IClassService {
         const start = next.effectiveStart;
         if (!start) invalid("A published schedule needs an effective date.");
         const excluded = new Set(excludedDates);
-        const dates = planNewShifts(impact, row.name, {
+        const meetings = planNewShifts(impact, row.name, {
           rule: next.rule,
           minutes: next.durationMinutes,
           from: start,
@@ -483,10 +494,10 @@ export class ClassService implements IClassService {
           excludedDates,
           recurrenceAnchor,
         });
-        await this.materialize(tx, scheduleId, next.durationMinutes, dates);
+        await this.materialize(tx, scheduleId, meetings);
         // Existing instructors get the cancellation summary for the old schedule.
-        if (dates.length) {
-          const addedDates = dates.map((dt) => dt.toPlainDate().toString());
+        if (meetings.length) {
+          const addedDates = meetings.map(({ date }) => date.toString());
           for (const instructorUserId of next.instructorUserIds)
             if (!previousInstructors.includes(instructorUserId))
               assignments.push({
@@ -514,6 +525,7 @@ export class ClassService implements IClassService {
               volunteerUserId,
               change: "removed",
               removedFrom: start,
+              displacedTimeZone,
             });
         }
       };
@@ -647,7 +659,7 @@ export class ClassService implements IClassService {
               ...old.excludedDates,
               ...previous.map((s) => s.date),
             ]);
-            const dates = planNewShifts(impact, row.name, {
+            const meetings = planNewShifts(impact, row.name, {
               rule: edit.rule,
               minutes: old.durationMinutes,
               from: firstAffected,
@@ -659,9 +671,9 @@ export class ClassService implements IClassService {
               holidays: await allHolidays(edit.holidays),
               excluded,
             });
-            if (!preview && dates.length) {
-              await this.materialize(tx, old.id, old.durationMinutes, dates);
-              const addedDates = dates.map((dt) => dt.toPlainDate().toString());
+            if (!preview && meetings.length) {
+              await this.materialize(tx, old.id, meetings);
+              const addedDates = meetings.map(({ date }) => date.toString());
               // Staff changes below already enqueue newly assigned volunteers.
               for (const volunteerUserId of nextVolunteers.ids)
                 if (volunteers.includes(volunteerUserId))
@@ -740,8 +752,12 @@ export class ClassService implements IClassService {
           await add(prepareSchedule({ ...addition, effectiveStart }, calendar));
         }
       } else if (!preview) {
+        const edited = updatedSchedules.map((s) => s.id);
         for (const slot of addedSchedules)
-          await this.insertSchedule(tx, id, prepareSchedule(slot, calendar));
+          edited.push(
+            await this.insertSchedule(tx, id, prepareSchedule(slot, calendar)),
+          );
+        await this.planDrafts(tx, inArray(schedule.id, edited), calendar);
         if (deletedSchedules.length)
           await tx
             .delete(schedule)
@@ -799,18 +815,49 @@ export class ClassService implements IClassService {
   private async materialize(
     tx: Transaction,
     scheduleId: string,
-    minutes: number,
-    dates: Temporal.ZonedDateTime[],
+    meetings: Meeting[],
   ) {
     await this.shiftService.createShifts(
       scheduleId,
-      dates.map((dt) => ({
-        date: dt.toPlainDate(),
-        startAt: dt.toInstant(),
-        endAt: dt.add({ minutes }).toInstant(),
+      meetings.map(({ date, startAt, endAt }) => ({
+        date,
+        startAt: startAt.toInstant(),
+        endAt: endAt.toInstant(),
       })),
       tx,
     );
+  }
+
+  /**
+   * The meetings publishing would create. Saving a draft runs it too, so a time
+   * that can't be published is refused in the editor and not when the whole term
+   * goes out.
+   */
+  private async planDrafts(tx: Transaction, where: SQL, calendar: TermDB) {
+    const drafts = await tx.query.schedule.findMany({
+      where,
+      orderBy: asc(schedule.id),
+      with: { blackouts: true },
+    });
+    if (!drafts.length) return [];
+    const termHolidays = await tx.query.blackout.findMany({
+      where: eq(blackout.termId, calendar.id),
+    });
+    return drafts.map((draft) => {
+      const startDate = draft.effectiveStart ?? calendar.startDate;
+      const endDate = draft.effectiveEnd ?? calendar.endDate;
+      assertValidDateRange(startDate, endDate, calendar);
+      const rule = buildScheduleRuleFromRRule(draft.rrule);
+      return {
+        scheduleId: draft.id,
+        meetings: expandScheduleOccurrences(rule, startDate, endDate, [
+          ...termHolidays,
+          ...draft.blackouts,
+        ]).map((dt) =>
+          planMeeting(rule, dt.toPlainDate(), draft.durationMinutes),
+        ),
+      };
+    });
   }
 
   async deleteClass(classId: string): Promise<void> {
@@ -857,8 +904,8 @@ export class ClassService implements IClassService {
     mode: "direct" | "bulk",
   ): Promise<void> {
     return await this.db.transaction(async (tx: Transaction) => {
-      const publication = (await this.lockClass(tx, classId))?.row;
-      if (!publication) {
+      const locked = await this.lockClass(tx, classId);
+      if (!locked) {
         // A draft selected for the batch may be deleted before we lock it.
         if (mode === "bulk") return;
         throw new NeuronError(
@@ -866,14 +913,15 @@ export class ClassService implements IClassService {
           NeuronErrorCodes.NOT_FOUND,
         );
       }
+      const { row: publication, calendar } = locked;
       if (publication.published) return;
 
-      const schedulesToPublish = await tx.query.schedule.findMany({
-        where: eq(schedule.courseId, classId),
-        orderBy: asc(schedule.id),
-        with: { blackouts: true },
-      });
-      if (schedulesToPublish.length === 0) {
+      const drafts = await this.planDrafts(
+        tx,
+        eq(schedule.courseId, classId),
+        calendar,
+      );
+      if (drafts.length === 0) {
         // A draft can lose its last schedule between batch selection and the row lock.
         if (mode === "bulk") return;
         throw new NeuronError(
@@ -881,27 +929,8 @@ export class ClassService implements IClassService {
           NeuronErrorCodes.BAD_REQUEST,
         );
       }
-      const term = await this.termService.getTerm(publication.termId, tx);
-      for (const schedule of schedulesToPublish) {
-        // schedule start/end dates override term start/end dates
-        const startDate = schedule.effectiveStart ?? term.startDate;
-        const endDate = schedule.effectiveEnd ?? term.endDate;
-
-        assertValidDateRange(startDate, endDate, term);
-        const occurrences = expandScheduleOccurrences(
-          buildScheduleRuleFromRRule(schedule.rrule),
-          startDate,
-          endDate,
-          [...term.holidays, ...schedule.blackouts],
-        );
-
-        await this.materialize(
-          tx,
-          schedule.id,
-          schedule.durationMinutes,
-          occurrences,
-        );
-      }
+      for (const { scheduleId, meetings } of drafts)
+        await this.materialize(tx, scheduleId, meetings);
 
       await tx
         .update(course)

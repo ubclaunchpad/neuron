@@ -3,13 +3,17 @@ import { Temporal } from "./temporal";
 
 /** Remembers the browser's zone so the server can render the same times. */
 export const TIME_ZONE_COOKIE = "neuron-time-zone";
+/** The saved zone this browser is too old to know, if any. */
+export const UNKNOWN_TIME_ZONE_COOKIE = "neuron-unknown-time-zone";
 
 /** Whether this runtime knows `value` as a named zone. Fixed offsets don't count. */
 export function isTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || !/^[a-z]/i.test(value)) return false;
   try {
-    // Not `Intl`, which also takes names Temporal can't convert, such as "PST".
+    // Both have to know it. `Intl` also takes "PST", which Temporal can't
+    // convert. Temporal also takes a time with a zone, "T12:00[Asia/Tokyo]".
     Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value);
+    new Intl.DateTimeFormat("en", { timeZone: value });
     return true;
   } catch {
     return false;

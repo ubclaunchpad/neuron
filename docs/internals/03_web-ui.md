@@ -114,6 +114,8 @@ Leaving it out reads the server's zone while rendering there and the browser's a
 The server can't see the browser's zone, so the
 [provider](../../src/providers/time-zone-provider.tsx) remembers it in a cookie and hydrates with
 that value. A first visit renders in the scheduling zone and corrects itself after hydration.
+A browser too old to know the saved zone falls back to its own and records that in a second cookie,
+so later visits hydrate with the fallback.
 
 Name the zone where a time could be misread:
 

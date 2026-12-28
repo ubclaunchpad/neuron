@@ -71,12 +71,21 @@ HAVING bool_or(NOT m.canceled AND m.start_at > now());
 
 A shift keeps the instant it was published with. If a government changes its clocks afterwards,
 new shifts follow the new rule and existing ones stay put, an hour from their schedule's wall time.
-`pnpm db:check-shift-times` lists upcoming shifts in that state. It opens a read-only connection
-and changes nothing.
+Explicit dates are stored as instants too. Reading a rule back
+[compares each one with the start time](../../src/server/services/entity/scheduleRule.ts), so a class
+near midnight stays on its planned day.
 
 Agree on a correction with the program before moving any of them. Volunteers may have planned
 around the time they were shown. Moving a start also affects reminders, coverage matching and
 the notices people should receive, so a bare `UPDATE` is not enough.
+
+### When the clocks change
+
+In a zone that changes its clocks, one night a year skips an hour and another repeats one. A meeting
+that starts or ends in that hour has no single instant, so drafts and published edits
+[refuse it](../../src/server/services/entity/scheduleRule.ts) and name the day. A holiday on that day
+lets the rest of the schedule through. Extending a term can bring such a night into a saved draft,
+which then fails to publish. Vancouver no longer changes its clocks.
 
 ## Replacing or ending a schedule
 

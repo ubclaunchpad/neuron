@@ -31,6 +31,9 @@ import {
 } from "./schema";
 import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { isoDateToJSDate } from "@/lib/temporal-conversions";
+import { isTimeZone } from "@/lib/time-zone";
 
 export const ScheduleFormDialog = NiceModal.create(
   ({
@@ -59,6 +62,16 @@ export const ScheduleFormDialog = NiceModal.create(
       name: "rule.type",
       defaultValue: initial.rule.type,
     });
+    const tzid = useWatch({
+      control,
+      name: "tzid",
+      defaultValue: initial.tzid,
+    });
+    const now = useCurrentTime();
+    // An older browser may not know a saved zone.
+    const today = isTimeZone(tzid)
+      ? isoDateToJSDate(now.toZonedDateTimeISO(tzid).toPlainDate().toString())
+      : undefined;
 
     // Reset the form on open
     useEffect(() => {
@@ -123,6 +136,7 @@ export const ScheduleFormDialog = NiceModal.create(
                   <ScheduleRecurrenceFields
                     control={control}
                     ruleType={ruleType}
+                    today={today}
                   />
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                     <FormInputField
@@ -165,6 +179,7 @@ export const ScheduleFormDialog = NiceModal.create(
               <ScheduleHolidaysSection
                 control={control}
                 published={published}
+                today={today}
               />
               {!ending && (
                 <>
@@ -174,6 +189,7 @@ export const ScheduleFormDialog = NiceModal.create(
                       control={control}
                       clearable
                       name="effectiveEnd"
+                      calendarProps={{ today }}
                       label="Last day (optional)"
                       clearLabel="Clear last day"
                       fallbackDate={termDates?.end}
@@ -183,6 +199,7 @@ export const ScheduleFormDialog = NiceModal.create(
                     <ScheduleAdvancedDatesSection
                       control={control}
                       termDates={termDates}
+                      today={today}
                       defaultOpen={
                         Boolean(initial.effectiveStart) ||
                         Boolean(initial.effectiveEnd)

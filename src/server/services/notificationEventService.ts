@@ -1,4 +1,8 @@
-import type { ScheduleChangeSummary } from "@/server/notifications/registry";
+import {
+  reminderWhen,
+  shiftWhen,
+  type ScheduleChangeSummary,
+} from "@/server/notifications/registry";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
 import {
@@ -124,7 +128,7 @@ export class NotificationEventService implements INotificationEventService {
     const context = {
       shiftId,
       className: params.className,
-      shiftStartAt: params.shiftStartAt.toString(),
+      ...shiftWhen(params.shiftStartAt),
       cancelReason: coverageCancelled
         ? [params.cancelReason, coverageNote].filter(Boolean).join(" ")
         : params.cancelReason,
@@ -192,7 +196,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftStartAt: params.shiftStartAt.toString(),
+        ...shiftWhen(params.shiftStartAt),
         requestingVolunteerName: params.requestingVolunteerName,
         reason: params.reason,
       },
@@ -226,7 +230,7 @@ export class NotificationEventService implements INotificationEventService {
           coverageRequestVersion: params.coverageRequestVersion,
           shiftId: params.shiftId,
           className: params.className,
-          shiftStartAt: params.shiftStartAt.toString(),
+          ...shiftWhen(params.shiftStartAt),
         },
         actorId: params.requestingVolunteerUserId,
         idempotencyKey: `coverage-available-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
@@ -245,7 +249,7 @@ export class NotificationEventService implements INotificationEventService {
       context: {
         shiftId: params.shiftId,
         className: params.className,
-        shiftStartAt: params.shiftStartAt.toString(),
+        ...reminderWhen(params.shiftStartAt),
       },
       idempotencyKey: `shift-reminder-${params.shiftId}`,
       transaction: tx,
@@ -264,7 +268,7 @@ export class NotificationEventService implements INotificationEventService {
       context: {
         shiftId: params.shiftId,
         className: params.className,
-        shiftStartAt: params.shiftStartAt.toString(),
+        ...shiftWhen(params.shiftStartAt),
         volunteerNames: params.volunteerNames,
         volunteerCount: params.volunteerCount,
       },
@@ -296,7 +300,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftStartAt: params.shiftStartAt.toString(),
+        ...shiftWhen(params.shiftStartAt),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerName: params.requestingVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
@@ -319,7 +323,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftStartAt: params.shiftStartAt.toString(),
+        ...shiftWhen(params.shiftStartAt),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
       },

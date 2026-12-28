@@ -5,7 +5,10 @@ import {
 } from "@/lib/date-format";
 import { and, eq, gt, inArray, not, sql } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
-import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
+import {
+  buildScheduleRuleFromRRule,
+  scheduleTimeZone,
+} from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
 import { timeZoneLabel } from "@/lib/time-zone";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
@@ -27,7 +30,7 @@ const assignmentChange = z
     removedFrom: z.iso.date().optional(),
     changedFrom: z.iso.date().optional(),
     displacedDates: z.array(z.iso.date()).optional(),
-    /** The previous schedule's zone, which the displaced dates are in. */
+    /** The previous schedule's zone. Displaced dates and `removedFrom` are in it. */
     displacedTimeZone: z.string().optional(),
   })
   .and(
@@ -108,7 +111,7 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         volunteerName: delivery.volunteerName,
         className: delivery.className,
         scheduleDescription: parsed.removedFrom
-          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))}. Earlier shifts are unchanged.`
+          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))} (${timeZoneLabel(parsed.displacedTimeZone ?? scheduleTimeZone(delivery.rrule))}). Earlier shifts are unchanged.`
           : !delivery.dates.length
             ? "Check your current schedule for any later changes."
             : describeSchedule(

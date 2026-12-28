@@ -14,12 +14,15 @@ export function HolidayRow({
   remove,
   invalid,
   errors,
+  today,
   field: { value, onChange, ...field },
 }: {
   index: number;
   remove: (index: number) => void;
   invalid: boolean;
   errors?: FieldErrors<Holiday>;
+  /** The day to mark as today, if it isn't the browser's. */
+  today?: Date;
   field: Pick<
     ControllerRenderProps<{ holidays?: Holiday[] }, `holidays.${number}`>,
     "value" | "name" | "ref" | "onBlur" | "onChange" | "disabled"
@@ -41,6 +44,7 @@ export function HolidayRow({
               to: jsDateToIsoDate(dateRange?.to),
             })
           }
+          calendarProps={{ today }}
           className="min-w-0 flex-1"
           aria-label={`Holiday ${index + 1}`}
           aria-invalid={invalid}

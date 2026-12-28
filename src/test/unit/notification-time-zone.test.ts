@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  cancelledShift,
   localizeNotificationContext,
   notificationTypes,
+  reminderWhen,
+  shiftWhen,
 } from "@/server/notifications/registry";
 
 const reminder = notificationTypes["shift.reminder"];
@@ -58,17 +61,63 @@ describe("notification times", () => {
         ...cancellation,
         scheduleChange: {
           from: "2027-01-20",
-          shifts: [{ startAt: shift.shiftStartAt }],
+          shifts: [cancelledShift(Temporal.Instant.from(shift.shiftStartAt))],
         },
       },
       "America/Toronto",
     );
     // The effective date belongs to the class, so it doesn't move.
-    expect(cancelled.body(context)).toContain("Jan 20");
+    expect(cancelled.body(context)).toContain("Jan 20, 2027 (Vancouver time).");
     expect(cancelled.body(context)).toContain("Jan 26, 2027 (Toronto time)");
 
     const { text } = await cancelled.renderEmail(context);
     expect(text).toContain("Toronto time");
+  });
+
+  it("names the zone of a class's effective date when the shifts aren't in it", async () => {
+    // 10 AM on January 25 in Tokyo.
+    const startAt = Temporal.Instant.from("2027-01-25T01:00:00Z");
+    const change = {
+      ...cancellation,
+      ...shiftWhen(startAt),
+      scheduleChange: {
+        from: "2027-01-25",
+        timeZone: "Asia/Tokyo",
+        shifts: [cancelledShift(startAt)],
+      },
+    };
+    const vancouver = cancelledContext(change, "America/Vancouver");
+    expect(cancelled.body(vancouver)).toContain(
+      "changed from Jan 25, 2027 (Tokyo time). The following shifts were cancelled: Jan 24, 2027 (Vancouver time).",
+    );
+    expect((await cancelled.renderEmail(vancouver)).text).toContain(
+      "January 25, 2027 (Tokyo time).",
+    );
+    expect(cancelled.body(cancelledContext(change, "Asia/Tokyo"))).toContain(
+      "changed from Jan 25, 2027. The following shifts were cancelled: Jan 25, 2027 (Tokyo time).",
+    );
+  });
+
+  // The previous release knows nothing of the instants. It reads these fields.
+  it("carries the text an old server reads during a deploy", () => {
+    const startAt = Temporal.Instant.from(shift.shiftStartAt);
+    expect(shiftWhen(startAt).shiftDate).toContain("January 25, 2027");
+    expect(reminderWhen(startAt)).toMatchObject({
+      shiftDate: "January 25, 2027",
+      shiftTime: "11:00 p.m.",
+    });
+    expect(cancelledShift(startAt)).toMatchObject({
+      date: "2027-01-25",
+      time: "11:00 p.m.",
+    });
+
+    // This release ignores it.
+    const body = reminderBody(
+      { ...shift, ...reminderWhen(startAt) },
+      "America/Toronto",
+    );
+    expect(body).toContain("January 26, 2027 at 1:00 a.m. (Toronto time).");
+    expect(body).not.toContain("11:00");
   });
 
   it("keeps the text of jobs queued before contexts carried an instant", () => {

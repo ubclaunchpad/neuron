@@ -1,7 +1,7 @@
 import { env } from "@/env";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatDate, formatShortDate, formatTime } from "@/lib/date-format";
-import { timeZoneLabel } from "@/lib/time-zone";
+import { isSameTimeZone, timeZoneLabel } from "@/lib/time-zone";
 import { renderScheduleChanged } from "@/server/emails/templates/schedule-changed";
 import type { NotificationTypeDefinition } from "./types";
 import { renderShiftCancelled } from "@/server/emails/templates/shift-cancelled";
@@ -17,20 +17,52 @@ function asSentence(value: string): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-/** Jobs queued before `startAt` was added carry the formatted date and time. */
-type CancelledShift =
-  | { startAt: string }
-  | { startAt?: never; date: string; time: string };
+/** Jobs queued before `startAt` was added only carry the formatted text. */
+interface CancelledShift {
+  startAt?: string;
+  date: string;
+  time: string;
+}
+
+// The previous release only reads the text fields below. An old server can
+// still pick up a new job while a deploy or a rollback is under way, so new jobs
+// carry both. New servers replace the text with the recipient's own.
+export function cancelledShift(startAt: Temporal.Instant) {
+  const local = startAt.toZonedDateTimeISO(NEURON_TIMEZONE);
+  return {
+    startAt: startAt.toString(),
+    date: local.toPlainDate().toString(),
+    time: formatTime(startAt, { timeZone: NEURON_TIMEZONE }),
+  } satisfies CancelledShift;
+}
+
+export function shiftWhen(startAt: Temporal.Instant) {
+  return {
+    shiftStartAt: startAt.toString(),
+    shiftDate: describeShiftStart(startAt, NEURON_TIMEZONE),
+  } satisfies ShiftWhen;
+}
+
+/** A reminder used to carry its date and time apart. */
+export function reminderWhen(startAt: Temporal.Instant) {
+  return {
+    shiftStartAt: startAt.toString(),
+    shiftDate: formatDate(startAt, { timeZone: NEURON_TIMEZONE }),
+    shiftTime: formatTime(startAt, { timeZone: NEURON_TIMEZONE }),
+  };
+}
 
 export interface ScheduleChangeSummary {
   from: string;
+  /** The schedule's zone, which `from` is in. Older jobs leave it out. */
+  timeZone?: string;
   shifts: CancelledShift[];
 }
 
 /** What a notification needs to say when a shift is, wherever it's read. */
 interface ShiftWhen {
   shiftStartAt?: string;
-  /** Filled in from `shiftStartAt` by `localizeNotificationContext`. */
+  /** Replaced from `shiftStartAt` by `localizeNotificationContext`. */
   shiftDate: string;
 }
 
@@ -59,6 +91,8 @@ export function localizeNotificationContext(
       Temporal.Instant.from(context.shiftStartAt),
       timeZone,
     ),
+    // `shiftDate` now includes the time.
+    shiftTime: undefined,
   };
 }
 
@@ -73,6 +107,26 @@ function describeCancelledShift(shift: CancelledShift, timeZone: string) {
     date: formatShortDate(startAt, { timeZone }),
     time: formatTime(startAt, { timeZone }),
   };
+}
+
+/** The zone of the effective date, unless the cancelled shifts share it. */
+function effectiveTimeZone(change: ScheduleChangeSummary, shiftZone: string) {
+  const timeZone = change.timeZone ?? NEURON_TIMEZONE;
+  return isSameTimeZone(timeZone, shiftZone)
+    ? undefined
+    : timeZoneLabel(timeZone);
+}
+
+function describeScheduleChange(
+  change: ScheduleChangeSummary,
+  timeZone: string,
+) {
+  const from = formatShortDate(Temporal.PlainDate.from(change.from));
+  const fromZone = effectiveTimeZone(change, timeZone);
+  const dates = change.shifts
+    .map((shift) => describeCancelledShift(shift, timeZone).date)
+    .join("; ");
+  return `The schedule changed from ${from}${fromZone ? ` (${fromZone})` : ""}. The following shifts were cancelled: ${dates} (${timeZoneLabel(timeZone)}). Check the schedule for current dates and times.`;
 }
 
 export interface ShiftCancelledContext extends ShiftWhen {
@@ -104,7 +158,7 @@ export interface CoverageAvailableContext extends ShiftWhen {
 export interface ShiftReminderContext extends ShiftWhen {
   shiftId: string;
   className: string;
-  /** Only on jobs queued before `shiftDate` included the time. */
+  /** Gone once `shiftDate` is localized, which includes the time. */
   shiftTime?: string;
 }
 
@@ -155,7 +209,10 @@ export const notificationTypes = {
         : `Shift Cancelled: ${ctx.className}`,
     body: (ctx) =>
       ctx.scheduleChange
-        ? `The schedule changed from ${formatShortDate(Temporal.PlainDate.from(ctx.scheduleChange.from))}. The following shifts were cancelled: ${ctx.scheduleChange.shifts.map((shift) => describeCancelledShift(shift, ctx.timeZone ?? NEURON_TIMEZONE).date).join("; ")} (${timeZoneLabel(ctx.timeZone ?? NEURON_TIMEZONE)}). Check the schedule for current dates and times.`
+        ? describeScheduleChange(
+            ctx.scheduleChange,
+            ctx.timeZone ?? NEURON_TIMEZONE,
+          )
         : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
     linkUrl: (ctx) =>
       ctx.scheduleChange ? "/schedule" : `/schedule?shiftId=${ctx.shiftId}`,
@@ -167,6 +224,10 @@ export const notificationTypes = {
             className: ctx.className,
             effectiveDate: formatDate(
               Temporal.PlainDate.from(ctx.scheduleChange.from),
+            ),
+            effectiveTimeZone: effectiveTimeZone(
+              ctx.scheduleChange,
+              ctx.timeZone ?? NEURON_TIMEZONE,
             ),
             cancelledShifts: ctx.scheduleChange.shifts.map((shift) => {
               const { date, time } = describeCancelledShift(

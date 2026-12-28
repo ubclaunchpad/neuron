@@ -138,6 +138,55 @@ describe("effective schedules", () => {
     });
   };
 
+  // Sydney skips 2–3 AM on Sunday, October 4, 2099.
+  it("refuses a class at a time the clocks skip, unless that day is a holiday", async () => {
+    const early = {
+      ...weekly("SU"),
+      tzid: "Australia/Sydney",
+      localStartTime: "02:15",
+      localEndTime: "03:15",
+    };
+    const problem = /October 4, 2099.*2:15 a\.m\. Sydney time doesn't exist/;
+    await expect(create([early], false)).rejects.toThrow(problem);
+
+    const draft = await create([weekly("MO")], false);
+    await expect(
+      save({ id: draft.id, addedSchedules: [early] }),
+    ).rejects.toThrow(problem);
+    await expect(
+      save({
+        id: draft.id,
+        updatedSchedules: [
+          {
+            id: draft.schedules[0]!.id,
+            rule: early.rule,
+            tzid: early.tzid,
+            localStartTime: early.localStartTime,
+            localEndTime: early.localEndTime,
+          },
+        ],
+      }),
+    ).rejects.toThrow(problem);
+
+    const published = await create([weekly("MO")]);
+    await expect(
+      prepare({
+        id: published.id,
+        revision: published.revision,
+        changeFrom: cutoff,
+        addedSchedules: [early],
+      }),
+    ).rejects.toThrow(problem);
+
+    const skipped = await create([
+      { ...early, holidays: [{ from: "2099-10-04", to: "2099-10-04" }] },
+    ]);
+    const dates = (await rows(skipped.id)).map((row) => row.date);
+    expect(dates).toContain("2099-09-27");
+    expect(dates).not.toContain("2099-10-04");
+    expect(dates).toContain("2099-10-11");
+  });
+
   it("keeps the common shifts and attendance when shortening and extending a last day", async () => {
     const c = await create([{ ...weekly("MO"), effectiveEnd: "2099-10-19" }]);
     const id = c.schedules[0]!.id;

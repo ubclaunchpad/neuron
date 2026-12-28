@@ -155,7 +155,8 @@ stored. See [Web UI](./03_web-ui.md#dates-and-time-zones) for how components rea
   always names the one it used. Notification jobs carry the shift's instant. The
   [registry](../../src/server/notifications/registry.ts) turns it into text for each recipient, and
   the [email worker](../../src/server/jobs/definitions/send-email.job.ts) reads their zone again
-  before sending. In-app notifications keep the text they were created with.
+  before sending. In-app notifications keep the text they were created with. Jobs also carry the
+  text the previous release reads, for an old server still running during a deploy or rollback.
 - **Schedule and assignment text stays in the schedule's zone.** It describes a recurring wall
   time, which has no single equivalent in a zone that changes its clocks. Class screens name the
   zone when it differs from the viewer's, and shift details add the class's own time.

@@ -1,7 +1,12 @@
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import type { Transaction } from "@/server/db";
 import type { ScheduleRule } from "@/models/schedule";
-import { expandScheduleOccurrences, scheduleTimeZone } from "./scheduleRule";
+import {
+  expandScheduleOccurrences,
+  planMeeting,
+  scheduleTimeZone,
+  type Meeting,
+} from "./scheduleRule";
 import type { ShiftImpact } from "@/models/api/schedule";
 import {
   course,
@@ -11,6 +16,7 @@ import {
   shiftAttendance,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
+import { cancelledShift } from "@/server/notifications/registry";
 import type { IShiftService } from "./shiftService";
 import type { Holiday } from "@/models/api/term";
 
@@ -110,24 +116,26 @@ export function planNewShifts(
     holidays: Holiday[];
     excluded: Set<string>;
   },
-) {
-  return expandScheduleOccurrences(rule, anchor, through, holidays).filter(
-    (dt) => {
-      const date = dt.toPlainDate().toString();
-      if (date < from) return false;
-      const description = describeOccurrence(name, dt, dt.add({ minutes }));
-      if (excluded.has(date)) {
-        impact.skipped.push(description);
-        return false;
-      }
-      if (Temporal.Instant.compare(dt.toInstant(), Temporal.Now.instant()) <= 0)
-        invalid(
-          "The proposed start time has passed. Choose a later time or date.",
-        );
-      impact.create.push(description);
-      return true;
-    },
-  );
+): Meeting[] {
+  const meetings: Meeting[] = [];
+  for (const dt of expandScheduleOccurrences(rule, anchor, through, holidays)) {
+    const date = dt.toPlainDate();
+    if (date.toString() < from) continue;
+    if (excluded.has(date.toString())) {
+      impact.skipped.push(describeOccurrence(name, dt, dt.add({ minutes })));
+      continue;
+    }
+    if (Temporal.Instant.compare(dt.toInstant(), Temporal.Now.instant()) <= 0)
+      invalid(
+        "The proposed start time has passed. Choose a later time or date.",
+      );
+    const meeting = planMeeting(rule, date, minutes);
+    impact.create.push(
+      describeOccurrence(name, meeting.startAt, meeting.endAt),
+    );
+    meetings.push(meeting);
+  }
+  return meetings;
 }
 
 // Lock first, then inspect activity in a fresh statement. Coverage and check-in
@@ -239,7 +247,9 @@ export async function planCancellations(
         excludeUserIds: batch.excludeUserIds,
         summary: {
           from: batch.from,
-          shifts: live.map(({ startAt }) => ({ startAt: startAt.toString() })),
+          // A batch covers one schedule.
+          timeZone: live[0] && scheduleTimeZone(live[0].rrule),
+          shifts: live.map(({ startAt }) => cancelledShift(startAt)),
         },
       };
       for (const [i, row] of live.entries()) {

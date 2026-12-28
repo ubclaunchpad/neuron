@@ -32,6 +32,15 @@ describe("time zone names", () => {
     },
   );
 
+  // Temporal reads the zone out of these. Nothing else can use them as one.
+  it.each(["T12:00[Asia/Tokyo]", "T12:00Z", "T12Z", "T1200+09"])(
+    "rejects %s, a time with a zone",
+    (value) => {
+      expect(isTimeZone(value)).toBe(false);
+      expect(resolveTimeZone(value)).toBe("America/Vancouver");
+    },
+  );
+
   it("falls back to the scheduling zone", () => {
     expect(resolveTimeZone("Asia/Tokyo")).toBe("Asia/Tokyo");
     expect(resolveTimeZone(null)).toBe("America/Vancouver");

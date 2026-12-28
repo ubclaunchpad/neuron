@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UNKNOWN_TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import ClientTimeZoneProvider, {
   useTimeZones,
 } from "@/providers/client-time-zone-provider";
@@ -8,6 +9,7 @@ import ClientTimeZoneProvider, {
 const mocks = vi.hoisted(() => ({
   user: undefined as { timeZone: string | null } | undefined,
   cookie: undefined as string | undefined,
+  unknownCookie: undefined as string | undefined,
 }));
 
 vi.mock("@/providers/client-auth-provider", () => ({
@@ -15,8 +17,11 @@ vi.mock("@/providers/client-auth-provider", () => ({
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: () =>
-      mocks.cookie === undefined ? undefined : { value: mocks.cookie },
+    get: (name: string) => {
+      const value =
+        name === UNKNOWN_TIME_ZONE_COOKIE ? mocks.unknownCookie : mocks.cookie;
+      return value === undefined ? undefined : { value };
+    },
   }),
 }));
 
@@ -33,6 +38,7 @@ const render = (lastBrowserZone: string) => {
 beforeEach(() => {
   mocks.user = undefined;
   mocks.cookie = undefined;
+  mocks.unknownCookie = undefined;
 });
 
 // The client hydrates with the same value, so what the server renders here is
@@ -50,6 +56,21 @@ describe("time zone during server rendering", () => {
   it.each([null, "Mars/Olympus"])("ignores %s as a saved zone", (timeZone) => {
     mocks.user = { timeZone };
     expect(render("Asia/Tokyo")).toBe("Asia/Tokyo|Asia/Tokyo");
+  });
+
+  it("doesn't render a saved zone the browser reported it can't use", async () => {
+    mocks.user = { timeZone: "America/Toronto" };
+    mocks.cookie = "Asia/Tokyo";
+    const { TimeZoneProvider } = await import("@/providers/time-zone-provider");
+    const renderPage = async () =>
+      renderToString(
+        await TimeZoneProvider({ children: createElement(Zones) }),
+      );
+    mocks.unknownCookie = "America/Toronto";
+    expect(await renderPage()).toBe("Asia/Tokyo|Asia/Tokyo");
+    // The cookie is about one zone, so a newly chosen one is used.
+    mocks.unknownCookie = "America/Coyhaique";
+    expect(await renderPage()).toBe("America/Toronto|Asia/Tokyo");
   });
 
   it.each([

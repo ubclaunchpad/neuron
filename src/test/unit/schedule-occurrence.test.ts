@@ -4,6 +4,7 @@ import {
   buildRRuleFromScheduleRule,
   buildScheduleRuleFromRRule,
   expandScheduleOccurrences,
+  planMeeting,
 } from "@/server/services/entity/scheduleRule";
 
 const time = { localStartTime: "19:00:00", tzid: NEURON_TIMEZONE };
@@ -36,6 +37,86 @@ describe("schedules in other time zones", () => {
         ),
       ).toEqual(instants);
     }
+  });
+});
+
+describe("clock changes", () => {
+  const plan = (localStartTime: string, date: string, minutes = 60) => {
+    const { startAt, endAt } = planMeeting(
+      {
+        type: "single",
+        extraDates: [date],
+        localStartTime,
+        tzid: "America/Toronto",
+      },
+      Temporal.PlainDate.from(date),
+      minutes,
+    );
+    return [startAt, endAt].map((at) => at.toInstant().toString());
+  };
+
+  // Toronto skips 2–3 AM on March 14, 2027 and repeats 1–2 AM on November 7.
+  it.each([
+    ["starts in the skipped hour", "02:30:00", "2027-03-14", "doesn't exist"],
+    ["ends in the skipped hour", "01:30:00", "2027-03-14", "doesn't exist"],
+    ["starts in the repeated hour", "01:30:00", "2027-11-07", "happens twice"],
+    ["ends in the repeated hour", "00:30:00", "2027-11-07", "happens twice"],
+  ])("refuses a meeting that %s", (_, time, date, reason) => {
+    expect(() => plan(time, date)).toThrow(reason);
+  });
+
+  it("ends at the planned wall time when the clocks change partway", () => {
+    expect(plan("00:30:00", "2027-03-14", 180)).toEqual([
+      "2027-03-14T05:30:00Z",
+      "2027-03-14T07:30:00Z",
+    ]);
+    expect(plan("10:00:00", "2027-03-14")).toEqual([
+      "2027-03-14T14:00:00Z",
+      "2027-03-14T15:00:00Z",
+    ]);
+  });
+
+  it("doesn't silently drop the day a weekly class can't meet", () => {
+    const dates = (blackouts: { startsOn: string; endsOn: string }[]) =>
+      expandScheduleOccurrences(
+        {
+          type: "weekly",
+          weekday: "SU",
+          interval: 1,
+          localStartTime: "02:30:00",
+          tzid: "America/Toronto",
+        },
+        "2027-03-07",
+        "2027-03-21",
+        blackouts,
+      ).map((dt) => dt.toPlainDate().toString());
+    expect(dates([])).toEqual(["2027-03-07", "2027-03-14", "2027-03-21"]);
+    expect(dates([{ startsOn: "2027-03-14", endsOn: "2027-03-14" }])).toEqual([
+      "2027-03-07",
+      "2027-03-21",
+    ]);
+  });
+
+  // Saved while Vancouver was expected to be on UTC-8 in January 2027.
+  it.each([
+    ["23:30:00", "20270126T073000Z"],
+    ["10:00:00", "20270125T180000Z"],
+    // The offset could also move the other way.
+    ["00:30:00", "20270125T063000Z"],
+  ])("keeps the planned day of an old %s date", (localStartTime, stored) => {
+    const rrule = buildRRuleFromScheduleRule({
+      type: "single",
+      extraDates: ["2027-01-25"],
+      localStartTime,
+      tzid: NEURON_TIMEZONE,
+    })
+      .toString()
+      .replace(/RDATE:.*/, `RDATE:${stored}`);
+    expect(rrule).toContain(stored);
+    expect(buildScheduleRuleFromRRule(rrule)).toMatchObject({
+      extraDates: ["2027-01-25"],
+      localStartTime,
+    });
   });
 });
 

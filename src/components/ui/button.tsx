@@ -46,6 +46,10 @@ const buttonVariants = cva(
         "icon-sm": "size-8",
         "responsive-sm": "size-8 gap-1.5 @sm:w-auto @sm:px-2.5",
         "icon-lg": "size-10",
+        // For a link within a sentence. The touch minimum would stretch its
+        // line, so use this only where a larger target does the same thing.
+        inline:
+          "[@media(pointer:coarse)]:min-h-0 [@media(pointer:coarse)]:min-w-0",
       },
       pending: {
         // The spinner stands in for the button's icon rather than adding a

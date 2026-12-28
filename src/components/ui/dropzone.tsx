@@ -14,7 +14,6 @@ import { Button } from "./button";
 type DropzoneContextValue = {
   state: FileDropzoneState;
   actions: FileDropzoneActions;
-  inputId: string;
 };
 
 const DropzoneContext = React.createContext<DropzoneContextValue | null>(null);
@@ -39,15 +38,13 @@ export interface DropzoneProps extends FileDropzoneOptions {
 
 const Dropzone = ({ children, ...options }: DropzoneProps) => {
   const [state, actions] = useFileDropzone(options);
-  const inputId = React.useId();
 
   return (
-    <DropzoneContext.Provider value={{ state, actions, inputId }}>
+    <DropzoneContext.Provider value={{ state, actions }}>
       {children}
       {/* Hidden file input lives in the provider, not the visual dropzone */}
       <input
         {...actions.getInputProps({
-          id: inputId,
           className: "hidden",
         })}
       />
@@ -128,42 +125,17 @@ const DropzoneArea = React.forwardRef<
 );
 DropzoneArea.displayName = "DropzoneArea";
 
-const DropzoneLabel = React.forwardRef<
-  HTMLLabelElement,
-  React.LabelHTMLAttributes<HTMLLabelElement>
->(({ className, onClick, ...props }, ref) => {
-  const { inputId, actions } = useDropzoneContext();
-
-  return (
-    <label
-      ref={ref}
-      htmlFor={inputId}
-      className={cn("cursor-pointer hover:underline", className)}
-      onClick={(event) => {
-        // Don't bubble to the dropzone root
-        event.stopPropagation();
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        actions.openFileDialog();
-      }}
-      {...props}
-    />
-  );
-});
-DropzoneLabel.displayName = "DropzoneLabel";
-
-const DropzoneOpenButton = React.forwardRef<
-  HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ className, onClick, ...props }, ref) => {
+/** The area only takes pointer input, so every dropzone needs one of these. */
+function DropzoneOpenButton({
+  onClick,
+  ...props
+}: React.ComponentProps<typeof Button>) {
   const { actions } = useDropzoneContext();
 
   return (
     <Button
-      ref={ref}
-      className={className}
       onClick={(event) => {
-        // Don't bubble to the dropzone root
+        // The area would open the dialog a second time.
         event.stopPropagation();
         onClick?.(event);
         if (event.defaultPrevented) return;
@@ -172,8 +144,7 @@ const DropzoneOpenButton = React.forwardRef<
       {...props}
     />
   );
-});
-DropzoneOpenButton.displayName = "DropzoneOpenButton";
+}
 
 const DropzoneRemoveFileButton = React.forwardRef<
   HTMLButtonElement,
@@ -310,7 +281,6 @@ export {
   DropzoneDescription,
   DropzoneHeader,
   DropzoneHint,
-  DropzoneLabel,
   DropzoneMedia,
   DropzoneOpenButton,
   DropzoneTitle,

@@ -1003,10 +1003,15 @@ describe("durable transactional domain events", () => {
       });
       expect(upcoming.data.map((r) => r.id)).not.toContain(first);
       const past = await coverage.listCoverageRequests({
-        to: Temporal.Now.instant(),
-        includeUnavailableBeforeStart: true,
+        pastOnly: true,
       });
       expect(past.data.map((r) => r.id)).toContain(first);
+      // A chosen last day still applies to a shift that hasn't started.
+      const pastUntilNow = await coverage.listCoverageRequests({
+        pastOnly: true,
+        to: Temporal.Now.instant(),
+      });
+      expect(pastUntilNow.data.map((r) => r.id)).not.toContain(first);
       await expect(
         coverage.createCoverageRequest(volunteer1Id, input),
       ).rejects.toThrow("already checked in");
@@ -1111,8 +1116,7 @@ describe("durable transactional domain events", () => {
         shift: { canceled: true },
       });
       const past = await coverage.listCoverageRequests({
-        to: Temporal.Now.instant(),
-        includeUnavailableBeforeStart: true,
+        pastOnly: true,
       });
       expect(past.data.map((r) => r.id)).not.toContain(id);
       for (const viewer of [adminId, volunteer1Id, instructorId]) {

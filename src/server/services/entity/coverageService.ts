@@ -310,20 +310,21 @@ export class CoverageService implements ICoverageService {
       whereConditions.push(gte(shift.startAt, Temporal.Now.instant()));
     }
 
+    if (input.pastOnly) {
+      whereConditions.push(
+        or(
+          lte(shift.startAt, Temporal.Now.instant()),
+          and(
+            eq(coverageRequest.status, CoverageStatus.open),
+            requesterCheckedIn,
+          ),
+        )!,
+      );
+    }
+
     // Optional upper bound date filter
     if (to) {
-      const before = lte(shift.startAt, to);
-      whereConditions.push(
-        input.includeUnavailableBeforeStart
-          ? or(
-              before,
-              and(
-                eq(coverageRequest.status, CoverageStatus.open),
-                requesterCheckedIn,
-              ),
-            )!
-          : before,
-      );
+      whereConditions.push(lte(shift.startAt, to));
     }
 
     // Optional course filter

@@ -135,6 +135,7 @@ export function CoverageFilters() {
           filterKey="dateRange"
           label="Date Range"
           today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
+          timeZone={timeZone}
         />
 
         <FilterBarMultiSelect

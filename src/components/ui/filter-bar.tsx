@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { formatShortDate } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import {
+  dayOrInstantToJSDate,
   isoDateToJSDate,
   jsDateToIsoDate,
   jsDateToPlainDate,
@@ -92,13 +93,6 @@ function mergeKeyOrder(base: readonly string[], extras: readonly string[]) {
     if (!next.includes(key)) next.push(key);
   }
   return next;
-}
-
-function parseValidDate(raw: string | undefined): Date | undefined {
-  if (!raw) return undefined;
-  // A bare date is UTC to the Date constructor, but the picker's days are local.
-  const date = new Date(raw.length === 10 ? `${raw}T00:00` : raw);
-  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
 function getHiddenFilters(
@@ -900,6 +894,7 @@ function FilterBarDateRange({
   label,
   icon: Icon = CalendarIcon,
   today,
+  timeZone,
   className,
 }: {
   filterKey: string;
@@ -907,6 +902,8 @@ function FilterBarDateRange({
   icon?: React.ComponentType<{ className?: string }>;
   /** The day to mark as today, if it isn't the browser's. */
   today?: Temporal.PlainDate;
+  /** The zone the picked days are in. */
+  timeZone: string;
   className?: string;
 }) {
   const { values, setValue, setOpenKey, isVisible, isOpen } = useFilterChip(
@@ -919,8 +916,8 @@ function FilterBarDateRange({
   const rawValue = values[filterKey];
   const value: DateRangeValue =
     rawValue && !Array.isArray(rawValue) ? rawValue : {};
-  const fromDate = parseValidDate(value.from);
-  const toDate = parseValidDate(value.to);
+  const fromDate = dayOrInstantToJSDate(value.from, timeZone);
+  const toDate = dayOrInstantToJSDate(value.to, timeZone);
   const dateLabel =
     fromDate && toDate
       ? `${formatDay(fromDate)} – ${formatDay(toDate)}`
@@ -931,7 +928,8 @@ function FilterBarDateRange({
   const handleDayClick = (day: Date) => {
     if (fromDate && !toDate) {
       setValue(filterKey, {
-        from: jsDateToIsoDate(fromDate),
+        // As it was, since an older link's instant may not start a day here.
+        from: value.from,
         to: jsDateToIsoDate(day),
       });
     } else {

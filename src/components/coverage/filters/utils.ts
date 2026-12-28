@@ -208,6 +208,13 @@ export function buildFilterInput(
     timeZone,
   );
   const input: CoverageFilterValues = {};
+  // These tabs start now. A range that starts earlier would add past shifts.
+  if (
+    (tab === "upcoming" || tab === "available" || tab === "covering") &&
+    activeFilters.from &&
+    Temporal.Instant.compare(activeFilters.from, now) < 0
+  )
+    delete activeFilters.from;
 
   switch (tab) {
     case "upcoming":
@@ -236,14 +243,8 @@ export function buildFilterInput(
       input.sortOrder = "desc";
       break;
     case "past":
-      // A range that includes today would add the shifts still to come.
-      if (
-        activeFilters.to &&
-        Temporal.Instant.compare(activeFilters.to, now) > 0
-      )
-        delete activeFilters.to;
-      input.to = now;
-      input.includeUnavailableBeforeStart = !activeFilters.to;
+      // The server drops what is still to come, so a range can include today.
+      input.pastOnly = true;
       input.sortOrder = "desc";
       break;
     case "withdrawn":

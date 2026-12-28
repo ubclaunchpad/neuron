@@ -62,7 +62,8 @@ export const ListCoverageRequestsInput = ListRequest.extend({
   from: TemporalInstant.optional(),
   to: TemporalInstant.optional(),
   upcomingOnly: z.boolean().optional(),
-  includeUnavailableBeforeStart: z.boolean().optional(),
+  /** Started, or no longer fillable because the requester checked in early. */
+  pastOnly: z.boolean().optional(),
   publishedOnly: z.boolean().optional(),
   search: z.string().optional(),
   courseIds: z.array(z.uuid()).optional(),

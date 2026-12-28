@@ -180,7 +180,7 @@ describe("buildFilterInput", () => {
     expect(input.to?.toString()).toBe(to);
   });
 
-  it("leaves the rest of today out of the past", () => {
+  it("keeps the picked last day of a past range that includes today", () => {
     const today = FIXED_NOW.toZonedDateTimeISO("UTC").toPlainDate().toString();
     const input = buildFilterInput(
       "past",
@@ -188,9 +188,25 @@ describe("buildFilterInput", () => {
       { now: FIXED_NOW, timeZone: "UTC" },
     );
     expect(input.from?.toString()).toBe(`${today}T00:00:00Z`);
-    expect(input.to).toEqual(FIXED_NOW);
-    expect(input.includeUnavailableBeforeStart).toBe(true);
+    expect(input.to?.toString()).toBe(`${today}T23:59:59.999Z`);
+    expect(input.pastOnly).toBe(true);
   });
+
+  it.each(["upcoming", "available", "covering"] as const)(
+    "keeps past shifts out of %s when the range starts earlier",
+    (tab) => {
+      const today = FIXED_NOW.toZonedDateTimeISO("UTC").toPlainDate();
+      const fromFor = (day: Temporal.PlainDate) =>
+        buildFilterInput(
+          tab,
+          { dateRange: { from: day.toString() } },
+          { now: FIXED_NOW, timeZone: "UTC" },
+        ).from?.toString();
+      expect(fromFor(today)).toBe(FIXED_NOW.toString());
+      const tomorrow = today.add({ days: 1 });
+      expect(fromFor(tomorrow)).toBe(`${tomorrow.toString()}T00:00:00Z`);
+    },
+  );
 
   it("keeps the exact instants of links made before days were stored", () => {
     const from = "2026-05-01T07:00:00Z";

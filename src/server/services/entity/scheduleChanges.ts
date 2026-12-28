@@ -84,10 +84,11 @@ export function assertReviewed(actual: ShiftImpact, reviewed?: ShiftImpact) {
 // Sortable by date. The zone ID lets the review name each schedule's zone.
 function describeOccurrence(
   name: string,
-  dt: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime,
+  start: Temporal.PlainDateTime,
+  end: Temporal.PlainDateTime,
+  timeZone: string,
 ) {
-  return `${dt.toPlainDate().toString()} · ${dt.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} ${dt.timeZoneId} · ${name}`;
+  return `${start.toPlainDate().toString()} · ${start.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} ${timeZone} · ${name}`;
 }
 
 export function emptyImpact(): ShiftImpact {
@@ -118,21 +119,35 @@ export function planNewShifts(
   },
 ): Meeting[] {
   const meetings: Meeting[] = [];
-  for (const dt of expandScheduleOccurrences(rule, anchor, through, holidays)) {
-    const date = dt.toPlainDate();
+  for (const date of expandScheduleOccurrences(
+    rule,
+    anchor,
+    through,
+    holidays,
+  )) {
     if (date.toString() < from) continue;
+    const start = date.toPlainDateTime(rule.localStartTime);
+    const description = describeOccurrence(
+      name,
+      start,
+      start.add({ minutes }),
+      rule.tzid,
+    );
     if (excluded.has(date.toString())) {
-      impact.skipped.push(describeOccurrence(name, dt, dt.add({ minutes })));
+      impact.skipped.push(description);
       continue;
     }
-    if (Temporal.Instant.compare(dt.toInstant(), Temporal.Now.instant()) <= 0)
+    const meeting = planMeeting(rule, date, minutes);
+    if (
+      Temporal.Instant.compare(
+        meeting.startAt.toInstant(),
+        Temporal.Now.instant(),
+      ) <= 0
+    )
       invalid(
         "The proposed start time has passed. Choose a later time or date.",
       );
-    const meeting = planMeeting(rule, date, minutes);
-    impact.create.push(
-      describeOccurrence(name, meeting.startAt, meeting.endAt),
-    );
+    impact.create.push(description);
     meetings.push(meeting);
   }
   return meetings;
@@ -223,8 +238,9 @@ export async function planCancellations(
       const timeZone = scheduleTimeZone(row.rrule);
       const description = describeOccurrence(
         row.name,
-        row.startAt.toZonedDateTimeISO(timeZone),
-        row.endAt.toZonedDateTimeISO(timeZone),
+        row.startAt.toZonedDateTimeISO(timeZone).toPlainDateTime(),
+        row.endAt.toZonedDateTimeISO(timeZone).toPlainDateTime(),
+        timeZone,
       );
       const counts = [...(notes.get(row.id) ?? [])]
         .sort(([a], [b]) => a.localeCompare(b))

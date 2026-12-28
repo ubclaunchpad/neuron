@@ -163,13 +163,16 @@ function unambiguous(
   );
 }
 
-/** The days a schedule meets. A clock change can move a start; see `planMeeting`. */
+/**
+ * The days a schedule meets. They stay dates until `planMeeting` checks the time:
+ * converting one with a skipped time could move it to the next day.
+ */
 export function expandScheduleOccurrences(
   rule: ScheduleRule,
   startDate: string,
   endDate: string,
   blackouts: { startsOn: string; endsOn: string }[],
-): Temporal.ZonedDateTime[] {
+): Temporal.PlainDate[] {
   // Dates are worked out in UTC. In the schedule's zone, the library drops a
   // meeting whose time a clock change skips.
   const calendarRule = { ...rule, tzid: "UTC" };
@@ -191,5 +194,5 @@ export function expandScheduleOccurrences(
     .filter(
       (date) => !blackouts.some((h) => h.startsOn <= date && date <= h.endsOn),
     )
-    .map((date) => toTemporalZonedDateTime(date, rule));
+    .map((date) => Temporal.PlainDate.from(date));
 }

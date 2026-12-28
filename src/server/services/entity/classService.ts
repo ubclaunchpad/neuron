@@ -853,9 +853,7 @@ export class ClassService implements IClassService {
         meetings: expandScheduleOccurrences(rule, startDate, endDate, [
           ...termHolidays,
           ...draft.blackouts,
-        ]).map((dt) =>
-          planMeeting(rule, dt.toPlainDate(), draft.durationMinutes),
-        ),
+        ]).map((date) => planMeeting(rule, date, draft.durationMinutes)),
       };
     });
   }

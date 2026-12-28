@@ -13,8 +13,9 @@ import {
 } from "@/components/coverage/filters/utils";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { usePermission } from "@/hooks/use-permission";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
-import { groupCoverageItemsByDay } from "./utils";
+import { groupByDay } from "@/lib/group-by-day";
 import type {
   ListCoverageRequestBase,
   ListCoverageRequestWithReason,
@@ -46,6 +47,7 @@ function useCoveragePageValue({
   setCoverageId,
 }: CoveragePageProviderProps) {
   const { tab, filters, search } = useCoverageFilterParams();
+  const timeZone = useDisplayTimeZone();
   const canViewAll = usePermission({ permission: { shifts: ["view-all"] } });
   const canPreferClasses = usePermission({
     permission: { classes: ["prefer"] },
@@ -58,12 +60,21 @@ function useCoveragePageValue({
   const filterInput = useMemo(
     () =>
       buildFilterInput(tab, filters, {
+        timeZone,
         search,
         canViewAll,
         canPreferClasses,
         canFillCoverage,
       }),
-    [tab, filters, search, canViewAll, canPreferClasses, canFillCoverage],
+    [
+      tab,
+      filters,
+      search,
+      timeZone,
+      canViewAll,
+      canPreferClasses,
+      canFillCoverage,
+    ],
   );
 
   const hasActiveFilters = hasActiveCoverageFilters(filters, search, {
@@ -85,7 +96,10 @@ function useCoveragePageValue({
     [infiniteQuery.data],
   );
 
-  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const dayGroups = useMemo(
+    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
+    [items, timeZone],
+  );
 
   return {
     selectedCoverageId: coverageId,

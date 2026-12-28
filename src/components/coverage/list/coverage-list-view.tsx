@@ -4,12 +4,14 @@ import { DayGroupedList } from "@/components/ui/day-grouped-list";
 import { ListErrorState } from "@/components/ui/list-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { CoverageItem } from "./components/coverage-item";
 import { CoverageItemSkeleton } from "./components/coverage-item-skeleton";
 import { useCoveragePage } from "./coverage-page-context";
 
 export function CoverageListView() {
   const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
   const {
     dayGroups,
     hasActiveFilters,
@@ -30,6 +32,7 @@ export function CoverageListView() {
         ) : (
           <DayGroupedList
             groups={dayGroups}
+            today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
             isLoading={isLoading}
             isFetchingNextPage={isFetchingNextPage}
             hasNextPage={hasNextPage}

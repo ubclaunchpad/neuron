@@ -14,6 +14,7 @@ import {
 import { formatDate, formatWeekday } from "@/lib/date-format";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
+import { timeZoneLabel } from "@/lib/time-zone";
 import type { ShiftImpact } from "@/models/api/schedule";
 
 function reviewDate(date: string) {
@@ -21,19 +22,33 @@ function reviewDate(date: string) {
   return `${formatWeekday(day, "long")}, ${formatDate(day)}`;
 }
 
+// e.g. "2027-01-05 · 13:00–14:30 America/Vancouver · Math · 1 open coverage request"
+const MEETING = /^(\d{4}-\d{2}-\d{2}) · (\d{2}:\d{2})–(\d{2}:\d{2}) (\S+) · /;
+
+/** The zones of every reviewed meeting. Classes can mix schedules from several. */
+function meetingTimeZones(impact: ShiftImpact) {
+  return new Set(
+    [...impact.cancel, ...impact.create, ...impact.skipped].flatMap(
+      (meeting) => MEETING.exec(meeting)?.[4] ?? [],
+    ),
+  );
+}
+
 // Keep the server's sortable review strings intact for the save-time comparison.
 // Format only their prefix, leaving class names and activity counts untouched.
-function reviewMeeting(meeting: string) {
+// The zone is named per meeting only when the review mixes zones.
+function reviewMeeting(meeting: string, showTimeZone: boolean) {
   return meeting.replace(
-    /^(\d{4}-\d{2}-\d{2}) · (\d{2}:\d{2})–(\d{2}:\d{2}) · /,
-    (_, date: string, start: string, end: string) =>
-      `${reviewDate(date)} · ${formatTimeRange(start, end)} · `,
+    MEETING,
+    (_, date: string, start: string, end: string, timeZone: string) =>
+      `${reviewDate(date)} · ${formatTimeRange(start, end)}${showTimeZone ? ` ${timeZoneLabel(timeZone)}` : ""} · `,
   );
 }
 
 export const ReviewShifts = NiceModal.create(
   ({ impact, publish }: { impact: ShiftImpact; publish?: boolean }) => {
     const modal = useModal();
+    const timeZones = [...meetingTimeZones(impact)];
     const finish = (confirmed: boolean) => {
       modal.resolve(confirmed);
       void modal.hide();
@@ -54,9 +69,11 @@ export const ReviewShifts = NiceModal.create(
             <AlertDialogDescription>
               {impact.effectiveFrom &&
                 `Schedule changes start on ${reviewDate(impact.effectiveFrom)}. `}
-              Times are local to Vancouver. Started shifts stay unchanged.
-              Cancelled shifts leave the schedule. Holiday edits apply
-              immediately. Removing a holiday won’t restore shifts.
+              {timeZones.length === 1 &&
+                `Times are in ${timeZoneLabel(timeZones[0]!)}. `}
+              Started shifts stay unchanged. Cancelled shifts leave the
+              schedule. Holiday edits apply immediately. Removing a holiday
+              won’t restore shifts.
               {!!(impact.cancel.length || impact.create.length) &&
                 " Affected volunteers and instructors receive email for visible schedules."}
               {!!impact.activity?.length && (
@@ -85,19 +102,28 @@ export const ReviewShifts = NiceModal.create(
 );
 
 export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
+  const mixed = meetingTimeZones(impact).size > 1;
   return (
     <div className="max-h-60 space-y-3 overflow-auto text-sm">
       {!impact.cancel.length && !impact.create.length && (
         <p>No shifts will be created or cancelled.</p>
       )}
-      <ShiftDates label="Cancel" dates={impact.cancel} />
-      <ShiftDates label="Create" dates={impact.create} />
-      <ShiftDates label="Keep cancelled" dates={impact.skipped} />
+      <ShiftDates label="Cancel" dates={impact.cancel} mixed={mixed} />
+      <ShiftDates label="Create" dates={impact.create} mixed={mixed} />
+      <ShiftDates label="Keep cancelled" dates={impact.skipped} mixed={mixed} />
     </div>
   );
 }
 
-function ShiftDates({ label, dates }: { label: string; dates: string[] }) {
+function ShiftDates({
+  label,
+  dates,
+  mixed,
+}: {
+  label: string;
+  dates: string[];
+  mixed: boolean;
+}) {
   if (!dates.length) return null;
   return (
     <div>
@@ -107,7 +133,7 @@ function ShiftDates({ label, dates }: { label: string; dates: string[] }) {
       <p>
         {[...dates].sort().map((date, index) => (
           <span className="block" key={index}>
-            {reviewMeeting(date)}
+            {reviewMeeting(date, mixed)}
           </span>
         ))}
       </p>

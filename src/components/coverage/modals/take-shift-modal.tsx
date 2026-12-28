@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
+import { timeZoneSuffix } from "@/lib/time-zone";
 import type { ListCoverageRequestBase } from "@/models/coverage";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { coveragePhase } from "../detail-status";
@@ -33,6 +35,7 @@ export type CoverageToTake = Pick<
 export const TakeShiftModal = NiceModal.create(
   ({ item }: { item: CoverageToTake }) => {
     const modal = useModal();
+    const timeZone = useDisplayTimeZone();
     const dismissed = useRef(false);
     const [available, setAvailable] = useState(false);
     const [committed, setCommitted] = useState(false);
@@ -113,8 +116,9 @@ export const TakeShiftModal = NiceModal.create(
               <span className="block font-medium text-foreground">
                 {shift.class.name}
               </span>
-              {formatWeekdayDate(shift.startAt)} ·{" "}
-              {formatTimeRange(shift.startAt, shift.endAt)}
+              {formatWeekdayDate(shift.startAt, { timeZone })} ·{" "}
+              {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+              {timeZoneSuffix(timeZone)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-start gap-3 text-sm">

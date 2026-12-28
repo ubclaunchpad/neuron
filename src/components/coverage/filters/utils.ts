@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { parseScheduleDate } from "@/lib/schedule-navigation";
 import { Temporal } from "@/lib/temporal";
 import type {
   DateRangeValue,
@@ -26,6 +28,8 @@ export type CoverageFilterPermissions = {
 export type BuildFilterInputOptions = CoverageFilterPermissions & {
   search?: string;
   now?: Temporal.Instant;
+  /** The zone the date filter's days are in. */
+  timeZone: string;
 };
 
 function getOptionArray(value: FilterBarValue | undefined): FilterOption[] {
@@ -38,12 +42,23 @@ function getDateRange(
   return value && !Array.isArray(value) ? value : undefined;
 }
 
-function tryParseInstant(
+/** Midnight on the picked day, or the exact instant an older link carries. */
+function tryParseDay(
   raw: string | undefined,
+  timeZone: string,
+  { end = false } = {},
 ): Temporal.Instant | undefined {
   if (!raw) return undefined;
   try {
-    return Temporal.Instant.from(raw);
+    const day = parseScheduleDate(raw);
+    if (!day) return Temporal.Instant.from(raw);
+    return end
+      ? day
+          .add({ days: 1 })
+          .toZonedDateTime(timeZone)
+          .toInstant()
+          .subtract({ milliseconds: 1 })
+      : day.toZonedDateTime(timeZone).toInstant();
   } catch {
     return undefined;
   }
@@ -65,6 +80,7 @@ function extractCoverageFilters(
   filters: FilterBarValues,
   search: string | undefined,
   permissions: CoverageFilterPermissions,
+  timeZone: string,
 ): CoverageFilterValues {
   const {
     canViewAll = false,
@@ -73,8 +89,8 @@ function extractCoverageFilters(
   } = permissions;
 
   const dateRange = getDateRange(filters.dateRange);
-  const parsedFrom = tryParseInstant(dateRange?.from);
-  const parsedTo = tryParseInstant(dateRange?.to);
+  const parsedFrom = tryParseDay(dateRange?.from, timeZone);
+  const parsedTo = tryParseDay(dateRange?.to, timeZone, { end: true });
   const extracted: CoverageFilterValues = {};
 
   if (parsedFrom) extracted.from = parsedFrom;
@@ -164,20 +180,41 @@ export function hasActiveCoverageFilters(
   ) {
     return true;
   }
-  return (
-    Object.keys(extractCoverageFilters(filters, search, effectivePermissions))
-      .length > 0
+  // Any zone will do to tell whether a filter is set.
+  const active = extractCoverageFilters(
+    filters,
+    search,
+    effectivePermissions,
+    NEURON_TIMEZONE,
   );
+  return Object.keys(active).length > 0;
 }
 
 export function buildFilterInput(
   tab: CoverageTab,
   filters: FilterBarValues,
-  options: BuildFilterInputOptions = {},
+  options: BuildFilterInputOptions,
 ): CoverageFilterValues {
-  const { search, now = Temporal.Now.instant(), ...permissions } = options;
-  const activeFilters = extractCoverageFilters(filters, search, permissions);
+  const {
+    search,
+    now = Temporal.Now.instant(),
+    timeZone,
+    ...permissions
+  } = options;
+  const activeFilters = extractCoverageFilters(
+    filters,
+    search,
+    permissions,
+    timeZone,
+  );
   const input: CoverageFilterValues = {};
+  // These tabs start now. A range that starts earlier would add past shifts.
+  if (
+    (tab === "upcoming" || tab === "available" || tab === "covering") &&
+    activeFilters.from &&
+    Temporal.Instant.compare(activeFilters.from, now) < 0
+  )
+    delete activeFilters.from;
 
   switch (tab) {
     case "upcoming":
@@ -206,8 +243,8 @@ export function buildFilterInput(
       input.sortOrder = "desc";
       break;
     case "past":
-      input.to = now;
-      input.includeUnavailableBeforeStart = !activeFilters.to;
+      // The server drops what is still to come, so a range can include today.
+      input.pastOnly = true;
       input.sortOrder = "desc";
       break;
     case "withdrawn":

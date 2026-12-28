@@ -47,8 +47,11 @@ import {
   formatTimeRange,
   joinWithSeparators,
 } from "@/lib/schedule-fmt";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
+import { isoDateToJSDate } from "@/lib/temporal-conversions";
 import NiceModal from "@ebay/nice-modal-react";
 import {
   Calendar,
@@ -67,6 +70,8 @@ import {
 } from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
 import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
+import { timeZoneLabel } from "@/lib/time-zone";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { tryCatch } from "@/lib/try-catch";
 import { clientApi } from "@/trpc/client";
 
@@ -76,6 +81,8 @@ export function ClassSchedulesSection() {
     editingClass,
     termId,
   } = useClassForm();
+  const timeZone = useDisplayTimeZone();
+  const now = useCurrentTime();
   const isClassPublished = editingClass?.published ?? false;
   const savedSchedules = new Map(editingClass?.schedules.map((s) => [s.id, s]));
   const ending = useWatch({ control, name: "endedSchedules" }) ?? [];
@@ -103,7 +110,7 @@ export function ClassSchedulesSection() {
   async function openSchedule(index?: number) {
     const initial =
       index === undefined
-        ? buildEmptySchedule()
+        ? buildEmptySchedule(timeZone)
         : getValues(`schedules.${index}`);
     const saved = initial.id ? savedSchedules.get(initial.id) : undefined;
     const result = await tryCatch<ScheduleEditSchemaOutput>(
@@ -151,6 +158,15 @@ export function ClassSchedulesSection() {
                 clearable
                 label="Effective date for schedule changes"
                 placeholder="Choose a date"
+                // The server accepts dates from the program's today.
+                calendarProps={{
+                  today: isoDateToJSDate(
+                    now
+                      .toZonedDateTimeISO(NEURON_TIMEZONE)
+                      .toPlainDate()
+                      .toString(),
+                  ),
+                }}
               />
             </div>
           )}
@@ -210,7 +226,8 @@ export function ClassSchedulesSection() {
                                     rangeSeparator: " to ",
                                     meridiemSeparator: " ",
                                   },
-                                )}
+                                )}{" "}
+                                {timeZoneLabel(schedule.tzid)}
                               </>
                             ) : (
                               "Review this schedule’s fields"

@@ -4,6 +4,7 @@ import {
   eq,
   exists,
   gt,
+  inArray,
   isNotNull,
   lt,
   ne,
@@ -12,7 +13,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
-import { hasRemainingSchedule } from "./classQueries";
+import { getRemainingScheduleIds } from "./classQueries";
 import { isOnEffectiveRoster } from "./shiftQueries";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
@@ -152,14 +153,18 @@ export async function getEligibleCoverageVolunteerIds(
     excludeUserId: string;
   },
 ): Promise<string[]> {
+  const scheduleIds = await getRemainingScheduleIds(
+    db,
+    eq(schedule.courseId, classId),
+  );
+  if (scheduleIds.length === 0) return [];
+
   const volunteers = await db
     .selectDistinct({ userId: volunteerToSchedule.volunteerUserId })
     .from(volunteerToSchedule)
-    .innerJoin(schedule, eq(schedule.id, volunteerToSchedule.scheduleId))
     .where(
       and(
-        eq(schedule.courseId, classId),
-        hasRemainingSchedule(db),
+        inArray(volunteerToSchedule.scheduleId, scheduleIds),
         ne(volunteerToSchedule.volunteerUserId, excludeUserId),
         not(
           volunteerScheduleConflictExists(db, {

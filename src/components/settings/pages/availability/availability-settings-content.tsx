@@ -39,6 +39,7 @@ import { useCurrentTime } from "@/hooks/use-current-time";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { joinWithSeparators } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { nearestOpenTerm } from "@/models/term";
 import { clientApi } from "@/trpc/client";
 import { getUserFacingErrorMessage } from "@/trpc/error-message";
@@ -221,7 +222,7 @@ export function AvailabilitySettingsContent({
     <>
       <SettingsTabHeader
         title="Availability"
-        description="Set the times you can volunteer each term."
+        description={`Set the times you can volunteer each term, in ${timeZoneLabel(NEURON_TIMEZONE)}.`}
       >
         {/* Keep the picker mounted while the selected answer loads or fails. */}
         {terms.isPending ? (

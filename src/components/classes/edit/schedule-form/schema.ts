@@ -60,6 +60,8 @@ export const ScheduleEditSchema = z
     id: z.uuid().optional(),
     localStartTime: z.iso.time("Please fill out this field."),
     localEndTime: z.iso.time("Please fill out this field."),
+    // The server checks it. An older browser may not know a saved zone.
+    tzid: z.string(),
     volunteers: z.array(UserSchema),
     preferredVolunteerCount: z.coerce
       .number<

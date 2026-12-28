@@ -42,6 +42,7 @@ import {
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { CoverageRequestCategory } from "@/models/api/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { useCoveragePage } from "./coverage-page-context";
 
@@ -50,16 +51,15 @@ export function CoverageAsideById({
   orderedIds = [],
   onSelectCoverage,
   refetchInterval,
-  timeZone,
 }: {
   coverageId: string | null;
   orderedIds?: string[];
   onSelectCoverage?: (id: string) => void;
   refetchInterval?: number;
-  timeZone?: string;
 }) {
   const now = useCurrentTime();
   const { user } = useAuth();
+  const timeZone = useDisplayTimeZone();
 
   const {
     data: request,
@@ -208,7 +208,10 @@ export function CoverageAsideById({
                             href={{
                               pathname: "/schedule",
                               query: {
-                                date: request.shift.date,
+                                date: request.shift.startAt
+                                  .toZonedDateTimeISO(timeZone)
+                                  .toPlainDate()
+                                  .toString(),
                                 shiftId: request.shift.id,
                               },
                             }}
@@ -222,7 +225,7 @@ export function CoverageAsideById({
                 </AsideSectionActions>
               </AsideSectionHeader>
               <AsideSectionContent>
-                <ShiftFacts shift={request.shift} timeZone={timeZone} />
+                <ShiftFacts shift={request.shift} />
               </AsideSectionContent>
             </AsideSection>
             <AsideSection>
@@ -237,7 +240,6 @@ export function CoverageAsideById({
                   }}
                   phase={phase}
                   cancelled={request.shift.canceled}
-                  timeZone={timeZone}
                   reason={
                     <WithPermission
                       permissions={{ permission: { shifts: ["view-all"] } }}

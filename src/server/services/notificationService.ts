@@ -1,3 +1,5 @@
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import { resolveTimeZone } from "@/lib/time-zone";
 import { getClassNotificationRecipients } from "@/server/services/entity/classQueries";
 import {
   getShiftNotificationRecipients,
@@ -19,7 +21,10 @@ import {
   getNotificationDeliveryPolicy,
   shallowEqualRecord,
 } from "@/server/notifications/delivery-policies";
-import { getNotificationTypeDefinition } from "@/server/notifications/registry";
+import {
+  getNotificationTypeDefinition,
+  localizeNotificationContext,
+} from "@/server/notifications/registry";
 import type {
   Audience,
   NotificationChannel,
@@ -323,10 +328,13 @@ export class NotificationService implements INotificationService {
     const previewContext = policy?.preparePreviewContext
       ? await policy.preparePreviewContext(this.db, eventContext)
       : eventContext;
+    // Most recipients share this zone. For the rest, send-email renders their own.
     let renderedEmail: { html: string; text: string } | undefined;
     if (previewContext && typeDef.renderEmail) {
       try {
-        renderedEmail = await typeDef.renderEmail(previewContext);
+        renderedEmail = await typeDef.renderEmail(
+          localizeNotificationContext(previewContext, NEURON_TIMEZONE),
+        );
       } catch (error) {
         console.error(
           `[notification] Failed to render email template for ${type}:`,
@@ -396,7 +404,13 @@ export class NotificationService implements INotificationService {
 
       // Render notification content
       const title = typeDef.title(context);
-      const body = typeDef.body(context);
+      const bodyFor = (recipient: UserRecipient) =>
+        typeDef.body(
+          localizeNotificationContext(
+            context,
+            resolveTimeZone(recipient.timeZone),
+          ),
+        );
       const linkUrl = typeDef.linkUrl?.(context);
       const sourceType = typeDef.sourceType;
       const sourceId = typeDef.sourceId?.(context);
@@ -426,7 +440,7 @@ export class NotificationService implements INotificationService {
           userId: r.userId,
           type,
           title,
-          body,
+          body: bodyFor(r),
           linkUrl,
           sourceType,
           sourceId,
@@ -444,13 +458,17 @@ export class NotificationService implements INotificationService {
       }
 
       for (const recipient of emailRecipients) {
+        const ownEmail =
+          resolveTimeZone(recipient.timeZone) === NEURON_TIMEZONE
+            ? email
+            : undefined;
         await this.jobService.run(
           "jobs.send-email",
           {
             to: recipient.email,
             subject: title,
-            text: email?.text ?? body,
-            ...(email?.html ? { html: email.html } : {}),
+            text: ownEmail?.text ?? bodyFor(recipient),
+            ...(ownEmail?.html ? { html: ownEmail.html } : {}),
             ...(validateDelivery && {
               notification: {
                 type,

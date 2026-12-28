@@ -3,8 +3,11 @@
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { usePermission } from "@/hooks/use-permission";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { groupByDay } from "@/lib/group-by-day";
+import { Temporal } from "@/lib/temporal";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
-import { sortTodayShifts } from "../utils";
+import { programDayLabel, sortTodayShifts } from "../utils";
 
 export const DASHBOARD_POLL_MS = 60_000;
 
@@ -14,21 +17,32 @@ export function useAdminDashboardData() {
     permission: { shifts: ["view-all"] },
   });
 
-  const today = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
-  const todayDate = today.toString();
+  const timeZone = useDisplayTimeZone();
+  const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
+  // The classes to run are the program's day, wherever they're read from.
+  const programToday = now.toZonedDateTimeISO(NEURON_TIMEZONE).toPlainDate();
+  const programDate = programToday.toString();
 
   const shiftsQuery = clientApi.shift.list.useQuery(
-    { date: todayDate, publishedOnly: true },
+    { date: programDate, publishedOnly: true },
     {
       meta: { suppressToast: true },
       refetchInterval: DASHBOARD_POLL_MS,
     },
   );
 
-  const orderedToday = sortTodayShifts(shiftsQuery.data?.shifts ?? [], now);
+  // The program's day can fall on two dates for someone far enough away.
+  // Finished classes sort last, so put the earlier date back on top.
+  const orderedToday = groupByDay(
+    sortTodayShifts(shiftsQuery.data?.shifts ?? [], now),
+    (shift) => shift.startAt,
+    timeZone,
+  )
+    .sort((a, b) => Temporal.PlainDate.compare(a.date, b.date))
+    .flatMap((group) => group.items);
 
   const attendanceAlertsQuery = clientApi.shift.attendance.alerts.useQuery(
-    { date: todayDate },
+    { date: programDate },
     {
       enabled: canViewAllShifts,
       meta: { suppressToast: true },
@@ -61,6 +75,7 @@ export function useAdminDashboardData() {
   return {
     now,
     today,
+    programDay: programDayLabel(programToday, timeZone),
     orderedToday,
     shiftsQuery,
     attendanceAlerts,

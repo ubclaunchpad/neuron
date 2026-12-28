@@ -3,10 +3,10 @@ import {
   isOnShiftRoster,
   publishedVisibilityConditions,
 } from "./shiftQueries";
+import { scheduleTimeZone } from "./scheduleRule";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { offsetShiftMonth, shiftMonthWindow } from "@/lib/shift-months";
-import { formatDate, formatTime } from "@/server/lib/temporal";
 
 import { CHECK_IN } from "@/models/check-in";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
@@ -85,6 +85,7 @@ import { requesterAttendanceQuery } from "./coverageQueries";
 type ShiftRow = {
   shift: ShiftDB;
   course: CourseDB;
+  rrule: string;
   termPublished: boolean;
 };
 
@@ -480,6 +481,7 @@ export class ShiftService implements IShiftService {
         row.shift,
         row.course,
         row.termPublished,
+        scheduleTimeZone(row.rrule),
         cancelledByUser,
         instructors,
         Array.from(roster.values()),
@@ -499,9 +501,11 @@ export class ShiftService implements IShiftService {
       .select({
         shift: shift,
         course: course,
+        rrule: schedule.rrule,
         termPublished: term.published,
       })
       .from(shift)
+      .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
       .innerJoin(course, eq(shift.courseId, course.id))
       .innerJoin(term, eq(course.termId, term.id))
       .where(and(...whereClauses))
@@ -1111,7 +1115,7 @@ export class ShiftService implements IShiftService {
           participants: [...participants],
           coverageCancelled: closed.length > 0,
           className: courseRow.name,
-          shiftDate: `${formatDate(shiftRow.startAt)} at ${formatTime(shiftRow.startAt)} (Vancouver)`,
+          shiftStartAt: shiftRow.startAt,
           cancelReason: cancelReason.trim(),
           cancelledByUserId: currentUserId,
           cancelledByName: currentUser

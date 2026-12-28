@@ -5,14 +5,12 @@ import { renderEmail } from "../render";
 interface ShiftReminderEmailProps {
   className: string;
   shiftDate: string;
-  shiftTime: string;
   shiftId: string;
 }
 
 export function ShiftReminderEmail({
   className,
   shiftDate,
-  shiftTime,
   shiftId,
 }: ShiftReminderEmailProps) {
   return (
@@ -25,8 +23,7 @@ export function ShiftReminderEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         Your shift for <strong className="text-foreground">{className}</strong>{" "}
-        starts at <strong className="text-foreground">{shiftTime}</strong> on{" "}
-        <strong className="text-foreground">{shiftDate}</strong>.
+        is on <strong className="text-foreground">{shiftDate}</strong>.
       </Text>
       <Section className="my-4 text-center">
         <Button

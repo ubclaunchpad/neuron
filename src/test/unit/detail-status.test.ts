@@ -31,8 +31,13 @@ describe("shift detail timing", () => {
     expect(active.canCheckIn).toBe(true);
     expect(shiftTiming(start, finish, finish).canCheckIn).toBe(false);
     expect(
-      attendanceMessage(start, shiftTiming(start, finish, finish), null, false)
-        ?.heading,
+      attendanceMessage(
+        start,
+        shiftTiming(start, finish, finish),
+        null,
+        false,
+        "America/Vancouver",
+      )?.heading,
     ).toBe("Missed shift");
   });
   it.each([
@@ -41,7 +46,8 @@ describe("shift detail timing", () => {
     [950, "Check in by"],
   ] as const)("describes check-in at %i seconds", (seconds, label) => {
     expect(
-      attendanceMessage(start, at(seconds), null, false)?.heading,
+      attendanceMessage(start, at(seconds), null, false, "America/Vancouver")
+        ?.heading,
     ).toContain(label);
   });
   it.each([
@@ -56,26 +62,33 @@ describe("shift detail timing", () => {
       checkedInAt: start,
     };
     expect(
-      attendanceMessage(start, at(5), attendance, false)?.heading,
+      attendanceMessage(start, at(5), attendance, false, "America/Vancouver")
+        ?.heading,
     ).toContain(label);
   });
   it("keeps distant shifts quiet unless coverage is pending", () => {
-    expect(attendanceMessage(start, at(-86400), null, false)).toBeNull();
-    expect(attendanceMessage(start, at(-86400), null, true)?.heading).toBe(
-      "Coverage requested",
-    );
+    expect(
+      attendanceMessage(start, at(-86400), null, false, "America/Vancouver"),
+    ).toBeNull();
+    expect(
+      attendanceMessage(start, at(-86400), null, true, "America/Vancouver")
+        ?.heading,
+    ).toBe("Coverage requested");
   });
   it("keeps responsibility with the requester after an unfilled shift starts", () => {
-    expect(attendanceMessage(start, at(300), null, true)?.heading).toBe(
-      "Nobody took your shift",
-    );
+    expect(
+      attendanceMessage(start, at(300), null, true, "America/Vancouver")
+        ?.heading,
+    ).toBe("Nobody took your shift");
     expect(at(300).canCheckIn).toBe(true);
-    expect(attendanceMessage(start, at(1801), null, true)?.heading).toBe(
-      "Missed check-in",
-    );
-    expect(attendanceMessage(start, at(3600), null, true)?.heading).toBe(
-      "Missed shift",
-    );
+    expect(
+      attendanceMessage(start, at(1801), null, true, "America/Vancouver")
+        ?.heading,
+    ).toBe("Missed check-in");
+    expect(
+      attendanceMessage(start, at(3600), null, true, "America/Vancouver")
+        ?.heading,
+    ).toBe("Missed shift");
   });
   it("retains late attendance after completion", () => {
     const result = attendanceMessage(
@@ -88,6 +101,7 @@ describe("shift detail timing", () => {
         checkedInAt: start.add({ minutes: 20 }),
       },
       false,
+      "America/Vancouver",
     );
     expect(result).toMatchObject({
       heading: "Shift complete",
@@ -119,10 +133,13 @@ describe("coverage request lifecycle", () => {
     expect(coveragePhase("resolved", false, false, false)).toBe("missing");
   });
   it("explains early check-in and warns when an uncovered volunteer is late", () => {
-    expect(attendanceMessage(start, at(-300), null, true)?.detail).toContain(
-      "closes your request",
-    );
-    expect(attendanceMessage(start, at(950), null, true)?.tone).toBe("warning");
+    expect(
+      attendanceMessage(start, at(-300), null, true, "America/Vancouver")
+        ?.detail,
+    ).toContain("closes your request");
+    expect(
+      attendanceMessage(start, at(950), null, true, "America/Vancouver")?.tone,
+    ).toBe("warning");
   });
   it.each([
     ["open", false, false, "open"],

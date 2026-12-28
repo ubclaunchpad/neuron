@@ -1,4 +1,5 @@
 import { Temporal } from "@/lib/temporal";
+import { isSameTimeZone } from "@/lib/time-zone";
 import { diffArray, diffEntityArray } from "@/utils/formUtils";
 import { ScheduleEditSchema } from "./schedule-form/schema";
 import type { ClassEditSchemaInput, ClassEditSchemaOutput } from "./schema";
@@ -89,6 +90,7 @@ export function scheduleChanges(
               : s.localStartTime,
           localEndTime:
             old.localEndTime === s.localEndTime ? undefined : s.localEndTime,
+          tzid: isSameTimeZone(old.tzid, s.tzid) ? undefined : s.tzid,
         };
       }),
   };
@@ -105,6 +107,7 @@ export function needsEffectiveDate(
         s.rule !== undefined ||
         s.localStartTime !== undefined ||
         s.localEndTime !== undefined ||
+        s.tzid !== undefined ||
         s.effectiveEnd !== undefined,
     )
   );

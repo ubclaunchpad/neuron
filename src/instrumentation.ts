@@ -4,7 +4,8 @@ import * as Sentry from "@sentry/nextjs";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    // Server-rendered "today" and current time must match Vancouver browsers.
+    // Only a safe default for code that forgets to name a zone. Name one:
+    // the scheduling zone for class times, the display zone for people.
     process.env.TZ = NEURON_TIMEZONE;
 
     Sentry.init({

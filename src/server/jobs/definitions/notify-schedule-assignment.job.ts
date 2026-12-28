@@ -5,8 +5,12 @@ import {
 } from "@/lib/date-format";
 import { and, eq, gt, inArray, not, sql } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
-import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
+import {
+  buildScheduleRuleFromRRule,
+  scheduleTimeZone,
+} from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 
 import { UserStatus } from "@/models/interfaces";
@@ -26,6 +30,8 @@ const assignmentChange = z
     removedFrom: z.iso.date().optional(),
     changedFrom: z.iso.date().optional(),
     displacedDates: z.array(z.iso.date()).optional(),
+    /** The previous schedule's zone. Displaced dates and `removedFrom` are in it. */
+    displacedTimeZone: z.string().optional(),
   })
   .and(
     z.union([
@@ -105,7 +111,7 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         volunteerName: delivery.volunteerName,
         className: delivery.className,
         scheduleDescription: parsed.removedFrom
-          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))}. Earlier shifts are unchanged.`
+          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))} (${timeZoneLabel(parsed.displacedTimeZone ?? scheduleTimeZone(delivery.rrule))}). Earlier shifts are unchanged.`
           : !delivery.dates.length
             ? "Check your current schedule for any later changes."
             : describeSchedule(
@@ -120,6 +126,8 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         cancelledDates: parsed.displacedDates?.map((date) =>
           formatShortDate(Temporal.PlainDate.from(date)),
         ),
+        cancelledTimeZone:
+          parsed.displacedTimeZone && timeZoneLabel(parsed.displacedTimeZone),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,
@@ -147,15 +155,16 @@ function describeSchedule(
   if (rule.type === "single") rule.extraDates = dates;
   const startTime = Temporal.PlainTime.from(rule.localStartTime);
   const endTime = startTime.add({ minutes: durationMinutes });
+  const time = `${formatTimeRange(rule.localStartTime, endTime.toString())} ${timeZoneLabel(rule.tzid)}`;
   if (addedDates) {
     const days = dates
       .map((d) => formatShortDate(Temporal.PlainDate.from(d)))
       .join("; ");
-    return `New shifts: ${days}, ${formatTimeRange(rule.localStartTime, endTime.toString())}`;
+    return `New shifts: ${days}, ${time}`;
   }
   const period =
     rule.type === "single"
       ? ""
       : ` (${formatDateRange(Temporal.PlainDate.from(dates[0]!), Temporal.PlainDate.from(dates.at(-1)!))})`;
-  return `${formatScheduleRecurrence(rule)}, ${formatTimeRange(rule.localStartTime, endTime.toString())}${period}`;
+  return `${formatScheduleRecurrence(rule)}, ${time}${period}`;
 }

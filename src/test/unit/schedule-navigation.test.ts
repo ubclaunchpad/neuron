@@ -127,6 +127,22 @@ describe("schedule range before the calendar mounts", () => {
       range.start.until(range.end.add({ milliseconds: 1 })).total("hours"),
     ).toBe(23);
   });
+
+  // Vancouver no longer changes its clocks, but a viewer's zone still can.
+  it("fetches a whole day when only the viewer's clocks change", () => {
+    const hoursIn = (zone: string) => {
+      const range = getScheduleDateRange(
+        Temporal.PlainDate.from("2027-11-07"),
+        "day",
+        { timeZone: zone },
+      );
+      return range.start
+        .until(range.end.add({ milliseconds: 1 }))
+        .total("hours");
+    };
+    expect(hoursIn("America/Toronto")).toBe(25);
+    expect(hoursIn("America/Vancouver")).toBe(24);
+  });
 });
 
 describe("initial time grid position", () => {

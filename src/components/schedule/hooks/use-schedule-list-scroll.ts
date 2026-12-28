@@ -12,6 +12,7 @@ import {
   getScheduleDateRange,
 } from "@/lib/schedule-navigation";
 import type { Temporal } from "@/lib/temporal";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useScheduleNavigation } from "../schedule-navigation-context";
 import { useSchedulePage } from "../schedule-page-context";
@@ -26,6 +27,7 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
   const { selectedDate, dateSelectionId, passiveScrollDate } =
     useScheduleNavigation();
   const { dateRange, isShiftsReady } = useSchedulePage();
+  const timeZone = useDisplayTimeZone();
   const rootRef = useRef<HTMLDivElement>(null);
   const lastHandled = useRef<string | null>(null);
   // The month whose content was last scrolled; a new month replaces the list.
@@ -64,7 +66,9 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
       return;
     }
     // A view change can briefly leave the previous range/data in context.
-    const expected = getScheduleDateRange(selectedDate, "month");
+    const expected = getScheduleDateRange(selectedDate, "month", {
+      timeZone,
+    });
     if (
       !dateRange.start.equals(expected.start) ||
       !dateRange.end.equals(expected.end)
@@ -106,6 +110,7 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
     passiveScrollDate,
     dates,
     dateRange,
+    timeZone,
     isShiftsReady,
   ]);
 

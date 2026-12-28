@@ -23,9 +23,11 @@ import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 export function ScheduleRecurrenceFields({
   control,
   ruleType,
+  today,
 }: {
   control: ScheduleFormControl;
   ruleType: ScheduleEditSchemaInput["rule"]["type"];
+  today?: Date;
 }) {
   // Deep union to get all type combinations for errors
   const { errors } = useFormState({ control });
@@ -61,7 +63,11 @@ export function ScheduleRecurrenceFields({
       )}
 
       {ruleType === "single" && (
-        <SingleDateFields control={control} fullErrors={fullErrors} />
+        <SingleDateFields
+          control={control}
+          fullErrors={fullErrors}
+          today={today}
+        />
       )}
     </>
   );
@@ -168,9 +174,11 @@ function MonthlyFields({
 function SingleDateFields({
   control,
   fullErrors,
+  today,
 }: {
   control: ScheduleFormControl;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
+  today?: Date;
 }) {
   return (
     <FieldSet>
@@ -195,6 +203,7 @@ function SingleDateFields({
                       aria-label={`Class date ${index + 1}`}
                       aria-invalid={!!fullErrors.rule?.extraDates?.[index]}
                       value={isoDateToJSDate(value)}
+                      calendarProps={{ today }}
                       onChange={(date) => update(index, jsDateToIsoDate(date))}
                       className="min-w-0 flex-1"
                     />

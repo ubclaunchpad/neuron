@@ -9,7 +9,7 @@ import {
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { TypographyTitle } from "@/components/ui/typography";
 import { formatDayHeading, formatMonthDay } from "@/lib/date-format";
-import { Temporal } from "@/lib/temporal";
+import type { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 
 export type DayGroup<TItem> = {
@@ -95,7 +95,8 @@ type DayGroupedListProps<TItem> = Omit<
   showMonthOnChange?: boolean;
   showEndMessage?: boolean;
   density?: "default" | "compact";
-  today?: Temporal.PlainDate;
+  /** Today where the groups' dates are. */
+  today: Temporal.PlainDate;
   getSectionProps?: (
     date: Temporal.PlainDate,
   ) =>
@@ -120,7 +121,6 @@ function DayGroupedList<TItem>({
   className,
   ...props
 }: DayGroupedListProps<TItem>) {
-  const currentDay = today ?? Temporal.Now.plainDateISO();
   const shouldShowEndMessage = showEndMessage ?? density === "default";
 
   return (
@@ -151,7 +151,7 @@ function DayGroupedList<TItem>({
           showMonthOnChange &&
           (previousGroup?.date.month !== group.date.month ||
             previousGroup.date.year !== group.date.year);
-        const groupIsToday = group.date.equals(currentDay);
+        const groupIsToday = group.date.equals(today);
 
         return (
           <DayGroupSection

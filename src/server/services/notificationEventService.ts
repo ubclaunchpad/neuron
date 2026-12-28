@@ -1,4 +1,8 @@
-import type { ScheduleChangeSummary } from "@/server/notifications/registry";
+import {
+  reminderWhen,
+  shiftWhen,
+  type ScheduleChangeSummary,
+} from "@/server/notifications/registry";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
 import {
@@ -21,7 +25,7 @@ interface ShiftCancelledParams {
   shiftId: string;
   scheduleId: string;
   className: string;
-  shiftDate: string;
+  shiftStartAt: Temporal.Instant;
   cancelReason: string;
   cancelledByUserId?: string;
   cancelledByName: string;
@@ -33,7 +37,6 @@ interface CoverageRequestedParams {
   shiftId: string;
   classId: string;
   className: string;
-  shiftDate: string;
   shiftStartAt: Temporal.Instant;
   shiftEndAt: Temporal.Instant;
   requestingVolunteerUserId: string;
@@ -49,14 +52,13 @@ type CoverageAvailableParams = Omit<
 interface ShiftReminderParams {
   shiftId: string;
   className: string;
-  shiftDate: string;
-  shiftTime: string;
+  shiftStartAt: Temporal.Instant;
 }
 
 interface ShiftNoCheckinParams {
   shiftId: string;
   className: string;
-  shiftDate: string;
+  shiftStartAt: Temporal.Instant;
   volunteerNames: string;
   volunteerCount: number;
 }
@@ -67,7 +69,7 @@ interface CoverageFilledParams {
   shiftId: string;
   classId: string;
   className: string;
-  shiftDate: string;
+  shiftStartAt: Temporal.Instant;
   coveredByVolunteerUserId: string;
   coveredByVolunteerName: string;
   requestingVolunteerUserId: string;
@@ -126,7 +128,7 @@ export class NotificationEventService implements INotificationEventService {
     const context = {
       shiftId,
       className: params.className,
-      shiftDate: params.shiftDate,
+      ...shiftWhen(params.shiftStartAt),
       cancelReason: coverageCancelled
         ? [params.cancelReason, coverageNote].filter(Boolean).join(" ")
         : params.cancelReason,
@@ -194,7 +196,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftDate: params.shiftDate,
+        ...shiftWhen(params.shiftStartAt),
         requestingVolunteerName: params.requestingVolunteerName,
         reason: params.reason,
       },
@@ -228,7 +230,7 @@ export class NotificationEventService implements INotificationEventService {
           coverageRequestVersion: params.coverageRequestVersion,
           shiftId: params.shiftId,
           className: params.className,
-          shiftDate: params.shiftDate,
+          ...shiftWhen(params.shiftStartAt),
         },
         actorId: params.requestingVolunteerUserId,
         idempotencyKey: `coverage-available-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
@@ -247,8 +249,7 @@ export class NotificationEventService implements INotificationEventService {
       context: {
         shiftId: params.shiftId,
         className: params.className,
-        shiftDate: params.shiftDate,
-        shiftTime: params.shiftTime,
+        ...reminderWhen(params.shiftStartAt),
       },
       idempotencyKey: `shift-reminder-${params.shiftId}`,
       transaction: tx,
@@ -267,7 +268,7 @@ export class NotificationEventService implements INotificationEventService {
       context: {
         shiftId: params.shiftId,
         className: params.className,
-        shiftDate: params.shiftDate,
+        ...shiftWhen(params.shiftStartAt),
         volunteerNames: params.volunteerNames,
         volunteerCount: params.volunteerCount,
       },
@@ -299,7 +300,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftDate: params.shiftDate,
+        ...shiftWhen(params.shiftStartAt),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerName: params.requestingVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
@@ -322,7 +323,7 @@ export class NotificationEventService implements INotificationEventService {
         coverageRequestVersion: params.coverageRequestVersion,
         shiftId: params.shiftId,
         className: params.className,
-        shiftDate: params.shiftDate,
+        ...shiftWhen(params.shiftStartAt),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
       },

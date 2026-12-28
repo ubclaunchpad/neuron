@@ -12,6 +12,7 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import type { ListShift } from "@/models/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { useContext } from "react";
 import { WithPermission } from "../utils/with-permission";
 import { CheckInButton } from "./check-in-button";
@@ -26,6 +27,7 @@ export function ShiftItem({
   /** called when the item is clicked. defaults to opening the schedule-page aside */
   onOpen?: (shiftId: string) => void;
 }) {
+  const timeZone = useDisplayTimeZone();
   const schedulePage = useContext(SchedulePageContext);
   if (shift.canceled) return null;
   const title = shift.className;
@@ -43,7 +45,11 @@ export function ShiftItem({
     >
       <ScheduleItemRowBody>
         <ScheduleItemRowAccent seed={shift.className} />
-        <ScheduleItemRowTime startAt={shift.startAt} endAt={shift.endAt} />
+        <ScheduleItemRowTime
+          startAt={shift.startAt}
+          endAt={shift.endAt}
+          timeZone={timeZone}
+        />
         <ScheduleItemRowContent>
           <ScheduleItemRowTitle>{title}</ScheduleItemRowTitle>
           <ScheduleItemRowDescription>

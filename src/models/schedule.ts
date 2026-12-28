@@ -103,10 +103,11 @@ export function getSingleSchedule(
 // Cards display only live dates. Keep the stored rule on the detail response
 // so the editor can distinguish a change from an untouched schedule.
 export function getEmbeddedSchedule(s: Schedule) {
-  const { tzid: _tzid, localStartTime: _start, ...rule } = s.rule;
+  const { tzid, localStartTime: _start, ...rule } = s.rule;
   return {
     id: s.id,
     ...scheduleTimes(s),
+    tzid,
     period: s.window?.label,
     rule:
       rule.type === "single" && s.window?.dates

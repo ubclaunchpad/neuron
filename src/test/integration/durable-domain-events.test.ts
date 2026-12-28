@@ -47,6 +47,7 @@ import {
   sendEmailJob,
   type SendEmailPayload,
 } from "@/server/jobs/definitions/send-email.job";
+import { describeShiftStart } from "@/server/notifications/registry";
 import {
   ClassService,
   type IClassService,
@@ -505,7 +506,8 @@ describe("durable transactional domain events", () => {
         const payload = jobs[0]!.data as ProcessNotificationPayload;
         expect(payload.context.scheduleChange).toMatchObject({
           from: dates[0],
-          shifts: dates.map((date) => ({ date })),
+          // 10 AM in Vancouver.
+          shifts: dates.map((date) => ({ startAt: `${date}T17:00:00Z` })),
         });
         await processNotificationJob.handler(payload, {
           container,
@@ -661,7 +663,15 @@ describe("durable transactional domain events", () => {
         context: {
           scheduleChange: {
             from: dates[0],
-            shifts: dates.map((date) => ({ date, time: "10:00 a.m." })),
+            shifts: dates.map((date) => ({
+              startAt: Temporal.PlainDate.from(date)
+                .toZonedDateTime({
+                  timeZone: NEURON_TIMEZONE,
+                  plainTime: "10:00",
+                })
+                .toInstant()
+                .toString(),
+            })),
           },
         },
       });
@@ -993,10 +1003,15 @@ describe("durable transactional domain events", () => {
       });
       expect(upcoming.data.map((r) => r.id)).not.toContain(first);
       const past = await coverage.listCoverageRequests({
-        to: Temporal.Now.instant(),
-        includeUnavailableBeforeStart: true,
+        pastOnly: true,
       });
       expect(past.data.map((r) => r.id)).toContain(first);
+      // A chosen last day still applies to a shift that hasn't started.
+      const pastUntilNow = await coverage.listCoverageRequests({
+        pastOnly: true,
+        to: Temporal.Now.instant(),
+      });
+      expect(pastUntilNow.data.map((r) => r.id)).not.toContain(first);
       await expect(
         coverage.createCoverageRequest(volunteer1Id, input),
       ).rejects.toThrow("already checked in");
@@ -1101,8 +1116,7 @@ describe("durable transactional domain events", () => {
         shift: { canceled: true },
       });
       const past = await coverage.listCoverageRequests({
-        to: Temporal.Now.instant(),
-        includeUnavailableBeforeStart: true,
+        pastOnly: true,
       });
       expect(past.data.map((r) => r.id)).not.toContain(id);
       for (const viewer of [adminId, volunteer1Id, instructorId]) {
@@ -2170,6 +2184,63 @@ describe("durable transactional domain events", () => {
           .from(notification)
           .where(eq(notification.type, "coverage.available")),
       ).toHaveLength(1);
+    });
+
+    it("writes times in the zone each volunteer chose", async () => {
+      const { shiftId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      await db
+        .update(user)
+        .set({ timeZone: "America/Toronto" })
+        .where(eq(user.id, volunteer1Id));
+      const [saved] = await db
+        .select({ startAt: shift.startAt })
+        .from(shift)
+        .where(eq(shift.id, shiftId));
+      const context = { container, cradle: container.cradle };
+      await checkShiftNotificationsJob.handler(
+        { shiftId, checkType: "reminder" },
+        context,
+      );
+      const [job] = await findNotificationJobs({
+        idempotencyKey: `shift-reminder-${shiftId}`,
+      });
+      await processNotificationJob.handler(
+        job!.data as ProcessNotificationPayload,
+        context,
+      );
+
+      const toronto = describeShiftStart(saved!.startAt, "America/Toronto");
+      const [inApp] = await db
+        .select()
+        .from(notification)
+        .where(
+          and(
+            eq(notification.type, "shift.reminder"),
+            eq(notification.userId, volunteer1Id),
+          ),
+        );
+      expect(inApp?.body).toContain(toronto);
+
+      const email = (
+        await findEmailJobs({ type: "shift.reminder", shiftId })
+      ).find(
+        ({ data }) =>
+          (data as SendEmailPayload).notification?.recipientUserId ===
+          volunteer1Id,
+      );
+      await sendEmailJob.handler(email!.data as SendEmailPayload, context);
+      expect(emailService.sentEmails.at(-1)?.text).toContain(toronto);
+
+      // Queued mail follows a zone changed before it goes out.
+      await db
+        .update(user)
+        .set({ timeZone: null })
+        .where(eq(user.id, volunteer1Id));
+      await sendEmailJob.handler(email!.data as SendEmailPayload, context);
+      expect(emailService.sentEmails.at(-1)?.text).toContain(
+        describeShiftStart(saved!.startAt, NEURON_TIMEZONE),
+      );
     });
 
     it("drops reminders when the shift has started before check, fan-out, or email delivery", async () => {

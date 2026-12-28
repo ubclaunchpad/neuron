@@ -3,10 +3,17 @@ import { Temporal } from "./temporal";
 export const DATE_LOCALE = "en-CA" as const;
 
 export type FormattableInstant = Temporal.Instant | Date;
-export type FormattableDate = Temporal.Instant | Temporal.PlainDate | Date;
+export type FormattableDate = FormattableInstant | Temporal.PlainDate;
 
+/** Required for an instant, which has no date or clock time without a zone. */
 export interface DateFormatOptions {
-  timeZone?: string;
+  timeZone: string;
+}
+
+/** A calendar date is already local, so only instants take a zone. */
+interface DateFormatter {
+  (value: Temporal.PlainDate): string;
+  (value: FormattableInstant, options: DateFormatOptions): string;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
@@ -14,15 +21,12 @@ const formatterCache = new Map<string, Intl.DateTimeFormat>();
 function getFormatter(
   key: string,
   options: Intl.DateTimeFormatOptions,
-  timeZone?: string,
+  timeZone: string,
 ): Intl.DateTimeFormat {
-  const cacheKey = timeZone ? `${key}@${timeZone}` : key;
+  const cacheKey = `${key}@${timeZone}`;
   let formatter = formatterCache.get(cacheKey);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(
-      DATE_LOCALE,
-      timeZone ? { ...options, timeZone } : options,
-    );
+    formatter = new Intl.DateTimeFormat(DATE_LOCALE, { ...options, timeZone });
     formatterCache.set(cacheKey, formatter);
   }
   return formatter;
@@ -35,24 +39,33 @@ function toEpochMs(value: FormattableInstant): number {
 function formatDateValue(
   value: FormattableDate,
   key: string,
-  options: Intl.DateTimeFormatOptions,
-  timeZone?: string,
+  intl: Intl.DateTimeFormatOptions,
+  options?: DateFormatOptions,
 ): string {
   if (value instanceof Temporal.PlainDate) {
-    return value.toLocaleString(DATE_LOCALE, options);
+    return value.toLocaleString(DATE_LOCALE, intl);
   }
-  return getFormatter(key, options, timeZone).format(toEpochMs(value));
+  if (!options) throw new TypeError("Formatting an instant needs a time zone");
+  return getFormatter(key, intl, options.timeZone).format(toEpochMs(value));
+}
+
+function dateFormatter(
+  key: string,
+  intl: Intl.DateTimeFormatOptions,
+): DateFormatter {
+  return (value: FormattableDate, options?: DateFormatOptions) =>
+    formatDateValue(value, key, intl, options);
 }
 
 /** e.g. "5:30 p.m." */
 export function formatTime(
   value: FormattableInstant,
-  options?: DateFormatOptions,
+  options: DateFormatOptions,
 ): string {
   return getFormatter(
     "time",
     { hour: "numeric", minute: "2-digit", hour12: true },
-    options?.timeZone,
+    options.timeZone,
   ).format(toEpochMs(value));
 }
 
@@ -60,62 +73,37 @@ export function formatTime(
 export function formatTimeRange(
   start: FormattableInstant,
   end: FormattableInstant,
-  options?: DateFormatOptions,
+  options: DateFormatOptions,
 ): string {
   return `${formatTime(start, options)} – ${formatTime(end, options)}`;
 }
 
 /** e.g. "September 5, 2026" */
-export function formatDate(
-  value: FormattableDate,
-  options?: DateFormatOptions,
-): string {
-  return formatDateValue(
-    value,
-    "date",
-    { year: "numeric", month: "long", day: "numeric" },
-    options?.timeZone,
-  );
-}
+export const formatDate = dateFormatter("date", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
 
 /** e.g. "Sep 5, 2026" */
-export function formatShortDate(
-  value: FormattableDate,
-  options?: DateFormatOptions,
-): string {
-  return formatDateValue(
-    value,
-    "shortDate",
-    { year: "numeric", month: "short", day: "numeric" },
-    options?.timeZone,
-  );
-}
+export const formatShortDate = dateFormatter("shortDate", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
 
 /** e.g. "Sep 5" */
-export function formatMonthDay(
-  value: FormattableDate,
-  options?: DateFormatOptions,
-): string {
-  return formatDateValue(
-    value,
-    "monthDay",
-    { month: "short", day: "numeric" },
-    options?.timeZone,
-  );
-}
+export const formatMonthDay = dateFormatter("monthDay", {
+  month: "short",
+  day: "numeric",
+});
 
 /** e.g. "Saturday, September 5" */
-export function formatWeekdayDate(
-  value: FormattableDate,
-  options?: DateFormatOptions,
-): string {
-  return formatDateValue(
-    value,
-    "weekdayDate",
-    { weekday: "long", month: "long", day: "numeric" },
-    options?.timeZone,
-  );
-}
+export const formatWeekdayDate = dateFormatter("weekdayDate", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+});
 
 /** e.g. "Sat, Sep 5" (with `showMonth`) or "Sat 5" */
 export function formatDayHeading(
@@ -135,7 +123,7 @@ export function formatDayHeading(
 /** e.g. "Sep 5, 5:30 p.m." */
 export function formatDateTime(
   value: FormattableInstant,
-  options?: DateFormatOptions,
+  options: DateFormatOptions,
 ): string {
   return getFormatter(
     "dateTime",
@@ -146,24 +134,26 @@ export function formatDateTime(
       minute: "2-digit",
       hour12: true,
     },
-    options?.timeZone,
+    options.timeZone,
   ).format(toEpochMs(value));
 }
 
 /** e.g. "September 2026" */
-export function formatMonthYear(
-  value: FormattableDate,
-  options?: DateFormatOptions,
-): string {
-  return formatDateValue(
-    value,
-    "monthYear",
-    { month: "long", year: "numeric" },
-    options?.timeZone,
-  );
-}
+export const formatMonthYear = dateFormatter("monthYear", {
+  month: "long",
+  year: "numeric",
+});
 
 /** e.g. "Sat" or "Saturday" */
+export function formatWeekday(
+  value: Temporal.PlainDate,
+  style?: "short" | "long",
+): string;
+export function formatWeekday(
+  value: FormattableInstant,
+  style: "short" | "long",
+  options: DateFormatOptions,
+): string;
 export function formatWeekday(
   value: FormattableDate,
   style: "short" | "long" = "short",
@@ -173,18 +163,17 @@ export function formatWeekday(
     value,
     `weekday:${style}`,
     { weekday: style },
-    options?.timeZone,
+    options,
   );
 }
 
 /** e.g. "September 5, 2026 – September 20, 2026" (or single date when equal) */
 export function formatDateRange(
-  from: FormattableDate,
-  to: FormattableDate,
-  options?: DateFormatOptions,
+  from: Temporal.PlainDate,
+  to: Temporal.PlainDate,
 ): string {
-  const fromLabel = formatDate(from, options);
-  const toLabel = formatDate(to, options);
+  const fromLabel = formatDate(from);
+  const toLabel = formatDate(to);
 
   if (fromLabel === toLabel) return fromLabel;
   return `${fromLabel} – ${toLabel}`;
@@ -221,8 +210,8 @@ export function formatElapsed(
 /** e.g. "just now", "5m ago", "2h ago", "3d ago", or short date after 7 days */
 export function formatRelativeTime(
   instant: Temporal.Instant,
-  now: Temporal.Instant = Temporal.Now.instant(),
-  options?: DateFormatOptions,
+  now: Temporal.Instant,
+  options: DateFormatOptions,
 ): string {
   const seconds = Math.floor(instant.until(now).total({ unit: "seconds" }));
 
@@ -234,4 +223,20 @@ export function formatRelativeTime(
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
   return formatShortDate(instant, options);
+}
+
+/**
+ * e.g. "PDT", or "GMT+9" where English has no abbreviation. Browsers don't
+ * agree on these, so render one only after hydration.
+ */
+export function formatTimeZoneAbbreviation(
+  value: FormattableInstant,
+  { timeZone }: DateFormatOptions,
+): string {
+  const parts = getFormatter(
+    "timeZoneAbbreviation",
+    { timeZoneName: "short" },
+    timeZone,
+  ).formatToParts(toEpochMs(value));
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
 }

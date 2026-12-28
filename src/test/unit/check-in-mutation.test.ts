@@ -22,6 +22,9 @@ import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation"
 import { clientApi } from "@/trpc/client";
 import type { AppRouter, RouterOutputs } from "@/trpc/types";
 
+vi.mock("@/providers/client-time-zone-provider", () => ({
+  useDisplayTimeZone: () => "America/Vancouver",
+}));
 vi.mock("@/components/utils/with-permission", () => ({
   WithPermission: ({ children }: { children: ReactNode }) => children,
 }));

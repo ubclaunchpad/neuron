@@ -23,6 +23,7 @@ import {
 } from "@/components/coverage/detail-status";
 import type { Temporal } from "@/lib/temporal";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import {
   useCoveragePage,
   type CoverageListItem,
@@ -36,6 +37,7 @@ export function CoverageItem({
   now: Temporal.Instant;
 }) {
   const { user } = useAuth();
+  const timeZone = useDisplayTimeZone();
   const { openAsideFor, selectedCoverageId } = useCoveragePage();
   if (coverageRequest.shift.canceled) return null;
   const { startAt, endAt } = coverageRequest.shift;
@@ -67,7 +69,11 @@ export function CoverageItem({
     >
       <ScheduleItemRowBody>
         <ScheduleItemRowAccent seed={coverageRequest.shift.class.name} />
-        <ScheduleItemRowTime startAt={startAt} endAt={endAt} />
+        <ScheduleItemRowTime
+          startAt={startAt}
+          endAt={endAt}
+          timeZone={timeZone}
+        />
         <ScheduleItemRowColumns>
           <ScheduleItemRowContent>
             <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +121,8 @@ export function CoverageItem({
               </span>
             </ScheduleItemRowTitle>
             <ScheduleItemRowDescription>
-              Requested on: {formatShortDate(coverageRequest.requestedAt)}
+              Requested on:{" "}
+              {formatShortDate(coverageRequest.requestedAt, { timeZone })}
             </ScheduleItemRowDescription>
           </ScheduleItemRowContent>
         </ScheduleItemRowColumns>

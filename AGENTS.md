@@ -52,8 +52,10 @@ Checkouts share one Docker stack and, by default, one database.
    containers you start. Stop only those you own. Avoid killing by name or path.
    Check the Compose project before stopping services.
 3. **Confusing a day with an instant.** A Vancouver calendar date can differ from
-   the UTC date. Use local dates for recurrence and instants for whether a shift
-   has started. See [date formatting](src/lib/date-format.ts) and
+   the UTC date, and from the date where the viewer is. Read
+   [time zones](docs/internals/01_architecture.md#time-zones) before converting
+   either. Use local dates for recurrence and instants for whether a shift has
+   started. See [date formatting](src/lib/date-format.ts) and
    [Temporal conversions](src/lib/temporal-conversions.ts). Avoid ad hoc `Date`
    arithmetic and formatting.
 4. **Crossing the Temporal runtime boundary.** Browser and shared code import

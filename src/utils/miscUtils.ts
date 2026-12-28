@@ -16,9 +16,6 @@ export function getUpcomingSemester(
   return `${semesterForMonth(future.month)} ${future.year}`;
 }
 
-export function getCurrentSemester(
-  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
-): string {
-  const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return semesterForMonth(now.month);
+export function getCurrentSemester(): string {
+  return semesterForMonth(Temporal.Now.plainDateISO(NEURON_TIMEZONE).month);
 }

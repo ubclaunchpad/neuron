@@ -66,6 +66,8 @@ export type Shift = {
   cancelledByUser?: User;
   cancelReason?: string;
   canceledAt?: Temporal.Instant;
+  /** The zone of the schedule's wall times, which may differ from the viewer's. */
+  timeZone: string;
   class: EmbeddedClass;
   instructors: User[];
   volunteers: ShiftVolunteer[];
@@ -118,6 +120,7 @@ export function buildShift(
   shiftDB: ShiftDB,
   classDB: CourseDB,
   termPublished: boolean,
+  timeZone: string,
   cancelledByUser?: User,
   instructors: User[] = [],
   volunteers: ShiftVolunteer[] = [],
@@ -134,6 +137,7 @@ export function buildShift(
     cancelledByUser: cancelledByUser,
     cancelReason: shiftDB.cancelReason ?? undefined,
     canceledAt: shiftDB.canceledAt ?? undefined,
+    timeZone,
     class: {
       id: classDB.id,
       name: classDB.name,
@@ -227,6 +231,7 @@ function getSingleShiftBase(s: Shift) {
     cancelledByUser: s.cancelledByUser,
     cancelReason: s.cancelReason,
     canceledAt: s.canceledAt,
+    timeZone: s.timeZone,
     class: s.class,
     instructors: s.instructors.map(getEmbeddedUser),
   } as const;
@@ -329,6 +334,7 @@ export type EmbeddedShift = {
   date: string;
   startAt: Temporal.Instant;
   endAt: Temporal.Instant;
+  timeZone: string;
   class: EmbeddedClass;
   instructors: User[];
   volunteers?: EmbeddedVolunteer[];
@@ -340,6 +346,7 @@ export function getEmbeddedShift(s: {
   date: string;
   startAt: Temporal.Instant;
   endAt: Temporal.Instant;
+  timeZone: string;
   class: EmbeddedClass;
   instructors: User[];
   volunteers?: EmbeddedVolunteer[];
@@ -350,6 +357,7 @@ export function getEmbeddedShift(s: {
     date: s.date,
     startAt: s.startAt,
     endAt: s.endAt,
+    timeZone: s.timeZone,
     class: s.class,
     instructors: s.instructors,
     volunteers: s.volunteers,

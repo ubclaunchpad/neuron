@@ -38,6 +38,10 @@ RUN pnpm build
 FROM node:26-alpine AS runner
 WORKDIR /app
 
+# Class times come from this image's own zone data, not CI's. Stop the build if
+# it predates 2026b, when Vancouver stopped changing its clocks.
+RUN node -e 'const { offset } = Temporal.Instant.from("2027-01-25T18:00:00Z").toZonedDateTimeISO("America/Vancouver"); console.log("Time zone data", process.versions.tz); if (offset !== "-07:00") throw new Error("Time zone data is too old: Vancouver is at " + offset + " in January 2027")'
+
 # Set production environment
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

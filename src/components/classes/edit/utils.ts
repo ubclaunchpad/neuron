@@ -82,7 +82,8 @@ export function scheduleOutputToFormValues(
   return { ...schedule, rule: scheduleRuleToFormValues(schedule.rule) };
 }
 
-export function buildEmptySchedule(): ScheduleEditSchemaInput {
+/** `timeZone` is where the person adding the schedule is, usually the class's. */
+export function buildEmptySchedule(timeZone: string): ScheduleEditSchemaInput {
   const emptyRule: ScheduleRuleFormValues = {
     type: "weekly",
     weekday: "",
@@ -93,6 +94,7 @@ export function buildEmptySchedule(): ScheduleEditSchemaInput {
   return {
     localStartTime: "",
     localEndTime: "",
+    tzid: timeZone,
     volunteers: [],
     instructors: [],
     preferredVolunteerCount: "",

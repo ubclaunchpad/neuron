@@ -1,6 +1,7 @@
 "use client";
 
 import { formatMonthDay } from "@/lib/date-format";
+import { groupByDay } from "@/lib/group-by-day";
 import { Temporal } from "@/lib/temporal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
@@ -9,31 +10,18 @@ import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { getDashboardShiftRange } from "./shift-range";
 import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
-import type { ListShift } from "@/models/shift";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
-
-type DayGroup = { date: Temporal.PlainDate; shifts: ListShift[] };
-
-function groupByDay(shifts: ListShift[]): DayGroup[] {
-  const tz = Temporal.Now.timeZoneId();
-  const groups = new Map<string, DayGroup>();
-  shifts.forEach((shift) => {
-    const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
-    const key = start.toString();
-    const group = groups.get(key) ?? { date: start, shifts: [] };
-    group.shifts.push(shift);
-    groups.set(key, group);
-  });
-  return Array.from(groups.values());
-}
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 export function DashboardUpcomingShifts() {
   const router = useRouter();
   const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
+  const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
   const { shifts, query } = useShiftRange(getDashboardShiftRange(now));
 
   const upcomingShifts = useMemo(
@@ -46,8 +34,10 @@ export function DashboardUpcomingShifts() {
     [shifts, now],
   );
 
-  const dayGroups = useMemo(() => groupByDay(upcomingShifts), [upcomingShifts]);
-  const today = Temporal.Now.plainDateISO();
+  const dayGroups = useMemo(
+    () => groupByDay(upcomingShifts, (shift) => shift.startAt, timeZone),
+    [upcomingShifts, timeZone],
+  );
 
   const handleOpen = (shiftId: string) => {
     router.push(`/schedule?shiftId=${shiftId}&view=list`);
@@ -85,7 +75,7 @@ export function DashboardUpcomingShifts() {
                   )}
                 </div>
                 <div className="space-y-0.5">
-                  {group.shifts.map((shift) => (
+                  {group.items.map((shift) => (
                     <ShiftItem
                       key={shift.id}
                       shift={shift}

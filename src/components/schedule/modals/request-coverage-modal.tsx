@@ -22,7 +22,9 @@ import {
   CoverageRequestCategory,
   CoverageRequestCategoryEnum,
 } from "@/models/api/coverage";
+import { timeZoneSuffix } from "@/lib/time-zone";
 import type { SingleShift } from "@/models/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -140,6 +142,7 @@ function RequestCoverageSchemaForm({
 export const RequestCoverageModal = NiceModal.create(
   ({ shift }: { shift: SingleShift }) => {
     const modal = useModal();
+    const timeZone = useDisplayTimeZone();
 
     const refresh = useRefreshShiftDetails();
     const { mutate: requestCoverage, isPending } =
@@ -171,9 +174,9 @@ export const RequestCoverageModal = NiceModal.create(
     };
 
     // Format date/time text
-    const day = formatWeekdayDate(shift.startAt);
-    const startTime = formatTime(shift.startAt);
-    const endTime = formatTime(shift.endAt);
+    const day = formatWeekdayDate(shift.startAt, { timeZone });
+    const startTime = formatTime(shift.startAt, { timeZone });
+    const endTime = `${formatTime(shift.endAt, { timeZone })}${timeZoneSuffix(timeZone)}`;
 
     return (
       <Dialog

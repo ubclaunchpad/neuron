@@ -8,8 +8,9 @@ import {
 } from "@/components/fullcalendar";
 import { useScheduleNavigation } from "@/components/schedule/schedule-navigation-context";
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
-import { Temporal } from "@/lib/temporal";
+import type { Temporal } from "@/lib/temporal";
 import { scheduleScrollTime } from "@/lib/schedule-navigation";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import type {
   CalendarApi,
   DateClickInfo,
@@ -51,17 +52,27 @@ export function ScheduleCalendarView() {
     isLoadingSelectedShift,
   } = useSchedulePage();
 
+  const timeZone = useDisplayTimeZone();
   const selectedView =
     layout === "list" ? CalendarView.List : PERIOD_VIEWS[period];
   const viewDate =
     selectedView === CalendarView.Week ? windowStart : selectedDate;
-  const [initialView] = useState(selectedView);
   // Only the week follows resizes: new view options remount the others.
   const [weekDayCount, setWeekDayCount] = useState(dayCount);
   if (selectedView === CalendarView.Week && weekDayCount !== dayCount) {
     setWeekDayCount(dayCount);
   }
-  const [initialDate] = useState(() => viewDate.toString());
+  // FullCalendar loops re-rendering its now indicator when `timeZone` changes
+  // on a mounted calendar, so a new zone gets a new calendar. That happens
+  // after hydration on a first visit, and when someone picks a zone.
+  const [initial, setInitial] = useState(() => ({
+    timeZone,
+    view: selectedView,
+    date: viewDate.toString(),
+  }));
+  if (initial.timeZone !== timeZone) {
+    setInitial({ timeZone, view: selectedView, date: viewDate.toString() });
+  }
 
   // Navigation state owns the visible dates; the calendar only follows.
   useLayoutEffect(() => {
@@ -80,9 +91,7 @@ export function ScheduleCalendarView() {
   // An undefined value keeps the calendar's 8 AM default.
   const initialScrollTime = selectedShiftStartAt
     ? scheduleScrollTime(
-        selectedShiftStartAt
-          .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-          .toPlainTime(),
+        selectedShiftStartAt.toZonedDateTimeISO(timeZone).toPlainTime(),
       )
     : isLoadingSelectedShift
       ? null
@@ -149,8 +158,10 @@ export function ScheduleCalendarView() {
       onGridWidthChange={setGridWidth}
       onDayShift={shiftDays}
       plugins={SCHEDULE_PLUGINS}
-      initialView={initialView}
-      initialDate={initialDate}
+      key={initial.timeZone}
+      initialView={initial.view}
+      initialDate={initial.date}
+      timeZone={initial.timeZone}
       selectedEventId={selectedShiftId}
       initialScrollTime={initialScrollTime}
       events={events}

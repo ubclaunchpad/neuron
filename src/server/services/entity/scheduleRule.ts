@@ -1,21 +1,28 @@
 import { RRuleTemporal } from "rrule-temporal";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { formatDate, formatTime } from "@/lib/date-format";
+import { timeZoneLabel } from "@/lib/time-zone";
 import type { Weekday } from "@/models/api/schedule";
 import type { ScheduleRule } from "@/models/schedule";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
+
+/** Only the zone, without parsing every date in the rule. */
+export function scheduleTimeZone(rruleString: string): string {
+  return /TZID=([^:;\s]+)/.exec(rruleString)?.[1] ?? NEURON_TIMEZONE;
+}
 
 export function buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
   const rule = new RRuleTemporal({ rruleString });
   const options = rule.options();
 
-  // Build base schedule rule
+  const startTime = new Temporal.PlainTime(
+    options.byHour?.[0] ?? 0,
+    options.byMinute?.[0] ?? 0,
+    options.bySecond?.[0] ?? 0,
+  );
   const baseScheduleRule = {
-    tzid: NEURON_TIMEZONE,
-    localStartTime: new Temporal.PlainTime(
-      options.byHour?.[0] ?? 0,
-      options.byMinute?.[0] ?? 0,
-      options.bySecond?.[0] ?? 0,
-    ).toString(),
+    tzid: scheduleTimeZone(rruleString),
+    localStartTime: startTime.toString(),
   };
 
   switch (options.freq) {
@@ -37,7 +44,7 @@ export function buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
       return {
         type: "single",
         extraDates:
-          options.rDate?.map((date) => date.toPlainDate().toString()) ?? [],
+          options.rDate?.map((date) => plannedDate(date, startTime)) ?? [],
         ...baseScheduleRule,
       };
     default:
@@ -46,6 +53,22 @@ export function buildScheduleRuleFromRRule(rruleString: string): ScheduleRule {
         NeuronErrorCodes.INTERNAL_SERVER_ERROR,
       );
   }
+}
+
+/**
+ * RDATE stores an instant, so a zone rule changed since can put a late or early
+ * class on the wrong side of midnight. The start time shows which day was meant:
+ * 11:30 PM read back as 12:30 AM belongs to the day before.
+ */
+function plannedDate(
+  stored: Temporal.ZonedDateTime,
+  startTime: Temporal.PlainTime,
+): string {
+  const drift = startTime.until(stored.toPlainTime()).total("days");
+  return stored
+    .toPlainDate()
+    .add({ days: Math.round(drift) })
+    .toString();
 }
 
 export function buildRRuleFromScheduleRule(
@@ -103,27 +126,73 @@ function toTemporalZonedDateTime(
   });
 }
 
+/** When a meeting starts and ends, at the wall times its schedule plans. */
+export interface Meeting {
+  date: Temporal.PlainDate;
+  startAt: Temporal.ZonedDateTime;
+  endAt: Temporal.ZonedDateTime;
+}
+
+/** Throws for a time that a clock change skips or repeats that day. */
+export function planMeeting(
+  rule: ScheduleRule,
+  date: Temporal.PlainDate,
+  minutes: number,
+): Meeting {
+  const start = date.toPlainDateTime(rule.localStartTime);
+  return {
+    date,
+    startAt: unambiguous(start, rule.tzid),
+    endAt: unambiguous(start.add({ minutes }), rule.tzid),
+  };
+}
+
+function unambiguous(
+  wall: Temporal.PlainDateTime,
+  timeZone: string,
+): Temporal.ZonedDateTime {
+  const earlier = wall.toZonedDateTime(timeZone, { disambiguation: "earlier" });
+  const later = wall.toZonedDateTime(timeZone, { disambiguation: "later" });
+  if (earlier.equals(later)) return earlier;
+  const time = formatTime(wall.toZonedDateTime("UTC").toInstant(), {
+    timeZone: "UTC",
+  });
+  throw new NeuronError(
+    `The clocks change on ${formatDate(wall.toPlainDate())}, so ${time} ${timeZoneLabel(timeZone)} ${earlier.toPlainDateTime().equals(wall) ? "happens twice" : "doesn't exist"} that day. Choose another time, or add a holiday to skip that day.`,
+    NeuronErrorCodes.BAD_REQUEST,
+  );
+}
+
+/**
+ * The days a schedule meets. They stay dates until `planMeeting` checks the time:
+ * converting one with a skipped time could move it to the next day.
+ */
 export function expandScheduleOccurrences(
   rule: ScheduleRule,
   startDate: string,
   endDate: string,
   blackouts: { startsOn: string; endsOn: string }[],
-): Temporal.ZonedDateTime[] {
+): Temporal.PlainDate[] {
+  // Dates are worked out in UTC. In the schedule's zone, the library drops a
+  // meeting whose time a clock change skips.
+  const calendarRule = { ...rule, tzid: "UTC" };
   // YEARLY is only the storage format for singles. Expanding it invents
   // anniversaries, and excluding DTSTART also removes an explicit first date.
-  const occurrences =
+  const dates =
     rule.type === "single"
       ? [...new Set(rule.extraDates)]
           .sort()
           .filter((date) => startDate <= date && date <= endDate)
-          .map((date) => toTemporalZonedDateTime(date, rule))
-      : buildRRuleFromScheduleRule(rule, {
-          dtstart: toTemporalZonedDateTime(startDate, rule),
-          until: toTemporalZonedDateTime(endDate, rule),
-        }).all();
+      : buildRRuleFromScheduleRule(calendarRule, {
+          dtstart: toTemporalZonedDateTime(startDate, calendarRule),
+          until: toTemporalZonedDateTime(endDate, calendarRule),
+        })
+          .all()
+          .map((dt) => dt.toPlainDate().toString());
 
-  return occurrences.filter((dt) => {
-    const date = dt.toPlainDate().toString();
-    return !blackouts.some((h) => h.startsOn <= date && date <= h.endsOn);
-  });
+  return dates
+    .filter(
+      (date) => !blackouts.some((h) => h.startsOn <= date && date <= h.endsOn),
+    )
+    .map((date) => Temporal.PlainDate.from(date));
 }

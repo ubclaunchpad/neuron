@@ -5,6 +5,7 @@ import {
   attendanceMessage,
   formatRosterAttendanceSummary,
   rosterAttendanceMessage,
+  shiftBadge,
   shiftStaffingSummary,
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
@@ -531,5 +532,18 @@ describe("shift preview staffing", () => {
 
   it("says nothing about staffing to viewers without a roster", () => {
     expect(shiftStaffingSummary(base, "instructor", upcoming)).toBeNull();
+  });
+});
+
+describe("shift badge", () => {
+  const upcoming = { started: false, finished: false, soon: false };
+  it.each([
+    ["Upcoming", false, upcoming],
+    ["Starting soon", false, { ...upcoming, soon: true }],
+    ["In progress", false, { ...upcoming, started: true }],
+    ["Complete", false, { ...upcoming, started: true, finished: true }],
+    ["Cancelled", true, { ...upcoming, started: true, finished: true }],
+  ] as const)("reads %s", (label, canceled, timing) => {
+    expect(shiftBadge(canceled, timing).label).toBe(label);
   });
 });

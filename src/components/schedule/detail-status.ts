@@ -15,7 +15,11 @@ import type {
 /** The shift's place in its day, as the status badge names it. */
 export function shiftBadge(
   cancelled: boolean,
-  { finished, started, soon }: ReturnType<typeof shiftTiming>,
+  {
+    finished,
+    started,
+    soon,
+  }: Pick<ReturnType<typeof shiftTiming>, "finished" | "started" | "soon">,
 ) {
   if (cancelled) return { label: "Cancelled", color: "error" } as const;
   if (finished) return { label: "Complete", color: "success" } as const;

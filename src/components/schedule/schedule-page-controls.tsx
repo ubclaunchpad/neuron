@@ -6,11 +6,13 @@ import {
 } from "@/components/fullcalendar";
 import { Temporal } from "@/lib/temporal";
 import { formatWeekLabel } from "@/lib/schedule-window";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { ScheduleDateSelect } from "./schedule-date-select";
 import { useScheduleNavigation } from "./schedule-navigation-context";
 import { ScheduleViewControls } from "./schedule-view-controls";
 
 export function SchedulePageControls() {
+  const timeZone = useDisplayTimeZone();
   const {
     selectedDate,
     focusDate,
@@ -28,7 +30,7 @@ export function SchedulePageControls() {
         <FullCalendarControls
           stepLabel={stepLabel}
           onStep={stepPage}
-          onToday={() => selectDate(Temporal.Now.plainDateISO())}
+          onToday={() => selectDate(Temporal.Now.plainDateISO(timeZone))}
         />
         <ScheduleDateSelect
           value={period === "week" ? focusDate : selectedDate}

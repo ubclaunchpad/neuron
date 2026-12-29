@@ -124,6 +124,51 @@ exercise this boundary with pg-boss.
 - A class image can still be in use elsewhere. The [cleanup worker](../../src/server/jobs/definitions/delete-image.job.ts)
   checks class and user references again before deleting the old file.
 
+## Time zones
+
+The program owns the scheduling zone, [America/Vancouver](../../src/lib/constants.ts). Weekly
+availability and "today" for effective dates are written in it. Nobody can change it from settings.
+
+Term and holiday dates are calendar dates without a zone. They're matched against each meeting's
+local date in its schedule's zone, so a holiday on January 25 cancels the January 25 meeting of a
+Tokyo class, even though that meeting is on January 24 in Vancouver.
+
+Each schedule has its own zone, stored as the `TZID` of its rule. Its wall times and its meetings'
+local dates are in that zone, so a class taught from Toronto can meet at 6 PM Toronto time all
+year. The schedule form defaults to the display zone of the person adding it. Schedules
+from before this field existed were all saved in the scheduling zone. Changing a schedule's zone moves every meeting,
+so a published schedule is replaced from the effective date, as for a new start time.
+
+Each person has a display zone: the one saved in their profile, otherwise their browser's. It
+decides how an instant looks and which day a shift is grouped under. It never decides what gets
+stored. See [Web UI](./03_web-ui.md#dates-and-time-zones) for how components read it.
+
+- **Convert in Node, never in SQL.** Node and PostgreSQL carry separate copies of the time zone
+  rules. British Columbia stopped changing its clocks in 2026, and a database image that predates
+  the change still puts a Vancouver winter class an hour early. Filter by a shift's local time after
+  loading it, as [coverage matching](../../src/server/services/entity/coverageService.ts) does.
+- **Availability means Vancouver time.** Someone who enters Monday 10 AM while in Toronto is
+  available at 10 AM in Vancouver. Converting would move every volunteer's week whenever they
+  travelled. Coverage matching reads each shift's instant in Vancouver, whatever its schedule's
+  zone. The form and the members export name the zone.
+- **Email has no browser to ask.** It uses the saved zone, otherwise the scheduling zone, and
+  always names the one it used. Notification jobs carry the shift's instant. The
+  [registry](../../src/server/notifications/registry.ts) turns it into text for each recipient, and
+  the [email worker](../../src/server/jobs/definitions/send-email.job.ts) reads their zone again
+  before sending. In-app notifications keep the text they were created with. Jobs also carry the
+  text the previous release reads, for an old server still running during a deploy or rollback.
+- **Schedule and assignment text stays in the schedule's zone.** It describes a recurring wall
+  time, which has no single equivalent in a zone that changes its clocks. Class screens name the
+  zone when it differs from the viewer's, and shift details add the class's own time.
+- **The admin dashboard shows the program's day.** Its cards query today in Vancouver and format
+  the times in the admin's display zone. An admin elsewhere sees that date and zone instead of
+  "today".
+
+A browser also has its own rules. An out-of-date one can show a Vancouver time an hour off even
+when the server is right. The fix is a browser or system update.
+
+See [time zone data](../operations/development.md#time-zone-data) for keeping Node current.
+
 ## Reading the schedule
 
 The [class list](../../src/models/class.ts) omits ended versions. A published class with none

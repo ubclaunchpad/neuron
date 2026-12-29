@@ -1,7 +1,7 @@
 "use client";
 import type { Temporal } from "@/lib/temporal";
 
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { groupByDay } from "@/lib/group-by-day";
 import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
 import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
@@ -27,6 +27,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -43,6 +44,7 @@ function DashboardCoverageItem({
   onOpen: (item: ListCoverageRequestBase) => void;
 }) {
   const { user } = useAuth();
+  const timeZone = useDisplayTimeZone();
   const { startAt, endAt } = item.shift;
   const isMyRequest = user?.id === item.requestingVolunteer.id;
   const phase = coveragePhase(
@@ -62,7 +64,11 @@ function DashboardCoverageItem({
     >
       <ScheduleItemRowBody>
         <ScheduleItemRowAccent seed={item.shift.class.name} />
-        <ScheduleItemRowTime startAt={startAt} endAt={endAt} />
+        <ScheduleItemRowTime
+          startAt={startAt}
+          endAt={endAt}
+          timeZone={timeZone}
+        />
         <ScheduleItemRowContent>
           <ScheduleItemRowTitle>{item.shift.class.name}</ScheduleItemRowTitle>
           <ScheduleItemRowDescription>
@@ -98,6 +104,7 @@ function DashboardCoverageItem({
 export function DashboardCoverageShifts() {
   const router = useRouter();
   const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
 
   const { data, isLoading, isError, refetch } =
     clientApi.coverage.list.useInfiniteQuery(
@@ -121,7 +128,10 @@ export function DashboardCoverageShifts() {
     [data],
   );
 
-  const dayGroups = useMemo(() => groupCoverageItemsByDay(items), [items]);
+  const dayGroups = useMemo(
+    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
+    [items, timeZone],
+  );
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);
@@ -142,6 +152,7 @@ export function DashboardCoverageShifts() {
           <DayGroupedList
             density="compact"
             groups={dayGroups}
+            today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
             isLoading={isLoading}
             renderSkeleton={() => <ShiftItemSkeleton />}
             emptyMessage="No shifts need coverage"

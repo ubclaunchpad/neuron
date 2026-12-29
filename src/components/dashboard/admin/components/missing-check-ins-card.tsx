@@ -16,7 +16,6 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatElapsed, formatTime } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import {
@@ -25,8 +24,7 @@ import {
   type AttendanceAlertStatus,
 } from "@/models/attendance";
 import { shiftTiming } from "@/models/check-in";
-
-const dateOptions = { timeZone: NEURON_TIMEZONE };
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 const alertBadges: Record<
   AttendanceAlertStatus,
@@ -40,6 +38,7 @@ const alertBadges: Record<
 
 export function MissingCheckInsCard({
   items,
+  programDay,
   now,
   isLoading,
   isError,
@@ -48,6 +47,8 @@ export function MissingCheckInsCard({
   onSelectAlert,
 }: {
   items: AttendanceAlert[];
+  /** The day the alerts are from, if it isn't the reader's own. */
+  programDay: string | null;
   now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
@@ -55,6 +56,7 @@ export function MissingCheckInsCard({
   selectedAlertKey: string | null;
   onSelectAlert: (shiftId: string, alertKey: string) => void;
 }) {
+  const timeZone = useDisplayTimeZone();
   return (
     <DashboardCard
       title="Attendance Alerts"
@@ -68,7 +70,8 @@ export function MissingCheckInsCard({
         <ListErrorState onRetry={onRetry} />
       ) : items.length === 0 ? (
         <ListEmptyState title="No attendance alerts">
-          No overdue, missed, or late check-ins today
+          No overdue, missed, or late check-ins{" "}
+          {programDay ? `on ${programDay}` : "today"}
         </ListEmptyState>
       ) : (
         <div className="flex flex-col gap-0.5">
@@ -100,7 +103,7 @@ export function MissingCheckInsCard({
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={className} />
                   <ScheduleItemRowTime
-                    primary={formatTime(startAt, dateOptions)}
+                    primary={formatTime(startAt, { timeZone })}
                     secondary={secondaryTime}
                   />
                   <ScheduleItemRowContent>

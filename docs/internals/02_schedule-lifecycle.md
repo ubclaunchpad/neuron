@@ -67,9 +67,30 @@ GROUP BY s.id, t.start_date
 HAVING bool_or(NOT m.canceled AND m.start_at > now());
 ```
 
+### When time zone rules change
+
+A shift keeps the instant it was published with. If a government changes its clocks afterwards,
+new shifts follow the new rule and existing ones stay put, an hour from their schedule's wall time.
+Explicit dates are stored as instants too. Reading a rule back
+[compares each one with the start time](../../src/server/services/entity/scheduleRule.ts), so a class
+near midnight stays on its planned day.
+
+Agree on a correction with the program before moving any of them. Volunteers may have planned
+around the time they were shown. Moving a start also affects reminders, coverage matching and
+the notices people should receive, so a bare `UPDATE` is not enough.
+
+### When the clocks change
+
+In a zone that changes its clocks, one night a year skips an hour and another repeats one. A meeting
+that starts or ends in that hour has no single instant, so drafts and published edits
+[refuse it](../../src/server/services/entity/scheduleRule.ts) and name the day. A holiday on that day
+lets the rest of the schedule through. Extending a term can bring such a night into a saved draft,
+which then fails to publish. Vancouver no longer changes its clocks.
+
 ## Replacing or ending a schedule
 
-One save uses one effective date, today or later in Vancouver. Suppose a published class moves
+One save uses one effective date, today or later in the [scheduling zone](./00_glossary.md#time-zones).
+Each schedule applies that date in its own zone. Suppose a published class moves
 from Monday, Wednesday and Friday to Tuesday and Thursday on October 1. End the three old
 schedules and add two independent ones in the same save. September 30 still belongs to the old
 plan. Each new schedule gets the staffing and holidays entered for it. There is no reliable way

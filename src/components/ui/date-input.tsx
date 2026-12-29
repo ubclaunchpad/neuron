@@ -6,6 +6,7 @@ import {
   formatDateRange,
   formatMonthYear,
 } from "@/lib/date-format";
+import { jsDateToPlainDate } from "@/lib/temporal-conversions";
 import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -46,6 +47,10 @@ export type DatePickerProps = Omit<
   clearLabel?: string;
 };
 
+const formatDay = (date: Date) => formatDate(jsDateToPlainDate(date));
+const formatDays = (from: Date, to: Date) =>
+  formatDateRange(jsDateToPlainDate(from), jsDateToPlainDate(to));
+
 export function DatePicker({
   value,
   defaultValue,
@@ -55,7 +60,7 @@ export function DatePicker({
   placeholder = "Pick a date",
   disabled,
   className,
-  formatDateLabel: formatDateLabelProp = formatDate,
+  formatDateLabel: formatDateLabelProp = formatDay,
   calendarProps,
   onClear,
   clearLabel = "Clear date",
@@ -215,7 +220,7 @@ export function DateRangePicker({
   numberOfMonths = 1,
   disabled,
   className,
-  formatRangeLabel,
+  formatRangeLabel = formatDays,
   calendarProps,
   ...buttonProps
 }: DateRangePickerProps) {
@@ -231,8 +236,6 @@ export function DateRangePicker({
     if (!isControlled) setInternal(next);
     onChange?.(next);
   };
-
-  formatRangeLabel = formatRangeLabel ?? formatDateRange;
 
   const label =
     selected?.from && selected?.to
@@ -343,7 +346,9 @@ export function MonthPicker({
     // setOpen(false);
   };
 
-  const label = selected ? formatMonthYear(selected) : undefined;
+  const label = selected
+    ? formatMonthYear(jsDateToPlainDate(selected))
+    : undefined;
 
   return (
     <Popover

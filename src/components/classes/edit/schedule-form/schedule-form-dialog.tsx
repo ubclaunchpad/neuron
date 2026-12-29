@@ -7,6 +7,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
+import { FormFieldController } from "@/components/form/FormField";
+import { FormFieldLayout } from "@/components/form/FormLayout";
+import { TimeZoneCombobox } from "@/components/time-zone-combobox";
 import {
   Dialog,
   DialogClose,
@@ -28,6 +31,9 @@ import {
 } from "./schema";
 import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FormInputField } from "@/components/form/FormInput";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { isoDateToJSDate } from "@/lib/temporal-conversions";
+import { isTimeZone } from "@/lib/time-zone";
 
 export const ScheduleFormDialog = NiceModal.create(
   ({
@@ -56,6 +62,16 @@ export const ScheduleFormDialog = NiceModal.create(
       name: "rule.type",
       defaultValue: initial.rule.type,
     });
+    const tzid = useWatch({
+      control,
+      name: "tzid",
+      defaultValue: initial.tzid,
+    });
+    const now = useCurrentTime();
+    // An older browser may not know a saved zone.
+    const today = isTimeZone(tzid)
+      ? isoDateToJSDate(now.toZonedDateTimeISO(tzid).toPlainDate().toString())
+      : undefined;
 
     // Reset the form on open
     useEffect(() => {
@@ -97,7 +113,7 @@ export const ScheduleFormDialog = NiceModal.create(
                   ? "This schedule already has a stop date. Edit the upcoming schedule to change its times."
                   : published
                     ? initial.id
-                      ? "Changing times or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
+                      ? "Changing times, time zone or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
                       : "This separate schedule starts on the class effective date. It has its own staffing, holidays and cancellations."
                     : "Set when this schedule repeats and who staffs it."}
                 {published && !ending && ruleType === "single" && (
@@ -120,8 +136,9 @@ export const ScheduleFormDialog = NiceModal.create(
                   <ScheduleRecurrenceFields
                     control={control}
                     ruleType={ruleType}
+                    today={today}
                   />
-                  <div className="grid grid-cols-2 gap-x-4">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                     <FormInputField
                       control={control}
                       name="localStartTime"
@@ -136,6 +153,23 @@ export const ScheduleFormDialog = NiceModal.create(
                       label="End time"
                       required
                     />
+                    <FormFieldController control={control} name="tzid">
+                      {({ value, onChange, onBlur, id, ...field }) => (
+                        <FormFieldLayout
+                          label="Time zone"
+                          required
+                          className="col-span-2 sm:col-span-1"
+                        >
+                          <TimeZoneCombobox
+                            id={id}
+                            value={value}
+                            onValueChange={onChange}
+                            onBlur={onBlur}
+                            aria-invalid={field["aria-invalid"]}
+                          />
+                        </FormFieldLayout>
+                      )}
+                    </FormFieldController>
                   </div>
                   <FieldSeparator />
                 </>
@@ -145,6 +179,7 @@ export const ScheduleFormDialog = NiceModal.create(
               <ScheduleHolidaysSection
                 control={control}
                 published={published}
+                today={today}
               />
               {!ending && (
                 <>
@@ -154,6 +189,7 @@ export const ScheduleFormDialog = NiceModal.create(
                       control={control}
                       clearable
                       name="effectiveEnd"
+                      calendarProps={{ today }}
                       label="Last day (optional)"
                       clearLabel="Clear last day"
                       fallbackDate={termDates?.end}
@@ -163,6 +199,7 @@ export const ScheduleFormDialog = NiceModal.create(
                     <ScheduleAdvancedDatesSection
                       control={control}
                       termDates={termDates}
+                      today={today}
                       defaultOpen={
                         Boolean(initial.effectiveStart) ||
                         Boolean(initial.effectiveEnd)

@@ -6,26 +6,22 @@ import { user } from "@/server/db/schema/user";
 export interface UserRecipient {
   userId: string;
   email: string;
+  /** The zone they chose, or null. Resolve it with `resolveTimeZone`. */
+  timeZone: string | null;
 }
 
-export async function isActiveUser(
-  db: Drizzle | Transaction,
-  userId: string,
-): Promise<boolean> {
-  const [recipient] = await db
-    .select({ status: user.status })
-    .from(user)
-    .where(eq(user.id, userId))
-    .limit(1);
-  return recipient?.status === UserStatus.active;
-}
+export const userRecipientColumns = {
+  userId: user.id,
+  email: user.email,
+  timeZone: user.timeZone,
+};
 
 export async function getActiveUserRecipient(
   db: Drizzle | Transaction,
   userId: string,
 ): Promise<UserRecipient | undefined> {
   const [result] = await db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(user)
     .where(and(eq(user.id, userId), eq(user.status, UserStatus.active)))
     .limit(1);
@@ -38,7 +34,7 @@ export async function getActiveUserRecipientsByIds(
 ): Promise<UserRecipient[]> {
   if (userIds.length === 0) return [];
   return db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(user)
     .where(and(inArray(user.id, userIds), eq(user.status, UserStatus.active)));
 }
@@ -48,7 +44,7 @@ export async function getActiveUserRecipientsByRole(
   role: Role,
 ): Promise<UserRecipient[]> {
   return db
-    .select({ userId: user.id, email: user.email })
+    .select(userRecipientColumns)
     .from(user)
     .where(and(eq(user.role, role), eq(user.status, UserStatus.active)));
 }

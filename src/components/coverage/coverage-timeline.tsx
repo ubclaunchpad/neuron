@@ -17,6 +17,7 @@ import { formatDateTime } from "@/lib/date-format";
 import type { ShiftCoverageSummary } from "@/models/shift";
 import type { CoverageVolunteer } from "@/models/volunteer";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 function CoverageStep({
   state,
@@ -52,7 +53,6 @@ export function CoverageTimeline({
   cancelled,
   reason,
   action,
-  timeZone,
 }: {
   request: Omit<
     ShiftCoverageSummary,
@@ -65,9 +65,9 @@ export function CoverageTimeline({
   cancelled?: boolean;
   reason?: ReactNode;
   action?: ReactNode;
-  timeZone?: string;
 }) {
   const { user } = useAuth();
+  const timeZone = useDisplayTimeZone();
   const { requestingVolunteer: requester, coveredByVolunteer: cover } = request;
   const mine = requester.id === user?.id;
   const requestedBy = mine ? "You" : `${requester.name} ${requester.lastName}`;
@@ -85,10 +85,7 @@ export function CoverageTimeline({
       <CoverageStep
         state="done"
         title={requestedBy + " requested coverage"}
-        detail={formatDateTime(
-          request.requestedAt,
-          timeZone ? { timeZone } : undefined,
-        )}
+        detail={formatDateTime(request.requestedAt, { timeZone })}
       >
         {reason}
       </CoverageStep>

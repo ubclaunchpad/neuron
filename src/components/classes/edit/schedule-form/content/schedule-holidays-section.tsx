@@ -14,9 +14,11 @@ import type { ScheduleFormControl } from "../schema";
 export function ScheduleHolidaysSection({
   control,
   published,
+  today,
 }: {
   control: ScheduleFormControl;
   published: boolean;
+  today?: Date;
 }) {
   const { errors: fullErrors } = useFormState({ control });
   return (
@@ -46,6 +48,7 @@ export function ScheduleHolidaysSection({
                       field={field}
                       invalid={fieldState.invalid}
                       remove={remove}
+                      today={today}
                       errors={fullErrors.holidays?.[index]}
                     />
                   )}

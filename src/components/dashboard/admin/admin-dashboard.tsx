@@ -4,7 +4,6 @@ import { useState } from "react";
 import { CoverageAsideById } from "@/components/coverage/list/coverage-aside";
 import { ShiftDetailsAsideById } from "@/components/schedule/shift-details-aside";
 import { WithPermission } from "@/components/utils/with-permission";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { DashboardGrid, DashboardLayout } from "../dashboard-layout";
 import { MissingCheckInsCard } from "./components/missing-check-ins-card";
 import { OpenCoverageCard } from "./components/open-coverage-card";
@@ -35,6 +34,7 @@ export function AdminDashboard() {
   const {
     now,
     today,
+    programDay,
     orderedToday,
     shiftsQuery,
     attendanceAlerts,
@@ -72,7 +72,6 @@ export function AdminDashboard() {
             shiftId={activeAside.id}
             shiftIds={activeAside.ids}
             refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
-            timeZone={NEURON_TIMEZONE}
             onSelectShift={(id) =>
               setActiveAside(
                 activeAside.source === "missing"
@@ -86,7 +85,6 @@ export function AdminDashboard() {
             coverageId={activeAside.id}
             orderedIds={activeAside.ids}
             refetchInterval={asideOpen ? DASHBOARD_POLL_MS : undefined}
-            timeZone={NEURON_TIMEZONE}
             onSelectCoverage={(id) => setActiveAside({ ...activeAside, id })}
           />
         ) : null
@@ -100,6 +98,7 @@ export function AdminDashboard() {
             <div className="flex max-h-96 min-h-0 shrink-0 flex-col @min-[56rem]/dashboard:max-h-[45%]">
               <MissingCheckInsCard
                 items={attendanceAlerts}
+                programDay={programDay}
                 now={now}
                 isLoading={attendanceAlertsQuery.isPending}
                 isError={
@@ -127,6 +126,7 @@ export function AdminDashboard() {
             <TodayClassesCard
               shifts={orderedToday}
               today={today}
+              programDay={programDay}
               now={now}
               isLoading={shiftsQuery.isPending}
               isError={shiftsQuery.isError && !shiftsQuery.data}

@@ -20,39 +20,40 @@ export const emptyMessages: Record<Filter, string> = {
   archived: "No archived notifications",
 };
 
+type NotificationGroup = { label: string; items: ListNotification[] };
+
+/**
+ * Groups notifications by when they arrived, relative to local days in `now`'s
+ * time zone. Each notification lands in the first group whose start it is on or
+ * after, so groups never overlap. Early in a month, "This Week" reaches back
+ * past the first of the month and "This Month" is empty.
+ */
 export function groupByDate(
   items: ListNotification[],
-): { label: string; items: ListNotification[] }[] {
-  const tz = Temporal.Now.timeZoneId();
-  const now = Temporal.Now.zonedDateTimeISO(tz);
-  const startOfToday = now.startOfDay().toInstant();
-  const sevenDaysAgo = now.startOfDay().subtract({ days: 7 }).toInstant();
-  const startOfMonth = now.with({ day: 1 }).startOfDay().toInstant();
+  now: Temporal.ZonedDateTime,
+): NotificationGroup[] {
+  const startOfToday = now.startOfDay();
+  const bounded = [
+    { label: "Today", start: startOfToday },
+    // Take the start of that day rather than subtracting from startOfToday, so a
+    // zone whose clocks skip midnight still starts the week at that day's midnight.
+    { label: "This Week", start: now.subtract({ days: 7 }).startOfDay() },
+    { label: "This Month", start: now.with({ day: 1 }).startOfDay() },
+  ].map(({ label, start }) => ({
+    label,
+    start: start.toInstant(),
+    items: [] as ListNotification[],
+  }));
+  const older: NotificationGroup = { label: "Older", items: [] };
 
-  const groups: { label: string; items: ListNotification[] }[] = [];
-  const todayItems = items.filter(
-    (n) => Temporal.Instant.compare(n.createdAt, startOfToday) >= 0,
-  );
-  const weekItems = items.filter(
-    (n) =>
-      Temporal.Instant.compare(n.createdAt, startOfToday) < 0 &&
-      Temporal.Instant.compare(n.createdAt, sevenDaysAgo) >= 0,
-  );
-  const monthItems = items.filter(
-    (n) =>
-      Temporal.Instant.compare(n.createdAt, sevenDaysAgo) < 0 &&
-      Temporal.Instant.compare(n.createdAt, startOfMonth) >= 0,
-  );
-  const olderItems = items.filter(
-    (n) => Temporal.Instant.compare(n.createdAt, startOfMonth) < 0,
-  );
+  for (const n of items) {
+    const group = bounded.find(
+      ({ start }) => Temporal.Instant.compare(n.createdAt, start) >= 0,
+    );
+    (group ?? older).items.push(n);
+  }
 
-  if (todayItems.length > 0) groups.push({ label: "Today", items: todayItems });
-  if (weekItems.length > 0)
-    groups.push({ label: "This Week", items: weekItems });
-  if (monthItems.length > 0)
-    groups.push({ label: "This Month", items: monthItems });
-  if (olderItems.length > 0) groups.push({ label: "Older", items: olderItems });
-
-  return groups;
+  return [...bounded, older]
+    .filter((group) => group.items.length > 0)
+    .map(({ label, items }) => ({ label, items }));
 }

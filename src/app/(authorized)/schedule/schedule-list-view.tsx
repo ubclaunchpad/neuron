@@ -6,40 +6,24 @@ import { useScheduleNavigation } from "@/components/schedule/schedule-navigation
 import { useSchedulePage } from "@/components/schedule/schedule-page-context";
 import { ShiftItem } from "@/components/schedule/shift-item";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
-import {
-  DayGroupedList,
-  type DayGroup,
-} from "@/components/ui/day-grouped-list";
-import { Temporal } from "@/lib/temporal";
-import type { ListShift } from "@/models/shift";
+import { DayGroupedList } from "@/components/ui/day-grouped-list";
+import { useCurrentTime } from "@/hooks/use-current-time";
+import { groupByDay } from "@/lib/group-by-day";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import type { PluginInput } from "@fullcalendar/react";
 import { useMemo } from "react";
-
-function groupByDay(shifts: ListShift[]): DayGroup<ListShift>[] {
-  const tz = Temporal.Now.timeZoneId();
-  const groups = new Map<
-    string,
-    { date: Temporal.PlainDate; items: ListShift[] }
-  >();
-
-  shifts.forEach((shift) => {
-    const start = shift.startAt.toZonedDateTimeISO(tz).toPlainDate();
-    const key = start.toString();
-    const group = groups.get(key) ?? { date: start, items: [] };
-    group.items.push(shift);
-    groups.set(key, group);
-  });
-
-  return Array.from(groups.values()).sort((a, b) =>
-    Temporal.PlainDate.compare(a.date, b.date),
-  );
-}
 
 export function ScheduleListView() {
   const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
   const { syncCalendarDate } = useScheduleNavigation();
 
-  const dayGroups = useMemo(() => groupByDay(shifts), [shifts]);
+  const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
+
+  const dayGroups = useMemo(
+    () => groupByDay(shifts, (shift) => shift.startAt, timeZone),
+    [shifts, timeZone],
+  );
   const dates = useMemo(
     () => dayGroups.map((group) => group.date),
     [dayGroups],
@@ -51,6 +35,7 @@ export function ScheduleListView() {
       <div className="mx-auto max-w-3xl pt-4 pb-22">
         <DayGroupedList
           groups={dayGroups}
+          today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
           isLoading={isLoadingShifts}
           renderSkeleton={() => <ShiftItemSkeleton />}
           emptyMessage="No shifts found."
@@ -64,9 +49,7 @@ export function ScheduleListView() {
               onOpen={(shiftId) => {
                 openAsideFor(shiftId);
                 syncCalendarDate(
-                  shift.startAt
-                    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-                    .toPlainDate(),
+                  shift.startAt.toZonedDateTimeISO(timeZone).toPlainDate(),
                   { history: "replace", scroll: false },
                 );
               }}

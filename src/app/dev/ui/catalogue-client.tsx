@@ -1324,6 +1324,7 @@ export function CatalogueClient() {
                   <SquareImageInput
                     value={demoImage}
                     onChange={setDemoImage}
+                    imageLabel="demo cover image"
                     fallbackText="NR"
                     alt="Demo cover image"
                   />

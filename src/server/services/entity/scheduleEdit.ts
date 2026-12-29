@@ -1,5 +1,6 @@
 import { formatDate, formatDateRange } from "@/lib/date-format";
 import { NEURON_TIMEZONE } from "@/lib/constants";
+import { isSameTimeZone } from "@/lib/time-zone";
 import type {
   CreateScheduleInput,
   UpdateScheduleInput,
@@ -51,13 +52,14 @@ function scheduleHolidays(holidays: CreateScheduleInput["holidays"] = []) {
 }
 
 export function prepareSchedule(input: CreateScheduleInput, term: TermDates) {
-  const { localStartTime, localEndTime, rule, holidays, ...fields } = input;
+  const { localStartTime, localEndTime, rule, holidays, tzid, ...fields } =
+    input;
   assertValidDateRange(input.effectiveStart, input.effectiveEnd, term);
   return {
     ...fields,
     rule: {
       ...rule,
-      tzid: NEURON_TIMEZONE,
+      tzid: tzid ?? NEURON_TIMEZONE,
       localStartTime: localStartTime.toString(),
     },
     durationMinutes: duration(localStartTime, localEndTime),
@@ -75,13 +77,18 @@ export function resolveScheduleEdit(
   const oldEnd = oldStart.add({ minutes: saved.durationMinutes });
   const start = input.localStartTime ?? oldStart;
   const end = input.localEndTime ?? oldEnd;
+  // A new zone moves every meeting even when the wall times stay the same.
+  const tzid =
+    input.tzid && !isSameTimeZone(input.tzid, oldRule.tzid)
+      ? input.tzid
+      : oldRule.tzid;
   const rule = {
     ...(input.rule ?? oldRule),
-    tzid: NEURON_TIMEZONE,
+    tzid,
     localStartTime: start.toString(),
   };
   const patternChanged = !samePattern(oldRule, rule);
-  const startChanged = !start.equals(oldStart);
+  const startChanged = !start.equals(oldStart) || tzid !== oldRule.tzid;
   const timesChanged = startChanged || !end.equals(oldEnd);
   const replace = patternChanged || timesChanged;
   const effectiveStart =

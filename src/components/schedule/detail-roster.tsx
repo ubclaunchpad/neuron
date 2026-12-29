@@ -21,10 +21,17 @@ import {
   AsideFact,
 } from "@/components/aside";
 import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
+import {
+  isSameTimeZone,
+  isTimeZone,
+  timeZoneLabel,
+  timeZoneSuffix,
+} from "@/lib/time-zone";
 import { isExpectedAttendee } from "@/models/attendance";
 import type { UserStatus } from "@/models/interfaces";
 import type { EmbeddedShift, ShiftAttendanceSummary } from "@/models/shift";
 import { useAuth } from "@/providers/client-auth-provider";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 type Attendance = ShiftAttendanceSummary["status"];
 
@@ -131,21 +138,37 @@ export function ShiftClassTitle({
 
 export function ShiftFacts({
   shift,
-  timeZone,
 }: {
-  shift: Pick<EmbeddedShift, "startAt" | "endAt"> & {
+  shift: Pick<EmbeddedShift, "startAt" | "endAt" | "timeZone"> & {
     class: { location?: string | null; locationType?: string | null };
   };
-  timeZone?: string;
 }) {
-  const options = timeZone ? { timeZone } : undefined;
+  const timeZone = useDisplayTimeZone();
+  const day = formatWeekdayDate(shift.startAt, { timeZone });
+  // Someone elsewhere still has to match this against the class's own time.
+  // An older browser may not know that zone, and then can't convert to it.
+  const showClassTime =
+    !isSameTimeZone(timeZone, shift.timeZone) && isTimeZone(shift.timeZone);
+  const classDay =
+    showClassTime &&
+    formatWeekdayDate(shift.startAt, { timeZone: shift.timeZone });
+  const classTime = showClassTime && (
+    <>
+      {classDay !== day && `${classDay}, `}
+      {formatTimeRange(shift.startAt, shift.endAt, {
+        timeZone: shift.timeZone,
+      })}
+      {` (${timeZoneLabel(shift.timeZone)})`}
+    </>
+  );
   return (
     <AsideFacts>
-      <AsideFact label="Date">
-        {formatWeekdayDate(shift.startAt, options)}
-      </AsideFact>
-      <AsideFact label="Time">
-        {formatTimeRange(shift.startAt, shift.endAt, options)}
+      <AsideFact label="Date">{day}</AsideFact>
+      <AsideFact label="Time" detail={classTime}>
+        {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+        {showClassTime
+          ? ` (${timeZoneLabel(timeZone)})`
+          : timeZoneSuffix(timeZone)}
       </AsideFact>
       <AsideLocationFact
         location={shift.class.location}

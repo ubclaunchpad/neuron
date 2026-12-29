@@ -1,4 +1,3 @@
-import { formatDate } from "@/server/lib/temporal";
 import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import {
@@ -179,7 +178,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         context: {
           ...context,
           className: shiftRow.className,
-          shiftDate: formatDate(shiftRow.startAt),
+          shiftStartAt: shiftRow.startAt.toString(),
           volunteerNames: missing.join(", "),
           volunteerCount: missing.length,
         },

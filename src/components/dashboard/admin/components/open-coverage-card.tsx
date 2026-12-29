@@ -5,7 +5,7 @@ import {
   coverageBadges,
   coveragePhase,
 } from "@/components/coverage/detail-status";
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
+import { groupByDay } from "@/lib/group-by-day";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { DayGroupedList } from "@/components/ui/day-grouped-list";
@@ -20,9 +20,9 @@ import {
   ScheduleItemRowTime,
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import type { Temporal } from "@/lib/temporal";
 import type { ListCoverageRequestBase } from "@/models/coverage";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 export function OpenCoverageCard({
   items,
@@ -45,7 +45,8 @@ export function OpenCoverageCard({
   selectedCoverageId: string | null;
   onSelectCoverage: (coverageId: string) => void;
 }) {
-  const groups = groupCoverageItemsByDay(items, NEURON_TIMEZONE);
+  const timeZone = useDisplayTimeZone();
+  const groups = groupByDay(items, (item) => item.shift.startAt, timeZone);
   const hasMore = !isLoading && !isError && totalCount > items.length;
 
   return (
@@ -88,7 +89,7 @@ export function OpenCoverageCard({
                   <ScheduleItemRowTime
                     startAt={item.shift.startAt}
                     endAt={item.shift.endAt}
-                    timeZone={NEURON_TIMEZONE}
+                    timeZone={timeZone}
                   />
                   <ScheduleItemRowContent>
                     <ScheduleItemRowTitle>

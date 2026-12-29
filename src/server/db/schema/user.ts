@@ -48,6 +48,8 @@ export const user = pgTable(
     role: role("role").notNull(),
     status: status("status").notNull().default(UserStatus.unverified),
     lastName: text("last_name").notNull(),
+    // IANA name chosen in settings. Null follows the browser.
+    timeZone: text("time_zone"),
   },
   (table) => [
     uniqueIndex("uq_user_email_normalized").on(

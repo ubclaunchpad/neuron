@@ -9,6 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { WithPermission } from "@/components/utils/with-permission";
 import { useImageUrl } from "@/lib/build-image-url";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
+import { classTimeZoneSuffix } from "@/lib/time-zone";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import type { ListClass } from "@/models/class";
 import Link from "next/link";
 import type { MouseEventHandler } from "react";
@@ -23,6 +25,7 @@ export function ClassCard({
   onClickAction?: MouseEventHandler<HTMLButtonElement>;
 }) {
   const imageSrc = useImageUrl(classData.image);
+  const timeZone = useDisplayTimeZone();
 
   return (
     <Card size="sm" interactive className="relative w-full max-w-64.5">
@@ -95,6 +98,7 @@ export function ClassCard({
                         schedule.localStartTime,
                         schedule.localEndTime,
                       )}
+                      {classTimeZoneSuffix(schedule.tzid, timeZone)}
                       {schedule.period && (
                         <span className="block">{schedule.period}</span>
                       )}

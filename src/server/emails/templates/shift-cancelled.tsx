@@ -50,7 +50,7 @@ export function renderShiftCancelled(props: ShiftCancelledEmailProps) {
 
 ShiftCancelledEmail.PreviewProps = {
   className: "Balance and Strength",
-  shiftDate: "October 4, 2027 at 10:00 a.m. (Vancouver)",
+  shiftDate: "October 4, 2027 at 10:00 a.m. (Vancouver time)",
   cancelReason: "The studio is closed for maintenance.",
   cancelledByName: "Alex Chen",
 } satisfies ShiftCancelledEmailProps;

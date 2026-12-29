@@ -8,12 +8,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useCurrentTime } from "@/hooks/use-current-time";
 import {
   formatDate,
   formatMonthYear,
   formatShortDate,
 } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 
@@ -34,6 +36,8 @@ export function ScheduleDateSelect({
   showDay?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const now = useCurrentTime();
+  const timeZone = useDisplayTimeZone();
   const pickerDate = toPickerDate(value);
 
   return (
@@ -59,6 +63,7 @@ export function ScheduleDateSelect({
           mode="single"
           required
           selected={pickerDate}
+          today={toPickerDate(now.toZonedDateTimeISO(timeZone).toPlainDate())}
           defaultMonth={pickerDate}
           weekStartsOn={FIRST_DAY_OF_WEEK}
           autoFocus

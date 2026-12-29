@@ -5,12 +5,7 @@ import { RRuleTemporal } from "rrule-temporal";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { TemporalInstant } from "@/models/extensions/Instant";
 import { instant } from "@/server/db/custom-types";
-import {
-  formatDate,
-  formatTime,
-  instantToJSDate,
-  jsDateToInstant,
-} from "@/server/lib/temporal";
+import { instantToJSDate, jsDateToInstant } from "@/server/lib/temporal";
 import { superjson } from "@/trpc/superjson";
 
 describe("server native Temporal helpers", () => {
@@ -31,29 +26,15 @@ describe("server native Temporal helpers", () => {
     expect(roundTripped.getTime()).toBe(jsDate.getTime());
   });
 
-  it("formats dates and times in America/Vancouver across PST and PDT", () => {
-    const pstDate = new Date("2026-01-15T22:30:00.000Z"); // 14:30 PST
-    const pdtDate = new Date("2026-07-15T21:30:00.000Z"); // 14:30 PDT
+  // Guards the zone data in Node, which every stored shift time is built from.
+  // British Columbia keeps UTC-7 all year from 2026.
+  it("keeps Vancouver on UTC-7 in the winter of 2027", () => {
+    const local = Temporal.Instant.from(
+      "2027-01-25T18:00:00Z",
+    ).toZonedDateTimeISO(NEURON_TIMEZONE);
 
-    for (const date of [pstDate, pdtDate]) {
-      const instant = jsDateToInstant(date);
-
-      expect(formatDate(instant)).toBe(
-        date.toLocaleDateString("en-CA", {
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-          timeZone: NEURON_TIMEZONE,
-        }),
-      );
-      expect(formatTime(instant)).toBe(
-        date.toLocaleTimeString("en-CA", {
-          hour: "numeric",
-          minute: "2-digit",
-          timeZone: NEURON_TIMEZONE,
-        }),
-      );
-    }
+    expect(local.offset).toBe("-07:00");
+    expect(local.toPlainTime().toString()).toBe("11:00:00");
   });
 
   it("produces native Temporal.ZonedDateTime instances from RRuleTemporal", () => {

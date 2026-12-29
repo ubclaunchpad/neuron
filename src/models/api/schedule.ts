@@ -1,3 +1,4 @@
+import { isTimeZone } from "@/lib/time-zone";
 import { createStringEnum } from "@/utils/typeUtils";
 import { z } from "zod";
 import { toPlainTime } from "../extensions/Transformations";
@@ -73,8 +74,14 @@ const scheduleHolidays = z
   )
   .optional();
 
+/** The zone a schedule's wall times are in. Omitted, it is the program's. */
+const scheduleTimeZone = z
+  .string()
+  .refine(isTimeZone, "Choose a valid time zone.");
+
 export const CreateSchedule = z.strictObject({
   holidays: scheduleHolidays,
+  tzid: scheduleTimeZone.optional(),
   localStartTime: z.iso.time().transform(toPlainTime),
   localEndTime: z.iso.time().transform(toPlainTime),
   volunteerUserIds: z.array(z.uuid()).default([]),
@@ -89,6 +96,7 @@ export type CreateScheduleInput = z.infer<typeof CreateSchedule>;
 export const UpdateSchedule = z.object({
   holidays: scheduleHolidays,
   id: z.uuid(),
+  tzid: scheduleTimeZone.optional(),
   localStartTime: z.iso.time().transform(toPlainTime).optional(),
   localEndTime: z.iso.time().transform(toPlainTime).optional(),
   addedVolunteerUserIds: z.array(z.uuid()).default([]),

@@ -17,6 +17,7 @@ import { formatDate } from "@/lib/date-format";
 import { useImageUrl } from "@/lib/build-image-url";
 import { Role } from "@/models/interfaces";
 import type { ListUser, User } from "@/models/user";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { ReadonlyField } from "../ui/field";
@@ -30,6 +31,7 @@ type UserProfileDialogProps = {
 export const UserProfileDialog = NiceModal.create(
   ({ userId, initialUser }: UserProfileDialogProps) => {
     const modal = useModal();
+    const timeZone = useDisplayTimeZone();
 
     const { data: user } = clientApi.user.byId.useQuery(
       { userId },
@@ -44,7 +46,8 @@ export const UserProfileDialog = NiceModal.create(
 
     if (!user) return null;
 
-    const joinedDate = user.createdAt && formatDate(user.createdAt);
+    const joinedDate =
+      user.createdAt && formatDate(user.createdAt, { timeZone });
 
     return (
       <Dialog

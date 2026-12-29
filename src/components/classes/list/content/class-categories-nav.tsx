@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { useClassesPage } from "@/components/classes/list/class-list-view";
+import { useClassesPage } from "@/components/classes/list/classes-page-context";
 import { Scrollspy } from "@/components/ui/scrollspy";
 import { cn } from "@/lib/utils";
 import { CLASS_CATEGORIES, DEFAULT_CLASS_CATEGORY } from "../../constants";

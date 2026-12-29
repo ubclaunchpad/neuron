@@ -8,6 +8,7 @@ import { clientApi } from "@/trpc/client";
 import { useImageUrl } from "@/lib/build-image-url";
 import { GeneralProfileFormProvider } from "./general/general-form-provider";
 import { GeneralProfileSection } from "./general/general-profile-section";
+import { TimeZoneSection } from "./time-zone-section";
 import { useGeneralProfileSubmit } from "./general/hooks/use-general-profile-submit";
 
 import { VolunteerProfileFormProvider } from "./volunteer/volunteer-form-provider";
@@ -78,6 +79,8 @@ export function ProfileSettingsContent() {
             pendingEmailChange={pendingEmailChange}
           />
         </GeneralProfileFormProvider>
+
+        <TimeZoneSection savedTimeZone={user.timeZone ?? null} />
 
         {hasVolunteerProfile && volunteer && (
           <VolunteerProfileFormProvider

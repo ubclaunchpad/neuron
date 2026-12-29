@@ -26,6 +26,7 @@ export function ProfileImageInput({
           <SquareImageInput
             value={value}
             onChange={onChange}
+            imageLabel="profile picture"
             fallbackText={initials.length > 0 ? initials : "U"}
             alt={trimmedName.length > 0 ? trimmedName : "Profile picture"}
           />

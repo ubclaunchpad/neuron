@@ -6,6 +6,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
 import type { ListShift } from "@/models/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 
 type UseShiftRangeOptions = {
@@ -23,12 +24,9 @@ type UseShiftRangeOptions = {
 };
 
 // Spare days are calendar days on screen, so they extend the range in the
-// browser's time zone before the range is mapped to shift months.
-const addDays = (instant: Temporal.Instant, days: number) =>
-  instant
-    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-    .add({ days })
-    .toInstant();
+// display time zone before the range is mapped to shift months.
+const addDays = (instant: Temporal.Instant, days: number, timeZone: string) =>
+  instant.toZonedDateTimeISO(timeZone).add({ days }).toInstant();
 
 // 5 min: shifts change rarely, and swiping revisits the same months often.
 const SHIFT_MONTH_STALE_TIME = 5 * 60 * 1000;
@@ -53,6 +51,7 @@ export function useShiftRange({
   scheduleId,
   enabled = true,
 }: UseShiftRangeOptions) {
+  const timeZone = useDisplayTimeZone();
   const requiredMonths = useMemo(
     () => shiftMonthsInRange(start, end),
     [start, end],
@@ -61,11 +60,11 @@ export function useShiftRange({
     () =>
       overscanDays > 0
         ? shiftMonthsInRange(
-            addDays(start, -overscanDays),
-            addDays(end, overscanDays),
+            addDays(start, -overscanDays, timeZone),
+            addDays(end, overscanDays, timeZone),
           )
         : requiredMonths,
-    [start, end, overscanDays, requiredMonths],
+    [start, end, overscanDays, timeZone, requiredMonths],
   );
   const spareMonths = useMemo(
     () => loadedMonths.filter((month) => !requiredMonths.includes(month)),

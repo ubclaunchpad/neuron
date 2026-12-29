@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { Temporal } from "@/lib/temporal";
-import { groupCoverageItemsByDay } from "@/components/coverage/list/utils";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { GetShiftsInput } from "@/models/api/shift";
 import {
   buildAttendanceAlerts,
@@ -16,7 +14,10 @@ import type {
   Shift,
   ShiftVolunteer,
 } from "@/models/shift";
-import { sortTodayShifts } from "@/components/dashboard/admin/utils";
+import {
+  programDayLabel,
+  sortTodayShifts,
+} from "@/components/dashboard/admin/utils";
 
 const base = Temporal.Instant.from("2026-12-22T18:00:00Z");
 
@@ -73,6 +74,7 @@ const makeShiftModel = (
 ): Shift => ({
   id,
   date: "2026-12-22",
+  timeZone: "America/Vancouver",
   startAt,
   endAt,
   canceled,
@@ -120,6 +122,15 @@ it("shows the cancelled request ahead of an earlier withdrawal", () => {
 });
 
 describe("admin dashboard helpers", () => {
+  it("names the program's day for a reader in another zone", () => {
+    const day = Temporal.PlainDate.from("2026-12-28");
+    expect(programDayLabel(day, "America/Vancouver")).toBeNull();
+    expect(programDayLabel(day, "Canada/Pacific")).toBeNull();
+    expect(programDayLabel(day, "Asia/Tokyo")).toMatch(
+      /^Dec\.? 28 \(Vancouver time\)$/,
+    );
+  });
+
   it("hides cancelled shifts and sorts today’s remaining shifts by state and start time", () => {
     const now = base.add({ minutes: 30 });
     const shifts = [
@@ -329,22 +340,5 @@ describe("admin dashboard helpers", () => {
       GetShiftsInput.safeParse({ cursor: "2026-12", date: "2026-12-23" })
         .success,
     ).toBe(false);
-  });
-
-  it("groups coverage requests by explicit Vancouver date regardless of browser timezone", () => {
-    const startAt = Temporal.Instant.from("2026-07-16T01:00:00Z"); // 2026-07-15 6:00 p.m. PDT
-    const item = {
-      id: "cov-1",
-      shift: { startAt, endAt: startAt.add({ hours: 1 }) },
-    } as Parameters<typeof groupCoverageItemsByDay>[0][number];
-
-    expect(
-      groupCoverageItemsByDay([item], NEURON_TIMEZONE).map((g) =>
-        g.date.toString(),
-      ),
-    ).toEqual(["2026-07-15"]);
-    expect(
-      groupCoverageItemsByDay([item], "UTC").map((g) => g.date.toString()),
-    ).toEqual(["2026-07-16"]);
   });
 });

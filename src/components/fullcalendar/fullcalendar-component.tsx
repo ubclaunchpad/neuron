@@ -1,10 +1,15 @@
 "use client";
 
-import { formatDateRange, formatWeekday } from "@/lib/date-format";
+import {
+  formatDateRange,
+  formatTimeZoneAbbreviation,
+  formatWeekday,
+} from "@/lib/date-format";
 import { isVerticalScroller, scrollToElement } from "@/lib/dom";
 import { getEntityAccentColor } from "@/lib/entity-accent";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { DAYS_PER_WEEK } from "@/lib/schedule-window";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import type {
@@ -21,6 +26,7 @@ import type {
   SlotHeaderInfo,
   SlotLaneInfo,
   ViewDisplayInfo,
+  WeekNumberHeaderInfo,
 } from "@fullcalendar/react";
 import FullCalendarComponent from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
@@ -52,7 +58,7 @@ import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
 import { useDayDrag } from "./use-day-drag";
-import { isShadedDay, isTimeGridView, toPlainDate } from "./utils";
+import { isShadedDay, isTimeGridView, toPlainDate, toPlainTime } from "./utils";
 
 const DEFAULT_PLUGINS: PluginInput[] = [dayGridPlugin, timeGridPlugin];
 
@@ -66,9 +72,12 @@ const RevealEventContext = createContext<{
   handledId: RefObject<number>;
 } | null>(null);
 
-/** The rows holding one element per day, also matched by fullcalendar.css. */
+/**
+ * The rows holding one element per day, also matched by fullcalendar.css. The
+ * time zone's header is alone in its row, so it isn't one.
+ */
 const DAY_TRACK_SELECTOR =
-  ":has(> [role='columnheader']), [role='rowheader'] ~ :has(> [role='cell'])";
+  ":has(> [role='columnheader'] + [role='columnheader']), [role='rowheader'] ~ :has(> [role='cell'])";
 const GRID_COLUMN_BORDER =
   "border-l border-(--calendar-grid-border) first:border-l-0";
 // Phones trim the gutter and fit the axis to its labels, to leave room for days.
@@ -81,13 +90,14 @@ const TIME_AXIS_DIVIDER_CLASS =
 const TIME_GRID_GUTTER_CLASS = "pl-(--calendar-time-gutter) pr-px";
 const TABLE_BODY_BASE_CLASS =
   "relative before:pointer-events-none before:absolute before:inset-x-0 before:-top-2.5 before:z-10 before:h-2.5 before:opacity-0 before:shadow-bottom before:transition-opacity before:duration-150 before:content-[''] in-data-[calendar-scrolled=true]:before:opacity-100 [&_[role=rowheader]]:min-w-(--calendar-time-axis-width) [&_[role=rowheader]]:shrink-0";
+// FullCalendar's only content slot above the time axis is the week number.
+const TIME_ZONE_CORNER = { weekNumbers: true };
 const EVENT_SELECTED_RING_CLASS =
   "has-[>div>[data-event-selected=true]]:border-primary has-[>div>[data-event-selected=true]]:ring-1 has-[>div>[data-event-selected=true]]:ring-primary";
 
 const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   [CalendarView.Month]: {
     navLinks: true,
-    dayHeaderRowClass: "",
     dayHeaderAlign: "center",
     dayHeaderFormat: { weekday: "short" },
     dayRowClass: "min-h-24 border-b border-(--calendar-grid-border)",
@@ -109,10 +119,12 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
   },
   [CalendarView.Week]: {
     type: "timeGrid",
+    ...TIME_ZONE_CORNER,
     className: TIME_GRID_GUTTER_CLASS,
   },
   [CalendarView.Day]: {
     type: "timeGrid",
+    ...TIME_ZONE_CORNER,
     className: TIME_GRID_GUTTER_CLASS,
     nowIndicatorDotClass: "hidden!",
   },
@@ -120,8 +132,11 @@ const DEFAULT_VIEWS: NonNullable<CalendarOptions["views"]> = {
 
 const toHour12 = (hour: number) => hour % 12 || 12;
 
-function getEventTimeLabel({ start, end, allDay }: EventDisplayInfo["event"]) {
-  return start && !allDay ? formatTimeRange(start, end ?? start) : "";
+function getEventTimeLabel({ view, event }: EventDisplayInfo) {
+  const { start, end, allDay } = event;
+  if (!start || allDay) return "";
+  const clock = (date: Date) => toPlainTime(view.calendar, date).toString();
+  return formatTimeRange(clock(start), clock(end ?? start));
 }
 
 /** The width beside the day columns, from the variables that size it. */
@@ -157,13 +172,11 @@ function getVisibleTitle(visibleDays: number) {
  * A view range around the current date with a screen of spare days on each
  * side, ready to be dragged in.
  */
-function getBufferedRange(visibleDays: number) {
+function getBufferedRange(visibleDays: number, timeZone: string) {
   return (date: Date) => {
-    const first = Temporal.PlainDate.from({
-      year: date.getFullYear(),
-      month: date.getMonth() + 1,
-      day: date.getDate(),
-    });
+    const first = Temporal.Instant.fromEpochMilliseconds(date.getTime())
+      .toZonedDateTimeISO(timeZone)
+      .toPlainDate();
     return {
       start: first.subtract({ days: visibleDays }).toString(),
       end: first.add({ days: 2 * visibleDays }).toString(),
@@ -282,21 +295,59 @@ function renderSlotHeaderContent(info: SlotHeaderInfo) {
 const noop = () => undefined;
 const subscribeNever = () => noop;
 
-// The server's clock and timezone differ from the browser's, so the time
-// is rendered only after hydration.
-function NowIndicatorLabel({ date }: { date: Date }) {
-  const isClient = useSyncExternalStore(
+/** False while hydrating, for text the server would render differently. */
+function useIsHydrated() {
+  return useSyncExternalStore(
     subscribeNever,
     () => true,
     () => false,
   );
-  if (!isClient) return null;
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${toHour12(date.getHours())}:${minutes}`;
+}
+
+function TimeZoneCorner({
+  startsAt,
+  visibleDays,
+  timeZone,
+}: {
+  /** The first rendered day, a screen before the first visible one. */
+  startsAt: Date;
+  visibleDays: number;
+  timeZone: string;
+}) {
+  if (!useIsHydrated()) return null;
+  // Most clocks change early on a Sunday, so noon has the offset for the week.
+  const noon = Temporal.Instant.fromEpochMilliseconds(startsAt.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .add({ days: visibleDays, hours: 12 })
+    .toInstant();
+  const [name, offset] = formatTimeZoneAbbreviation(noon, { timeZone }).split(
+    /(?=[+-])/,
+  );
+  return (
+    // A long one, like "GMT+5:30", spills into the gutter instead of widening
+    // the time axis. Phones have no gutter, so there it breaks before the sign.
+    <span className="max-md:text-center max-md:whitespace-normal md:shrink-0 md:whitespace-nowrap">
+      {name}
+      {offset && (
+        <>
+          <wbr />
+          {offset}
+        </>
+      )}
+    </span>
+  );
+}
+
+function NowIndicatorLabel({ time }: { time: Temporal.PlainTime }) {
+  if (!useIsHydrated()) return null;
+  const minutes = String(time.minute).padStart(2, "0");
+  return `${toHour12(time.hour)}:${minutes}`;
 }
 
 function renderNowIndicatorHeaderContent(info: NowIndicatorHeaderInfo) {
-  return <NowIndicatorLabel date={info.date} />;
+  return (
+    <NowIndicatorLabel time={toPlainTime(info.view.calendar, info.date)} />
+  );
 }
 
 function renderNowIndicatorLineContent(info: NowIndicatorLineInfo) {
@@ -328,9 +379,11 @@ function renderEventContent(info: EventDisplayInfo) {
 
 type FullCalendarProps = Omit<
   CalendarOptions,
-  "class" | "className" | "views" | "datesSet"
+  "class" | "className" | "views" | "datesSet" | "timeZone"
 > & {
   className?: string;
+  /** Changing it needs a new calendar, by way of `key`. */
+  timeZone: string;
   /** Days shown by the week view. */
   dayCount?: number;
   /** Reports the width shared by a time grid's day columns. */
@@ -425,6 +478,7 @@ function FullCalendarBody({
   initialView,
   initialScrollTime,
   slotMinHeight = 40,
+  timeZone,
   viewDidMount: onViewDidMount,
   viewWillUnmount: onViewWillUnmount,
   slotLaneDidMount: onSlotLaneDidMount,
@@ -484,7 +538,7 @@ function FullCalendarBody({
       const { calendar } = info.view;
       const firstDay = toPlainDate(calendar, calendar.getDate());
       setShading({
-        todayColumn: firstDay.until(Temporal.Now.plainDateISO()).days,
+        todayColumn: firstDay.until(toPlainDate(calendar, new Date())).days,
         offset: isShadedDay(firstDay) ? 0 : 1,
       });
     },
@@ -541,6 +595,26 @@ function FullCalendarBody({
     [onSlotLaneDidMount],
   );
 
+  const renderTimeZoneCorner = useCallback(
+    ({ date }: WeekNumberHeaderInfo) =>
+      date ? (
+        <TimeZoneCorner
+          startsAt={date}
+          visibleDays={visibleDays}
+          timeZone={timeZone}
+        />
+      ) : null,
+    [visibleDays, timeZone],
+  );
+
+  // Without a name, screen readers read FullCalendar's hidden week title here.
+  const nameTimeZoneCorner = useCallback(
+    ({ el }: { el: HTMLElement }) => {
+      el.setAttribute("aria-label", `Times in ${timeZoneLabel(timeZone)}`);
+    },
+    [timeZone],
+  );
+
   const mergedPlugins = useMemo(
     () =>
       plugins?.length ? [...DEFAULT_PLUGINS, ...plugins] : DEFAULT_PLUGINS,
@@ -552,16 +626,16 @@ function FullCalendarBody({
       ...DEFAULT_VIEWS,
       [CalendarView.Week]: {
         ...DEFAULT_VIEWS[CalendarView.Week],
-        visibleRange: getBufferedRange(dayCount),
+        visibleRange: getBufferedRange(dayCount, timeZone),
         titleFormat: getVisibleTitle(dayCount),
       },
       [CalendarView.Day]: {
         ...DEFAULT_VIEWS[CalendarView.Day],
-        visibleRange: getBufferedRange(1),
+        visibleRange: getBufferedRange(1, timeZone),
         titleFormat: getVisibleTitle(1),
       },
     }),
-    [dayCount],
+    [dayCount, timeZone],
   );
 
   useLayoutEffect(() => {
@@ -638,6 +712,11 @@ function FullCalendarBody({
         plugins={mergedPlugins}
         views={views}
         initialView={initialView ?? CalendarView.Week}
+        timeZone={timeZone}
+        weekNumberHeaderClass="min-w-(--calendar-time-axis-width) shrink-0 items-center"
+        weekNumberHeaderInnerClass="flex w-(--calendar-time-axis-width) justify-end px-2 text-xs text-muted-foreground max-md:justify-center max-md:px-0"
+        weekNumberHeaderContent={renderTimeZoneCorner}
+        weekNumberHeaderDidMount={nameTimeZoneCorner}
         scrollTimeReset={false}
         scrollTime="08:00:00"
         height="100%"
@@ -650,7 +729,6 @@ function FullCalendarBody({
         tableBodyClass={TABLE_BODY_BASE_CLASS}
         dayHeaderDividerClass="border-b border-(--calendar-grid-border)"
         dayHeaderAlign="start"
-        dayHeaderRowClass="[&>[role=cell]]:min-w-(--calendar-time-axis-width) [&>[role=cell]]:shrink-0"
         dayHeaderInnerClass="block w-full max-w-full p-0"
         dayHeaderClass={getDayHeaderClass}
         dayHeaderContent={renderDayHeaderContent}
@@ -695,8 +773,9 @@ function FullCalendarBody({
 }
 
 function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
-  const dayName = formatWeekday(info.date, "long");
-  const dayNameShort = formatWeekday(info.date, "short");
+  const date = toPlainDate(info.view.calendar, info.date);
+  const dayName = formatWeekday(date, "long");
+  const dayNameShort = formatWeekday(date, "short");
 
   return (
     <div className="w-full p-2 pt-3 text-left">
@@ -706,7 +785,7 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
           info.isToday && "font-semibold text-primary",
         )}
       >
-        {info.dayNumberText || info.date.getDate()}
+        {info.dayNumberText || date.day}
       </div>
       <div
         className={cn(
@@ -721,12 +800,13 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
   );
 }
 
-function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+function MonthEventContent({ info }: { info: EventDisplayInfo }) {
+  const { event } = info;
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
   const color = getEntityAccentColor(event.title);
-  const timeRangeLabel = getEventTimeLabel(event);
+  const timeRangeLabel = getEventTimeLabel(info);
 
   return (
     <EventPreviewTrigger
@@ -757,12 +837,13 @@ function MonthEventContent({ info: { event } }: { info: EventDisplayInfo }) {
   );
 }
 
-function CalendarEventContent({ info: { event } }: { info: EventDisplayInfo }) {
+function CalendarEventContent({ info }: { info: EventDisplayInfo }) {
+  const { event } = info;
   const revealRef = useRevealOnClick(event.id);
   const selectedEventId = useContext(SelectedEventContext);
   const isSelected = selectedEventId === event.id;
   const color = getEntityAccentColor(event.title);
-  const timeRangeLabel = getEventTimeLabel(event);
+  const timeRangeLabel = getEventTimeLabel(info);
 
   const [innerEventRef, innerEventBounds] = useMeasure();
   const [titleRef, titleBounds] = useMeasure();

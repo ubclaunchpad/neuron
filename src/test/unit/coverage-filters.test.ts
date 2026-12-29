@@ -141,24 +141,81 @@ describe("getCoverageTabForRequest", () => {
 
 describe("buildFilterInput", () => {
   it("maps volunteer tabs to involvement scopes", () => {
-    expect(buildFilterInput("available", {}, { now: FIXED_NOW })).toEqual({
+    expect(
+      buildFilterInput("available", {}, { now: FIXED_NOW, timeZone: "UTC" }),
+    ).toEqual({
       involvement: "available",
       status: "open",
       from: FIXED_NOW,
       sortOrder: "asc",
     });
 
-    expect(buildFilterInput("covering", {}, { now: FIXED_NOW })).toEqual({
+    expect(
+      buildFilterInput("covering", {}, { now: FIXED_NOW, timeZone: "UTC" }),
+    ).toEqual({
       involvement: "covering",
       status: "resolved",
       from: FIXED_NOW,
       sortOrder: "asc",
     });
 
-    expect(buildFilterInput("my-requests", {}, { now: FIXED_NOW })).toEqual({
+    expect(
+      buildFilterInput("my-requests", {}, { now: FIXED_NOW, timeZone: "UTC" }),
+    ).toEqual({
       involvement: "my-requests",
       sortOrder: "desc",
     });
+  });
+
+  it.each([
+    ["America/Vancouver", "2026-05-01T07:00:00Z", "2026-05-03T06:59:59.999Z"],
+    ["Asia/Tokyo", "2026-04-30T15:00:00Z", "2026-05-02T14:59:59.999Z"],
+  ])("covers whole picked days in %s", (timeZone, from, to) => {
+    const input = buildFilterInput(
+      "resolved",
+      { dateRange: { from: "2026-05-01", to: "2026-05-02" } },
+      { timeZone },
+    );
+    expect(input.from?.toString()).toBe(from);
+    expect(input.to?.toString()).toBe(to);
+  });
+
+  it("keeps the picked last day of a past range that includes today", () => {
+    const today = FIXED_NOW.toZonedDateTimeISO("UTC").toPlainDate().toString();
+    const input = buildFilterInput(
+      "past",
+      { dateRange: { from: today, to: today } },
+      { now: FIXED_NOW, timeZone: "UTC" },
+    );
+    expect(input.from?.toString()).toBe(`${today}T00:00:00Z`);
+    expect(input.to?.toString()).toBe(`${today}T23:59:59.999Z`);
+    expect(input.pastOnly).toBe(true);
+  });
+
+  it.each(["upcoming", "available", "covering"] as const)(
+    "keeps past shifts out of %s when the range starts earlier",
+    (tab) => {
+      const today = FIXED_NOW.toZonedDateTimeISO("UTC").toPlainDate();
+      const fromFor = (day: Temporal.PlainDate) =>
+        buildFilterInput(
+          tab,
+          { dateRange: { from: day.toString() } },
+          { now: FIXED_NOW, timeZone: "UTC" },
+        ).from?.toString();
+      expect(fromFor(today)).toBe(FIXED_NOW.toString());
+      const tomorrow = today.add({ days: 1 });
+      expect(fromFor(tomorrow)).toBe(`${tomorrow.toString()}T00:00:00Z`);
+    },
+  );
+
+  it("keeps the exact instants of links made before days were stored", () => {
+    const from = "2026-05-01T07:00:00Z";
+    const input = buildFilterInput(
+      "resolved",
+      { dateRange: { from } },
+      { timeZone: "Asia/Tokyo" },
+    );
+    expect(input.from?.toString()).toBe(from);
   });
 
   it("strips admin-only filters when caller cannot view all shifts", () => {
@@ -188,6 +245,7 @@ describe("buildFilterInput", () => {
         canPreferClasses: true,
         canFillCoverage: true,
         now: FIXED_NOW,
+        timeZone: "UTC",
       },
     );
 
@@ -224,6 +282,7 @@ describe("buildFilterInput", () => {
         canPreferClasses: false,
         canFillCoverage: false,
         now: FIXED_NOW,
+        timeZone: "UTC",
       },
     );
 
@@ -296,6 +355,7 @@ describe("hasActiveCoverageFilters", () => {
         canPreferClasses: true,
         canFillCoverage: true,
         now: FIXED_NOW,
+        timeZone: "UTC",
       },
     );
 

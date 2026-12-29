@@ -1,4 +1,4 @@
-import { formatTime } from "@/lib/date-format";
+import { formatTime as formatTimeIn } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import { isExpectedAttendee } from "@/models/attendance";
 import { CHECK_IN, type shiftTiming } from "@/models/check-in";
@@ -28,7 +28,10 @@ export function attendanceMessage(
   timing: ReturnType<typeof shiftTiming>,
   attendance: ShiftAttendanceSummary | null | undefined,
   requested: boolean,
+  timeZone: string,
 ) {
+  const formatTime = (value: Temporal.Instant) =>
+    formatTimeIn(value, { timeZone });
   const { started, finished, soon, late, closed, elapsed, canCheckIn } = timing;
   const deadline = start.add({ minutes: CHECK_IN.close });
   const closes = formatTime(

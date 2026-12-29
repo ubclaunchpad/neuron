@@ -28,6 +28,7 @@ export function ClassImageInput() {
           <SquareImageInput
             value={value}
             onChange={onChange}
+            imageLabel="cover image"
             fallbackText={initials.length > 0 ? initials : "CL"}
             alt={trimmedName.length > 0 ? trimmedName : "Class cover image"}
           />

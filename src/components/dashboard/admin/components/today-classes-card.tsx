@@ -7,10 +7,7 @@ import {
 } from "@/components/schedule/detail-status";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Badge } from "@/components/ui/badge";
-import {
-  DayGroupedList,
-  type DayGroup,
-} from "@/components/ui/day-grouped-list";
+import { DayGroupedList } from "@/components/ui/day-grouped-list";
 import { ListErrorState } from "@/components/ui/list-state";
 import {
   ScheduleItemRow,
@@ -22,17 +19,16 @@ import {
   ScheduleItemRowTime,
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatTime } from "@/lib/date-format";
+import { groupByDay } from "@/lib/group-by-day";
 import type { Temporal } from "@/lib/temporal";
 import { shiftTiming } from "@/models/check-in";
 import type { ListShift, ListShiftWithRosterStatus } from "@/models/shift";
+import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
 function isRosterShift(shift: ListShift): shift is ListShiftWithRosterStatus {
   return "attendance" in shift && Array.isArray(shift.attendance);
 }
-
-const dateOptions = { timeZone: NEURON_TIMEZONE };
 
 function shiftStatusBadge(
   state: ReturnType<typeof shiftTiming>,
@@ -48,6 +44,7 @@ function shiftStatusBadge(
 export function TodayClassesCard({
   shifts,
   today,
+  programDay,
   now,
   isLoading,
   isError,
@@ -57,6 +54,8 @@ export function TodayClassesCard({
 }: {
   shifts: ListShift[];
   today: Temporal.PlainDate;
+  /** The day the classes are from, if it isn't the reader's own. */
+  programDay: string | null;
   now: Temporal.Instant;
   isLoading: boolean;
   isError: boolean;
@@ -64,12 +63,14 @@ export function TodayClassesCard({
   selectedShiftId: string | null;
   onSelectShift: (shiftId: string) => void;
 }) {
-  const groups: DayGroup<ListShift>[] = shifts.length
-    ? [{ date: today, items: shifts }]
-    : [];
+  const timeZone = useDisplayTimeZone();
+  const groups = groupByDay(shifts, (shift) => shift.startAt, timeZone);
 
   return (
-    <DashboardCard title="Today’s Classes" href="/schedule">
+    <DashboardCard
+      title={programDay ? `Classes on ${programDay}` : "Today’s Classes"}
+      href="/schedule"
+    >
       {isError ? (
         <ListErrorState onRetry={onRetry} />
       ) : (
@@ -79,7 +80,9 @@ export function TodayClassesCard({
           groups={groups}
           isLoading={isLoading}
           renderSkeleton={() => <ShiftItemSkeleton />}
-          emptyMessage="No classes scheduled today"
+          emptyMessage={
+            programDay ? "No classes scheduled" : "No classes scheduled today"
+          }
           renderItem={(shift) => {
             const state = shiftTiming(shift.startAt, shift.endAt, now);
             const rosterShift = isRosterShift(shift) ? shift : null;
@@ -109,14 +112,14 @@ export function TodayClassesCard({
                 key={shift.id}
                 selected={selectedShiftId === shift.id}
                 onOpen={() => onSelectShift(shift.id)}
-                openLabel={`Open ${shift.className} at ${formatTime(shift.startAt, dateOptions)}`}
+                openLabel={`Open ${shift.className} at ${formatTime(shift.startAt, { timeZone })}`}
               >
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={shift.className} />
                   <ScheduleItemRowTime
                     startAt={shift.startAt}
                     endAt={shift.endAt}
-                    timeZone={NEURON_TIMEZONE}
+                    timeZone={timeZone}
                   />
                   <ScheduleItemRowContent>
                     <ScheduleItemRowTitle>

@@ -12,8 +12,8 @@ import {
   DropzoneDescription,
   DropzoneHeader,
   DropzoneHint,
-  DropzoneLabel,
   DropzoneMedia,
+  DropzoneOpenButton,
 } from "@/components/ui/dropzone";
 import { cropImageToSquare } from "@/lib/crop-image";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,8 @@ async function cropSquareImageFile(
 export type SquareImageInputProps = {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
+  /** What the image is, such as "cover image". Names the upload button. */
+  imageLabel: string;
   fallbackText: string;
   alt?: string;
   removeLabel?: string;
@@ -48,6 +50,7 @@ export type SquareImageInputProps = {
 export function SquareImageInput({
   value,
   onChange,
+  imageLabel,
   fallbackText,
   alt,
   removeLabel = "Remove image",
@@ -153,7 +156,15 @@ export function SquareImageInput({
             </DropzoneMedia>
 
             <DropzoneDescription>
-              Drag and drop or <DropzoneLabel>click to upload</DropzoneLabel>.
+              Drag and drop or{" "}
+              <DropzoneOpenButton
+                variant="link-muted"
+                size="inline"
+                aria-label={`Click to upload ${imageLabel}`}
+              >
+                click to upload
+              </DropzoneOpenButton>
+              .
             </DropzoneDescription>
 
             <DropzoneHint>{hint}</DropzoneHint>

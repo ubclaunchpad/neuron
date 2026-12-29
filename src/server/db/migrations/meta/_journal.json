@@ -127,6 +127,13 @@
       "when": 1798298167086,
       "tag": "0017_shift_staffing",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798324637708,
+      "tag": "0018_user_time_zone",
+      "breakpoints": true
     }
   ]
 }

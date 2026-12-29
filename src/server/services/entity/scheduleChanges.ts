@@ -1,17 +1,22 @@
 import { and, eq, inArray, type SQL } from "drizzle-orm";
-import { formatTime } from "@/server/lib/temporal";
 import type { Transaction } from "@/server/db";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import type { ScheduleRule } from "@/models/schedule";
-import { expandScheduleOccurrences } from "./scheduleRule";
+import {
+  expandScheduleOccurrences,
+  planMeeting,
+  scheduleTimeZone,
+  type Meeting,
+} from "./scheduleRule";
 import type { ShiftImpact } from "@/models/api/schedule";
 import {
   course,
   coverageRequest,
+  schedule,
   shift,
   shiftAttendance,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
+import { cancelledShift } from "@/server/notifications/registry";
 import type { IShiftService } from "./shiftService";
 import type { Holiday } from "@/models/api/term";
 
@@ -76,12 +81,14 @@ export function assertReviewed(actual: ShiftImpact, reviewed?: ShiftImpact) {
   }
 }
 
+// Sortable by date. The zone ID lets the review name each schedule's zone.
 function describeOccurrence(
   name: string,
-  dt: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime,
+  start: Temporal.PlainDateTime,
+  end: Temporal.PlainDateTime,
+  timeZone: string,
 ) {
-  return `${dt.toPlainDate().toString()} · ${dt.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} · ${name}`;
+  return `${start.toPlainDate().toString()} · ${start.toPlainTime().toString({ smallestUnit: "minute" })}–${end.toPlainTime().toString({ smallestUnit: "minute" })} ${timeZone} · ${name}`;
 }
 
 export function emptyImpact(): ShiftImpact {
@@ -110,24 +117,40 @@ export function planNewShifts(
     holidays: Holiday[];
     excluded: Set<string>;
   },
-) {
-  return expandScheduleOccurrences(rule, anchor, through, holidays).filter(
-    (dt) => {
-      const date = dt.toPlainDate().toString();
-      if (date < from) return false;
-      const description = describeOccurrence(name, dt, dt.add({ minutes }));
-      if (excluded.has(date)) {
-        impact.skipped.push(description);
-        return false;
-      }
-      if (Temporal.Instant.compare(dt.toInstant(), Temporal.Now.instant()) <= 0)
-        invalid(
-          "The proposed start time has passed. Choose a later time or date.",
-        );
-      impact.create.push(description);
-      return true;
-    },
-  );
+): Meeting[] {
+  const meetings: Meeting[] = [];
+  for (const date of expandScheduleOccurrences(
+    rule,
+    anchor,
+    through,
+    holidays,
+  )) {
+    if (date.toString() < from) continue;
+    const start = date.toPlainDateTime(rule.localStartTime);
+    const description = describeOccurrence(
+      name,
+      start,
+      start.add({ minutes }),
+      rule.tzid,
+    );
+    if (excluded.has(date.toString())) {
+      impact.skipped.push(description);
+      continue;
+    }
+    const meeting = planMeeting(rule, date, minutes);
+    if (
+      Temporal.Instant.compare(
+        meeting.startAt.toInstant(),
+        Temporal.Now.instant(),
+      ) <= 0
+    )
+      invalid(
+        "The proposed start time has passed. Choose a later time or date.",
+      );
+    impact.create.push(description);
+    meetings.push(meeting);
+  }
+  return meetings;
 }
 
 // Lock first, then inspect activity in a fresh statement. Coverage and check-in
@@ -146,9 +169,11 @@ export async function planCancellations(
       date: shift.date,
       canceled: shift.canceled,
       name: course.name,
+      rrule: schedule.rrule,
     })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(schedule, eq(schedule.id, shift.scheduleId))
     .where(where)
     .orderBy(shift.id)
     .for("update", { of: shift });
@@ -208,11 +233,14 @@ export async function planCancellations(
         row.status === "open" ? "open coverage" : "filled coverage",
         JSON.stringify([row.id, row.version, row.status]),
       );
+    // Describe each meeting at its schedule's wall time, like new ones.
     for (const row of live) {
+      const timeZone = scheduleTimeZone(row.rrule);
       const description = describeOccurrence(
         row.name,
-        row.startAt.toZonedDateTimeISO(NEURON_TIMEZONE),
-        row.endAt.toZonedDateTimeISO(NEURON_TIMEZONE),
+        row.startAt.toZonedDateTimeISO(timeZone).toPlainDateTime(),
+        row.endAt.toZonedDateTimeISO(timeZone).toPlainDateTime(),
+        timeZone,
       );
       const counts = [...(notes.get(row.id) ?? [])]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -235,10 +263,9 @@ export async function planCancellations(
         excludeUserIds: batch.excludeUserIds,
         summary: {
           from: batch.from,
-          shifts: live.map(({ date, startAt }) => ({
-            date,
-            time: formatTime(startAt),
-          })),
+          // A batch covers one schedule.
+          timeZone: live[0] && scheduleTimeZone(live[0].rrule),
+          shifts: live.map(({ startAt }) => cancelledShift(startAt)),
         },
       };
       for (const [i, row] of live.entries()) {

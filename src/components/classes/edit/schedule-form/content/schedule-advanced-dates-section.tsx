@@ -22,11 +22,13 @@ export function ScheduleAdvancedDatesSection({
   control,
   termDates,
   defaultOpen,
+  today,
 }: {
   control: ScheduleFormControl;
   termDates?: TermDates;
   /** Start open when a custom date is already set. */
   defaultOpen?: boolean;
+  today?: Date;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const { errors, submitCount } = useFormState({
@@ -66,6 +68,7 @@ export function ScheduleAdvancedDatesSection({
               <FormDateInputField
                 control={control}
                 clearable
+                calendarProps={{ today }}
                 name="effectiveStart"
                 label="Start date"
                 clearLabel="Clear start date"
@@ -75,6 +78,7 @@ export function ScheduleAdvancedDatesSection({
               <FormDateInputField
                 control={control}
                 clearable
+                calendarProps={{ today }}
                 name="effectiveEnd"
                 label="End date"
                 clearLabel="Clear end date"

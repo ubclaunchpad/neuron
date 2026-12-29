@@ -224,7 +224,9 @@ describe("schedule assignment notification job", () => {
       expect(mail.sentEmails).toHaveLength(1);
       const text = mail.sentEmails[0]!.text;
       if (action === "remove then end") {
-        expect(text).toContain(`ends before July 15, ${year}`);
+        expect(text).toContain(
+          `ends before July 15, ${year} (Vancouver time).`,
+        );
       } else {
         expect(text).toContain("Cancelled shifts on your previous schedule");
         expect(text).toContain(`Jul 15, ${year}`);

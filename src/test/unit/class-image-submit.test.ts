@@ -143,7 +143,7 @@ it("uses the server impact to skip empty reviews and leaves a holiday independen
   expect(mocks.review).not.toHaveBeenCalled();
   expect(mocks.updateClass).toHaveBeenCalledOnce();
   const impact = {
-    cancel: ["2099-09-15 · 10:00–11:00 · Math"],
+    cancel: ["2099-09-15 · 10:00–11:00 America/Vancouver · Math"],
     create: [],
     skipped: [],
   };

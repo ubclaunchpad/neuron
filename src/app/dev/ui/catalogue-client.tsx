@@ -80,11 +80,6 @@ import {
   PopoverTrigger,
   PopoverContent,
 } from "@/components/ui/popover";
-import {
-  PreviewCard,
-  PreviewCardContent,
-  PreviewCardTrigger,
-} from "@/components/ui/preview-card";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   TypographyXLTitle,
@@ -834,15 +829,6 @@ export function CatalogueClient() {
                 <TypographyReg>Supporting UI copy.</TypographyReg>
               </PopoverContent>
             </Popover>
-            <PreviewCard>
-              <PreviewCardTrigger render={<Button variant="outline" />}>
-                Hover for preview
-              </PreviewCardTrigger>
-              <PreviewCardContent>
-                <TypographyTitle>Preview heading</TypographyTitle>
-                <TypographyReg>A brief look at what this opens.</TypographyReg>
-              </PreviewCardContent>
-            </PreviewCard>
             <SimpleTooltip content="Helpful context">
               <Button variant="outline">Hover for tooltip</Button>
             </SimpleTooltip>

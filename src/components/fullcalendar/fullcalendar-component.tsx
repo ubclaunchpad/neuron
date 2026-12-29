@@ -34,7 +34,6 @@ import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import {
-  type ComponentProps,
   createContext,
   type ReactNode,
   type RefObject,
@@ -755,7 +754,7 @@ function FullCalendarBody({
         <FullCalendarNowButton marker={nowMarker} />
       )}
       {renderEventPreview && (
-        <UnselectedEventPreview
+        <EventPreview
           controller={previewController}
           containerRef={calendarContainerRef}
           renderPreview={renderEventPreview}
@@ -763,14 +762,6 @@ function FullCalendarBody({
       )}
     </div>
   );
-}
-
-/** Reads the selection here so that changing it leaves the calendar alone. */
-function UnselectedEventPreview(
-  props: Omit<ComponentProps<typeof EventPreview>, "selectedEventId">,
-) {
-  const selectedEventId = useContext(SelectedEventContext);
-  return <EventPreview {...props} selectedEventId={selectedEventId} />;
 }
 
 function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {

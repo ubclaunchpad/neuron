@@ -4,49 +4,6 @@ import { Temporal } from "./temporal";
 export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
-/**
- * The open shift, and how the calendar last dealt with its date:
- * - `requested`: go to it, unless the calendar has left `focusDate`.
- * - `settled`: done, with the calendar on `focusDate` in this time zone.
- */
-export type ShiftSelection = { id: string; focusDate: Temporal.PlainDate } & (
-  | { state: "requested" }
-  | { state: "settled"; timeZone: string; hasExplicitDate: boolean }
-);
-
-/**
- * Whether opening a shift, or changing the time zone while it is open, should
- * move the calendar to the shift's date. The date someone chose always wins,
- * whether it came from the link or from moving the calendar since.
- */
-export function shouldFollowShiftDate({
-  shift,
-  selection,
-  timeZone,
-  focusDate,
-  hasExplicitDate,
-}: {
-  shift: { id: string; startAt: Temporal.Instant };
-  /** null until a shift opened by a link has been handled. */
-  selection: ShiftSelection | null;
-  timeZone: string;
-  focusDate: Temporal.PlainDate;
-  hasExplicitDate: boolean;
-}) {
-  if (selection?.id !== shift.id) return !hasExplicitDate;
-  if (selection.state === "requested")
-    return focusDate.equals(selection.focusDate);
-  // The link was opened again without its date, as notifications link here.
-  if (selection.hasExplicitDate && !hasExplicitDate) return true;
-  if (selection.timeZone === timeZone) return false;
-  // The zone can put the shift on another day. Only follow it there if the
-  // calendar was on its old one.
-  return shift.startAt
-    .toZonedDateTimeISO(selection.timeZone)
-    .toPlainDate()
-    .equals(selection.focusDate);
-}
-
 export function parseScheduleDate(value: string): Temporal.PlainDate | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   try {

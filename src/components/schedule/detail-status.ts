@@ -216,27 +216,6 @@ export function rosterAttendanceMessage(
   } as const;
 }
 
-type StaffingShift =
-  | ListShift
-  | ListShiftWithPersonalStatus
-  | ListShiftWithRosterStatus;
-
-// The phase the side panel and dashboard give a request, so the card agrees
-// with them: an open request expires once the shift starts, and one whose
-// requester checked in no longer needs anyone.
-function requestPhase(
-  request: ShiftCoverageSummary,
-  { started, canceled }: { started: boolean; canceled: boolean },
-) {
-  return coveragePhase(
-    request.status,
-    started,
-    canceled,
-    !!request.coveredByVolunteer,
-    request.requesterCheckedIn,
-  );
-}
-
 /**
  * One line on who covers a shift, from what the shift list already loaded:
  * the whole roster for staff who see every shift, the viewer's own place for
@@ -244,18 +223,26 @@ function requestPhase(
  * past once the shift is over.
  */
 export function shiftStaffingSummary(
-  shift: StaffingShift,
+  shift: ListShift | ListShiftWithPersonalStatus | ListShiftWithRosterStatus,
   viewerId: string | undefined,
   { started, finished }: { started: boolean; finished: boolean },
 ): string | null {
-  const timing = { started, canceled: shift.canceled };
+  // The side panel and dashboard use the same phases, so the card agrees.
+  const phaseOf = (request: ShiftCoverageSummary) =>
+    coveragePhase(
+      request.status,
+      started,
+      shift.canceled,
+      !!request.coveredByVolunteer,
+      request.requesterCheckedIn,
+    );
 
   if ("coverageRequests" in shift) {
     // Everyone the side panel lists, including deactivated volunteers, whose
     // requests for cover still stand.
     const count = shift.attendance.length;
     const open = shift.coverageRequests.filter(
-      (request) => requestPhase(request, timing) === "open",
+      (request) => phaseOf(request) === "open",
     ).length;
     const volunteers =
       count === 0
@@ -265,10 +252,9 @@ export function shiftStaffingSummary(
     return `${volunteers} · ${open} ${open === 1 ? "needs" : "need"} cover`;
   }
 
-  // Nobody was on, or missed, a shift that never ran.
-  if (!("assigned" in shift) || !viewerId || shift.canceled) return null;
+  if (!("assigned" in shift) || !viewerId) return null;
   const request = shift.coverageRequest;
-  const phase = request && requestPhase(request, timing);
+  const phase = request && phaseOf(request);
   if (request?.requestingVolunteer.id === viewerId) {
     if (phase === "resolved") {
       return finished

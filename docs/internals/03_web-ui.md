@@ -70,10 +70,6 @@ Wire forms through [form adapters](../../src/components/form) and `Field`,
 `FieldSet` and `FieldGroup` so controls own their spacing, labels and validation
 states. Use `Tooltip` or `SimpleTooltip` for help in place of native `title` tooltips.
 
-Avoid a popup trigger per item in a dense view, since each one renders whenever any
-popup opens. The calendar anchors one [event preview](../../src/components/fullcalendar/event-preview.tsx)
-to the active event instead.
-
 Use `Dialog` for forms and details and [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx)
 for confirmations. Prefer inline confirmation inside an open dialog. Reserve
 `NiceModal` wrappers for actions that need a shared imperative trigger.

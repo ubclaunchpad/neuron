@@ -196,7 +196,6 @@ function useNavigationState() {
     () => ({
       layout: params.view,
       period: params.period,
-      hasExplicitDate: params.date !== null,
       displayedPeriod,
       selectedDate,
       windowStart,
@@ -217,7 +216,6 @@ function useNavigationState() {
     [
       params.view,
       params.period,
-      params.date,
       displayedPeriod,
       selectedDate,
       windowStart,

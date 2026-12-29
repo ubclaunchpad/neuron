@@ -515,7 +515,7 @@ function FullCalendarBody({
     enabled: !!onDayShift && isTimeGridView(viewType),
     visibleDays,
     onShift: (days) => onDayShift?.(days),
-    onMove: previewController.moveDays,
+    onMove: previewController.moveAway,
   });
 
   // FullCalendar keeps slot lane classes when only the dates change, so the
@@ -523,7 +523,7 @@ function FullCalendarBody({
   const [shading, setShading] = useState({ todayColumn: -1, offset: 0 });
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
-      previewController.moveDays();
+      previewController.moveAway();
       const { calendar } = info.view;
       const firstDay = toPlainDate(calendar, calendar.getDate());
       setShading({

@@ -82,18 +82,13 @@ export function EventPreview({
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
 
-    // Whether focus arriving now should open a card. A click, Enter and Escape
-    // also bring focus here, as when the side panel closes. Screen readers can
-    // move focus without any key reaching the page.
-    let isNavigating = true;
-
     // Unlike mouseover, this ignores events that move under a still mouse.
     const onPointerMove = ({ pointerType, target }: PointerEvent) => {
       if (pointerType !== "mouse" || !(target instanceof Element)) return;
       controller.hover(target.closest<HTMLElement>(EVENT));
     };
     const onPress = () => {
-      isNavigating = false;
+      controller.act();
       controller.close();
     };
     const onPointerLeave = ({ pointerType }: PointerEvent) => {
@@ -105,16 +100,13 @@ export function EventPreview({
     };
     // Describes the event while it receives focus, so it is announced.
     const onFocusIn = ({ target }: FocusEvent) => {
-      const focused = isNavigating ? getFocusedEvent(target) : null;
+      const focused = getFocusedEvent(target);
       if (focused) controller.focus(focused);
     };
     // Runs first, so Escape closes the card before the side panel.
     const onKeyDown = (press: KeyboardEvent) => {
-      isNavigating =
-        press.key === "Tab" &&
-        !press.altKey &&
-        !press.ctrlKey &&
-        !press.metaKey;
+      if (press.key === "Tab") controller.tab();
+      if (["Enter", " ", "Escape"].includes(press.key)) controller.act();
       if (press.key !== "Escape" || press.isComposing) return;
       if (controller.close()) press.stopPropagation();
     };
@@ -133,6 +125,10 @@ export function EventPreview({
     container.addEventListener("focusout", controller.blur, options);
     document.addEventListener("pointerdown", onPress, options);
     document.addEventListener("keydown", onKeyDown, options);
+    // Coming back to the page restores its focus too.
+    window.addEventListener("focus", controller.act, {
+      signal: listeners.signal,
+    });
     return () => {
       listeners.abort();
       disconnect();
@@ -145,11 +141,11 @@ export function EventPreview({
     // Runs before the next paint, where a card without its event would jump to
     // the corner of the page.
     const removal = new MutationObserver(() => {
-      if (!event.isConnected) controller.close();
+      if (!event.isConnected) controller.moveAway();
     });
     removal.observe(container, { childList: true, subtree: true });
     const visibility = new IntersectionObserver((entries) => {
-      if (!entries.at(-1)?.isIntersecting) controller.close();
+      if (!entries.at(-1)?.isIntersecting) controller.moveAway();
     });
     visibility.observe(event);
     return () => {
@@ -158,11 +154,12 @@ export function EventPreview({
     };
   }, [controller, containerRef, event]);
 
+  const isFocused = isOpen && preview?.openedBy === "keyboard";
   useLayoutEffect(() => {
-    const focusable = event && isOpen ? getFocusable(event) : null;
+    const focusable = event && isFocused ? getFocusable(event) : null;
     focusable?.setAttribute("aria-describedby", id);
     return () => focusable?.removeAttribute("aria-describedby");
-  }, [event, isOpen, id]);
+  }, [event, isFocused, id]);
 
   if (!isOpen) return null;
   return (

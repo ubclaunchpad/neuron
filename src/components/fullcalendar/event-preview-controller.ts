@@ -1,12 +1,16 @@
 export const OPEN_DELAY_MS = 500;
 /** Long enough to cross the gap to the next event. */
 export const CLOSE_DELAY_MS = 100;
+/** How soon the events must move for a wheel event to have moved them. */
+export const WHEEL_WINDOW_MS = 200;
+/** How long a side panel can take to close and return focus. */
+export const RETURN_FOCUS_MS = 500;
 
 type Preview<Target> = { target: Target; openedBy: "mouse" | "keyboard" };
 
 /**
  * - `hover`: the mouse moved onto an event.
- * - `rest`: a wheel gesture may have brought one under a still mouse.
+ * - `rest`: a wheel gesture is moving the events under a still mouse.
  * - `close`: the mouse left the event.
  */
 type Pending = "hover" | "rest" | "close";
@@ -21,21 +25,35 @@ export function createEventPreviewController<Target>() {
   let hovered: Target | null = null;
   let pending: Pending | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let wheeledAt = -Infinity;
+  let actedAt = -Infinity;
   const listeners = new Set<() => void>();
 
   function cancel() {
     clearTimeout(timer);
     pending = null;
   }
-  function show(next: Preview<Target> | null) {
-    cancel();
+  function set(next: Preview<Target> | null) {
     if (preview === next) return;
     preview = next;
     listeners.forEach((listener) => listener());
   }
-  /** Cancels a pending preview too. Returns whether one was showing. */
+  function show(next: Preview<Target> | null) {
+    cancel();
+    set(next);
+  }
+  /** Unlike closing, leaves a wait under way. */
+  function hide() {
+    if (pending === "close") cancel();
+    set(null);
+  }
+  /**
+   * Dismisses the preview or cancels a pending one, even as the events keep
+   * moving. Returns whether one was showing.
+   */
   function close() {
     const wasOpen = preview !== null;
+    wheeledAt = -Infinity;
     show(null);
     return wasOpen;
   }
@@ -59,11 +77,17 @@ export function createEventPreviewController<Target>() {
     if (hovered && hovered !== preview?.target)
       show({ target: hovered, openedBy: "mouse" });
   }
-  /** Closes, and lets a wait already under way start over. */
-  function closeWhileMoving() {
-    const wait = pending;
-    close();
-    if (wait === "hover" || wait === "rest") schedule(wait);
+  /**
+   * Waits for moving events to rest, if a mouse movement or wheel gesture led
+   * here. Events also move for touch, new dates and a resized calendar.
+   */
+  function waitForRest() {
+    if (pending === "hover") schedule("hover");
+    else if (
+      pending === "rest" ||
+      performance.now() - wheeledAt < WHEEL_WINDOW_MS
+    )
+      schedule("rest");
   }
 
   return {
@@ -99,26 +123,40 @@ export function createEventPreviewController<Target>() {
         cancel();
       }
     },
+    /**
+     * A click, Enter or Escape can close a side panel, which returns focus to
+     * an event nobody navigated to.
+     */
+    act: () => {
+      actedAt = performance.now();
+    },
+    /** Tabbing right after closing a panel is still navigating. */
+    tab: () => {
+      actedAt = -Infinity;
+    },
     focus: (target: Target) => {
+      if (performance.now() - actedAt < RETURN_FOCUS_MS) return;
+      // Moving the mouse where it already was can take over again.
+      hovered = null;
       show({ target, openedBy: "keyboard" });
     },
     blur: () => {
       if (preview?.openedBy === "keyboard") close();
     },
-    /**
-     * Only a wheel or trackpad leads to a preview without moving the mouse.
-     * Events also move for touch, new dates and a resized calendar.
-     */
+    /** Does nothing until the events move, which not every wheel event does. */
     wheel: () => {
-      if (pending !== "hover" && pending !== "close") schedule("rest");
+      wheeledAt = performance.now();
     },
     /** Scrolling can bring a focused event into view, so it keeps its preview. */
     scroll: () => {
-      if (preview?.openedBy !== "keyboard") closeWhileMoving();
-      else if (pending) schedule(pending);
+      waitForRest();
+      if (preview?.openedBy === "mouse") hide();
     },
-    /** The days slid sideways or were replaced. */
-    moveDays: closeWhileMoving,
+    /** The previewed event slid sideways, left the view or was replaced. */
+    moveAway: () => {
+      waitForRest();
+      hide();
+    },
   };
 }
 

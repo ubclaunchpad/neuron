@@ -3,6 +3,8 @@ import {
   CLOSE_DELAY_MS,
   createEventPreviewController,
   OPEN_DELAY_MS,
+  RETURN_FOCUS_MS,
+  WHEEL_WINDOW_MS,
 } from "@/components/fullcalendar/event-preview-controller";
 
 /** The event under the mouse, as `:hover` would report it. */
@@ -89,7 +91,7 @@ describe("previewing the event under the mouse", () => {
 });
 
 describe("events moving under a still mouse", () => {
-  it.each(["scroll", "moveDays"] as const)(
+  it.each(["scroll", "moveAway"] as const)(
     "after a wheel gesture and %s, waits for rest and opens the event that arrived",
     (move) => {
       openByMouse("a");
@@ -107,7 +109,7 @@ describe("events moving under a still mouse", () => {
     },
   );
 
-  it.each(["scroll", "moveDays"] as const)(
+  it.each(["scroll", "moveAway"] as const)(
     "opens nothing after %s without a wheel gesture",
     (move) => {
       openByMouse("a");
@@ -125,6 +127,34 @@ describe("events moving under a still mouse", () => {
     expect(shown()).toBe("a");
   });
 
+  it("keeps a dismissed card closed when the wheel moves nothing", () => {
+    openByMouse("a");
+    controller.close();
+    controller.wheel();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBeNull();
+  });
+
+  it("ignores movement long after the wheel stopped", () => {
+    openByMouse("a");
+    controller.wheel();
+    wait(WHEEL_WINDOW_MS);
+    controller.moveAway();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBeNull();
+  });
+
+  it("opens the event scrolled in just after leaving another", () => {
+    openByMouse("a");
+    moveMouse(null);
+    controller.wheel();
+    controller.scroll();
+    expect(shown()).toBeNull();
+    underMouse = "b";
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("b");
+  });
+
   it("still closes when the wheel turns just after leaving", () => {
     openByMouse("a");
     moveMouse(null);
@@ -137,11 +167,14 @@ describe("events moving under a still mouse", () => {
     "shows nothing during a glide after %s",
     (start) => {
       moveMouse("a");
-      if (start === "wheel") controller.wheel();
+      if (start === "wheel") {
+        controller.close();
+        controller.wheel();
+      }
       const seen = vi.fn();
       controller.subscribe(seen);
       for (let frame = 0; frame < 100; frame++) {
-        controller.moveDays();
+        controller.moveAway();
         wait(16);
       }
       expect(seen).not.toHaveBeenCalled();
@@ -153,9 +186,9 @@ describe("events moving under a still mouse", () => {
   it("does not reopen what was dismissed during a glide", () => {
     openByMouse("a");
     controller.wheel();
-    controller.moveDays();
+    controller.moveAway();
     controller.close();
-    controller.moveDays();
+    controller.moveAway();
     wait(OPEN_DELAY_MS);
     expect(shown()).toBeNull();
   });
@@ -210,7 +243,7 @@ describe("previewing the focused event", () => {
 
   it("closes when the days move", () => {
     controller.focus("b");
-    controller.moveDays();
+    controller.moveAway();
     expect(shown()).toBeNull();
   });
 
@@ -223,6 +256,43 @@ describe("previewing the focused event", () => {
     // The focus left behind no longer owns the card.
     controller.blur();
     expect(shown()).toBe("a");
+  });
+
+  it("opens the event under the mouse once scrolled out of view", () => {
+    controller.focus("b");
+    underMouse = "a";
+    controller.wheel();
+    controller.scroll();
+    controller.moveAway();
+    expect(shown()).toBeNull();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("a");
+  });
+
+  it("lets the mouse take over the event it was already on", () => {
+    openByMouse("a");
+    controller.focus("b");
+    controller.hover("a");
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("a");
+  });
+
+  it("ignores focus returned by an action, but not later navigation", () => {
+    controller.act();
+    wait(RETURN_FOCUS_MS - 1);
+    controller.focus("b");
+    expect(shown()).toBeNull();
+    // Screen readers can move focus without a key reaching the page.
+    wait(1);
+    controller.focus("b");
+    expect(shown()).toBe("b");
+  });
+
+  it("opens when tabbing right after an action", () => {
+    controller.act();
+    controller.tab();
+    controller.focus("b");
+    expect(shown()).toBe("b");
   });
 
   it("closes on blur", () => {

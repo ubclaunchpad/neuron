@@ -34,11 +34,17 @@ function PreviewCardContent({
   sideOffset = 6,
   align = "center",
   alignOffset = 0,
+  collisionBoundary,
   ...props
 }: PreviewCardPrimitive.Popup.Props &
   Pick<
     PreviewCardPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
+    | "align"
+    | "alignOffset"
+    | "anchor"
+    | "collisionBoundary"
+    | "side"
+    | "sideOffset"
   > & { clickThrough?: boolean }) {
   return (
     <PreviewCardPrimitive.Portal>
@@ -48,6 +54,7 @@ function PreviewCardContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionBoundary={collisionBoundary}
         collisionPadding={8}
         className={cn(
           "isolate z-50 data-[anchor-hidden]:invisible",

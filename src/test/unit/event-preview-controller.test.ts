@@ -25,7 +25,8 @@ const openByMouse = (target: string) => {
 beforeEach(() => {
   vi.useFakeTimers();
   underMouse = null;
-  controller = createEventPreviewController(() => underMouse);
+  controller = createEventPreviewController<string>();
+  controller.connect(() => underMouse);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -89,12 +90,14 @@ describe("previewing the event under the mouse", () => {
 
 describe("events moving under a still mouse", () => {
   it.each(["scroll", "moveDays"] as const)(
-    "after %s, waits for rest and opens the event that arrived",
+    "after a wheel gesture and %s, waits for rest and opens the event that arrived",
     (move) => {
       openByMouse("a");
+      controller.wheel();
       controller[move]();
       expect(shown()).toBeNull();
       underMouse = "b";
+      // The glide outlasts the wheel events.
       wait(OPEN_DELAY_MS - 1);
       controller[move]();
       wait(OPEN_DELAY_MS - 1);
@@ -104,20 +107,62 @@ describe("events moving under a still mouse", () => {
     },
   );
 
-  it("cancels the pending hover when a glide starts", () => {
-    moveMouse("a");
-    wait(OPEN_DELAY_MS - 10);
-    const seen = vi.fn();
-    controller.subscribe(seen);
-    for (let frame = 0; frame < 100; frame++) {
-      controller.moveDays();
-      wait(16);
-    }
-    expect(seen).not.toHaveBeenCalled();
+  it.each(["scroll", "moveDays"] as const)(
+    "opens nothing after %s without a wheel gesture",
+    (move) => {
+      openByMouse("a");
+      underMouse = "b";
+      controller[move]();
+      wait(OPEN_DELAY_MS);
+      expect(shown()).toBeNull();
+    },
+  );
+
+  it("keeps the open card when the wheel moves nothing", () => {
+    openByMouse("a");
+    controller.wheel();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("a");
+  });
+
+  it("still closes when the wheel turns just after leaving", () => {
+    openByMouse("a");
+    moveMouse(null);
+    controller.wheel();
+    wait(CLOSE_DELAY_MS);
+    expect(shown()).toBeNull();
+  });
+
+  it.each(["wheel", "hover"] as const)(
+    "shows nothing during a glide after %s",
+    (start) => {
+      moveMouse("a");
+      if (start === "wheel") controller.wheel();
+      const seen = vi.fn();
+      controller.subscribe(seen);
+      for (let frame = 0; frame < 100; frame++) {
+        controller.moveDays();
+        wait(16);
+      }
+      expect(seen).not.toHaveBeenCalled();
+      wait(OPEN_DELAY_MS);
+      expect(shown()).toBe("a");
+    },
+  );
+
+  it("does not reopen what was dismissed during a glide", () => {
+    openByMouse("a");
+    controller.wheel();
+    controller.moveDays();
+    controller.close();
+    controller.moveDays();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBeNull();
   });
 
   it("does not restart the wait for small movements after resting", () => {
     openByMouse("a");
+    controller.wheel();
     controller.scroll();
     wait(OPEN_DELAY_MS - 1);
     controller.hover("a");
@@ -125,10 +170,12 @@ describe("events moving under a still mouse", () => {
     expect(shown()).toBe("a");
   });
 
-  it("opens nothing after a touch swipe", () => {
-    moveMouse("a");
-    controller.touch();
-    controller.moveDays();
+  it("does nothing once disconnected", () => {
+    const disconnect = controller.connect(() => "a");
+    openByMouse("a");
+    disconnect();
+    expect(shown()).toBeNull();
+    controller.wheel();
     wait(OPEN_DELAY_MS);
     expect(shown()).toBeNull();
   });
@@ -146,9 +193,19 @@ describe("previewing the focused event", () => {
   it("survives scrolling, even with another event under the mouse", () => {
     moveMouse("a");
     controller.focus("b");
+    controller.wheel();
     controller.scroll();
     wait(OPEN_DELAY_MS);
     expect(shown()).toBe("b");
+  });
+
+  it("still gives way to a deliberate hover when something scrolls", () => {
+    controller.focus("b");
+    moveMouse("a");
+    controller.wheel();
+    controller.scroll();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("a");
   });
 
   it("closes when the days move", () => {

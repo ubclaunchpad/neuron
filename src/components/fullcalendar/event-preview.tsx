@@ -19,15 +19,10 @@ const EVENT = "[data-event-preview]";
 
 type Controller = EventPreviewController<HTMLElement>;
 
-/** The mouse hovers one event at a time. Spare days are off screen. */
-function getHoveredEvent() {
-  return document.querySelector<HTMLElement>(`${EVENT}:hover:not([inert] *)`);
-}
-
 /** Lets the calendar report what moves its events without rendering for it. */
 export function useEventPreviewController(): Controller {
   const [controller] = useState(() =>
-    createEventPreviewController(getHoveredEvent),
+    createEventPreviewController<HTMLElement>(),
   );
   return controller;
 }
@@ -76,44 +71,71 @@ export function EventPreview({
     controller.close();
   }, [controller, selectedEventId]);
 
+  // Otherwise an event with nothing to show would still take an Escape.
+  useLayoutEffect(() => {
+    if (event && !isOpen) controller.close();
+  }, [controller, event, isOpen]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
 
+    // Whether focus arriving now should open a card. A click, Enter and Escape
+    // also bring focus here, as when the side panel closes. Screen readers can
+    // move focus without any key reaching the page.
+    let isNavigating = true;
+
     // Unlike mouseover, this ignores events that move under a still mouse.
     const onPointerMove = ({ pointerType, target }: PointerEvent) => {
       if (pointerType !== "mouse" || !(target instanceof Element)) return;
       controller.hover(target.closest<HTMLElement>(EVENT));
     };
-    const onPointerDown = ({ pointerType }: PointerEvent) => {
-      if (pointerType === "mouse") controller.close();
-      else controller.touch();
+    const onPress = () => {
+      isNavigating = false;
+      controller.close();
     };
-    // Only Tab. A click, or closing the side panel, also moves focus here.
-    const onKeyUp = ({ key, target }: KeyboardEvent) => {
-      const focused = key === "Tab" ? getFocusedEvent(target) : null;
+    const onPointerLeave = ({ pointerType }: PointerEvent) => {
+      if (pointerType === "mouse") controller.hover(null);
+    };
+    const onWheel = ({ ctrlKey }: WheelEvent) => {
+      // Browsers report pinch zoom as a wheel event with ctrlKey set.
+      if (!ctrlKey) controller.wheel();
+    };
+    // Describes the event while it receives focus, so it is announced.
+    const onFocusIn = ({ target }: FocusEvent) => {
+      const focused = isNavigating ? getFocusedEvent(target) : null;
       if (focused) controller.focus(focused);
     };
     // Runs first, so Escape closes the card before the side panel.
     const onKeyDown = (press: KeyboardEvent) => {
+      isNavigating =
+        press.key === "Tab" &&
+        !press.altKey &&
+        !press.ctrlKey &&
+        !press.metaKey;
       if (press.key !== "Escape" || press.isComposing) return;
       if (controller.close()) press.stopPropagation();
     };
 
+    const disconnect = controller.connect(() =>
+      // Spare days are off screen.
+      container.querySelector<HTMLElement>(`${EVENT}:hover:not([inert] *)`),
+    );
     container.addEventListener("pointermove", onPointerMove, options);
-    container.addEventListener("pointerdown", onPointerDown, options);
-    container.addEventListener("pointerleave", () => controller.hover(null), {
+    container.addEventListener("pointerleave", onPointerLeave, {
       signal: listeners.signal,
     });
+    container.addEventListener("wheel", onWheel, { ...options, passive: true });
     container.addEventListener("scroll", controller.scroll, options);
-    container.addEventListener("keyup", onKeyUp, options);
+    container.addEventListener("focusin", onFocusIn, options);
     container.addEventListener("focusout", controller.blur, options);
+    document.addEventListener("pointerdown", onPress, options);
     document.addEventListener("keydown", onKeyDown, options);
     return () => {
       listeners.abort();
-      controller.close();
+      disconnect();
     };
   }, [controller, containerRef]);
 
@@ -148,6 +170,8 @@ export function EventPreview({
       <PreviewCardContent
         id={id}
         anchor={event}
+        // Keeps the card off an open side panel.
+        collisionBoundary={event?.closest("[data-calendar-view]") ?? undefined}
         side="right"
         align="start"
         // It covers neighbouring events. The side panel has the same details.

@@ -69,33 +69,59 @@ describe("schedule date navigation", () => {
   });
 });
 
-describe("schedule links and shift selection", () => {
-  const zone = "Asia/Tokyo";
+describe("following the open shift's date", () => {
+  const vancouver = "America/Vancouver";
+  const tokyo = "Asia/Tokyo";
+  const may19 = Temporal.PlainDate.from("2026-05-19");
+  const june15 = Temporal.PlainDate.from("2026-06-15");
+  // May 19 at 18:00 in Vancouver, and already May 20 in Tokyo.
+  const shift = {
+    id: "shift",
+    startAt: Temporal.Instant.from("2026-05-20T01:00:00Z"),
+  };
+  const follows = (
+    options: Partial<Parameters<typeof shouldFollowShiftDate>[0]>,
+  ) =>
+    shouldFollowShiftDate({
+      shift,
+      selection: null,
+      timeZone: vancouver,
+      focusDate: june15,
+      hasExplicitDate: true,
+      ...options,
+    });
 
-  it("keeps a dated calendar on its requested day when the panel loads", () => {
-    const date = parseScheduleDate("2026-12-29");
-    expect(shouldFollowShiftDate("february", zone, !!date, null)).toBe(false);
+  it("keeps the date in a link that also has a shift", () => {
+    expect(follows({})).toBe(false);
   });
 
-  it("follows an undated link only once", () => {
-    expect(shouldFollowShiftDate("shift", zone, false, null)).toBe(true);
-    expect(
-      shouldFollowShiftDate("shift", zone, false, {
-        id: "shift",
-        revealedIn: zone,
-      }),
-    ).toBe(false);
+  it("follows an undated link, once", () => {
+    expect(follows({ hasExplicitDate: false })).toBe(true);
+    const selection = { id: "shift", settledIn: vancouver };
+    expect(follows({ hasExplicitDate: false, selection })).toBe(false);
   });
 
-  it("repositions a followed shift when the display time zone changes", () => {
-    const selection = { id: "shift", revealedIn: "America/Vancouver" };
-    expect(shouldFollowShiftDate("shift", zone, true, selection)).toBe(true);
+  it("follows the shift to its day in a new time zone", () => {
+    const selection = { id: "shift", settledIn: vancouver };
+    expect(follows({ selection, timeZone: tokyo, focusDate: may19 })).toBe(
+      true,
+    );
   });
 
-  it("follows Previous/Next without carrying that choice to a different link", () => {
-    const selection = { id: "next", revealedIn: null };
-    expect(shouldFollowShiftDate("next", zone, true, selection)).toBe(true);
-    expect(shouldFollowShiftDate("another", zone, true, selection)).toBe(false);
+  it("keeps a date chosen since when the time zone changes", () => {
+    const selection = { id: "shift", settledIn: vancouver };
+    expect(follows({ selection, timeZone: tokyo })).toBe(false);
+  });
+
+  it("follows Previous and Next unless the calendar moves before they load", () => {
+    const selection = { id: "shift", followFrom: june15 };
+    expect(follows({ selection })).toBe(true);
+    expect(follows({ selection, focusDate: may19 })).toBe(false);
+  });
+
+  it("does not carry a selection over to a different link", () => {
+    const selection = { id: "another", followFrom: june15 };
+    expect(follows({ selection })).toBe(false);
   });
 });
 

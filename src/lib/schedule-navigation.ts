@@ -4,21 +4,45 @@ import { Temporal } from "./temporal";
 export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
-export type ShiftSelection = { id: string; revealedIn: string | null };
+/** The open shift, and how the calendar last dealt with its date. */
+export type ShiftSelection = { id: string } & (
+  | {
+      /** Go to its date, unless the calendar has left this one. */ followFrom: Temporal.PlainDate;
+    }
+  | { /** Settled for the shift's date in this zone. */ settledIn: string }
+);
 
 /**
- * A link with both a date and a shift restores them independently. An explicit
- * panel action (Previous/Next) can still ask to follow the newly selected shift.
+ * Whether opening a shift, or changing the time zone while it is open, should
+ * move the calendar to the shift's date. The date someone chose always wins,
+ * whether it came from the link or from moving the calendar since.
  */
-export function shouldFollowShiftDate(
-  shiftId: string,
-  timeZone: string,
-  hasExplicitDate: boolean,
-  selection: ShiftSelection | null,
-) {
-  return selection?.id === shiftId
-    ? selection.revealedIn !== timeZone
-    : !hasExplicitDate;
+export function shouldFollowShiftDate({
+  shift,
+  selection,
+  timeZone,
+  focusDate,
+  hasExplicitDate,
+}: {
+  shift: { id: string; startAt: Temporal.Instant };
+  /** null until a shift opened by a link has been handled. */
+  selection: ShiftSelection | null;
+  timeZone: string;
+  focusDate: Temporal.PlainDate;
+  hasExplicitDate: boolean;
+}) {
+  if (selection?.id !== shift.id) return !hasExplicitDate;
+  if ("followFrom" in selection) return focusDate.equals(selection.followFrom);
+  if (selection.settledIn === timeZone) return false;
+  // The zone can put the shift on another day. Only follow it there if the
+  // calendar was still on its old one.
+  return (
+    !hasExplicitDate ||
+    shift.startAt
+      .toZonedDateTimeISO(selection.settledIn)
+      .toPlainDate()
+      .equals(focusDate)
+  );
 }
 
 export function parseScheduleDate(value: string): Temporal.PlainDate | null {

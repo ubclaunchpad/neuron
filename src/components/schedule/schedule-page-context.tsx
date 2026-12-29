@@ -115,16 +115,17 @@ export function SchedulePageProvider({
       focusDate,
       hasExplicitDate,
     });
+    const shiftDate = startAt.toZonedDateTimeISO(timeZone).toPlainDate();
     selection.current = {
       id: shiftId,
       state: "settled",
       timeZone,
-      focusDate,
+      // Where the calendar is headed, in case the zone changes on the way.
+      focusDate: shouldFollow ? shiftDate : focusDate,
       hasExplicitDate,
     };
-    if (!shouldFollow) return;
     // Resolving a link is not a navigation step, so Back leaves the page.
-    revealDate(startAt.toZonedDateTimeISO(timeZone).toPlainDate());
+    if (shouldFollow) revealDate(shiftDate);
   }, [shiftId, shiftData, timeZone, focusDate, hasExplicitDate, revealDate]);
 
   const openAsideFor = useCallback(

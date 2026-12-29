@@ -54,7 +54,7 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
         </p>
       )}
       {description && (
-        <p className="col-start-2 mt-0.5 line-clamp-2 text-muted-foreground">
+        <p className="col-start-2 mt-0.5 line-clamp-2 wrap-break-word text-muted-foreground">
           {description}
         </p>
       )}

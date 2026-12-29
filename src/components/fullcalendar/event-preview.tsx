@@ -84,6 +84,13 @@ export function EventPreview({
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
 
+    const onPointerDown = ({ pointerType }: PointerEvent) => {
+      // Unlike a touch, a mouse press may never report its release: a menu can
+      // open, or the button come up outside the window.
+      if (pointerType === "mouse") controller.act();
+      else controller.touch();
+      controller.close();
+    };
     let mouse: { x: number; y: number } | null = null;
 
     // Unlike mouseover, this ignores events that move under a still mouse.
@@ -135,7 +142,7 @@ export function EventPreview({
     container.addEventListener("scroll", controller.scroll, options);
     container.addEventListener("focusin", onFocusIn, options);
     container.addEventListener("focusout", controller.blur, options);
-    document.addEventListener("pointerdown", controller.press, options);
+    document.addEventListener("pointerdown", onPointerDown, options);
     document.addEventListener("pointerup", controller.act, options);
     document.addEventListener("pointercancel", controller.act, options);
     document.addEventListener("keydown", onKeyDown, options);
@@ -187,6 +194,7 @@ export function EventPreview({
         align="start"
         // It covers neighbouring events. The side panel has the same details.
         clickThrough
+        layer="page"
       >
         {content}
       </PreviewCardContent>

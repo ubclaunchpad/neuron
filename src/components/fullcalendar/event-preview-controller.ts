@@ -134,10 +134,9 @@ export function createEventPreviewController<Target>() {
     act: () => {
       actedAt = performance.now();
     },
-    /** A press lasts until the next `act`. A long one can focus an event. */
-    press: () => {
+    /** A touch lasts until the next `act`. A long one can focus an event. */
+    touch: () => {
       actedAt = Infinity;
-      close();
     },
     /** Tabbing right after closing a panel is still navigating. */
     tab: () => {

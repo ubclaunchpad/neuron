@@ -34,6 +34,7 @@ import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import {
+  type ComponentProps,
   createContext,
   type ReactNode,
   type RefObject,
@@ -392,6 +393,7 @@ type FullCalendarProps = Omit<
   /**
    * Content for a card that previews an event under the mouse or keyboard
    * focus. The selected event, already open elsewhere, gets no preview.
+   * Month view cuts off long titles, and only this shows them in full.
    */
   renderEventPreview?: (eventId: string) => ReactNode;
 };
@@ -481,7 +483,6 @@ function FullCalendarBody({
   ...opts
 }: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
-  const selectedEventId = useContext(SelectedEventContext);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const previewController = useEventPreviewController();
   const [isScrolled, setIsScrolled] = useState(false);
@@ -754,15 +755,22 @@ function FullCalendarBody({
         <FullCalendarNowButton marker={nowMarker} />
       )}
       {renderEventPreview && (
-        <EventPreview
+        <UnselectedEventPreview
           controller={previewController}
           containerRef={calendarContainerRef}
-          selectedEventId={selectedEventId}
           renderPreview={renderEventPreview}
         />
       )}
     </div>
   );
+}
+
+/** Reads the selection here so that changing it leaves the calendar alone. */
+function UnselectedEventPreview(
+  props: Omit<ComponentProps<typeof EventPreview>, "selectedEventId">,
+) {
+  const selectedEventId = useContext(SelectedEventContext);
+  return <EventPreview {...props} selectedEventId={selectedEventId} />;
 }
 
 function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {

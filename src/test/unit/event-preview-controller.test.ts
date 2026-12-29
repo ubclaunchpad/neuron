@@ -299,7 +299,7 @@ describe("previewing the focused event", () => {
   });
 
   it("ignores focus from a long press", () => {
-    controller.press();
+    controller.touch();
     wait(RETURN_FOCUS_MS * 2);
     controller.focus("b");
     expect(shown()).toBeNull();

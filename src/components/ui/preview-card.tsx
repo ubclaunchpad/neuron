@@ -25,10 +25,14 @@ function PreviewCardTrigger(props: PreviewCardPrimitive.Trigger.Props) {
  * where it lands on neighbouring items. The mouse then cannot rest on the card,
  * which WCAG 1.4.13 asks for, so only use it when a click on the item shows the
  * same content.
+ *
+ * `layer="page"` keeps the card under side panels, which can overlap the page
+ * it previews.
  */
 function PreviewCardContent({
   className,
   clickThrough = false,
+  layer = "overlay",
   anchor,
   side = "bottom",
   sideOffset = 6,
@@ -45,7 +49,7 @@ function PreviewCardContent({
     | "collisionBoundary"
     | "side"
     | "sideOffset"
-  > & { clickThrough?: boolean }) {
+  > & { clickThrough?: boolean; layer?: "overlay" | "page" }) {
   return (
     <PreviewCardPrimitive.Portal>
       <PreviewCardPrimitive.Positioner
@@ -57,8 +61,8 @@ function PreviewCardContent({
         collisionBoundary={collisionBoundary}
         collisionPadding={8}
         className={cn(
-          // Under side panels, which can overlap the page it previews.
-          "isolate z-30 data-[anchor-hidden]:invisible",
+          "isolate data-[anchor-hidden]:invisible",
+          layer === "page" ? "z-30" : "z-50",
           clickThrough && "pointer-events-none",
         )}
       >

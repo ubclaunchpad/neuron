@@ -70,6 +70,8 @@ export const ScheduleEditSchema = z
       .int("Please enter only whole numbers.")
       .min(1, "The preferred volunteer count must be at least 1."),
     instructors: z.array(UserSchema),
+    /** A published schedule's new time applies after this day. Empty is now. */
+    timeAfter: optionalDate,
     effectiveStart: optionalDate,
     effectiveEnd: optionalDate,
     holidays: HolidaysSchema,
@@ -94,27 +96,30 @@ export const ScheduleEditSchema = z
     }
   });
 
-/** The term's ISO dates, which an unset custom range falls back to. */
-export type TermDates = { start: string; end: string };
+/** ISO dates that an unset custom range falls back to. */
+export type TermDates = {
+  start: string;
+  end: string;
+  /** The term is underway and shifts can only be added from `start`, today. */
+  startsToday?: boolean;
+};
 
 /** Adds the date-range check, which needs the term's dates for any custom
  * date left unset. Mirrors the server's check. */
-export function scheduleEditSchemaFor(
-  termDates: TermDates | undefined,
-  published = false,
-) {
+export function scheduleEditSchemaFor(termDates: TermDates | undefined) {
   return ScheduleEditSchema.superRefine((value, ctx): void => {
     const start = value.effectiveStart ?? termDates?.start;
     const end = value.effectiveEnd ?? termDates?.end;
-    if (
-      !start ||
-      !end ||
-      start <= end ||
-      !z.iso.date().safeParse(start).success
-    )
-      return;
-    // Published schedules only expose the last day in this dialog.
-    const flagEnd = published || !!value.effectiveEnd;
+    if (termDates?.startsToday && value.effectiveStart) {
+      if (value.effectiveStart < termDates.start)
+        ctx.addIssue({
+          code: "custom",
+          path: ["effectiveStart"],
+          message: "Choose today or a later date.",
+        });
+    }
+    if (!start || !end || start <= end) return;
+    const flagEnd = !!value.effectiveEnd;
     ctx.addIssue({
       code: "custom",
       path: [flagEnd ? "effectiveEnd" : "effectiveStart"],

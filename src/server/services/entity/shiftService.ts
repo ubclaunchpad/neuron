@@ -57,6 +57,7 @@ import {
   user,
   volunteerUserView,
 } from "@/server/db/schema/user";
+import { toMap } from "@/utils/arrayUtils";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
@@ -81,6 +82,15 @@ import {
 } from "drizzle-orm";
 
 import { requesterAttendanceQuery } from "./coverageQueries";
+
+/** A shift's new time and the one it had. */
+export type ShiftMove = {
+  id: string;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
+  previousStartAt: Temporal.Instant;
+  previousEndAt: Temporal.Instant;
+};
 
 type ShiftRow = {
   shift: ShiftDB;
@@ -130,6 +140,7 @@ export interface IShiftService {
     tx: Transaction,
   ): Promise<string[]>;
   syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void>;
+  moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(
     input: CancelShiftInput,
@@ -984,6 +995,53 @@ export class ShiftService implements IShiftService {
         ),
       );
     await this.assignScheduleStaff(tx, shiftIds);
+  }
+
+  /**
+   * Gives locked shifts that haven't started another time on the same day. Staff
+   * hear about their schedule's new time once. Someone covering a single shift
+   * isn't on the schedule, so each of those gets a notice of its own.
+   */
+  async moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
+    if (!moves.length) return;
+    for (const { id, startAt, endAt } of moves)
+      await tx.update(shift).set({ startAt, endAt }).where(eq(shift.id, id));
+
+    const covered = await tx
+      .select({
+        shiftId: shift.id,
+        coverageRequestId: coverageRequest.id,
+        coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
+        className: course.name,
+      })
+      .from(coverageRequest)
+      .innerJoin(shift, eq(shift.id, coverageRequest.shiftId))
+      .innerJoin(course, eq(course.id, shift.courseId))
+      .innerJoin(term, eq(term.id, course.termId))
+      .where(
+        and(
+          inArray(
+            coverageRequest.shiftId,
+            moves.map(({ id }) => id),
+          ),
+          eq(coverageRequest.status, CoverageStatus.resolved),
+          eq(term.published, true),
+        ),
+      );
+    const byShift = toMap(moves);
+    for (const { coveredByVolunteerUserId, ...request } of covered) {
+      if (!coveredByVolunteerUserId) continue;
+      const { id: _id, ...times } = byShift.get(request.shiftId)!;
+      await this.notificationEventService.notifyShiftMoved(
+        {
+          ...request,
+          ...times,
+          coveredByVolunteerUserId,
+          movedByUserId: this.currentSessionService.getUserId(),
+        },
+        tx,
+      );
+    }
   }
 
   async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {

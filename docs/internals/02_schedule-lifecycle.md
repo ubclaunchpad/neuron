@@ -50,9 +50,8 @@ ORDER BY m.date, m.id;
 Separately, a term start edited after publication may have shifted the pattern of a schedule
 that repeats every few weeks. This second query lists candidates with an inherited start.
 Include cancelled meetings when finding the first date because cancelling a meeting does
-not move the following weeks.
-Compare the stored dates with the proposed dates in the preview before saving a time change.
-If the weeks differ, confirm the intended pattern with the administrator.
+not move the following weeks. Published shifts keep their dates whatever the rule says, so these
+rows only need a look if the weeks were never what the administrator intended.
 
 ```sql
 SELECT s.id, t.start_date, min(m.date) AS first_meeting, s.rrule
@@ -83,44 +82,63 @@ the notices people should receive, so a bare `UPDATE` is not enough.
 
 In a zone that changes its clocks, one night a year skips an hour and another repeats one. A meeting
 that starts or ends in that hour has no single instant, so drafts and published edits
-[refuse it](../../src/server/services/entity/scheduleRule.ts) and name the day. A holiday on that day
-lets the rest of the schedule through. Extending a term can bring such a night into a saved draft,
-which then fails to publish. Vancouver no longer changes its clocks.
+[refuse it](../../src/server/services/entity/scheduleRule.ts) and name the day. A holiday on a
+draft, or moving only the shifts after that day once published, lets the rest through. Extending a
+term can bring such a night into a saved draft, which then fails to publish. Vancouver no longer changes its clocks.
 
-## Replacing or ending a schedule
+## After publication
 
-One save uses one effective date, today or later in the [scheduling zone](./00_glossary.md#time-zones).
-Each schedule applies that date in its own zone. Suppose a published class moves
-from Monday, Wednesday and Friday to Tuesday and Thursday on October 1. End the three old
-schedules and add two independent ones in the same save. September 30 still belongs to the old
-plan. Each new schedule gets the staffing and holidays entered for it. There is no reliable way
-to infer which weekday inherited which volunteers.
+Publishing turns the plan into shifts. From then on only the shifts change, and a
+[published schedule](../../src/server/services/entity/classService.ts) accepts three edits:
 
-Changing one schedule's recurrence or wall times creates a successor. It inherits the
-schedule's staffing, preferred count and holidays with the submitted edits applied.
-[Merge partial edits](../../src/server/services/entity/scheduleEdit.ts) against the saved values.
-Changing only the start time keeps the old end time. Preserve the recurrence anchor when the
-pattern stays the same. Otherwise a time change in an off week could move every subsequent
-meeting by a week.
+- **A new time.** Its upcoming shifts move, all of them or those after a date.
+- **Cancelling what remains.** Its upcoming shifts are cancelled, from now on or after a date.
+- **Staffing**, including the preferred count. See [staffing and history](#staffing-and-history).
 
-Changing only the last day keeps the same schedule. Choose an effective date on or before the
-first day being removed or added. Shortening cancels just the live shifts after the new last day.
-Extending generates only the additional days, using both calendars and the original recurrence
-anchor. Previously cancelled dates stay cancelled even if a later extension covers them again.
-Custom bounds may extend beyond the term, as they can in a draft.
+The server refuses edits to its recurrence, time zone, date bounds and own holidays. To change those,
+cancel the remaining shifts and add a schedule in the same save. The new one gets the staffing and
+holidays entered for it. There is no reliable way to infer which weekday inherited which
+volunteers.
 
-When a schedule is replaced, the [old schedule](../../src/server/db/schema/schedule.ts) retains its original inclusive bounds.
-Its separate stop date is exclusive. Stopping a schedule before its first meeting leaves an empty
-window without inverting the range. An ending alone creates no successor. To change a pending
-replacement, edit the upcoming version. A replacement must start within its predecessor's range.
-To start earlier, explicitly end the pending version and add an independent schedule.
+We tried letting a schedule change its days by replacing it from an effective date, then by keeping
+dated revisions of its rule. Both made admins reason about versions of a schedule, and both needed
+rules for which cancelled dates carried over. Volunteers commit to a day of the week, so a new day
+is a new commitment.
 
-Only displaced live shifts from the cutoff onward can be cancelled. Compare start instants to
-decide whether today's meeting has started. A live shift that has already started blocks an ending
-on that date, and a proposed new shift must start in the future. The
-[review](../../src/server/services/entity/scheduleChanges.ts) shows each future shift's open
-requests, accepted handoffs and attendance. An admin can confirm the change even with activity.
-A new check-in or handoff after the preview requires another review.
+### Changing the time
+
+A move changes a shift's start and end on the same day. Its ID, staff, coverage and check-ins stay.
+Every live, unstarted shift after the chosen date gets the new time, so the latest edit wins over
+one planned for later. Giving the later shifts the current time again undoes a planned change. Shifts
+someone cancelled keep the time they had.
+
+Wall times and dates are in the schedule's own zone, like when it was published. Compare the new
+time with each shift rather than with the stored rule. A schedule with a change planned for next
+month already runs at two times. The rule takes the latest time, but it only shows when no live
+shift is left to ask.
+
+A covering volunteer stays on a moved shift. They get a notice they can't opt out of because no
+other email reaches them. Neither they nor an admin can undo accepted coverage in the app, so the
+review asks the admin to check with them.
+
+### Cancelling the rest
+
+The chosen date is the last day to keep. Without one, every shift that hasn't started is cancelled.
+As with a time change, it doesn't have to be a day the schedule meets. An optional reason is saved
+on each shift and included in the emails, as it is when cancelling a single shift. `ended_from`
+records the first date cancelled, which tells a stopped schedule from one that ran its course. A
+schedule can stop again earlier, never later. Add a schedule for later meetings.
+
+### Adding a schedule
+
+A schedule added to a published class creates shifts at once. It starts today unless it has a later
+start date or the term hasn't begun, and alternate weeks count from there. Dates in the past drop
+out. An addition with nothing left to schedule is refused.
+
+Each of these edits shows a [review](../../src/server/services/entity/scheduleChanges.ts) of the
+affected shifts with their open requests, accepted coverage and check-ins. An admin can confirm the
+change even with activity. A new check-in or handoff after the preview requires another review. A
+moved shift must still start in the future.
 
 ## Cancellations and holidays
 
@@ -129,27 +147,19 @@ attendance, including early check-ins. It changes open and resolved coverage to 
 preserves the requester and any covering volunteer, and increments the request version.
 The shift lock covers these changes and their notification jobs in one transaction.
 Withdrawn requests stay withdrawn. If a volunteer withdrew a request and tried again, show
-the cancelled request ahead of the earlier withdrawal. A replacement starts with its own
-roster and no attendance or coverage. A volunteer needing coverage makes a new request.
-
-Capture existing cancellations before cancelling the shifts displaced by a replacement. Suppose
-October 8 was already cancelled and October 15 was still scheduled. Moving the class from 10 AM
-to 11 AM should create a new October 15 shift and keep October 8 cancelled. Copying every
-cancelled date after the edit would suppress both. Carry the October 8 exclusion forward through
-later replacements, even if an intermediate rule skips that date.
+the cancelled request ahead of the earlier withdrawal.
 
 [Term dates](../../src/server/services/entity/termService.ts) are fixed once any class in the
-term is published, even when the term is hidden. Both holiday calendars remain editable. Adding
-or extending a holiday cancels affected future shifts and leaves started shifts intact. Removing
+term is published, even when the term is hidden. Term holidays remain editable. Adding
+or extending one cancels affected future shifts and leaves started shifts intact. Removing
 a holiday never backfills a published schedule or reverses a cancellation. New schedules and
-future publications use the current calendars. Save new holidays starting before a replacement
-cutoff separately so the old schedule also observes them.
+future publications use the current calendar. A schedule's own holidays settle when it is published.
 
 ## Staffing and history
 
-Metadata, staffing and preferred counts can change without rewriting recurrence or duration.
-Compare the meaning of the submitted rule before replacing it. Reordering explicit dates or
-resubmitting an unchanged time must leave the stored rule intact.
+Metadata, staffing and preferred counts can change without touching recurrence or times.
+Compare the meaning of a submitted rule. Reordering explicit dates or resubmitting an unchanged
+time isn't a change.
 
 A schedule holds the current staff. [Each shift](../../src/server/db/schema/shift.ts) keeps its own
 copy of the volunteers and instructors planned for it. We chose this over effective dates on
@@ -165,7 +175,7 @@ to start when it saves, and emails the affected volunteers.
   replaced them.
 - **Deleting an instructor** is refused once one of their shifts has started or been cancelled,
   because it would erase them from it. Deactivate the account instead.
-- **Replacement schedules** staff their own new shifts. Displaced shifts keep the old staff.
+- **Cancelling in the same save** happens first, so those shifts keep the old staff.
 
 The [effective roster](../../src/server/services/entity/shiftQueries.ts) is the planned volunteers
 with accepted coverage applied. Access, check-in, shift notices and coverage conflicts use it.
@@ -177,30 +187,24 @@ existing shift, adds volunteers whose attendance shows they were there, and with
 on upcoming shifts from people who had left. Stop the old server first. Its saves would leave shifts
 without staff or deadlock with the migration. Rolling the app back leaves the same gap.
 
-When a visible schedule is replaced, continuing volunteers get the effective date and
-cancelled meetings in their assignment email. They do not get the general cancellation
-summary again in the app. Instructors and admins receive one summary for the displaced
-meetings. Newly assigned instructors, or continuing instructors when no meetings were
-displaced, get an email listing new shifts if there are any.
+When a visible schedule changes its time, the volunteers and instructors who stay on it get one
+email with the new time and its first day. Someone added in the same save gets a single assignment
+email that already has the new time.
 
-Adding a visible schedule or extending its last day emails assigned instructors and
-volunteers when there are new meetings. A volunteer added in the same save gets a single
-assignment email. A later cancellation can remove dates from a pending extension email.
-See the [delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
+Adding a visible schedule emails its instructors and volunteers. See the
+[delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
 
-Ending or shortening a schedule sends one summary per affected schedule to its staff and
-admins. Ending Monday, Wednesday and Friday can produce three summaries even if twelve
-meetings are cancelled.
-
-For replacements, endings and shorter schedules, each cancelled meeting with coverage or
-early attendance also sends a date-specific notice to its participants. This reaches both
-sides of a handoff even when the substitute has no schedule assignment.
-Direct participants always get email. Admins monitoring other people's schedules can opt out.
+Cancelling the rest of a schedule sends its staff and admins one summary per schedule. Stopping
+Monday, Wednesday and Friday can produce three summaries even if twelve meetings are cancelled.
+Each cancelled meeting with coverage or early attendance also sends a date-specific notice to its
+participants. This reaches both sides of a handoff even when the substitute has no schedule
+assignment. Direct participants always get email. Admins monitoring other people's schedules can
+opt out.
 Holidays and manual cancellations keep individual shift notices.
 A hidden term creates no cancellation notices, including when the same save publishes it. See the
 [delivery checks](./01_architecture.md#work-after-commit).
 
-Published classes and terms containing them retain their history. End schedules to stop future
-meetings or unpublish a term to hide it. See the [lifecycle tests](../../src/test/integration/effective-schedules.test.ts)
+Published classes and terms containing them retain their history. Cancel remaining shifts to stop
+future meetings or unpublish a term to hide it. See the [lifecycle tests](../../src/test/integration/effective-schedules.test.ts)
 for boundary cases and the [transaction rules](./01_architecture.md#lock-order-and-activity) for
 concurrent edits.

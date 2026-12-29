@@ -61,8 +61,16 @@ export const UpdateClass = z
     upperLevel: z.int().nullish(),
     revision: z.int().nonnegative().optional(),
     reviewed: ShiftImpact.optional(),
-    changeFrom: z.iso.date().optional(),
-    endedSchedules: z.array(z.uuid()).optional(),
+    // Cancels the rest of a published schedule, after a date or from now on.
+    endedSchedules: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          after: z.iso.date().optional(),
+          reason: z.string().optional(),
+        }),
+      )
+      .optional(),
     addedSchedules: z.array(CreateSchedule).default([]),
     updatedSchedules: z.array(UpdateSchedule).default([]),
     deletedSchedules: z.array(z.uuid()).default([]),

@@ -1,13 +1,4 @@
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  max,
-  not,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, inArray, not, sql, type SQL } from "drizzle-orm";
 import { UserStatus } from "@/models/interfaces";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
@@ -22,9 +13,8 @@ import { scheduleTimeZone } from "./scheduleRule";
 import { userRecipientColumns, type UserRecipient } from "./userQueries";
 
 /**
- * The schedules matching `where` that haven't ended, going by today in each
- * schedule's own zone. A stop can leave no live meetings even when its cutoff is
- * still weeks away.
+ * The published schedules matching `where` with a live shift left, today or
+ * later. Today is read in each schedule's own zone.
  */
 export async function getRemainingScheduleIds(
   db: Drizzle | Transaction,
@@ -34,33 +24,21 @@ export async function getRemainingScheduleIds(
     .select({
       id: schedule.id,
       rrule: schedule.rrule,
-      endedFrom: schedule.endedFrom,
-      end: sql<string>`coalesce(${schedule.effectiveEnd}, ${term.endDate})`,
-      lastMeeting: max(shift.date),
+      lastShift: sql<string>`max(${shift.date})`,
     })
     .from(schedule)
-    .innerJoin(course, eq(course.id, schedule.courseId))
-    .innerJoin(term, eq(term.id, course.termId))
-    .leftJoin(
+    .innerJoin(
       shift,
-      and(
-        isNotNull(schedule.endedFrom),
-        eq(shift.scheduleId, schedule.id),
-        not(shift.canceled),
-      ),
+      and(eq(shift.scheduleId, schedule.id), not(shift.canceled)),
     )
     .where(where)
-    .groupBy(schedule.id, term.id);
+    .groupBy(schedule.id);
   return rows
-    .filter(({ rrule, endedFrom, end, lastMeeting }) => {
-      const today = Temporal.Now.plainDateISO(
-        scheduleTimeZone(rrule),
-      ).toString();
-      return (
-        end >= today &&
-        (!endedFrom || (lastMeeting !== null && lastMeeting >= today))
-      );
-    })
+    .filter(
+      ({ rrule, lastShift }) =>
+        lastShift >=
+        Temporal.Now.plainDateISO(scheduleTimeZone(rrule)).toString(),
+    )
     .map(({ id }) => id);
 }
 

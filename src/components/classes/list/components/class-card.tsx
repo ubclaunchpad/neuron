@@ -12,6 +12,7 @@ import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 import { classTimeZoneSuffix } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import type { ListClass } from "@/models/class";
+import { monthDay } from "../../day-labels";
 import Link from "next/link";
 import type { MouseEventHandler } from "react";
 import { UserAvatar } from "@/components/ui/avatar";
@@ -99,8 +100,13 @@ export function ClassCard({
                         schedule.localEndTime,
                       )}
                       {classTimeZoneSuffix(schedule.tzid, timeZone)}
-                      {schedule.period && (
-                        <span className="block">{schedule.period}</span>
+                      {schedule.until && (
+                        <>
+                          {" · "}
+                          <span className="whitespace-nowrap">
+                            until {monthDay(schedule.until)}
+                          </span>
+                        </>
                       )}
                     </span>
                   ))}

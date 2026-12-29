@@ -110,6 +110,7 @@ type TimeZoneComboboxProps = {
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
   pending?: boolean;
+  disabled?: boolean;
   onBlur?: () => void;
 } & (
   | {
@@ -132,6 +133,7 @@ export function TimeZoneCombobox({
   onValueChange,
   automatic,
   pending,
+  disabled,
   onBlur,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
@@ -174,6 +176,7 @@ export function TimeZoneCombobox({
             aria-describedby={describedBy}
             aria-invalid={invalid}
             pending={pending}
+            disabled={disabled}
             className="w-full justify-between"
           />
         }

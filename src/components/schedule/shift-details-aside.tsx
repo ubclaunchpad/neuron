@@ -9,7 +9,7 @@ import {
 import { CoverageTimeline } from "@/components/coverage/coverage-timeline";
 import { getCoverageTabForRequest } from "@/components/coverage/filters/hooks/use-coverage-tab";
 import {
-  Ban,
+  CalendarX2,
   CheckCircle2,
   Clock3,
   ArrowRight,
@@ -186,7 +186,7 @@ export function ShiftDetailsAsideById({
           ? rosterAttendanceMessage(timing, roster.volunteers)
           : null;
   const summaryStyle = summaryStyles[message?.tone ?? "info"];
-  const Icon = shift?.canceled ? Ban : summaryStyle.icon;
+  const Icon = shift?.canceled ? CalendarX2 : summaryStyle.icon;
   const showCheckIn = pendingAttendance && (canCheckIn || (soon && !requested));
   const showNavigation = !!onSelectShift && shiftIds.length > 0;
   return (

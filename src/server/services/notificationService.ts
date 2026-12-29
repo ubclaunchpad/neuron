@@ -421,11 +421,17 @@ export class NotificationService implements INotificationService {
         return channelPrefs?.get("in_app") !== false;
       });
 
-      // Direct participants must know when their commitment disappears.
+      // Direct participants must know when their commitment moves or disappears.
       // Admins monitoring the program still control their wider subscription.
       const participants = new Set(
-        type === "shift.cancelled"
-          ? audiences.flatMap((a) => (a.kind === "users" ? a.userIds : []))
+        type === "shift.cancelled" || type === "shift.moved"
+          ? audiences.flatMap((a) =>
+              a.kind === "users"
+                ? a.userIds
+                : a.kind === "user"
+                  ? [a.userId]
+                  : [],
+            )
           : [],
       );
       const emailRecipients = recipients.filter(

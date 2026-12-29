@@ -23,11 +23,9 @@ export const schedule = pgTable(
     durationMinutes: smallint("duration_minutes").notNull(),
     effectiveStart: date("effective_start"),
     effectiveEnd: date("effective_end"),
-    // Exclusive stop, including the empty range when stopped before the first day.
+    // The first shift cancelled when an admin cancelled the rest of the schedule.
     endedFrom: date("ended_from"),
-    // Preserve the phase of interval rules across time-only replacements.
-    recurrenceAnchor: date("recurrence_anchor"),
-    excludedDates: date("excluded_dates").array().notNull().default([]),
+    // Creates the shifts on publication. From then on the shifts hold the times.
     rrule: text("rrule").notNull(),
     preferredVolunteerCount: smallint("preferred_volunteer_count").notNull(),
   },

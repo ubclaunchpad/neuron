@@ -70,12 +70,17 @@ export function shallowEqualRecord(
   );
 }
 
-async function loadValidReminderShift(tx: Transaction, shiftId: unknown) {
+// A notice that names a start time is stale once the shift moves again.
+async function loadUpcomingShift(
+  tx: Transaction,
+  { shiftId, shiftStartAt }: { shiftId: unknown; shiftStartAt?: string },
+) {
   const shiftRow = await lockShiftForShare(tx, shiftId);
   if (
     !shiftRow ||
     shiftRow.canceled ||
     !shiftRow.termPublished ||
+    (shiftStartAt && shiftStartAt !== shiftRow.startAt.toString()) ||
     Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
   ) {
     return undefined;
@@ -137,9 +142,27 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
     },
   },
 
+  "shift.moved": {
+    async prepareFanout(tx, { context, audience }) {
+      if (!(await loadUpcomingShift(tx, context))) return null;
+      // The volunteer may have given the shift back since.
+      const request = await lockCoverageRequestForShare(
+        tx,
+        context.coverageRequestId,
+        context.shiftId,
+      );
+      return request?.status === CoverageStatus.resolved &&
+        !Array.isArray(audience) &&
+        audience.kind === "user" &&
+        request.coveredByVolunteerUserId === audience.userId
+        ? { context }
+        : null;
+    },
+  },
+
   "shift.reminder": {
     async prepareFanout(tx, { context }) {
-      const shiftRow = await loadValidReminderShift(tx, context.shiftId);
+      const shiftRow = await loadUpcomingShift(tx, context);
       if (!shiftRow) return null;
       return {
         context,
@@ -147,7 +170,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       };
     },
     async prepareEmail(tx, { context, recipientUserId }) {
-      const shiftRow = await loadValidReminderShift(tx, context.shiftId);
+      const shiftRow = await loadUpcomingShift(tx, context);
       if (!shiftRow) return null;
       const roster = await getEffectiveShiftVolunteers(tx, context.shiftId);
       return roster.some((volunteer) => volunteer.userId === recipientUserId)

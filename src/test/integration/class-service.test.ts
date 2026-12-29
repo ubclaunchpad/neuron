@@ -191,7 +191,7 @@ describe("ClassService", () => {
     return { termId, classId };
   }
 
-  it("limits holiday exclusions and cancellations to one schedule", async () => {
+  it("limits holiday exclusions to one schedule", async () => {
     scope.mockSession.setAsAdmin({ id: instructorId });
     const termId = await termService.createTerm({
       name: randomUUID(),
@@ -220,29 +220,25 @@ describe("ClassService", () => {
     const { schedules } = await classService.getClass(classId);
     const morning = schedules.find((s) => s.holidays?.length)!;
     expect(morning.holidays).toEqual([first]);
-    const update = async (holidays: (typeof first)[]) => {
-      const input = {
-        id: classId,
-        addedSchedules: [],
-        deletedSchedules: [],
-        updatedSchedules: [
-          {
-            id: morning.id,
-            holidays,
-            addedVolunteerUserIds: [],
-            removedVolunteerUserIds: [],
-            addedInstructorUserIds: [],
-            removedInstructorUserIds: [],
-          },
-        ],
-      };
-      await classService.updateClass({
-        ...input,
-        reviewed: await classService.previewClass(input),
-      });
+    const input = {
+      id: classId,
+      addedSchedules: [],
+      deletedSchedules: [],
+      updatedSchedules: [
+        {
+          id: morning.id,
+          holidays: [{ from: "2099-01-12", to: "2099-01-12" }],
+          addedVolunteerUserIds: [],
+          removedVolunteerUserIds: [],
+          addedInstructorUserIds: [],
+          removedInstructorUserIds: [],
+        },
+      ],
     };
-    await update([{ from: "2099-01-12", to: "2099-01-12" }]);
-    await update([]);
+    // Publishing settles which days it meets, holidays included.
+    await expect(classService.previewClass(input)).rejects.toThrow(
+      "days and time zone of a published schedule",
+    );
     const rows = await scope.db
       .select({
         date: shift.date,
@@ -257,7 +253,7 @@ describe("ClassService", () => {
         .filter((r) => r.schedule === morning.id)
         .map((r) => [r.date, r.canceled]),
     ).toEqual([
-      ["2099-01-12", true],
+      ["2099-01-12", false],
       ["2099-01-26", false],
     ]);
     expect(
@@ -273,7 +269,7 @@ describe("ClassService", () => {
       (await classService.getClass(classId)).schedules.find(
         (s) => s.id === morning.id,
       )?.holidays,
-    ).toEqual([]);
+    ).toEqual([first]);
   });
 
   async function createUnscheduledClass(termId: string) {
@@ -1182,7 +1178,7 @@ describe("ClassService", () => {
           updatedSchedules: [],
           deletedSchedules: [],
         }),
-      ).rejects.toThrow("Choose an effective date");
+      ).rejects.toThrow("no upcoming shifts");
 
       const updatedClass = await classService.getClass(classId);
       expect(updatedClass.image).toBe(oldImageKey);

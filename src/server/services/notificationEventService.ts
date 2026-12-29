@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   reminderWhen,
   shiftWhen,
@@ -10,13 +11,13 @@ import {
   getScheduleStaffRecipients,
 } from "@/server/services/entity/classQueries";
 import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
-import { getShiftNotificationRecipients } from "@/server/services/entity/shiftQueries";
+import {
+  getShiftNotificationRecipients,
+  shiftReminderKey,
+} from "@/server/services/entity/shiftQueries";
 
-// An ending or replacement has one roster. Only replacements also send
-// assignment emails, so exclude those volunteers from the summary.
-export type ScheduleNotice =
-  | "included"
-  | { summary: ScheduleChangeSummary; excludeUserIds?: string[] };
+// Cancelling the rest of a schedule sends one summary, with its first shift.
+export type ScheduleNotice = "included" | { summary: ScheduleChangeSummary };
 
 interface ShiftCancelledParams {
   batch?: ScheduleNotice;
@@ -29,6 +30,18 @@ interface ShiftCancelledParams {
   cancelReason: string;
   cancelledByUserId?: string;
   cancelledByName: string;
+}
+
+interface ShiftMovedParams {
+  shiftId: string;
+  coverageRequestId: string;
+  coveredByVolunteerUserId: string;
+  className: string;
+  previousStartAt: Temporal.Instant;
+  previousEndAt: Temporal.Instant;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
+  movedByUserId?: string;
 }
 
 interface CoverageRequestedParams {
@@ -81,6 +94,7 @@ export interface INotificationEventService {
     params: ShiftCancelledParams,
     tx?: Transaction,
   ): Promise<void>;
+  notifyShiftMoved(params: ShiftMovedParams, tx?: Transaction): Promise<void>;
   notifyCoverageRequested(
     params: CoverageRequestedParams,
     tx?: Transaction,
@@ -147,7 +161,7 @@ export class NotificationEventService implements INotificationEventService {
       });
     }
     if (batch === "included") return;
-    // The summary covers every displaced meeting. Someone kept on this one by an
+    // The summary covers every cancelled shift. Someone kept on this one by an
     // early check-in isn't on the others, so use the schedule's staff.
     const recipients = batch
       ? await getScheduleStaffRecipients(tx ?? this.db, [params.scheduleId])
@@ -155,7 +169,6 @@ export class NotificationEventService implements INotificationEventService {
     const roster = recipients.map((recipient) => recipient.userId);
     await this.notificationService.notify({
       type: "shift.cancelled",
-      excludeUserIds: batch?.excludeUserIds,
       audience: [
         {
           kind: "users",
@@ -165,10 +178,35 @@ export class NotificationEventService implements INotificationEventService {
       ],
       context: {
         ...context,
+        // The coverage note is about one shift, not the whole summary.
+        cancelReason: batch ? params.cancelReason : context.cancelReason,
         scheduleChange: batch?.summary,
       },
       actorId: params.cancelledByUserId,
       idempotencyKey: `shift-cancelled-${shiftId}`,
+      transaction: tx,
+    });
+  }
+
+  async notifyShiftMoved(
+    params: ShiftMovedParams,
+    tx?: Transaction,
+  ): Promise<void> {
+    await this.notificationService.notify({
+      type: "shift.moved",
+      audience: { kind: "user", userId: params.coveredByVolunteerUserId },
+      context: {
+        shiftId: params.shiftId,
+        coverageRequestId: params.coverageRequestId,
+        className: params.className,
+        ...shiftWhen(params.startAt),
+        shiftEndAt: params.endAt.toString(),
+        previousStartAt: params.previousStartAt.toString(),
+        previousEndAt: params.previousEndAt.toString(),
+      },
+      actorId: params.movedByUserId,
+      // A shift can move back and forth, so nothing about it is unique.
+      idempotencyKey: `shift-moved-${randomUUID()}`,
       transaction: tx,
     });
   }
@@ -251,7 +289,7 @@ export class NotificationEventService implements INotificationEventService {
         className: params.className,
         ...reminderWhen(params.shiftStartAt),
       },
-      idempotencyKey: `shift-reminder-${params.shiftId}`,
+      idempotencyKey: shiftReminderKey(params.shiftId, params.shiftStartAt),
       transaction: tx,
     });
   }

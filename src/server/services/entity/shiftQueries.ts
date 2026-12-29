@@ -235,6 +235,16 @@ export async function getShiftNotificationRecipients(
   return [...volunteers, ...instructors];
 }
 
+/**
+ * Identifies one reminder. A schedule change can move a shift after its
+ * reminder went out, and the new time deserves another.
+ */
+export function shiftReminderKey(shiftId: string, startAt: Temporal.Instant) {
+  return `shift-reminder-${shiftId}-${Math.floor(startAt.epochMilliseconds / 1000)}`;
+}
+// Matches shiftReminderKey for the stored start.
+const dueReminderKey = sql`'shift-reminder-' || ${shift.id}::text || '-' || floor(extract(epoch from ${shift.startAt}))::bigint::text`;
+
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
   { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
@@ -258,12 +268,7 @@ export async function findDueShiftReminders(
           db
             .select({ eventKey: notificationEvent.eventKey })
             .from(notificationEvent)
-            .where(
-              eq(
-                notificationEvent.eventKey,
-                sql`'shift-reminder-' || ${shift.id}::text`,
-              ),
-            ),
+            .where(eq(notificationEvent.eventKey, dueReminderKey)),
         ),
       ),
     );

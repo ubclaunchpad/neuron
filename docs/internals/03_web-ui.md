@@ -92,9 +92,14 @@ admin changed an editable field, keep the original revision so the server detect
 Match [schedule changes](../../src/components/classes/edit/schedule-changes.ts)
 by saved ID after parsing the form values. Removing Monday moves Wednesday to
 a different array index. Converting an interval from `"1"` to `1` also changes its
-form representation. Neither change should replace Wednesday's schedule.
-Ask for an effective date when a published schedule is added, ended or rescheduled.
-Attach a range error to the last day because the start date is hidden after publication.
+form representation. Neither change should edit Wednesday's schedule.
+
+A published schedule shows the fields that decide its days but locks them, and keeps the rest
+editable. The edit and cancel dialogs share
+[one field](../../src/components/classes/edit/shifts-after-field.tsx) for which shifts a change
+applies to. Empty means all that are left, and a line below names the first shift affected. The list keeps showing each schedule as saved, with every unsaved change on its own
+line and an Undo. Dialogs get the next shift and the upcoming dates, never the shifts themselves.
+The server works out who a save affects and the editor confirms it once.
 
 The class and term editors share [shift review](../../src/components/classes/review-shifts.tsx).
 Show the server's local dates, times and consequences. Returning to the form or

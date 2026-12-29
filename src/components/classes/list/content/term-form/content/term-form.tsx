@@ -31,7 +31,7 @@ export function TermForm({
       {termData?.hasPublishedClasses && (
         <p className="text-sm text-muted-foreground">
           Published classes fix these term dates. To change when a class runs,
-          edit its schedules.
+          cancel its remaining shifts and add a new schedule.
         </p>
       )}
       <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">

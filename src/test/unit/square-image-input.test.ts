@@ -54,6 +54,7 @@ const surfaces = [
               category: "",
               subcategory: null,
               schedules: [],
+              endedSchedules: [],
               image: null,
             },
             onSubmit: vi.fn(),

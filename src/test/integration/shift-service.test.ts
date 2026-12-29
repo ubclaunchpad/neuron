@@ -191,7 +191,8 @@ describe("ShiftService", () => {
     }
     expect((await caller.class.byId({ classId })).schedules).toMatchObject([
       {
-        endedFrom: "2026-07-16",
+        ended: true,
+        until: undefined,
         volunteers: [{ id: volunteerId, email: expect.any(String) }],
       },
     ]);

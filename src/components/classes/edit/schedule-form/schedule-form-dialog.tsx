@@ -1,15 +1,14 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
+import { isSameTime } from "../schedule-changes";
+import { normalizeAfter } from "../shifts-after-field";
 import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldSeparator } from "@/components/ui/field";
-import { FormFieldController } from "@/components/form/FormField";
-import { FormFieldLayout } from "@/components/form/FormLayout";
-import { TimeZoneCombobox } from "@/components/time-zone-combobox";
 import {
   Dialog,
   DialogClose,
@@ -21,6 +20,12 @@ import {
 } from "@/components/ui/dialog";
 import { ScheduleAdvancedDatesSection } from "./content/schedule-advanced-dates-section";
 import { ScheduleRecurrenceFields } from "./content/schedule-recurrence-fields";
+import {
+  dayBefore,
+  ScheduleTimeFields,
+  type UpcomingMeetings,
+} from "./content/schedule-time-fields";
+import { LockedDates } from "./content/locked-dates";
 import { ScheduleHolidaysSection } from "./content/schedule-holidays-section";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
 import {
@@ -29,8 +34,6 @@ import {
   type ScheduleEditSchemaOutput,
   type TermDates,
 } from "./schema";
-import { FormDateInputField } from "@/components/form/FormDatePicker";
-import { FormInputField } from "@/components/form/FormInput";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { isoDateToJSDate } from "@/lib/temporal-conversions";
 import { isTimeZone } from "@/lib/time-zone";
@@ -40,18 +43,24 @@ export const ScheduleFormDialog = NiceModal.create(
     initial,
     isEditing,
     published = false,
-    ending = false,
+    upcoming,
+    termId,
     termDates,
   }: {
     initial: ScheduleEditSchemaInput;
     isEditing?: boolean;
     published?: boolean;
-    ending?: boolean;
+    /** Set for a published schedule. Its days and time zone are settled. Only its time and staff can change. */
+    upcoming?: UpcomingMeetings;
+    termId?: string;
     termDates?: TermDates;
   }) => {
     const modal = useModal();
-    const { control, handleSubmit, reset } = useForm({
-      resolver: zodResolver(scheduleEditSchemaFor(termDates, published)),
+    const locked = upcoming !== undefined;
+    const { control, handleSubmit, reset, setValue } = useForm({
+      resolver: zodResolver(
+        scheduleEditSchemaFor(locked ? undefined : termDates),
+      ),
       values: initial,
       mode: "onSubmit",
       reValidateMode: "onChange",
@@ -80,10 +89,27 @@ export const ScheduleFormDialog = NiceModal.create(
 
     const onSubmit = useCallback(
       async (data: ScheduleEditSchemaOutput) => {
-        modal.resolve(data);
+        if (!upcoming) modal.resolve(data);
+        else {
+          const { next, later, dates } = upcoming;
+          const sameTime = isSameTime(data, {
+            localStartTime: next.start,
+            localEndTime: next.end,
+          });
+          // Without a new time, a date only means keeping the current one past
+          // a change that was already planned.
+          const keeps = !!later && data.timeAfter === dayBefore(dates, later);
+          modal.resolve({
+            ...data,
+            timeAfter:
+              sameTime && !keeps
+                ? undefined
+                : normalizeAfter(dates, data.timeAfter),
+          });
+        }
         await modal.hide();
       },
-      [modal],
+      [modal, upcoming],
     );
 
     return (
@@ -109,21 +135,11 @@ export const ScheduleFormDialog = NiceModal.create(
                 {isEditing ? "Edit schedule" : "New schedule"}
               </DialogTitle>
               <DialogDescription>
-                {ending
-                  ? "This schedule already has a stop date. Edit the upcoming schedule to change its times."
+                {locked
+                  ? "The days and time zone are set now that this class is published. To change them, cancel the remaining shifts and add a new schedule."
                   : published
-                    ? initial.id
-                      ? "Changing times, time zone or recurrence replaces this schedule from the effective date. Changing only the last day keeps meetings in the shared date range. Staffing and holidays carry over. Cancelled dates stay cancelled."
-                      : "This separate schedule starts on the class effective date. It has its own staffing, holidays and cancellations."
+                    ? "Set when this schedule repeats and who staffs it. Its shifts are added when you save the class."
                     : "Set when this schedule repeats and who staffs it."}
-                {published && !ending && ruleType === "single" && (
-                  <>
-                    {" "}
-                    Holidays and previously cancelled dates won’t create shifts.
-                    {initial.id &&
-                      " To keep existing meetings and coverage, add a separate schedule or choose an effective date after the last meeting you want to keep."}
-                  </>
-                )}
               </DialogDescription>
             </DialogHeader>
 
@@ -131,82 +147,43 @@ export const ScheduleFormDialog = NiceModal.create(
                 then who staffs it. Wrapper fieldsets that only carried an
                 aria-label are gone; each control keeps its own label. */}
             <FieldGroup>
-              {!ending && (
-                <>
-                  <ScheduleRecurrenceFields
-                    control={control}
-                    ruleType={ruleType}
-                    today={today}
-                  />
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    <FormInputField
-                      control={control}
-                      name="localStartTime"
-                      type="time"
-                      label="Start time"
-                      required
-                    />
-                    <FormInputField
-                      control={control}
-                      name="localEndTime"
-                      type="time"
-                      label="End time"
-                      required
-                    />
-                    <FormFieldController control={control} name="tzid">
-                      {({ value, onChange, onBlur, id, ...field }) => (
-                        <FormFieldLayout
-                          label="Time zone"
-                          required
-                          className="col-span-2 sm:col-span-1"
-                        >
-                          <TimeZoneCombobox
-                            id={id}
-                            value={value}
-                            onValueChange={onChange}
-                            onBlur={onBlur}
-                            aria-invalid={field["aria-invalid"]}
-                          />
-                        </FormFieldLayout>
-                      )}
-                    </FormFieldController>
-                  </div>
-                  <FieldSeparator />
-                </>
-              )}
+              <ScheduleRecurrenceFields
+                control={control}
+                ruleType={ruleType}
+                today={today}
+                disabled={locked}
+              />
+              <ScheduleTimeFields
+                control={control}
+                setValue={setValue}
+                initial={initial}
+                upcoming={upcoming}
+              />
+              <FieldSeparator />
               <ScheduleUsersSection control={control} />
               <FieldSeparator />
               <ScheduleHolidaysSection
                 control={control}
-                published={published}
                 today={today}
+                disabled={locked}
               />
-              {!ending && (
-                <>
-                  <FieldSeparator />
-                  {published ? (
-                    <FormDateInputField
-                      control={control}
-                      clearable
-                      name="effectiveEnd"
-                      calendarProps={{ today }}
-                      label="Last day (optional)"
-                      clearLabel="Clear last day"
-                      fallbackDate={termDates?.end}
-                      placeholder="Term end"
-                    />
-                  ) : (
-                    <ScheduleAdvancedDatesSection
-                      control={control}
-                      termDates={termDates}
-                      today={today}
-                      defaultOpen={
-                        Boolean(initial.effectiveStart) ||
-                        Boolean(initial.effectiveEnd)
-                      }
-                    />
-                  )}
-                </>
+              <FieldSeparator />
+              {locked ? (
+                <LockedDates
+                  termId={termId}
+                  start={initial.effectiveStart ?? undefined}
+                  end={upcoming.until ?? initial.effectiveEnd ?? undefined}
+                />
+              ) : (
+                <ScheduleAdvancedDatesSection
+                  control={control}
+                  termDates={termDates}
+                  today={today}
+                  defaultOpen={
+                    Boolean(initial.effectiveStart) ||
+                    Boolean(initial.effectiveEnd)
+                  }
+                />
               )}
             </FieldGroup>
 

@@ -1,23 +1,29 @@
+import diff from "microdiff";
+import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { isSameTimeZone } from "@/lib/time-zone";
+import type { SingleSchedule } from "@/models/schedule";
+import { dayLabel } from "../day-labels";
 import { diffArray, diffEntityArray } from "@/utils/formUtils";
-import { ScheduleEditSchema } from "./schedule-form/schema";
+import {
+  ScheduleEditSchema,
+  type ScheduleEditSchemaInput,
+  type ScheduleEditSchemaOutput,
+} from "./schedule-form/schema";
 import type { ClassEditSchemaInput, ClassEditSchemaOutput } from "./schema";
+
+export type EndedSchedule = ClassEditSchemaOutput["endedSchedules"][number];
+
+const clock = (time: string) => Temporal.PlainTime.from(time).toString();
 
 // Field-array indexes move on insertion and removal. Compare parsed values
 // against the matching ID, including numbers coerced from form strings.
-export function scheduleChanges(
-  initial: ClassEditSchemaInput,
-  values: ClassEditSchemaOutput,
-) {
-  const normalize = ({
-    id,
-    ...s
-  }: ClassEditSchemaOutput["schedules"][number]) => ({
+function normalize({ id, ...s }: ScheduleEditSchemaOutput) {
+  return {
     ...s,
     ...(id ? { id } : {}),
-    localStartTime: Temporal.PlainTime.from(s.localStartTime).toString(),
-    localEndTime: Temporal.PlainTime.from(s.localEndTime).toString(),
+    localStartTime: clock(s.localStartTime),
+    localEndTime: clock(s.localEndTime),
     holidays: [...s.holidays].sort(
       (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
     ),
@@ -25,29 +31,45 @@ export function scheduleChanges(
       s.rule.type === "single"
         ? { ...s.rule, extraDates: [...new Set(s.rule.extraDates)].sort() }
         : s.rule,
-  });
-  const saved = initial.schedules.map((s) => {
-    const parsed = ScheduleEditSchema.safeParse(s);
-    return parsed.success ? normalize(parsed.data) : s;
-  });
+  };
+}
+
+function normalizeInput(s: ScheduleEditSchemaInput) {
+  const parsed = ScheduleEditSchema.safeParse(s);
+  return parsed.success ? normalize(parsed.data) : s;
+}
+
+export const isScheduleEdited = (
+  saved: ScheduleEditSchemaInput,
+  current: ScheduleEditSchemaInput,
+) => diff(normalizeInput(saved), normalizeInput(current)).length > 0;
+
+export function scheduleChanges(
+  initial: ClassEditSchemaInput,
+  values: ClassEditSchemaOutput,
+) {
+  const saved = initial.schedules.map(normalizeInput);
   const { added, edited, deletedIds } = diffEntityArray(
     saved,
     values.schedules.map(normalize),
     "id",
   );
   const byId = new Map(saved.map((s) => [s.id, s]));
-  const endedSchedules = values.endedSchedules ?? [];
+  const { endedSchedules } = values;
+  const endings = new Map(endedSchedules.map((s) => [s.id, s]));
   return {
-    changeFrom: values.changeFrom ?? undefined,
     endedSchedules,
     deletedSchedules: deletedIds,
-    addedSchedules: added.map(({ volunteers, instructors, ...schedule }) => ({
-      ...schedule,
-      volunteerUserIds: volunteers.map((v) => v.id),
-      instructorUserIds: instructors.map((i) => i.id),
-    })),
+    addedSchedules: added.map(
+      ({ volunteers, instructors, timeAfter: _timeAfter, ...schedule }) => ({
+        ...schedule,
+        volunteerUserIds: volunteers.map((v) => v.id),
+        instructorUserIds: instructors.map((i) => i.id),
+      }),
+    ),
     updatedSchedules: edited
-      .filter((s) => !endedSchedules.includes(s.id))
+      // Nothing is left to edit once every remaining shift is cancelled.
+      .filter((s) => !endings.has(s.id) || endings.get(s.id)?.after)
       .map((s) => {
         const old = byId.get(s.id)!;
         const volunteers = diffArray(
@@ -58,6 +80,10 @@ export function scheduleChanges(
           old.instructors.map((i) => i.id),
           s.instructors.map((i) => i.id),
         );
+        const retimed =
+          old.localStartTime !== s.localStartTime ||
+          old.localEndTime !== s.localEndTime ||
+          !!s.timeAfter;
         return {
           id: s.id,
           addedVolunteerUserIds: volunteers.added,
@@ -71,7 +97,9 @@ export function scheduleChanges(
           holidays:
             JSON.stringify(old.holidays) === JSON.stringify(s.holidays)
               ? undefined
-              : s.holidays,
+              : s.holidays.length
+                ? s.holidays
+                : null,
           preferredVolunteerCount:
             old.preferredVolunteerCount === s.preferredVolunteerCount
               ? undefined
@@ -84,31 +112,40 @@ export function scheduleChanges(
             old.effectiveEnd === s.effectiveEnd
               ? undefined
               : (s.effectiveEnd ?? null),
-          localStartTime:
-            old.localStartTime === s.localStartTime
-              ? undefined
-              : s.localStartTime,
-          localEndTime:
-            old.localEndTime === s.localEndTime ? undefined : s.localEndTime,
+          localStartTime: retimed ? s.localStartTime : undefined,
+          localEndTime: retimed ? s.localEndTime : undefined,
+          timeAfter: retimed ? s.timeAfter : undefined,
           tzid: isSameTimeZone(old.tzid, s.tzid) ? undefined : s.tzid,
         };
       }),
   };
 }
 
-export function needsEffectiveDate(
-  changes: ReturnType<typeof scheduleChanges>,
+type Times = Pick<ScheduleEditSchemaInput, "localStartTime" | "localEndTime">;
+
+export const isSameTime = (a: Times, b: Times) =>
+  !!a.localStartTime &&
+  !!a.localEndTime &&
+  clock(a.localStartTime) === clock(b.localStartTime) &&
+  clock(a.localEndTime) === clock(b.localEndTime);
+
+/** What an unsaved time change does to a published schedule, if anything. */
+export function describeTimeChange(
+  saved: SingleSchedule,
+  current: ScheduleEditSchemaInput,
+  ending?: EndedSchedule,
 ) {
-  return (
-    changes.addedSchedules.length > 0 ||
-    changes.endedSchedules.length > 0 ||
-    changes.updatedSchedules.some(
-      (s) =>
-        s.rule !== undefined ||
-        s.localStartTime !== undefined ||
-        s.localEndTime !== undefined ||
-        s.tzid !== undefined ||
-        s.effectiveEnd !== undefined,
-    )
-  );
+  const { next, dates = [] } = saved.upcoming ?? {};
+  if (!next || (ending && !ending.after)) return undefined;
+  const same = isSameTime(current, saved);
+  const { timeAfter } = current;
+  if (same && !timeAfter) return undefined;
+  // An unsaved cancellation can cover every shift that would have moved.
+  const first = dates.find((date) => !timeAfter || date > timeAfter);
+  if (!first || (ending?.after && first > ending.after)) return undefined;
+  const time = formatTimeRange(current.localStartTime, current.localEndTime);
+  if (!timeAfter) return `Moves all remaining shifts to ${time}`;
+  return same
+    ? `Keeps ${time} after ${dayLabel(timeAfter)}`
+    : `Moves shifts after ${dayLabel(timeAfter)} to ${time}`;
 }

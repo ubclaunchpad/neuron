@@ -24,8 +24,10 @@ export function ScheduleRecurrenceFields({
   control,
   ruleType,
   today,
+  disabled,
 }: {
   control: ScheduleFormControl;
+  disabled?: boolean;
   ruleType: ScheduleEditSchemaInput["rule"]["type"];
   today?: Date;
 }) {
@@ -41,7 +43,8 @@ export function ScheduleRecurrenceFields({
         name="rule.type"
         label="Frequency"
         placeholder="Choose how often"
-        required
+        required={!disabled}
+        disabled={disabled}
       >
         <SelectItem key={ScheduleType.weekly} value={ScheduleType.weekly}>
           Weekly
@@ -55,11 +58,19 @@ export function ScheduleRecurrenceFields({
       </FormSelectField>
 
       {ruleType === "weekly" && (
-        <WeeklyFields control={control} fullErrors={fullErrors} />
+        <WeeklyFields
+          control={control}
+          fullErrors={fullErrors}
+          disabled={disabled}
+        />
       )}
 
       {ruleType === "monthly" && (
-        <MonthlyFields control={control} fullErrors={fullErrors} />
+        <MonthlyFields
+          control={control}
+          fullErrors={fullErrors}
+          disabled={disabled}
+        />
       )}
 
       {ruleType === "single" && (
@@ -67,6 +78,7 @@ export function ScheduleRecurrenceFields({
           control={control}
           fullErrors={fullErrors}
           today={today}
+          disabled={disabled}
         />
       )}
     </>
@@ -76,8 +88,10 @@ export function ScheduleRecurrenceFields({
 function WeeklyFields({
   control,
   fullErrors,
+  disabled,
 }: {
   control: ScheduleFormControl;
+  disabled?: boolean;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
   const interval = useWatch({ control, name: "rule.interval" });
@@ -96,6 +110,7 @@ function WeeklyFields({
           min={1}
           step={1}
           fieldClassName="min-w-16 flex-1"
+          disabled={disabled}
           hideErrors
         />
         <span className="text-muted-foreground shrink-0">
@@ -107,6 +122,7 @@ function WeeklyFields({
           placeholder="Day"
           aria-label="Weekday"
           fieldClassName="min-w-36 flex-1"
+          disabled={disabled}
           hideErrors
         >
           {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
@@ -126,8 +142,10 @@ function WeeklyFields({
 function MonthlyFields({
   control,
   fullErrors,
+  disabled,
 }: {
   control: ScheduleFormControl;
+  disabled?: boolean;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
   return (
@@ -143,6 +161,7 @@ function MonthlyFields({
           placeholder="Week"
           aria-label="Week of month"
           fieldClassName="min-w-28 flex-1"
+          disabled={disabled}
           hideErrors
         >
           <SelectItem value="1">First</SelectItem>
@@ -157,6 +176,7 @@ function MonthlyFields({
           placeholder="Day"
           aria-label="Weekday"
           fieldClassName="min-w-28 flex-1"
+          disabled={disabled}
           hideErrors
         >
           {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
@@ -175,15 +195,19 @@ function SingleDateFields({
   control,
   fullErrors,
   today,
+  disabled,
 }: {
   control: ScheduleFormControl;
+  disabled?: boolean;
   fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
   today?: Date;
 }) {
   return (
     <FieldSet>
       <FieldLegend variant="label">Dates</FieldLegend>
-      <FieldDescription>Each date this schedule runs.</FieldDescription>
+      {!disabled && (
+        <FieldDescription>Each date this schedule runs.</FieldDescription>
+      )}
 
       <PrimitiveArrayController
         control={control}
@@ -206,32 +230,37 @@ function SingleDateFields({
                       calendarProps={{ today }}
                       onChange={(date) => update(index, jsDateToIsoDate(date))}
                       className="min-w-0 flex-1"
+                      disabled={disabled}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost-muted"
-                      size="icon"
-                      aria-label={`Remove date ${index + 1}`}
-                      onClick={() => remove(index)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    {!disabled && (
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon"
+                        aria-label={`Remove date ${index + 1}`}
+                        onClick={() => remove(index)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    )}
                   </div>
                   <FieldError errors={fullErrors.rule?.extraDates?.[index]} />
                 </Field>
               ))}
 
-              <div className="flex justify-start">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => append("")}
-                >
-                  <Plus />
-                  Add a date
-                </Button>
-              </div>
+              {!disabled && (
+                <div className="flex justify-start">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => append("")}
+                  >
+                    <Plus />
+                    Add a date
+                  </Button>
+                </div>
+              )}
             </FieldGroup>
           </>
         )}

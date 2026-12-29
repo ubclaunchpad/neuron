@@ -134,6 +134,13 @@
       "when": 1798324637708,
       "tag": "0018_user_time_zone",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798503940527,
+      "tag": "0019_frozen_schedules",
+      "breakpoints": true
     }
   ]
 }

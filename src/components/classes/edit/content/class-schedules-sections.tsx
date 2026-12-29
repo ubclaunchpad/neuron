@@ -1,4 +1,4 @@
-import { FormDateInputField } from "@/components/form/FormDatePicker";
+import { Badge } from "@/components/ui/badge";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,13 +48,12 @@ import {
   joinWithSeparators,
 } from "@/lib/schedule-fmt";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { useCurrentTime } from "@/hooks/use-current-time";
-import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { isoDateToJSDate } from "@/lib/temporal-conversions";
+import type { SingleSchedule } from "@/models/schedule";
 import NiceModal from "@ebay/nice-modal-react";
 import {
   Calendar,
+  CalendarX2,
   Copy,
   Ellipsis,
   SquarePen,
@@ -63,30 +62,54 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useWatch, useFieldArray } from "react-hook-form";
+import { dayLabel, monthDay } from "../../day-labels";
+import {
+  CancelRemainingDialog,
+  type Cancellation,
+} from "../cancel-remaining-dialog";
+import {
+  describeTimeChange,
+  isScheduleEdited,
+  type EndedSchedule,
+} from "../schedule-changes";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
 import {
   ScheduleEditSchema,
+  type ScheduleEditSchemaInput,
   type ScheduleEditSchemaOutput,
 } from "../schedule-form/schema";
 import { useClassForm } from "../class-form-provider";
 import { buildEmptySchedule, scheduleOutputToFormValues } from "../utils";
-import { timeZoneLabel } from "@/lib/time-zone";
+import { isTimeZone, timeZoneLabel } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { tryCatch } from "@/lib/try-catch";
 import { clientApi } from "@/trpc/client";
 
+// An older browser may not know a saved zone.
+const todayIn = (timeZone: string) =>
+  Temporal.Now.plainDateISO(
+    isTimeZone(timeZone) ? timeZone : NEURON_TIMEZONE,
+  ).toString();
+
+function describeSchedule(schedule: ScheduleEditSchemaInput) {
+  const { data } = ScheduleEditSchema.safeParse(schedule);
+  return data
+    ? `${formatScheduleRecurrence(data.rule, { style: "short" })}, ${formatTimeRange(data.localStartTime, data.localEndTime)} ${timeZoneLabel(data.tzid)}`
+    : "Review this schedule’s fields";
+}
+
 export function ClassSchedulesSection() {
   const {
     form: { control, getValues, setValue },
+    initial,
     editingClass,
     termId,
   } = useClassForm();
   const timeZone = useDisplayTimeZone();
-  const now = useCurrentTime();
   const isClassPublished = editingClass?.published ?? false;
   const savedSchedules = new Map(editingClass?.schedules.map((s) => [s.id, s]));
-  const ending = useWatch({ control, name: "endedSchedules" }) ?? [];
-  const changeFrom = useWatch({ control, name: "changeFrom" });
+  const initialSchedules = new Map(initial.schedules.map((s) => [s.id, s]));
+  const endings = useWatch({ control, name: "endedSchedules" });
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   // Usually cached by the class list; without it the dialog just shows
   // generic "Term start/end" placeholders.
@@ -108,33 +131,90 @@ export function ClassSchedulesSection() {
   });
 
   async function openSchedule(index?: number) {
-    const initial =
+    const values =
       index === undefined
         ? buildEmptySchedule(timeZone)
         : getValues(`schedules.${index}`);
-    const saved = initial.id ? savedSchedules.get(initial.id) : undefined;
+    const today = todayIn(values.tzid);
+    // Shifts can't be added in the past.
+    const startsToday =
+      isClassPublished && !values.id && !!term && term.startDate < today;
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
-        initial,
+        initial: values,
         isEditing: index !== undefined,
         published: isClassPublished,
-        ending: !!saved?.endedFrom,
+        upcoming: upcomingMeetings(today, values.id),
+        termId,
         termDates: term && {
-          start: saved ? term.startDate : (changeFrom ?? term.startDate),
+          start: startsToday ? today : term.startDate,
           end: term.endDate,
+          startsToday,
         },
       }),
     );
     if (result.hasError) return;
-    const values = scheduleOutputToFormValues(result.data);
-    if (index === undefined) addSchedule(values);
-    else replaceSchedule(index, values);
+    const edited = scheduleOutputToFormValues(result.data);
+    if (index === undefined) addSchedule(edited);
+    else replaceSchedule(index, edited);
+  }
+
+  /** What's left of a published schedule, given an unsaved cancellation. */
+  function upcomingMeetings(today: string, id?: string) {
+    const saved = savedSchedules.get(id ?? "");
+    const { next, later, dates } = saved?.upcoming ?? {};
+    if (!next || !dates) return undefined;
+    const lastDay = endings.find((s) => s.id === id)?.after;
+    const kept = (date: string) => !lastDay || date <= lastDay;
+    return {
+      next,
+      later: later && kept(later.date) ? later : undefined,
+      dates: dates.filter(kept),
+      today,
+      until: saved?.until,
+    };
+  }
+
+  function setEnding(id: string, ending?: EndedSchedule) {
+    setValue(
+      "endedSchedules",
+      [...endings.filter((s) => s.id !== id), ...(ending ? [ending] : [])],
+      { shouldDirty: true },
+    );
+  }
+
+  async function openCancel(saved: SingleSchedule, label: string) {
+    const result = await NiceModal.show(CancelRemainingDialog, {
+      label,
+      dates: saved.upcoming?.dates ?? [],
+      today: todayIn(saved.tzid),
+      initial: endings.find((s) => s.id === saved.id),
+    });
+    if (result)
+      setEnding(saved.id, { id: saved.id, ...(result as Cancellation) });
+  }
+
+  function undoTimeChange(index: number) {
+    const current = getValues(`schedules.${index}`);
+    const saved = initialSchedules.get(current.id);
+    if (!saved) return;
+    replaceSchedule(index, {
+      ...current,
+      localStartTime: saved.localStartTime,
+      localEndTime: saved.localEndTime,
+      timeAfter: undefined,
+    });
   }
 
   function handleDuplicateSchedule(index: number) {
     const { id: _id, ...copy } = getValues(`schedules.${index}`);
-    if (isClassPublished) copy.effectiveStart = undefined;
-    insertSchedule(index, copy);
+    copy.timeAfter = undefined;
+    if (isClassPublished) {
+      copy.effectiveStart = undefined;
+      if (copy.effectiveEnd && copy.effectiveEnd < todayIn(copy.tzid))
+        copy.effectiveEnd = undefined;
+    }
+    insertSchedule(index + 1, copy);
   }
 
   return (
@@ -144,32 +224,12 @@ export function ClassSchedulesSection() {
           <CardTitle>Schedules</CardTitle>
           <CardDescription>
             {isClassPublished
-              ? "Choose one effective date for replacements, endings and additions. To switch several weekdays, end the old schedules and add separate ones. Staffing and holiday edits alone apply immediately."
+              ? "Times and staffing can change after publishing. Days, dates and time zones can’t."
               : "Plan when this class runs. Shifts are created only when you publish."}
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          {isClassPublished && (
-            <div className="mb-4 max-w-xs">
-              <FormDateInputField
-                control={control}
-                name="changeFrom"
-                clearable
-                label="Effective date for schedule changes"
-                placeholder="Choose a date"
-                // The server accepts dates from the program's today.
-                calendarProps={{
-                  today: isoDateToJSDate(
-                    now
-                      .toZonedDateTimeISO(NEURON_TIMEZONE)
-                      .toPlainDate()
-                      .toString(),
-                  ),
-                }}
-              />
-            </div>
-          )}
           {schedules.length === 0 ? (
             <Empty variant="dashed">
               <EmptyHeader>
@@ -194,178 +254,41 @@ export function ClassSchedulesSection() {
                 <ItemGroup variant="divided">
                   {schedules.map((field, index) => {
                     const schedule = getValues(`schedules.${index}`);
-                    const parsed = ScheduleEditSchema.safeParse(schedule);
-
-                    const saved = schedule.id
-                      ? savedSchedules.get(schedule.id)
+                    const original = initialSchedules.get(schedule.id);
+                    const saved = isClassPublished
+                      ? savedSchedules.get(schedule.id ?? "")
                       : undefined;
-                    const rule = parsed.data?.rule;
-                    const displayRule =
-                      rule?.type === "single" &&
-                      saved?.rule.type === "single" &&
-                      saved.window?.dates &&
-                      JSON.stringify(rule.extraDates) ===
-                        JSON.stringify(saved.rule.extraDates)
-                        ? { ...rule, extraDates: saved.window.dates }
-                        : rule;
-                    const endingSoon = !!saved && ending.includes(saved.id);
+                    const ending = endings.find((s) => s.id === schedule.id);
+                    // Published rows show the shifts as they are until saved.
+                    const label = describeSchedule(
+                      (saved && original) ?? schedule,
+                    );
                     return (
-                      <Item key={field.key} variant="noBorder" size="sm">
-                        <ItemContent>
-                          <ItemTitle>
-                            {displayRule ? (
-                              <>
-                                {formatScheduleRecurrence(displayRule, {
-                                  noDatesLongLabel: "No scheduled meetings",
-                                })}{" "}
-                                from{" "}
-                                {formatTimeRange(
-                                  schedule.localStartTime,
-                                  schedule.localEndTime,
-                                  {
-                                    rangeSeparator: " to ",
-                                    meridiemSeparator: " ",
-                                  },
-                                )}{" "}
-                                {timeZoneLabel(schedule.tzid)}
-                              </>
-                            ) : (
-                              "Review this schedule’s fields"
-                            )}
-                          </ItemTitle>
-                          {isClassPublished && (
-                            <ItemDescription>
-                              {endingSoon
-                                ? `End from ${changeFrom ? formatDate(Temporal.PlainDate.from(changeFrom)) : "the selected date"} · Other edits to this schedule will be discarded`
-                                : (saved?.window?.label ??
-                                  "New independent schedule")}
-                            </ItemDescription>
-                          )}
-                          <ItemDescription>
-                            {schedule.instructors.length > 0
-                              ? "Taught by " +
-                                joinWithSeparators(
-                                  schedule.instructors.map((i) => i.label),
-                                  { sep: ", " },
-                                )
-                              : "No instructors assigned"}
-                          </ItemDescription>
-                        </ItemContent>
-                        {!saved?.window?.ended && (
-                          <ItemActions>
-                            {isClassPublished && saved ? (
-                              <div className="flex flex-wrap gap-2">
-                                {!endingSoon && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => openSchedule(index)}
-                                  >
-                                    {saved.endedFrom
-                                      ? "Edit staffing or holidays"
-                                      : "Edit or replace"}
-                                  </Button>
-                                )}
-                                {!saved.endedFrom && (
-                                  <Button
-                                    size="sm"
-                                    variant={
-                                      endingSoon
-                                        ? "outline"
-                                        : "destructive-outline"
-                                    }
-                                    onClick={() =>
-                                      setValue(
-                                        "endedSchedules",
-                                        endingSoon
-                                          ? ending.filter(
-                                              (id) => id !== saved.id,
-                                            )
-                                          : [...ending, saved.id],
-                                        { shouldDirty: true },
-                                      )
-                                    }
-                                  >
-                                    {endingSoon ? "Undo end" : "End schedule"}
-                                  </Button>
-                                )}
-                              </div>
-                            ) : (
-                              <>
-                                <ButtonGroup className="hidden @md/schedules:flex">
-                                  <SimpleTooltip content={"Remove schedule"}>
-                                    <Button
-                                      variant="destructive-outline"
-                                      onClick={() => setRemovingIndex(index)}
-                                      aria-label="Remove schedule"
-                                    >
-                                      <Trash2 />
-                                    </Button>
-                                  </SimpleTooltip>
-                                  <SimpleTooltip content={"Edit schedule"}>
-                                    <Button
-                                      variant="outline"
-                                      onClick={() => openSchedule(index)}
-                                      aria-label="Edit schedule"
-                                    >
-                                      <SquarePen />
-                                    </Button>
-                                  </SimpleTooltip>
-                                  <SimpleTooltip content={"Duplicate schedule"}>
-                                    <Button
-                                      variant="outline"
-                                      onClick={() =>
-                                        handleDuplicateSchedule(index)
-                                      }
-                                      aria-label="Duplicate schedule"
-                                    >
-                                      <Copy />
-                                    </Button>
-                                  </SimpleTooltip>
-                                </ButtonGroup>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger
-                                    render={
-                                      <Button
-                                        variant="outline"
-                                        size="icon"
-                                        className="@md/schedules:hidden"
-                                        aria-label="Schedule actions"
-                                      />
-                                    }
-                                  >
-                                    <Ellipsis />
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    <DropdownMenuItem
-                                      onClick={() => openSchedule(index)}
-                                    >
-                                      <SquarePen />
-                                      Edit
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        handleDuplicateSchedule(index)
-                                      }
-                                    >
-                                      <Copy />
-                                      Duplicate
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                      variant="destructive"
-                                      onClick={() => setRemovingIndex(index)}
-                                    >
-                                      <Trash2 />
-                                      Remove
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </>
-                            )}
-                          </ItemActions>
-                        )}
-                      </Item>
+                      <ScheduleRow
+                        key={field.key}
+                        label={label}
+                        schedule={schedule}
+                        saved={saved}
+                        ending={ending}
+                        status={
+                          !schedule.id && editingClass
+                            ? "new"
+                            : ending ||
+                                (original &&
+                                  isScheduleEdited(original, schedule))
+                              ? "edited"
+                              : undefined
+                        }
+                        onEdit={() => openSchedule(index)}
+                        onDuplicate={() => handleDuplicateSchedule(index)}
+                        onRemove={
+                          saved
+                            ? () => openCancel(saved, label)
+                            : () => setRemovingIndex(index)
+                        }
+                        onUndoTime={() => undoTimeChange(index)}
+                        onUndoCancel={() => saved && setEnding(saved.id)}
+                      />
                     );
                   })}
                 </ItemGroup>
@@ -414,5 +337,165 @@ export function ClassSchedulesSection() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+function ScheduleRow({
+  label,
+  schedule,
+  saved,
+  ending,
+  status,
+  onEdit,
+  onDuplicate,
+  onRemove,
+  onUndoTime,
+  onUndoCancel,
+}: {
+  label: string;
+  schedule: ScheduleEditSchemaInput;
+  /** Set for a published schedule, which can only stop, not be removed. */
+  saved?: SingleSchedule;
+  ending?: EndedSchedule;
+  status?: "new" | "edited";
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+  onUndoTime: () => void;
+  onUndoCancel: () => void;
+}) {
+  const next = saved?.upcoming?.next;
+  const timeChange = saved && describeTimeChange(saved, schedule, ending);
+  const actions = {
+    remove: {
+      label: saved ? "Cancel remaining shifts" : "Remove schedule",
+      icon: saved ? CalendarX2 : Trash2,
+      onClick: onRemove,
+      disabled: !!saved && !next,
+    },
+    edit: {
+      label: "Edit schedule",
+      icon: SquarePen,
+      onClick: onEdit,
+      disabled: !!saved && (!next || (!!ending && !ending.after)),
+    },
+    duplicate: {
+      label: "Duplicate schedule",
+      icon: Copy,
+      onClick: onDuplicate,
+      disabled: false,
+    },
+  };
+  return (
+    <Item variant="noBorder" size="sm">
+      <ItemContent>
+        <ItemTitle>
+          {label}
+          {status && (
+            <Badge
+              variant="compact"
+              color={status === "new" ? "success" : "warning"}
+            >
+              {status === "new" ? "New" : "Edited"}
+            </Badge>
+          )}
+        </ItemTitle>
+        {saved && !timeChange && !ending && (
+          <ItemDescription>
+            {next ? `Next on ${dayLabel(next.date)}` : "No shifts left"}
+            {saved.until && ` · Until ${monthDay(saved.until)}`}
+          </ItemDescription>
+        )}
+        {timeChange && (
+          <UnsavedChange onUndo={onUndoTime}>{timeChange}</UnsavedChange>
+        )}
+        {ending && (
+          <UnsavedChange onUndo={onUndoCancel}>
+            {ending.after
+              ? `Cancels shifts after ${dayLabel(ending.after)}`
+              : "Cancels all remaining shifts"}
+          </UnsavedChange>
+        )}
+        <ItemDescription>
+          {schedule.instructors.length > 0
+            ? "Taught by " +
+              joinWithSeparators(
+                schedule.instructors.map((i) => i.label),
+                { sep: ", " },
+              )
+            : "No instructors assigned"}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <ButtonGroup className="hidden @md/schedules:flex">
+          {[actions.remove, actions.edit, actions.duplicate].map((action) => (
+            <SimpleTooltip key={action.label} content={action.label}>
+              <Button
+                variant={
+                  action === actions.remove ? "destructive-outline" : "outline"
+                }
+                onClick={action.onClick}
+                disabled={action.disabled}
+                aria-label={action.label}
+              >
+                <action.icon />
+              </Button>
+            </SimpleTooltip>
+          ))}
+        </ButtonGroup>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon"
+                className="@md/schedules:hidden"
+                aria-label="Schedule actions"
+              />
+            }
+          >
+            <Ellipsis />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {[actions.edit, actions.duplicate].map((action) => (
+              <DropdownMenuItem
+                key={action.label}
+                onClick={action.onClick}
+                disabled={action.disabled}
+              >
+                <action.icon />
+                {action.label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={actions.remove.onClick}
+              disabled={actions.remove.disabled}
+            >
+              <actions.remove.icon />
+              {actions.remove.label}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ItemActions>
+    </Item>
+  );
+}
+
+function UnsavedChange({
+  children,
+  onUndo,
+}: {
+  children: React.ReactNode;
+  onUndo: () => void;
+}) {
+  return (
+    <ItemDescription>
+      {children} ·{" "}
+      <Button type="button" variant="link-primary" onClick={onUndo}>
+        Undo
+      </Button>
+    </ItemDescription>
   );
 }

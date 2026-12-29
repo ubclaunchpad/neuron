@@ -36,8 +36,8 @@ shift rosters.
 - **Domain services.** [ClassService](../../src/server/services/entity/classService.ts) owns
   schedules, staffing and class publication. [TermService](../../src/server/services/entity/termService.ts)
   owns the shared calendar. Both use [ShiftService](../../src/server/services/entity/shiftService.ts)
-  to cancel a shift so an automatic cancellation records the same history and notification intent
-  as a manual one.
+  to move or cancel shifts. An automatic cancellation records the same history and notification
+  intent as a manual one.
 - **PostgreSQL and workers.** Drizzle transactions commit domain changes and the work they
   require. [JobService](../../src/server/services/jobService.ts) gives pg-boss the caller's
   transaction. Workers pick up the jobs after commit.
@@ -51,21 +51,20 @@ an administrator can still change term dates or delete a class.
 The [shift key](../../src/server/db/schema/shift.ts) is the schedule ID and local date, including
 cancelled rows. Repeating publication keeps an existing shift ID. A class and start time cannot
 identify a retry because two independent schedules may deliberately meet at the same time.
-A replacement gets a new schedule ID and preserves the old shifts under their original IDs.
-See [schedule lifecycle](./02_schedule-lifecycle.md) for the cutoff and inheritance rules.
+A published schedule can change its time but never its days, so the date in the key stays put.
+See [schedule lifecycle](./02_schedule-lifecycle.md#after-publication).
 
 ## Review and commit
 
 A preview runs the same planning code as a save. It makes no writes and releases its locks before
 the editor shows the result. Two things can change while the review is open.
 
-- **The plan changed.** The class or term revision identifies the editor's starting point.
-  Replacing, ending or adding a published schedule requires the class revision. Without it,
-  retrying an addition could create a second independent schedule.
+- **The plan changed.** The class or term revision identifies the editor's starting point. The
+  editors always send it. Without it, retrying an addition could create a second schedule.
 - **The shifts changed.** A manual cancellation can leave the class revision untouched. The
   server recomputes the [shift impact](../../src/server/services/entity/scheduleChanges.ts)
-  under lock. An edit that creates or cancels shifts requires a matching preview, including
-  dates, both times, coverage versions and attendance. The editors wait for a fresh read
+  under lock. An edit that moves, creates or cancels shifts requires a matching preview, including
+  dates, new times, coverage versions and attendance. The editors wait for a fresh read
   before capturing their starting revision. Later background refreshes leave unsaved edits intact.
 
 Deploy the review requirement with both editors. Even adding a holiday can cancel a shift.
@@ -75,15 +74,17 @@ deployment before making those changes.
 Update the [assignment workers](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
 before enabling the new editors. Older workers reject schedule changes and instructor jobs.
 Before rolling back, pause new edits and let the compatible workers finish queued assignments
-and retries. Check failed jobs too. A replacement email may be a volunteer’s only notice
-that the original meetings were cancelled.
+and retries. Check failed jobs too. An email about a time change may be a volunteer’s only notice.
+
+The browser client drops empty arrays from every request. Give a list in an input a default, or
+let `null` mean empty when leaving it out means “unchanged”.
 
 The server checks schedule and holiday IDs against the owning class or term. If the same ID
 appears in both the edits and deletions, reject the whole request. Applying the operations in
 array order would make the result depend on how the client assembled the request.
 
-A published class edit commits its endings, successor schedules, assignments, cancellations and
-new shifts together. The term editor also saves and publishes a term in one transaction.
+A published class edit commits its moved, cancelled and new shifts with its assignments. The
+term editor also saves and publishes a term in one transaction.
 [Saving a draft class and publishing it](../../src/components/classes/edit/hooks/use-class-upsert.ts)
 are separate requests. If publication fails after the draft saves, reopen that draft to retry.
 Bulk publication also commits per class, so one failed class can be retried without replaying
@@ -96,7 +97,7 @@ deletion take an exclusive row lock on the term. This lets different classes pub
 while keeping each publication on one calendar. [Assignment delivery](../../src/server/services/entity/classQueries.ts)
 takes shared locks in the same parent order before reading the schedule.
 
-Lock affected shifts in ID order within each cancellation plan or staffing edit. Read attendance and
+Lock affected shifts in ID order within each time change, cancellation or staffing edit. Read attendance and
 coverage in a fresh statement after acquiring those locks. A check-in can commit while the edit
 waits, and a join taken before the wait can miss that activity. The
 concurrency tests for [schedules](../../src/test/integration/effective-schedules.test.ts) and
@@ -114,13 +115,12 @@ exercise this boundary with pg-boss.
   looks ahead over a rolling horizon. A cancellation can occur after the scan, after fan-out or
   before an email retry. [Delivery policies](../../src/server/notifications/delivery-policies.ts)
   suppress reminders for cancelled shifts. Before sending email, they also check that the
-  recipient still belongs to the effective roster.
+  recipient still belongs to the effective roster. A reminder belongs to a start time, so a shift
+  that moves gets another one and the old one is dropped.
 - The [assignment worker](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
-  checks publication, membership and recipient status again. It describes only unstarted,
-  live shifts. An extension email lists only the new dates that still qualify. A removal or a
-  cancellation on the previous schedule still matters when a successor ends before delivery.
-  If the volunteer has since left the successor, send the cancelled dates without advertising
-  that assignment. Release database locks before contacting the mail server.
+  checks publication, membership and recipient status again. It describes the unstarted, live
+  shifts as they are then, with a line for each time of day. Release database locks before
+  contacting the mail server.
 - A class image can still be in use elsewhere. The [cleanup worker](../../src/server/jobs/definitions/delete-image.job.ts)
   checks class and user references again before deleting the old file.
 
@@ -136,8 +136,8 @@ Tokyo class, even though that meeting is on January 24 in Vancouver.
 Each schedule has its own zone, stored as the `TZID` of its rule. Its wall times and its meetings'
 local dates are in that zone, so a class taught from Toronto can meet at 6 PM Toronto time all
 year. The schedule form defaults to the display zone of the person adding it. Schedules
-from before this field existed were all saved in the scheduling zone. Changing a schedule's zone moves every meeting,
-so a published schedule is replaced from the effective date, as for a new start time.
+from before this field existed were all saved in the scheduling zone. Changing a schedule's zone could put a meeting
+on another day, so publishing settles it along with the days.
 
 Each person has a display zone: the one saved in their profile, otherwise their browser's. It
 decides how an instant looks and which day a shift is grouped under. It never decides what gets
@@ -171,24 +171,24 @@ See [time zone data](../operations/development.md#time-zone-data) for keeping No
 
 ## Reading the schedule
 
-The [class list](../../src/models/class.ts) omits ended versions. A published class with none
-left shows “No upcoming schedules”. Class details keep past versions with their
-[effective windows](../../src/server/services/entity/scheduleEdit.ts). A future cutoff alone
-cannot establish that work remains. A pending version may already have lost all its shifts.
-[Coverage eligibility](../../src/server/services/entity/coverageQueries.ts) and class notifications
-exclude superseded assignments and schedules past their last day. Lists show only surviving
-explicit dates. An explicit schedule with no upcoming meetings stays editable until its
-window closes. The editor needs the full rule so an admin extending the last day can see which
-dates might come into range. The preview applies both calendars and existing cancellations.
+A published schedule [describes itself from its live shifts](../../src/server/services/entity/scheduleEdit.ts).
+It shows the time of its next shift, or of its last one when none are left. A time change planned
+for later stays out of lists until it starts, and only the editor mentions it. A schedule shows a
+last day only when someone cancelled the rest. Explicit dates list the shifts still live.
+
+The [class list](../../src/models/class.ts) omits schedules with no shift from today on. A
+published class with none left shows “No upcoming schedules”. Class details fall back to ended
+schedules when nothing else is left. The editor lists them read-only.
+[Coverage eligibility](../../src/server/services/entity/coverageQueries.ts) and class
+notifications also skip them.
 
 The [list query](../../src/server/services/entity/classService.ts) skips staffing and holiday
-details. Active recurring schedules need no shift lookup. One grouped query handles exceptions
-across the term, returning live dates for explicit schedules and the last live date for each
-stopped recurring schedule.
+details. One more query reads the date and times of every live shift in the listed schedules, and
+only the summary leaves the server. It converts those instants [in Node](#time-zones).
 
 Filter out cancelled shifts in [schedule windows](../../src/server/services/entity/shiftService.ts)
 and [coverage lists](../../src/server/services/entity/coverageService.ts) before pagination.
-The calendar and dashboard then show the replacement alone. Direct lookups still resolve
+The calendar and dashboard then show only meetings that take place. Direct lookups still resolve
 historical links. Both the requester and the covering volunteer can see who cancelled their
 meeting and why, even after the handoff closes.
 [Class saves](../../src/components/classes/use-refresh-class-queries.ts) and

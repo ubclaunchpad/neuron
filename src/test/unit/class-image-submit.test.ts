@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ShiftImpact } from "@/models/api/schedule";
 import type { SingleClass } from "@/models/class";
 import type { ClassFormValues } from "@/components/classes/edit/schema";
 import { classToFormValues } from "@/components/classes/edit/utils";
@@ -123,30 +124,40 @@ it("opens an editor only after a fresh revision arrives, even with cached draft 
   expect(render()).toBe("Revision 1");
 });
 
-it("uses the server impact to skip empty reviews and leaves a holiday independent of the selected cutoff", async () => {
+const impactOf = (...dates: string[]): ShiftImpact => ({
+  activity: [],
+  notifies: true,
+  changes: dates.length
+    ? [
+        {
+          kind: "cancel",
+          label: "Mondays weekly, 10–11AM",
+          shifts: dates.map((date) => ({
+            date,
+            openRequests: 0,
+            coveredBy: [],
+            attendance: 0,
+          })),
+        },
+      ]
+    : [],
+});
+
+it("uses the server impact to skip empty reviews", async () => {
   const submit = () =>
     setup({ ...editingClass, published: true }).onSubmit(
       {
         ...values(null),
-        changeFrom: "2099-10-01",
-        updatedSchedules: [{ id: "schedule", holidays: [] }],
+        updatedSchedules: [{ id: "schedule", preferredVolunteerCount: 3 }],
       },
       false,
       true,
     );
-  mocks.previewClass.mockResolvedValueOnce({
-    cancel: [],
-    create: [],
-    skipped: [],
-  });
+  mocks.previewClass.mockResolvedValueOnce(impactOf());
   await submit();
   expect(mocks.review).not.toHaveBeenCalled();
   expect(mocks.updateClass).toHaveBeenCalledOnce();
-  const impact = {
-    cancel: ["2099-09-15 · 10:00–11:00 America/Vancouver · Math"],
-    create: [],
-    skipped: [],
-  };
+  const impact = impactOf("2099-09-15");
   mocks.previewClass.mockResolvedValueOnce(impact);
   await submit();
   expect(mocks.review).toHaveBeenCalledWith(expect.anything(), {
@@ -293,14 +304,9 @@ it("keeps an edit through a preview error, backing out, and a stale save before 
   const { onSubmit } = setup({ ...editingClass, published: true });
   const data = {
     ...values("blob:edited"),
-    changeFrom: "2099-10-01",
-    endedSchedules: ["schedule"],
+    endedSchedules: [{ id: "schedule", after: "2099-10-01" }],
   };
-  const impact = {
-    cancel: ["2099-10-01 · 10:00 · Math"],
-    create: [],
-    skipped: [],
-  };
+  const impact = impactOf("2099-10-08");
   mocks.previewClass
     .mockRejectedValueOnce(new Error("Coverage exists"))
     .mockResolvedValue(impact);

@@ -1,6 +1,7 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { ReviewShifts } from "../../review-shifts";
 import type { CreateClassInput, UpdateClassInput } from "@/models/api/class";
+import type { ShiftImpact } from "@/models/api/schedule";
 import type { SingleClass } from "@/models/class";
 import { useRefreshClassQueries } from "../../use-refresh-class-queries";
 import { useEffect, useRef, useState } from "react";
@@ -85,7 +86,7 @@ export function useClassUpsert({
     inFlight.current = true;
     setPending(publish ? "publish" : "save");
     let draftSaved = false;
-    let reviewed: ClassFormValues["reviewed"];
+    let reviewed: ShiftImpact | undefined;
     try {
       if (
         editingClass?.published &&
@@ -99,10 +100,7 @@ export function useClassUpsert({
           revision: editingClass.revision,
         });
         if (
-          (reviewed.effectiveFrom ||
-            reviewed.cancel.length ||
-            reviewed.create.length ||
-            reviewed.skipped.length) &&
+          reviewed.changes.length &&
           !(await NiceModal.show(ReviewShifts, { impact: reviewed }))
         ) {
           inFlight.current = false;

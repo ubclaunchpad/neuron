@@ -115,7 +115,7 @@ export function SchedulePageProvider({
       focusDate,
       hasExplicitDate,
     });
-    selection.current = { id: shiftId, settledIn: timeZone };
+    selection.current = { id: shiftId, state: "settled", timeZone, focusDate };
     if (!shouldFollow) return;
     // Resolving a link is not a navigation step, so Back leaves the page.
     revealDate(startAt.toZonedDateTimeISO(timeZone).toPlainDate());
@@ -124,8 +124,8 @@ export function SchedulePageProvider({
   const openAsideFor = useCallback(
     (id: string, { followDate = false } = {}) => {
       selection.current = followDate
-        ? { id, followFrom: focusDate }
-        : { id, settledIn: timeZone };
+        ? { id, state: "requested", focusDate }
+        : { id, state: "settled", timeZone, focusDate };
       void setShiftId(id);
     },
     [setShiftId, focusDate, timeZone],

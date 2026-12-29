@@ -91,36 +91,51 @@ describe("following the open shift's date", () => {
       ...options,
     });
 
+  const settledOn = (focusDate: Temporal.PlainDate) =>
+    ({
+      id: "shift",
+      state: "settled",
+      timeZone: vancouver,
+      focusDate,
+    }) as const;
+  const requestedOn = (focusDate: Temporal.PlainDate, id: string) =>
+    ({ id, state: "requested", focusDate }) as const;
+
   it("keeps the date in a link that also has a shift", () => {
     expect(follows({})).toBe(false);
   });
 
   it("follows an undated link, once", () => {
     expect(follows({ hasExplicitDate: false })).toBe(true);
-    const selection = { id: "shift", settledIn: vancouver };
+    const selection = settledOn(may19);
     expect(follows({ hasExplicitDate: false, selection })).toBe(false);
   });
 
   it("follows the shift to its day in a new time zone", () => {
-    const selection = { id: "shift", settledIn: vancouver };
-    expect(follows({ selection, timeZone: tokyo, focusDate: may19 })).toBe(
-      true,
-    );
+    const selection = settledOn(may19);
+    expect(follows({ selection, timeZone: tokyo })).toBe(true);
   });
 
   it("keeps a date chosen since when the time zone changes", () => {
-    const selection = { id: "shift", settledIn: vancouver };
+    const selection = settledOn(june15);
     expect(follows({ selection, timeZone: tokyo })).toBe(false);
   });
 
+  it("keeps today, which the link leaves out, when the time zone changes", () => {
+    const selection = settledOn(june15);
+    expect(
+      follows({ selection, timeZone: tokyo, hasExplicitDate: false }),
+    ).toBe(false);
+  });
+
   it("follows Previous and Next unless the calendar moves before they load", () => {
-    const selection = { id: "shift", followFrom: june15 };
+    const selection = requestedOn(june15, "shift");
     expect(follows({ selection })).toBe(true);
     expect(follows({ selection, focusDate: may19 })).toBe(false);
   });
 
   it("does not carry a selection over to a different link", () => {
-    const selection = { id: "another", followFrom: june15 };
+    const selection = requestedOn(june15, "another");
     expect(follows({ selection })).toBe(false);
   });
 });

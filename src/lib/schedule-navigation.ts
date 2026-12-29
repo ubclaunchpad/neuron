@@ -5,11 +5,14 @@ export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
 /** The open shift, and how the calendar last dealt with its date. */
-export type ShiftSelection = { id: string } & (
+export type ShiftSelection = { id: string; focusDate: Temporal.PlainDate } & (
   | {
-      /** Go to its date, unless the calendar has left this one. */ followFrom: Temporal.PlainDate;
+      /** Go to its date, unless the calendar has left `focusDate`. */ state: "requested";
     }
-  | { /** Settled for the shift's date in this zone. */ settledIn: string }
+  | {
+      /** The calendar was on `focusDate` in this zone. */ state: "settled";
+      timeZone: string;
+    }
 );
 
 /**
@@ -32,17 +35,15 @@ export function shouldFollowShiftDate({
   hasExplicitDate: boolean;
 }) {
   if (selection?.id !== shift.id) return !hasExplicitDate;
-  if ("followFrom" in selection) return focusDate.equals(selection.followFrom);
-  if (selection.settledIn === timeZone) return false;
+  if (selection.state === "requested")
+    return focusDate.equals(selection.focusDate);
+  if (selection.timeZone === timeZone) return false;
   // The zone can put the shift on another day. Only follow it there if the
-  // calendar was still on its old one.
-  return (
-    !hasExplicitDate ||
-    shift.startAt
-      .toZonedDateTimeISO(selection.settledIn)
-      .toPlainDate()
-      .equals(focusDate)
-  );
+  // calendar was on its old one.
+  return shift.startAt
+    .toZonedDateTimeISO(selection.timeZone)
+    .toPlainDate()
+    .equals(selection.focusDate);
 }
 
 export function parseScheduleDate(value: string): Temporal.PlainDate | null {

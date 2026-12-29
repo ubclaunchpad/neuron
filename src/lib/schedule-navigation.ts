@@ -4,15 +4,14 @@ import { Temporal } from "./temporal";
 export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
-/** The open shift, and how the calendar last dealt with its date. */
+/**
+ * The open shift, and how the calendar last dealt with its date:
+ * - `requested`: go to it, unless the calendar has left `focusDate`.
+ * - `settled`: done, with the calendar on `focusDate` in this time zone.
+ */
 export type ShiftSelection = { id: string; focusDate: Temporal.PlainDate } & (
-  | {
-      /** Go to its date, unless the calendar has left `focusDate`. */ state: "requested";
-    }
-  | {
-      /** The calendar was on `focusDate` in this zone. */ state: "settled";
-      timeZone: string;
-    }
+  | { state: "requested" }
+  | { state: "settled"; timeZone: string; hasExplicitDate: boolean }
 );
 
 /**
@@ -37,6 +36,8 @@ export function shouldFollowShiftDate({
   if (selection?.id !== shift.id) return !hasExplicitDate;
   if (selection.state === "requested")
     return focusDate.equals(selection.focusDate);
+  // The link was opened again without its date, as notifications link here.
+  if (selection.hasExplicitDate && !hasExplicitDate) return true;
   if (selection.timeZone === timeZone) return false;
   // The zone can put the shift on another day. Only follow it there if the
   // calendar was on its old one.

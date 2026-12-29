@@ -91,12 +91,13 @@ describe("following the open shift's date", () => {
       ...options,
     });
 
-  const settledOn = (focusDate: Temporal.PlainDate) =>
+  const settledOn = (focusDate: Temporal.PlainDate, hasExplicitDate = false) =>
     ({
       id: "shift",
       state: "settled",
       timeZone: vancouver,
       focusDate,
+      hasExplicitDate,
     }) as const;
   const requestedOn = (focusDate: Temporal.PlainDate, id: string) =>
     ({ id, state: "requested", focusDate }) as const;
@@ -109,6 +110,12 @@ describe("following the open shift's date", () => {
     expect(follows({ hasExplicitDate: false })).toBe(true);
     const selection = settledOn(may19);
     expect(follows({ hasExplicitDate: false, selection })).toBe(false);
+  });
+
+  it("follows an undated link to the shift that is already open", () => {
+    const selection = settledOn(june15, true);
+    expect(follows({ hasExplicitDate: false, selection })).toBe(true);
+    expect(follows({ hasExplicitDate: true, selection })).toBe(false);
   });
 
   it("follows the shift to its day in a new time zone", () => {

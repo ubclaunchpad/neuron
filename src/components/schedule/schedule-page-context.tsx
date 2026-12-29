@@ -106,7 +106,7 @@ export function SchedulePageProvider({
       selection.current = null;
       return;
     }
-    if (!shiftData?.startAt) return;
+    if (shiftData?.id !== shiftId) return;
     const { startAt } = shiftData;
     const shouldFollow = shouldFollowShiftDate({
       shift: { id: shiftId, startAt },
@@ -115,7 +115,13 @@ export function SchedulePageProvider({
       focusDate,
       hasExplicitDate,
     });
-    selection.current = { id: shiftId, state: "settled", timeZone, focusDate };
+    selection.current = {
+      id: shiftId,
+      state: "settled",
+      timeZone,
+      focusDate,
+      hasExplicitDate,
+    };
     if (!shouldFollow) return;
     // Resolving a link is not a navigation step, so Back leaves the page.
     revealDate(startAt.toZonedDateTimeISO(timeZone).toPlainDate());
@@ -125,10 +131,10 @@ export function SchedulePageProvider({
     (id: string, { followDate = false } = {}) => {
       selection.current = followDate
         ? { id, state: "requested", focusDate }
-        : { id, state: "settled", timeZone, focusDate };
+        : { id, state: "settled", timeZone, focusDate, hasExplicitDate };
       void setShiftId(id);
     },
-    [setShiftId, focusDate, timeZone],
+    [setShiftId, focusDate, timeZone, hasExplicitDate],
   );
 
   // The previous month's shifts stand in while another month loads.

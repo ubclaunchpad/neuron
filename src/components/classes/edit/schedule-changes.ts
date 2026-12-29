@@ -168,6 +168,38 @@ export function settleTimeAfter(
   return normalizeAfter(dates, values.timeAfter);
 }
 
+export const withTimeOf = (
+  { localStartTime, localEndTime, timeAfter }: ScheduleEditSchemaInput,
+  schedule: ScheduleEditSchemaInput,
+) => ({ ...schedule, localStartTime, localEndTime, timeAfter });
+
+/**
+ * What a published schedule's form opens with. Leaves out a new time whose
+ * shifts are all being cancelled instead.
+ */
+export const withLiveTime = (
+  saved: SingleSchedule,
+  original: ScheduleEditSchemaInput,
+  current: ScheduleEditSchemaInput,
+  ending?: EndedSchedule,
+) =>
+  describeTimeChange(saved, current, ending)
+    ? current
+    : withTimeOf(original, current);
+
+/**
+ * Keeps a time the form left out, unless it set another one, so that undoing
+ * the cancellation brings it back.
+ */
+export const keepHiddenTime = (
+  current: ScheduleEditSchemaInput,
+  opened: ScheduleEditSchemaInput,
+  edited: ScheduleEditSchemaInput,
+) =>
+  opened !== current && isSameTime(edited, opened) && !edited.timeAfter
+    ? withTimeOf(current, edited)
+    : edited;
+
 /** What an unsaved time change does to a published schedule, if anything. */
 export function describeTimeChange(
   saved: SingleSchedule,

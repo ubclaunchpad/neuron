@@ -308,7 +308,7 @@ function formatMonthlyRecurrence(
   const nthOrdinal = nthToOrdinal(recurrence.nth, locale, lastLabel);
 
   if (style === "short") {
-    return `${weekdayShort}s monthly`; // "Mondays monthly"
+    return `${nthOrdinal} ${weekdayShort} monthly`; // "1st Monday monthly"
   }
 
   if (recurrence.nth === -1) {

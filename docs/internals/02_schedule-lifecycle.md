@@ -141,11 +141,11 @@ start date or the term hasn't begun, and alternate weeks count from there. Dates
 out. An addition with nothing left to schedule is refused.
 
 Each of these edits shows a [review](../../src/server/services/entity/scheduleChanges.ts) of the
-affected shifts and who is covering them. For a cancellation it also mentions open requests and
-check-ins. A moved shift keeps both, so the review leaves them out. An admin can confirm the change
-even with activity. A new check-in or handoff after the preview requires another review, and so does
-publishing or hiding the term, which decides who gets an email. A moved shift must still start in
-the future.
+affected shifts, who is covering them and any early check-ins. For a cancellation it also mentions
+the open requests it closes. It doesn't check whether a new time clashes with the covering
+volunteer's other shifts. An admin can confirm the change even with activity. A new check-in or
+handoff after the preview requires another review, and so does publishing or hiding the term, which
+decides who gets an email. A moved shift must still start in the future.
 
 ## Cancellations and holidays
 

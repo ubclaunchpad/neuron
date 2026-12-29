@@ -74,7 +74,10 @@ An older editor cannot submit the review for that cancellation. Reload an open e
 deployment before making those changes.
 
 Update the [assignment workers](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
-before enabling the new editors. Older workers reject schedule changes and instructor jobs.
+before enabling the new editors. Older workers reject schedule changes and instructor jobs. Update
+the [notification](../../src/server/jobs/definitions/process-notification.job.ts) and
+[email](../../src/server/jobs/definitions/send-email.job.ts) workers with them. Older ones don't know
+about moved shifts and drop those notices.
 Before rolling back, pause new edits and let the compatible workers finish queued assignments
 and retries. Check failed jobs too. An email about a time change may be a volunteer’s only notice.
 

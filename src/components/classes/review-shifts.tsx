@@ -60,16 +60,17 @@ export function describeCoverage({ kind, shifts }: ShiftChange) {
   ].join(" ");
 }
 
-function describeClosures({ kind, shifts }: ShiftChange) {
-  if (kind !== "cancel") return undefined;
-  const requested = shifts.filter((s) => s.openRequests);
+/** What happens to open requests and early check-ins. Moved requests stay open. */
+function describeActivity({ kind, shifts }: ShiftChange) {
+  const cancelled = kind === "cancel";
+  const requested = shifts.filter((s) => cancelled && s.openRequests);
   const attended = shifts.filter((s) => s.attendance);
   const requests = requested.reduce((n, s) => n + s.openRequests, 0);
   return [
     requests > 0 &&
       `The coverage ${requests === 1 ? "request" : "requests"} for ${list(requested.map((s) => monthDay(s.date)))} ${requests === 1 ? "closes" : "close"}.`,
     attended.length > 0 &&
-      `Check-ins for ${list(attended.map((s) => monthDay(s.date)))} stay on record.`,
+      `Check-ins for ${list(attended.map((s) => monthDay(s.date)))} ${cancelled ? "stay on record" : "carry over to the new time"}.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -163,7 +164,7 @@ export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
 
 function ReviewedChange({ change }: { change: ShiftChange }) {
   const coverage = describeCoverage(change);
-  const closures = describeClosures(change);
+  const activity = describeActivity(change);
   return (
     <>
       {coverage && (
@@ -175,7 +176,7 @@ function ReviewedChange({ change }: { change: ShiftChange }) {
         </Alert>
       )}
       <p className="font-medium">{describeShiftChange(change)}</p>
-      {closures && <p className="text-muted-foreground">{closures}</p>}
+      {activity && <p className="text-muted-foreground">{activity}</p>}
     </>
   );
 }

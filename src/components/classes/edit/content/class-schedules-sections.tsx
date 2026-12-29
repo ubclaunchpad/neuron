@@ -69,8 +69,10 @@ import {
 } from "../cancel-remaining-dialog";
 import {
   describeTimeChange,
-  isSameTime,
   isScheduleEdited,
+  keepHiddenTime,
+  withLiveTime,
+  withTimeOf,
   type EndedSchedule,
 } from "../schedule-changes";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
@@ -91,11 +93,6 @@ const todayIn = (timeZone: string) =>
   Temporal.Now.plainDateISO(
     isTimeZone(timeZone) ? timeZone : NEURON_TIMEZONE,
   ).toString();
-
-const withTimeOf = (
-  { localStartTime, localEndTime, timeAfter }: ScheduleEditSchemaInput,
-  schedule: ScheduleEditSchemaInput,
-) => ({ ...schedule, localStartTime, localEndTime, timeAfter });
 
 function describeSchedule(schedule: ScheduleEditSchemaInput) {
   const { data } = ScheduleEditSchema.safeParse(schedule);
@@ -141,7 +138,7 @@ export function ClassSchedulesSection() {
       index === undefined
         ? buildEmptySchedule(timeZone)
         : getValues(`schedules.${index}`);
-    const values = withLiveTime(current);
+    const values = formValues(current);
     const today = todayIn(values.tzid);
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
@@ -156,14 +153,7 @@ export function ClassSchedulesSection() {
     if (result.hasError) return;
     const edited = scheduleOutputToFormValues(result.data);
     if (index === undefined) addSchedule(edited);
-    // Undoing the cancellation should bring back the time it left out.
-    else if (
-      values !== current &&
-      isSameTime(edited, values) &&
-      !edited.timeAfter
-    )
-      replaceSchedule(index, withTimeOf(current, edited));
-    else replaceSchedule(index, edited);
+    else replaceSchedule(index, keepHiddenTime(current, values, edited));
   }
 
   /** What's left of a published schedule, given an unsaved cancellation. */
@@ -201,24 +191,17 @@ export function ClassSchedulesSection() {
       setEnding(saved.id, { id: saved.id, ...(result as Cancellation) });
   }
 
-  function withSavedTime(current: ScheduleEditSchemaInput) {
-    const saved = initialSchedules.get(current.id);
-    return saved ? withTimeOf(saved, current) : current;
-  }
-
-  /** Leaves out a new time whose shifts are all being cancelled instead. */
-  function withLiveTime(current: ScheduleEditSchemaInput) {
+  function formValues(current: ScheduleEditSchemaInput) {
     const saved = savedSchedules.get(current.id ?? "");
+    const original = initialSchedules.get(current.id);
     const ending = endings.find((s) => s.id === current.id);
-    return isClassPublished &&
-      saved &&
-      !describeTimeChange(saved, current, ending)
-      ? withSavedTime(current)
+    return isClassPublished && saved && original
+      ? withLiveTime(saved, original, current, ending)
       : current;
   }
 
   function handleDuplicateSchedule(index: number) {
-    const { id: _id, ...copy } = withLiveTime(getValues(`schedules.${index}`));
+    const { id: _id, ...copy } = formValues(getValues(`schedules.${index}`));
     copy.timeAfter = undefined;
     if (isClassPublished) {
       const today = todayIn(copy.tzid);
@@ -301,7 +284,8 @@ export function ClassSchedulesSection() {
                             : () => setRemovingIndex(index)
                         }
                         onUndoTime={() =>
-                          replaceSchedule(index, withSavedTime(schedule))
+                          original &&
+                          replaceSchedule(index, withTimeOf(original, schedule))
                         }
                         onUndoCancel={() => saved && setEnding(saved.id)}
                       />
@@ -434,7 +418,7 @@ function ScheduleRow({
             {ending.after
               ? `Cancels shifts after ${dayLabel(ending.after)}`
               : edited
-                ? "Cancels all remaining shifts and discards other edits to this schedule"
+                ? "Cancels all remaining shifts and discards other edits"
                 : "Cancels all remaining shifts"}
           </UnsavedChange>
         )}
@@ -515,8 +499,9 @@ function UnsavedChange({
   onUndo: () => void;
 }) {
   return (
-    <ItemDescription>
-      {children} ·{" "}
+    // The text is clipped after two lines. Keep Undo outside it.
+    <div className="flex flex-wrap items-baseline gap-x-1">
+      <ItemDescription>{children} ·</ItemDescription>
       <Button
         type="button"
         variant="link-primary"
@@ -525,6 +510,6 @@ function UnsavedChange({
       >
         Undo
       </Button>
-    </ItemDescription>
+    </div>
   );
 }

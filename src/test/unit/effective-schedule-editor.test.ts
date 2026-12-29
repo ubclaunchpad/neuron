@@ -16,8 +16,10 @@ import { classToFormValues } from "@/components/classes/edit/utils";
 import {
   describeTimeChange,
   isScheduleEdited,
+  keepHiddenTime,
   scheduleChanges,
   settleTimeAfter,
+  withLiveTime,
 } from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
 import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
@@ -258,9 +260,10 @@ it("mentions requests, check-ins and emails only when there are some", () => {
   );
   expect(summary(busy, true)).toContain("get an email");
   expect(summary(busy, true)).toContain("can’t be restored");
-  // A moved shift keeps both, and nobody hears about a hidden term.
+  // A moved shift's request stays open, and nobody hears about a hidden term.
   const quiet = summary(busy, false, "move");
-  for (const text of ["closes", "stay on record", "get an email", "restored"])
+  expect(quiet).toContain("Check-ins for Mar 1 carry over to the new time.");
+  for (const text of ["request", "stay on record", "get an email", "restored"])
     expect(quiet).not.toContain(text);
 });
 
@@ -451,6 +454,37 @@ it("describes an unsaved time change the way it will be saved", () => {
       { id: base.id, after: "2099-10-15" },
     ),
   ).toBeUndefined();
+});
+
+it("sets a new time aside while its shifts are being cancelled", () => {
+  const [first] = initial.schedules;
+  const pending = {
+    ...first!,
+    localStartTime: "09:00",
+    localEndTime: "10:00",
+    timeAfter: "2099-10-07",
+  };
+  const cancelsMoved = { id: base.id, after: "2099-10-07" };
+  const open = (ending?: typeof cancelsMoved) =>
+    withLiveTime(base, first!, pending, ending);
+
+  // The new time still applies to the shift on the 12th.
+  expect(open()).toBe(pending);
+  expect(open({ ...cancelsMoved, after: "2099-10-13" })).toBe(pending);
+
+  const opened = open(cancelsMoved);
+  expect(opened).toEqual(first);
+  // Editing staffing keeps it for when the cancellation is undone.
+  const staffed = { ...opened, preferredVolunteerCount: "3" };
+  expect(keepHiddenTime(pending, opened, staffed)).toEqual({
+    ...pending,
+    preferredVolunteerCount: "3",
+  });
+  // Another time replaces it.
+  const retimed = { ...opened, localStartTime: "08:00" };
+  expect(keepHiddenTime(pending, opened, retimed)).toBe(retimed);
+  // Clearing a time the form did show is not the same as hiding it.
+  expect(keepHiddenTime(pending, pending, first!)).toBe(first);
 });
 
 it("marks a schedule as edited by value, not by how the form spells it", () => {

@@ -4,6 +4,23 @@ import { Temporal } from "./temporal";
 export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
+export type ShiftSelection = { id: string; revealedIn: string | null };
+
+/**
+ * A link with both a date and a shift restores them independently. An explicit
+ * panel action (Previous/Next) can still ask to follow the newly selected shift.
+ */
+export function shouldFollowShiftDate(
+  shiftId: string,
+  timeZone: string,
+  hasExplicitDate: boolean,
+  selection: ShiftSelection | null,
+) {
+  return selection?.id === shiftId
+    ? selection.revealedIn !== timeZone
+    : !hasExplicitDate;
+}
+
 export function parseScheduleDate(value: string): Temporal.PlainDate | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   try {

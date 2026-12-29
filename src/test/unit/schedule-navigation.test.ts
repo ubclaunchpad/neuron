@@ -4,6 +4,7 @@ import {
   getScheduleDateRange,
   parseScheduleDate,
   scheduleScrollTime,
+  shouldFollowShiftDate,
 } from "@/lib/schedule-navigation";
 import {
   currentScheduleWindow,
@@ -65,6 +66,36 @@ describe("schedule date navigation", () => {
     expect(
       closestScheduleDay([], Temporal.PlainDate.from("2026-12-09")),
     ).toBeNull();
+  });
+});
+
+describe("schedule links and shift selection", () => {
+  const zone = "Asia/Tokyo";
+
+  it("keeps a dated calendar on its requested day when the panel loads", () => {
+    const date = parseScheduleDate("2026-12-29");
+    expect(shouldFollowShiftDate("february", zone, !!date, null)).toBe(false);
+  });
+
+  it("follows an undated link only once", () => {
+    expect(shouldFollowShiftDate("shift", zone, false, null)).toBe(true);
+    expect(
+      shouldFollowShiftDate("shift", zone, false, {
+        id: "shift",
+        revealedIn: zone,
+      }),
+    ).toBe(false);
+  });
+
+  it("repositions a followed shift when the display time zone changes", () => {
+    const selection = { id: "shift", revealedIn: "America/Vancouver" };
+    expect(shouldFollowShiftDate("shift", zone, true, selection)).toBe(true);
+  });
+
+  it("follows Previous/Next without carrying that choice to a different link", () => {
+    const selection = { id: "next", revealedIn: null };
+    expect(shouldFollowShiftDate("next", zone, true, selection)).toBe(true);
+    expect(shouldFollowShiftDate("another", zone, true, selection)).toBe(false);
   });
 });
 

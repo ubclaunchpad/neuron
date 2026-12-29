@@ -2,8 +2,9 @@
 
 import { Badge } from "@/components/ui/badge";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { formatDayHeading, formatTimeRange } from "@/lib/date-format";
+import { formatDayHeading } from "@/lib/date-format";
 import { getEntityAccentColor } from "@/lib/entity-accent";
+import { formatTimeRange } from "@/lib/schedule-fmt";
 import { shiftTiming } from "@/models/check-in";
 import type { ListShift } from "@/models/shift";
 import { useAuth } from "@/providers/client-auth-provider";
@@ -20,36 +21,42 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
   const status = shiftBadge(shift.canceled, timing);
   const staffing = shiftStaffingSummary(shift, user?.id, timing);
   const description = shift.classDescription?.trim();
-  const day = shift.startAt.toZonedDateTimeISO(timeZone).toPlainDate();
+  const start = shift.startAt.toZonedDateTimeISO(timeZone);
+  const end = shift.endAt.toZonedDateTimeISO(timeZone);
+  const time = formatTimeRange(
+    start.toPlainTime().toString(),
+    end.toPlainTime().toString(),
+  );
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start gap-2">
-        <span
-          aria-hidden
-          className="mt-1 h-3.5 w-1 shrink-0 rounded-full"
-          style={{ backgroundColor: getEntityAccentColor(shift.className) }}
-        />
-        <p className="min-w-0 flex-1 leading-snug font-medium">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5">
+      <span
+        aria-hidden
+        className="row-span-2 w-1.5 rounded"
+        style={{ backgroundColor: getEntityAccentColor(shift.className) }}
+      />
+      <div className="flex items-start gap-1.5">
+        <p className="min-w-0 flex-1 text-sm leading-tight font-medium wrap-break-word">
           {shift.className}
         </p>
-        <Badge variant="compact" color={status.color}>
+        <Badge variant="compact-sm" color={status.color}>
           {status.label}
         </Badge>
       </div>
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <Clock aria-hidden className="size-3.5 shrink-0" />
-        {formatDayHeading(day, { showMonth: true })} ·{" "}
-        {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+      <p className="flex items-center gap-1 text-muted-foreground">
+        <Clock aria-hidden className="size-3 shrink-0" />
+        {formatDayHeading(start.toPlainDate(), { showMonth: true })} · {time}
       </p>
       {staffing && (
-        <p className="flex items-center gap-2 text-muted-foreground">
-          <Users aria-hidden className="size-3.5 shrink-0" />
+        <p className="col-start-2 flex items-center gap-1 text-muted-foreground">
+          <Users aria-hidden className="size-3 shrink-0" />
           {staffing}
         </p>
       )}
       {description && (
-        <p className="line-clamp-2 text-muted-foreground">{description}</p>
+        <p className="col-start-2 mt-0.5 line-clamp-2 text-muted-foreground">
+          {description}
+        </p>
       )}
     </div>
   );

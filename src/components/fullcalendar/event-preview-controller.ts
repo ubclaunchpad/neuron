@@ -74,7 +74,9 @@ export function createEventPreviewController<Target>() {
   /** Looks again, since the events may have moved while waiting. */
   function openHovered() {
     hovered = getHovered();
-    if (hovered && hovered !== preview?.target)
+    if (!hovered) return;
+    // A focused event's card now follows the mouse.
+    if (hovered !== preview?.target || preview.openedBy !== "mouse")
       show({ target: hovered, openedBy: "mouse" });
   }
   /**
@@ -88,6 +90,8 @@ export function createEventPreviewController<Target>() {
       performance.now() - wheeledAt < WHEEL_WINDOW_MS
     )
       schedule("rest");
+    // Nobody dismissed the preview, so any mouse movement can bring it back.
+    else hovered = null;
   }
 
   return {
@@ -124,11 +128,16 @@ export function createEventPreviewController<Target>() {
       }
     },
     /**
-     * A click, Enter or Escape can close a side panel, which returns focus to
-     * an event nobody navigated to.
+     * A click, Enter, Escape or Back can close a side panel, which returns
+     * focus to an event nobody navigated to.
      */
     act: () => {
       actedAt = performance.now();
+    },
+    /** A press lasts until the next `act`. A long one can focus an event. */
+    press: () => {
+      actedAt = Infinity;
+      close();
     },
     /** Tabbing right after closing a panel is still navigating. */
     tab: () => {

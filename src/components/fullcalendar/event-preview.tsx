@@ -66,8 +66,10 @@ export function EventPreview({
   const content = eventId ? renderPreview(eventId) : null;
   const isOpen = !!content;
 
-  // The side panel already shows the selected event.
+  // The side panel already shows the selected event, and returns focus to it
+  // when it closes.
   useLayoutEffect(() => {
+    controller.act();
     controller.close();
   }, [controller, selectedEventId]);
 
@@ -82,23 +84,36 @@ export function EventPreview({
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
 
+    let mouse: { x: number; y: number } | null = null;
+
     // Unlike mouseover, this ignores events that move under a still mouse.
-    const onPointerMove = ({ pointerType, target }: PointerEvent) => {
-      if (pointerType !== "mouse" || !(target instanceof Element)) return;
-      controller.hover(target.closest<HTMLElement>(EVENT));
-    };
-    const onPress = () => {
-      controller.act();
-      controller.close();
+    const onPointerMove = (move: PointerEvent) => {
+      if (move.pointerType !== "mouse" || !(move.target instanceof Element))
+        return;
+      mouse = { x: move.clientX, y: move.clientY };
+      controller.hover(move.target.closest<HTMLElement>(EVENT));
     };
     const onPointerLeave = ({ pointerType }: PointerEvent) => {
-      if (pointerType === "mouse") controller.hover(null);
+      if (pointerType !== "mouse") return;
+      mouse = null;
+      controller.hover(null);
     };
-    const onWheel = ({ ctrlKey }: WheelEvent) => {
+    const onWheel = ({ ctrlKey, clientX, clientY }: WheelEvent) => {
       // Browsers report pinch zoom as a wheel event with ctrlKey set.
-      if (!ctrlKey) controller.wheel();
+      if (ctrlKey) return;
+      mouse = { x: clientX, y: clientY };
+      controller.wheel();
     };
-    // Describes the event while it receives focus, so it is announced.
+    // Browsers can leave :hover stale until the mouse moves.
+    const findHovered = () => {
+      const target =
+        mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest(EVENT);
+      if (!(target instanceof HTMLElement) || !container.contains(target))
+        return null;
+      // Spare days are off screen.
+      return target.closest("[inert]") ? null : target;
+    };
+    // On focus rather than keyup, so the description is there to announce.
     const onFocusIn = ({ target }: FocusEvent) => {
       const focused = getFocusedEvent(target);
       if (focused) controller.focus(focused);
@@ -111,10 +126,7 @@ export function EventPreview({
       if (controller.close()) press.stopPropagation();
     };
 
-    const disconnect = controller.connect(() =>
-      // Spare days are off screen.
-      container.querySelector<HTMLElement>(`${EVENT}:hover:not([inert] *)`),
-    );
+    const disconnect = controller.connect(findHovered);
     container.addEventListener("pointermove", onPointerMove, options);
     container.addEventListener("pointerleave", onPointerLeave, {
       signal: listeners.signal,
@@ -123,7 +135,9 @@ export function EventPreview({
     container.addEventListener("scroll", controller.scroll, options);
     container.addEventListener("focusin", onFocusIn, options);
     container.addEventListener("focusout", controller.blur, options);
-    document.addEventListener("pointerdown", onPress, options);
+    document.addEventListener("pointerdown", controller.press, options);
+    document.addEventListener("pointerup", controller.act, options);
+    document.addEventListener("pointercancel", controller.act, options);
     document.addEventListener("keydown", onKeyDown, options);
     // Coming back to the page restores its focus too.
     window.addEventListener("focus", controller.act, {

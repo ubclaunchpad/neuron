@@ -203,6 +203,16 @@ describe("events moving under a still mouse", () => {
     expect(shown()).toBe("a");
   });
 
+  it.each(["scroll", "moveAway"] as const)(
+    "lets the mouse reopen what %s closed, without leaving the event",
+    (move) => {
+      openByMouse("a");
+      controller[move]();
+      expect(shown()).toBeNull();
+      openByMouse("a");
+    },
+  );
+
   it("does nothing once disconnected", () => {
     const disconnect = controller.connect(() => "a");
     openByMouse("a");
@@ -275,6 +285,28 @@ describe("previewing the focused event", () => {
     controller.hover("a");
     wait(OPEN_DELAY_MS);
     expect(shown()).toBe("a");
+  });
+
+  it("hands the focused event over to a mouse resting on it", () => {
+    controller.focus("b");
+    moveMouse("b");
+    wait(OPEN_DELAY_MS);
+    controller.blur();
+    expect(shown()).toBe("b");
+    moveMouse(null);
+    wait(CLOSE_DELAY_MS);
+    expect(shown()).toBeNull();
+  });
+
+  it("ignores focus from a long press", () => {
+    controller.press();
+    wait(RETURN_FOCUS_MS * 2);
+    controller.focus("b");
+    expect(shown()).toBeNull();
+    controller.act();
+    wait(RETURN_FOCUS_MS);
+    controller.focus("b");
+    expect(shown()).toBe("b");
   });
 
   it("ignores focus returned by an action, but not later navigation", () => {

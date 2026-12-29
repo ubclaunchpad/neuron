@@ -57,7 +57,8 @@ function PreviewCardContent({
         collisionBoundary={collisionBoundary}
         collisionPadding={8}
         className={cn(
-          "isolate z-50 data-[anchor-hidden]:invisible",
+          // Under side panels, which can overlap the page it previews.
+          "isolate z-30 data-[anchor-hidden]:invisible",
           clickThrough && "pointer-events-none",
         )}
       >

@@ -41,14 +41,23 @@ export function describeShiftChange({ kind, time, shifts }: ShiftChange) {
 
 /** Whose accepted coverage a change affects, and what happens to it. */
 export function describeCoverage({ kind, shifts }: ShiftChange) {
-  const covered = shifts.filter((s) => s.coveredBy.length);
-  if (!covered.length) return undefined;
-  const people = [...new Set(covered.flatMap((s) => s.coveredBy))];
-  const one = people.length === 1;
-  const covering = `${list(people)} ${one ? "is" : "are"} covering ${list(covered.map((s) => monthDay(s.date)))}`;
-  return kind === "cancel"
-    ? `${covering}. That coverage is cancelled too.`
-    : `${covering} and ${one ? "stays" : "stay"} on at the new time. Check that they can still make it.`;
+  const covered = groupBy(
+    shifts.flatMap(({ date, coveredBy }) =>
+      coveredBy.map((name) => ({ name, date })),
+    ),
+    ({ name }) => name,
+  );
+  if (!covered.size) return undefined;
+  const people = [...covered].map(
+    ([name, dates]) =>
+      `${name} is covering ${list(dates.map(({ date }) => monthDay(date)))}.`,
+  );
+  return [
+    ...people,
+    kind === "cancel"
+      ? "That coverage is cancelled too."
+      : "They stay on at the new time. Check that they can still make it.",
+  ].join(" ");
 }
 
 function describeClosures({ kind, shifts }: ShiftChange) {

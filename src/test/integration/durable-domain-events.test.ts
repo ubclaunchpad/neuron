@@ -508,6 +508,7 @@ describe("durable transactional domain events", () => {
         expect(jobs).toHaveLength(1);
         const payload = jobs[0]!.data as ProcessNotificationPayload;
         expect(payload.context.scheduleChange).toMatchObject({
+          schedule: expect.stringContaining("10–11AM Vancouver time"),
           // 10 AM in Vancouver.
           shifts: cancelled.map((date) => ({ startAt: `${date}T17:00:00Z` })),
         });
@@ -931,6 +932,9 @@ describe("durable transactional domain events", () => {
       await change("10:00", "12:00");
       await processNotificationJob.handler(payload, context);
       expect(await db.select().from(notification)).toEqual([]);
+      // So does the email that was already waiting to go out.
+      await sendEmailJob.handler(email!.data as SendEmailPayload, context);
+      expect(emailService.sentEmails).toEqual([]);
     });
     it("keeps coverage requests and their notices on a moved shift's time", async () => {
       const { classId, scheduleId, shiftId, shifts } =
@@ -945,17 +949,18 @@ describe("durable transactional domain events", () => {
         category: "health",
         details: "Private reason",
       });
-      const request = UpdateClass.parse({
-        id: classId,
-        revision: (await classes.getClass(classId)).revision,
-        updatedSchedules: [
-          { id: scheduleId, localStartTime: "14:00", localEndTime: "15:00" },
-        ],
-      });
-      await classes.updateClass({
-        ...request,
-        reviewed: await classes.previewClass(request),
-      });
+      const move = async (localStartTime: string, localEndTime: string) => {
+        const request = UpdateClass.parse({
+          id: classId,
+          revision: (await classes.getClass(classId)).revision,
+          updatedSchedules: [{ id: scheduleId, localStartTime, localEndTime }],
+        });
+        await classes.updateClass({
+          ...request,
+          reviewed: await classes.previewClass(request),
+        });
+      };
+      await move("13:00", "14:00");
 
       // Queued before the move, so it was written for 10 AM.
       const [job] = await findNotificationJobs({ type: "coverage.requested" });
@@ -965,8 +970,13 @@ describe("durable transactional domain events", () => {
       );
       const [email] = await findEmailJobs({ type: "coverage.requested" });
       const { text } = email!.data as SendEmailPayload;
-      expect(text).toContain("2:00 p.m.");
+      expect(text).toContain("1:00 p.m.");
       expect(text).not.toContain("10:00 a.m.");
+      // The email can wait through another move.
+      await move("14:00", "15:00");
+      await sendEmailJob.handler(email!.data as SendEmailPayload, context);
+      expect(emailService.sentEmails).toHaveLength(1);
+      expect(emailService.sentEmails[0]?.text).toContain("2:00 p.m.");
 
       // A volunteer who agreed to the old time isn't held to the new one.
       const cover = (
@@ -2576,6 +2586,30 @@ describe("durable transactional domain events", () => {
           .from(notification)
           .where(eq(notification.type, "shift.cancelled")),
       ).toHaveLength(0);
+    });
+
+    it("drops notices about requested and filled coverage when a term is unpublished", async () => {
+      const { shiftId, termId } = await createPublishedClassWithShift();
+      deferNotificationJobs({ email: true });
+      const { coverageService, termService } = container.cradle;
+      const requestId = await coverageService.createCoverageRequest(
+        volunteer1Id,
+        { shiftId, category: "conflict", details: "Exam" },
+      );
+      await coverageService.fulfillCoverageRequest(volunteer2Id, requestId);
+      await termService.unpublishTerm(termId);
+      for (const type of [
+        "coverage.requested",
+        "coverage.filled",
+        "coverage.filled-personal",
+      ]) {
+        const [job] = await findNotificationJobs({ type });
+        await processNotificationJob.handler(
+          job!.data as ProcessNotificationPayload,
+          { container, cradle: container.cradle },
+        );
+      }
+      expect(await db.select().from(notification)).toEqual([]);
     });
 
     it("suppresses queued email delivery and user fan-out when recipient is deactivated", async () => {

@@ -21,6 +21,7 @@ import type { Shift } from "@/models/shift";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { notificationEvent } from "@/server/db/schema/notification";
+import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
   instructorToShift,
@@ -199,6 +200,62 @@ export async function getEffectiveShiftVolunteers(
     ...recipient,
     name: `${name} ${lastName}`,
   }));
+}
+
+/**
+ * The volunteers on these shifts who aren't on the schedule. They are covering
+ * a shift, or an early check-in kept them on it. Emails about the schedule
+ * don't reach them.
+ */
+export async function getScheduleGuests(
+  db: Drizzle | Transaction,
+  shiftIds: string[],
+) {
+  return db
+    .select({
+      shiftId: shift.id,
+      volunteerUserId: user.id,
+      className: course.name,
+    })
+    .from(shift)
+    .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(term, eq(term.id, course.termId))
+    .innerJoin(
+      user,
+      inArray(
+        user.id,
+        union(
+          db
+            .select({ id: volunteerToShift.volunteerUserId })
+            .from(volunteerToShift)
+            .where(inArray(volunteerToShift.shiftId, shiftIds)),
+          db
+            .select({
+              id: sql<string>`${coverageRequest.coveredByVolunteerUserId}`,
+            })
+            .from(coverageRequest)
+            .where(inArray(coverageRequest.shiftId, shiftIds)),
+        ),
+      ),
+    )
+    .where(
+      and(
+        inArray(shift.id, shiftIds),
+        eq(term.published, true),
+        isOnEffectiveRoster(db, shift.id, user.id),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(volunteerToSchedule)
+            .where(
+              and(
+                eq(volunteerToSchedule.scheduleId, shift.scheduleId),
+                eq(volunteerToSchedule.volunteerUserId, user.id),
+              ),
+            ),
+        ),
+      ),
+    );
 }
 
 export async function getMissingShiftVolunteerNames(

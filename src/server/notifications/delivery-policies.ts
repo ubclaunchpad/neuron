@@ -119,7 +119,7 @@ async function validateCoverageFilled<
   fallbackRequesterId: string | undefined,
 ): Promise<{ context: TContext } | null> {
   const shiftRow = await lockShiftForShare(tx, context.shiftId);
-  if (!shiftRow || shiftRow.canceled) return null;
+  if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) return null;
 
   const request = await lockCoverageRequestForShare(
     tx,
@@ -157,17 +157,11 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
 
   "shift.moved": {
     async prepareFanout(tx, { context, audience }) {
+      if (Array.isArray(audience) || audience.kind !== "user") return null;
       if (!(await loadUpcomingShift(tx, context))) return null;
-      // The volunteer may have given the shift back since.
-      const request = await lockCoverageRequestForShare(
-        tx,
-        context.coverageRequestId,
-        context.shiftId,
-      );
-      return request?.status === CoverageStatus.resolved &&
-        !Array.isArray(audience) &&
-        audience.kind === "user" &&
-        request.coveredByVolunteerUserId === audience.userId
+      // The volunteer may have left the shift since.
+      const roster = await getEffectiveShiftVolunteers(tx, context.shiftId);
+      return roster.some(({ userId }) => userId === audience.userId)
         ? { context }
         : null;
     },
@@ -225,7 +219,8 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
   "coverage.requested": {
     async prepareFanout(tx, { context, actorId }) {
       const shiftRow = await lockShiftForShare(tx, context.shiftId);
-      if (!shiftRow || shiftRow.canceled) return null;
+      if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished)
+        return null;
       const request = await lockCoverageRequestForShare(
         tx,
         context.coverageRequestId,

@@ -41,6 +41,7 @@ import {
   scheduleStatus,
 } from "./scheduleEdit";
 import { formatDate } from "@/lib/date-format";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { canEditClasses, canViewUnpublishedTerms } from "./shiftQueries";
 import { Role } from "@/models/interfaces";
 import type {
@@ -88,6 +89,7 @@ import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
 
 type PreparedSchedule = ReturnType<typeof prepareSchedule>;
+type ScheduleName = { label: string; timeZone: string };
 type ClassQuery = { where: SQL; limit?: number; offset?: number };
 
 export interface IClassService {
@@ -377,6 +379,9 @@ export class ClassService implements IClassService {
       if (!row.published && deletedSchedules.length)
         await this.guardDraft(tx, deletedSchedules);
       const assignments: ScheduleAssignmentChange[] = [];
+      // A save can cancel some of a schedule's shifts and move the rest. Use
+      // one name for both, from before either.
+      const names = new Map<string, ScheduleName>();
 
       for (const { id: scheduleId, after, reason } of endedSchedules) {
         const upcoming = await lockUpcomingShifts(
@@ -389,15 +394,19 @@ export class ClassService implements IClassService {
           invalid(
             "This schedule has no shifts left to cancel. Reload the editor and try again.",
           );
-        await reviewChanges(tx, impact, [
-          {
-            kind: "cancel",
-            ...this.describeSchedule(byId.get(scheduleId)!, upcoming[0]!),
-            shifts,
-          },
-        ]);
+        const name = this.nameSchedule(byId.get(scheduleId)!, upcoming);
+        names.set(scheduleId, name);
+        await reviewChanges(tx, impact, [{ kind: "cancel", ...name, shifts }]);
         if (preview) continue;
-        await cancelRemaining(this.shiftService, shifts, reason, tx);
+        await cancelRemaining(
+          this.shiftService,
+          {
+            shifts,
+            schedule: `${name.label} ${timeZoneLabel(name.timeZone)}`,
+            reason,
+          },
+          tx,
+        );
         await tx
           .update(schedule)
           .set({ endedFrom: first.date })
@@ -448,6 +457,7 @@ export class ClassService implements IClassService {
                 impact,
                 preview,
                 lastDay,
+                name: names.get(old.id),
               })
             : undefined;
         if (!timingChanged && !changedFrom && !staffChanged && !countChanged)
@@ -604,12 +614,19 @@ export class ClassService implements IClassService {
     });
   }
 
-  /** Names a published schedule by its next shift, as the editor's list does. */
-  private describeSchedule({ rrule }: ScheduleDB, next: UpcomingShift) {
+  /** Names a published schedule by the shifts it has left, in date order. */
+  private nameSchedule(
+    { rrule }: ScheduleDB,
+    upcoming: UpcomingShift[],
+  ): ScheduleName {
     const rule = buildScheduleRuleFromRRule(rrule);
+    const next = upcoming[0]!;
     return {
       label: scheduleLabel(
-        rule,
+        // The rule can still list dates that were cancelled.
+        rule.type === "single"
+          ? { ...rule, extraDates: upcoming.map(({ date }) => date) }
+          : rule,
         localTime(next.startAt, rule.tzid),
         localTime(next.endAt, rule.tzid),
       ),
@@ -646,7 +663,13 @@ export class ClassService implements IClassService {
       impact,
       preview,
       lastDay,
-    }: { impact: ShiftImpact; preview: boolean; lastDay?: string },
+      name,
+    }: {
+      impact: ShiftImpact;
+      preview: boolean;
+      lastDay?: string;
+      name?: ScheduleName;
+    },
   ): Promise<string | undefined> {
     const upcoming = await lockUpcomingShifts(
       tx,
@@ -710,7 +733,7 @@ export class ClassService implements IClassService {
     await reviewChanges(tx, impact, [
       {
         kind: "move",
-        ...this.describeSchedule(old, next),
+        ...(name ?? this.nameSchedule(old, upcoming)),
         time: { start: start.toString(), end: end.toString() },
         shifts: moved,
       },

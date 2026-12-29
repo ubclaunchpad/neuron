@@ -1,12 +1,13 @@
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateClass, type UpdateClassInput } from "@/models/api/class";
 import { env } from "@/env";
 import {
   course,
+  shift,
   term,
   user,
   volunteer,
@@ -19,6 +20,7 @@ import {
 } from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import { JobService, type IJobService } from "@/server/services/jobService";
 import type { IClassService } from "@/server/services/entity/classService";
+import type { IShiftService } from "@/server/services/entity/shiftService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { MockEmailService } from "../mocks/mock-email-service";
 import type { MockJobService } from "../mocks/mock-job-service";
@@ -185,6 +187,29 @@ describe("schedule assignment notification job", () => {
     expect(mail.sentEmails[1]?.subject).toBe(
       "Schedule changed: Assignment class",
     );
+  });
+
+  it("starts a change from the first shift still on when it's sent", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    await update([volunteerId], []);
+    await save({
+      updatedSchedules: [{ id: scheduleId, localStartTime: "09:00" }],
+    });
+    const changed = latest();
+    expect(changed.changedFrom).toBe(`${year}-07-15`);
+    const first = await scope.db.query.shift.findFirst({
+      where: and(
+        eq(shift.scheduleId, scheduleId),
+        eq(shift.date, `${year}-07-15`),
+      ),
+    });
+    await scope
+      .resolve<IShiftService>("shiftService")
+      .cancelShift({ shiftId: first!.id, cancelReason: "" });
+    await execute(changed);
+    const { text } = mail.sentEmails.at(-1)!;
+    expect(text).toContain(`July 22, ${year}`);
+    expect(text).not.toMatch(/Jul(y)? 15/);
   });
 
   it("splits a time that comes back after another one", async () => {

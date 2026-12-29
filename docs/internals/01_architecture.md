@@ -64,7 +64,7 @@ the editor shows the result. Two things can change while the review is open.
   create a second schedule.
 - **The shifts changed.** A manual cancellation can leave the class revision untouched. The server
   recomputes the [shift impact](../../src/server/services/entity/scheduleChanges.ts) under lock. An
-  edit that moves, creates or cancels shifts requires a matching preview, including dates, new
+  edit that moves, creates or cancels shifts requires a matching preview, including which shifts, their new
   times, coverage versions, attendance and whether people get an email. The editors wait for a
   fresh read before capturing their starting revision. Later background refreshes leave unsaved
   edits intact.

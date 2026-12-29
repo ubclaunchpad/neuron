@@ -34,8 +34,7 @@ interface ShiftCancelledParams {
 
 interface ShiftMovedParams {
   shiftId: string;
-  coverageRequestId: string;
-  coveredByVolunteerUserId: string;
+  volunteerUserId: string;
   className: string;
   previousStartAt: Temporal.Instant;
   previousEndAt: Temporal.Instant;
@@ -194,10 +193,9 @@ export class NotificationEventService implements INotificationEventService {
   ): Promise<void> {
     await this.notificationService.notify({
       type: "shift.moved",
-      audience: { kind: "user", userId: params.coveredByVolunteerUserId },
+      audience: { kind: "user", userId: params.volunteerUserId },
       context: {
         shiftId: params.shiftId,
-        coverageRequestId: params.coverageRequestId,
         className: params.className,
         ...shiftWhen(params.startAt),
         shiftEndAt: params.endAt.toString(),

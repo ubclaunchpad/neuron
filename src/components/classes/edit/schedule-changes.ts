@@ -2,7 +2,7 @@ import diff from "microdiff";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { isSameTimeZone } from "@/lib/time-zone";
-import type { SingleSchedule } from "@/models/schedule";
+import type { Meeting, SingleSchedule } from "@/models/schedule";
 import { dayLabel } from "../day-labels";
 import { diffArray, diffEntityArray } from "@/utils/formUtils";
 import {
@@ -128,6 +128,45 @@ export const isSameTime = (a: Times, b: Times) =>
   !!a.localEndTime &&
   clock(a.localStartTime) === clock(b.localStartTime) &&
   clock(a.localEndTime) === clock(b.localEndTime);
+
+/** What a published schedule has coming up. Its time is all that can change. */
+export type UpcomingMeetings = {
+  next: Meeting;
+  /** The first upcoming shift that runs at another time. */
+  later?: Meeting;
+  /** Days of the shifts still to start, in order. */
+  dates: string[];
+  today: string;
+  /** The last day, if the rest was cancelled. */
+  until?: string;
+};
+
+/** The day to start from so that a planned change never takes effect. */
+export const dayBefore = ({
+  dates,
+  later,
+}: Pick<UpcomingMeetings, "dates" | "later">) =>
+  later && dates.filter((date) => date < later.date).at(-1);
+
+/** A date before the next shift leaves nothing out, which is what empty means. */
+export const normalizeAfter = (dates: string[], after?: string | null) =>
+  after && dates[0] && after >= dates[0] ? after : undefined;
+
+/** The last day to leave alone when moving a schedule's shifts, if any. */
+export function settleTimeAfter(
+  { next, later, dates }: Omit<UpcomingMeetings, "today">,
+  values: Times & Pick<ScheduleEditSchemaInput, "timeAfter">,
+) {
+  const sameTime = isSameTime(values, {
+    localStartTime: next.start,
+    localEndTime: next.end,
+  });
+  // Without a new time, a date only means keeping the current one past a
+  // change that was already planned.
+  if (sameTime && (!later || values.timeAfter !== dayBefore({ dates, later })))
+    return undefined;
+  return normalizeAfter(dates, values.timeAfter);
+}
 
 /** What an unsaved time change does to a published schedule, if anything. */
 export function describeTimeChange(

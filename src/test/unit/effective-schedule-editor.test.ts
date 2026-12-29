@@ -17,6 +17,7 @@ import {
   describeTimeChange,
   isScheduleEdited,
   scheduleChanges,
+  settleTimeAfter,
 } from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
 import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
@@ -196,7 +197,7 @@ it("names the people whose coverage a change affects", () => {
     ],
   };
   expect(describeCoverage(change)).toBe(
-    "Priya Shah is covering Feb 8 and stays on at the new time. Check that they can still make it.",
+    "Priya Shah is covering Feb 8. They stay on at the new time. Check that they can still make it.",
   );
   expect(
     describeCoverage({
@@ -204,11 +205,11 @@ it("names the people whose coverage a change affects", () => {
       kind: "cancel",
       shifts: [
         ...change.shifts,
-        shiftOn("2027-03-01", { coveredBy: ["Ben Carter"] }),
+        shiftOn("2027-03-01", { coveredBy: ["Ben Carter", "Priya Shah"] }),
       ],
     }),
   ).toBe(
-    "Priya Shah and Ben Carter are covering Feb 8 and Mar 1. That coverage is cancelled too.",
+    "Priya Shah is covering Feb 8 and Mar 1. Ben Carter is covering Mar 1. That coverage is cancelled too.",
   );
   expect(
     describeCoverage({ ...change, shifts: [shiftOn("2027-02-22")] }),
@@ -385,6 +386,41 @@ it("sends a new time, the day it starts after and staffing", () => {
     endedSchedules: [{ id, reason: "Studio closed" }],
     updatedSchedules: [],
   });
+});
+
+it("settles which shifts a new time leaves alone", () => {
+  const meeting = (date: string, hour: number) => ({
+    date,
+    start: `${hour}:00:00`,
+    end: `${hour + 1}:00:00`,
+  });
+  const upcoming = {
+    next: meeting("2099-10-05", 10),
+    later: meeting("2099-10-19", 12),
+    dates: ["2099-10-05", "2099-10-12", "2099-10-19", "2099-10-26"],
+  };
+  const current = { localStartTime: "10:00", localEndTime: "11:00" };
+  const moved = { localStartTime: "09:00", localEndTime: "10:00" };
+  const settle = (
+    values: typeof current & { timeAfter?: string },
+    from: Parameters<typeof settleTimeAfter>[0] = upcoming,
+  ) => settleTimeAfter(from, values);
+
+  expect(settle(moved)).toBeUndefined();
+  // Any day works, not only one it meets on.
+  expect(settle({ ...moved, timeAfter: "2099-10-07" })).toBe("2099-10-07");
+  // Every shift comes after this one, the same as leaving it empty.
+  expect(settle({ ...moved, timeAfter: "2099-10-04" })).toBeUndefined();
+  // Changing the time back leaves nothing for the date to apply to.
+  expect(settle({ ...current, timeAfter: "2099-10-07" })).toBeUndefined();
+  // Unless it holds off the change planned for the 19th.
+  expect(settle({ ...current, timeAfter: "2099-10-12" })).toBe("2099-10-12");
+  expect(
+    settle(
+      { ...current, timeAfter: "2099-10-12" },
+      { ...upcoming, later: undefined },
+    ),
+  ).toBeUndefined();
 });
 
 it("describes an unsaved time change the way it will be saved", () => {

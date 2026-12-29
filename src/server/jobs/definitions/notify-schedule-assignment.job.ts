@@ -112,9 +112,11 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
               !!parsed.addedDates,
             )
           : ["Check your current schedule for any later changes."],
+        // The first shift that moved can have been cancelled since.
         changedFrom:
           parsed.changedFrom &&
-          formatDate(Temporal.PlainDate.from(parsed.changedFrom)),
+          delivery.meetings[0] &&
+          formatDate(Temporal.PlainDate.from(delivery.meetings[0].date)),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,

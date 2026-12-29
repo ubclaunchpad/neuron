@@ -109,18 +109,18 @@ is a new commitment.
 
 A move changes a shift's start and end on the same day. Its ID, staff, coverage and check-ins stay.
 Every live, unstarted shift after the chosen date gets the new time, so the latest edit wins over
-one planned for later. Giving the later shifts the current time again undoes a planned change. An
-edit that would move nothing is refused, because it looks like it delayed a planned change. Shifts
-someone cancelled keep the time they had.
+one planned for later. Giving the later shifts the current time again undoes a planned change. A
+time chosen for the shifts after a date is refused if they all run at it already, because it looks
+like it delayed a planned change. Shifts someone cancelled keep the time they had.
 
 Wall times and dates are in the schedule's own zone, like when it was published. Compare the new
 time with each shift rather than with the stored rule. A schedule with a change planned for next
 month already runs at two times. The rule takes the latest time, but it only shows when no live
 shift is left to ask.
 
-A covering volunteer stays on a moved shift. They get a notice they can't opt out of because no
-other email reaches them. Neither they nor an admin can undo accepted coverage in the app, so the
-review asks the admin to check with them.
+A covering volunteer stays on a moved shift. So does someone an early check-in kept there after they
+left the schedule. Either gets a notice they can't opt out of, because no other email reaches them.
+Nobody can undo accepted coverage in the app, so the review asks the admin to check with them.
 
 An open coverage request stays open. Notices still queued for it take the new time, but volunteers
 aren't invited again. Accepting one sends back the time the volunteer saw, and
@@ -202,8 +202,9 @@ sends nothing.
 Adding a visible schedule emails its instructors and volunteers. See the
 [delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).
 
-Cancelling the rest of a schedule sends its staff and admins one summary per schedule. Stopping
-Monday, Wednesday and Friday can produce three summaries even if twelve meetings are cancelled.
+Cancelling the rest of a schedule sends its staff and admins one summary per schedule. It names the
+schedule, since a class can have several. Stopping Monday, Wednesday and Friday can produce three
+summaries even if twelve meetings are cancelled.
 Each cancelled meeting with coverage or early attendance also sends a date-specific notice to its
 participants. This reaches both sides of a handoff even when the substitute has no schedule
 assignment. Direct participants always get email. Admins monitoring other people's schedules can

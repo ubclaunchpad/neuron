@@ -177,6 +177,7 @@ export async function reviewChanges(
           (row) => row.status === CoverageStatus.resolved,
         );
         return {
+          id,
           date,
           openRequests: requests.length - covered.length,
           coveredBy: covered
@@ -194,14 +195,20 @@ export async function reviewChanges(
 /** Cancels the shifts a schedule has left and sends its staff one summary. */
 export async function cancelRemaining(
   service: IShiftService,
-  shifts: UpcomingShift[],
-  cancelReason = "",
+  {
+    shifts,
+    schedule,
+    reason: cancelReason = "",
+  }: { shifts: UpcomingShift[]; schedule: string; reason?: string },
   tx: Transaction,
 ) {
   const [first] = shifts;
   if (!first) return;
   const summary = {
-    summary: { shifts: shifts.map(({ startAt }) => cancelledShift(startAt)) },
+    summary: {
+      schedule,
+      shifts: shifts.map(({ startAt }) => cancelledShift(startAt)),
+    },
   };
   for (const { id } of shifts)
     await service.cancelShift(

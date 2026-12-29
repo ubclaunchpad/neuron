@@ -5,6 +5,8 @@ import { baseUrl, EmailLayout } from "./components/email-layout";
 
 interface ScheduleChangedEmailProps {
   className: string;
+  /** Which of the class's schedules, e.g. "Mondays weekly, 8–9AM Vancouver time". */
+  schedule?: string;
   /** In date order. */
   cancelledShifts: { date: string; time: string }[];
   /** The zone of the cancelled shifts, e.g. "Vancouver time". */
@@ -15,6 +17,7 @@ interface ScheduleChangedEmailProps {
 
 export function ScheduleChangedEmail({
   className,
+  schedule,
   cancelledShifts,
   timeZoneLabel,
   cancelReason,
@@ -32,8 +35,8 @@ export function ScheduleChangedEmail({
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
         The remaining shifts for{" "}
-        <strong className="text-foreground">{className}</strong> are cancelled,
-        starting{" "}
+        <strong className="text-foreground">{className}</strong>
+        {schedule && ` (${schedule})`} are cancelled, starting{" "}
         <strong className="whitespace-nowrap text-foreground">
           {cancelledShifts[0]?.date}
         </strong>
@@ -85,6 +88,7 @@ export function renderScheduleChanged(props: ScheduleChangedEmailProps) {
 
 ScheduleChangedEmail.PreviewProps = {
   className: "Balance and Strength",
+  schedule: "Mondays weekly, 10–11AM Vancouver time",
   cancelledShifts: [
     { date: "Oct 4, 2027", time: "10:00 a.m." },
     { date: "Oct 11, 2027", time: "10:00 a.m." },

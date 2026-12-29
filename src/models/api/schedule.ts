@@ -55,6 +55,8 @@ export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
 // The browser leaves empty arrays out of its requests, so these lists default.
 const ReviewedShift = z.object({
+  // A new shift has none until it's saved.
+  id: z.uuid().optional(),
   date: z.iso.date(),
   openRequests: z.int(),
   coveredBy: z.array(z.string()).default([]),

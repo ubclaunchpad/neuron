@@ -134,7 +134,7 @@ export function ClassSchedulesSection() {
     const values =
       index === undefined
         ? buildEmptySchedule(timeZone)
-        : getValues(`schedules.${index}`);
+        : withLiveTime(getValues(`schedules.${index}`));
     const today = todayIn(values.tzid);
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
@@ -187,24 +187,32 @@ export function ClassSchedulesSection() {
       setEnding(saved.id, { id: saved.id, ...(result as Cancellation) });
   }
 
-  function undoTimeChange(index: number) {
-    const current = getValues(`schedules.${index}`);
+  function withSavedTime(current: ScheduleEditSchemaInput) {
     const saved = initialSchedules.get(current.id);
-    if (!saved) return;
-    replaceSchedule(index, {
-      ...current,
-      localStartTime: saved.localStartTime,
-      localEndTime: saved.localEndTime,
-      timeAfter: undefined,
-    });
+    if (!saved) return current;
+    const { localStartTime, localEndTime } = saved;
+    return { ...current, localStartTime, localEndTime, timeAfter: undefined };
+  }
+
+  /** Leaves out a new time whose shifts are all being cancelled instead. */
+  function withLiveTime(current: ScheduleEditSchemaInput) {
+    const saved = savedSchedules.get(current.id ?? "");
+    const ending = endings.find((s) => s.id === current.id);
+    return isClassPublished &&
+      saved &&
+      !describeTimeChange(saved, current, ending)
+      ? withSavedTime(current)
+      : current;
   }
 
   function handleDuplicateSchedule(index: number) {
     const { id: _id, ...copy } = getValues(`schedules.${index}`);
     copy.timeAfter = undefined;
     if (isClassPublished) {
-      copy.effectiveStart = undefined;
-      if (copy.effectiveEnd && copy.effectiveEnd < todayIn(copy.tzid))
+      const today = todayIn(copy.tzid);
+      if (copy.effectiveStart && copy.effectiveStart < today)
+        copy.effectiveStart = undefined;
+      if (copy.effectiveEnd && copy.effectiveEnd < today)
         copy.effectiveEnd = undefined;
     }
     insertSchedule(index + 1, copy);
@@ -279,7 +287,9 @@ export function ClassSchedulesSection() {
                             ? () => openCancel(saved, label)
                             : () => setRemovingIndex(index)
                         }
-                        onUndoTime={() => undoTimeChange(index)}
+                        onUndoTime={() =>
+                          replaceSchedule(index, withSavedTime(schedule))
+                        }
                         onUndoCancel={() => saved && setEnding(saved.id)}
                       />
                     );
@@ -400,10 +410,12 @@ function ScheduleRow({
           </ItemDescription>
         )}
         {timeChange && (
-          <UnsavedChange onUndo={onUndoTime}>{timeChange}</UnsavedChange>
+          <UnsavedChange undoLabel="Undo time change" onUndo={onUndoTime}>
+            {timeChange}
+          </UnsavedChange>
         )}
         {ending && (
-          <UnsavedChange onUndo={onUndoCancel}>
+          <UnsavedChange undoLabel="Undo cancellation" onUndo={onUndoCancel}>
             {ending.after
               ? `Cancels shifts after ${dayLabel(ending.after)}`
               : "Cancels all remaining shifts"}
@@ -478,15 +490,22 @@ function ScheduleRow({
 
 function UnsavedChange({
   children,
+  undoLabel,
   onUndo,
 }: {
   children: React.ReactNode;
+  undoLabel: string;
   onUndo: () => void;
 }) {
   return (
     <ItemDescription>
       {children} ·{" "}
-      <Button type="button" variant="link-primary" onClick={onUndo}>
+      <Button
+        type="button"
+        variant="link-primary"
+        aria-label={undoLabel}
+        onClick={onUndo}
+      >
         Undo
       </Button>
     </ItemDescription>

@@ -163,7 +163,6 @@ export async function lockScheduleAssignmentForShare(
       classPublished: course.published,
       termPublished: term.published,
       rrule: schedule.rrule,
-      durationMinutes: schedule.durationMinutes,
     })
     .from(term)
     .innerJoin(course, eq(course.termId, term.id))

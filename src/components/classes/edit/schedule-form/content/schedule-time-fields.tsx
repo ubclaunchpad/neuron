@@ -8,27 +8,14 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
-import type { Meeting } from "@/models/schedule";
 import { dayLabel } from "../../../day-labels";
-import { isSameTime } from "../../schedule-changes";
+import {
+  dayBefore,
+  isSameTime,
+  type UpcomingMeetings,
+} from "../../schedule-changes";
 import { ShiftsAfterField } from "../../shifts-after-field";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
-
-/** What a published schedule has coming up. Its time is all that can change. */
-export type UpcomingMeetings = {
-  next: Meeting;
-  /** The first upcoming shift that runs at another time. */
-  later?: Meeting;
-  /** Days of the shifts still to start, in order. */
-  dates: string[];
-  today: string;
-  /** The last day, if the rest was cancelled. */
-  until?: string;
-};
-
-/** The day to start from so that a planned change never takes effect. */
-export const dayBefore = (dates: string[], later?: Meeting) =>
-  later && dates.filter((date) => date < later.date).at(-1);
 
 function minutesBetween(start: string, end: string) {
   if (!start || !end) return undefined;
@@ -103,7 +90,7 @@ export function ScheduleTimeFields({
           {({ value, onChange, onBlur, id, ...field }) => (
             <FormFieldLayout
               label="Time zone"
-              required
+              required={!upcoming}
               className="col-span-2 sm:col-span-1"
             >
               <TimeZoneCombobox
@@ -174,7 +161,7 @@ function NewTimeStart({
     );
   if (!later) return null;
   const current = formatTimeRange(next.start, next.end);
-  const keepAfter = dayBefore(dates, later);
+  const keepAfter = dayBefore({ dates, later });
   const kept = timeAfter === keepAfter;
   return (
     <FieldDescription>

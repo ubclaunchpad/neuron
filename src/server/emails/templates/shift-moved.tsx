@@ -29,9 +29,9 @@ export function ShiftMovedEmail({
         Shift Time Changed
       </Heading>
       <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        The shift you&apos;re covering for{" "}
-        <strong className="text-foreground">{className}</strong> on{" "}
-        <strong className="text-foreground">{shiftDate}</strong> has a new time.
+        Your shift for <strong className="text-foreground">{className}</strong>{" "}
+        on <strong className="text-foreground">{shiftDate}</strong> has a new
+        time.
       </Text>
       <Section className="my-4 rounded-lg bg-muted p-4">
         <Text className="m-0 text-sm font-medium text-foreground">
@@ -43,8 +43,7 @@ export function ShiftMovedEmail({
         </Text>
       </Section>
       <Text className="text-base leading-relaxed text-muted-foreground">
-        You&apos;re still covering this shift. If you can&apos;t make the new
-        time, let your program coordinator know.
+        If you can&apos;t make the new time, let your program coordinator know.
       </Text>
       <Section className="my-4 text-center">
         <Button

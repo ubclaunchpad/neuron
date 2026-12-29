@@ -47,15 +47,12 @@ export function ShiftsAfterField({
           },
         }}
       />
-      <FieldDescription aria-live="polite">
-        {first
-          ? `The first shift ${action === "cancel" ? "cancelled" : "moved"} is ${dayLabel(first)}.`
-          : "No shifts are left after this day."}
-      </FieldDescription>
+      {first && (
+        <FieldDescription aria-live="polite">
+          The first shift {action === "cancel" ? "cancelled" : "moved"} is{" "}
+          {dayLabel(first)}.
+        </FieldDescription>
+      )}
     </Field>
   );
 }
-
-/** A date before the next shift leaves nothing out, which is what empty means. */
-export const normalizeAfter = (dates: string[], after?: string) =>
-  after && dates[0] && after >= dates[0] ? after : undefined;

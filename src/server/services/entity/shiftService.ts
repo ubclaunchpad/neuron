@@ -1,5 +1,6 @@
 import {
   getEffectiveShiftVolunteers,
+  getScheduleGuests,
   isOnShiftRoster,
   publishedVisibilityConditions,
 } from "./shiftQueries";
@@ -999,44 +1000,32 @@ export class ShiftService implements IShiftService {
 
   /**
    * Gives locked shifts that haven't started another time on the same day. Staff
-   * hear about their schedule's new time once. Someone covering a single shift
-   * isn't on the schedule, so each of those gets a notice of its own.
+   * hear about their schedule's new time once. Anyone who is only on some of the
+   * shifts gets a notice for each.
    */
   async moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
     if (!moves.length) return;
-    for (const { id, startAt, endAt } of moves)
-      await tx.update(shift).set({ startAt, endAt }).where(eq(shift.id, id));
+    const rows = moves.map(
+      ({ id, startAt, endAt }) =>
+        sql`(${id}::uuid, ${startAt.toString()}::timestamptz, ${endAt.toString()}::timestamptz)`,
+    );
+    await tx.execute(sql`
+      update ${shift} set start_at = moved.start_at, end_at = moved.end_at
+      from (values ${sql.join(rows, sql`, `)}) as moved (id, start_at, end_at)
+      where ${shift.id} = moved.id
+    `);
 
-    const covered = await tx
-      .select({
-        shiftId: shift.id,
-        coverageRequestId: coverageRequest.id,
-        coveredByVolunteerUserId: coverageRequest.coveredByVolunteerUserId,
-        className: course.name,
-      })
-      .from(coverageRequest)
-      .innerJoin(shift, eq(shift.id, coverageRequest.shiftId))
-      .innerJoin(course, eq(course.id, shift.courseId))
-      .innerJoin(term, eq(term.id, course.termId))
-      .where(
-        and(
-          inArray(
-            coverageRequest.shiftId,
-            moves.map(({ id }) => id),
-          ),
-          eq(coverageRequest.status, CoverageStatus.resolved),
-          eq(term.published, true),
-        ),
-      );
+    const guests = await getScheduleGuests(
+      tx,
+      moves.map(({ id }) => id),
+    );
     const byShift = toMap(moves);
-    for (const { coveredByVolunteerUserId, ...request } of covered) {
-      if (!coveredByVolunteerUserId) continue;
-      const { id: _id, ...times } = byShift.get(request.shiftId)!;
+    for (const guest of guests) {
+      const { id: _id, ...times } = byShift.get(guest.shiftId)!;
       await this.notificationEventService.notifyShiftMoved(
         {
-          ...request,
+          ...guest,
           ...times,
-          coveredByVolunteerUserId,
           movedByUserId: this.currentSessionService.getUserId(),
         },
         tx,

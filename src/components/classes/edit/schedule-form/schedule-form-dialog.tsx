@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
-import { isSameTime } from "../schedule-changes";
-import { normalizeAfter } from "../shifts-after-field";
+import { settleTimeAfter, type UpcomingMeetings } from "../schedule-changes";
 import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,11 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScheduleAdvancedDatesSection } from "./content/schedule-advanced-dates-section";
 import { ScheduleRecurrenceFields } from "./content/schedule-recurrence-fields";
-import {
-  dayBefore,
-  ScheduleTimeFields,
-  type UpcomingMeetings,
-} from "./content/schedule-time-fields";
+import { ScheduleTimeFields } from "./content/schedule-time-fields";
 import { LockedDates } from "./content/locked-dates";
 import { ScheduleHolidaysSection } from "./content/schedule-holidays-section";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
@@ -97,24 +92,11 @@ export const ScheduleFormDialog = NiceModal.create(
 
     const onSubmit = useCallback(
       async (data: ScheduleEditSchemaOutput) => {
-        if (!upcoming) modal.resolve(data);
-        else {
-          const { next, later, dates } = upcoming;
-          const sameTime = isSameTime(data, {
-            localStartTime: next.start,
-            localEndTime: next.end,
-          });
-          // Without a new time, a date only means keeping the current one past
-          // a change that was already planned.
-          const keeps = !!later && data.timeAfter === dayBefore(dates, later);
-          modal.resolve({
-            ...data,
-            timeAfter:
-              sameTime && !keeps
-                ? undefined
-                : normalizeAfter(dates, data.timeAfter),
-          });
-        }
+        modal.resolve(
+          upcoming
+            ? { ...data, timeAfter: settleTimeAfter(upcoming, data) }
+            : data,
+        );
         await modal.hide();
       },
       [modal, upcoming],

@@ -58,6 +58,8 @@ export function reminderWhen(startAt: Temporal.Instant) {
 
 /** The shifts cancelled with the rest of a schedule, in date order. */
 export interface ScheduleChangeSummary {
+  /** e.g. "Mondays weekly, 8–9AM Vancouver time". A class can have several. */
+  schedule?: string;
   shifts: CancelledShift[];
 }
 
@@ -113,13 +115,14 @@ function describeCancelledShift(shift: CancelledShift, timeZone: string) {
 
 function describeRemaining(
   ctx: ShiftCancelledContext,
-  { shifts }: ScheduleChangeSummary,
+  { schedule, shifts }: ScheduleChangeSummary,
 ) {
   const timeZone = ctx.timeZone ?? NEURON_TIMEZONE;
   const dates = shifts
     .map((shift) => describeCancelledShift(shift, timeZone).date)
     .join("; ");
-  return `The remaining shifts for ${ctx.className} are cancelled: ${dates} (${timeZoneLabel(timeZone)}).${describeReason(ctx.cancelReason)}`;
+  const name = schedule ? `${ctx.className} (${schedule})` : ctx.className;
+  return `The remaining shifts for ${name} are cancelled: ${dates} (${timeZoneLabel(timeZone)}).${describeReason(ctx.cancelReason)}`;
 }
 
 /** When a moved shift now runs and when it used to, in the recipient's zone. */
@@ -161,7 +164,6 @@ export interface ShiftCancelledContext extends ShiftWhen {
 
 export interface ShiftMovedContext extends ShiftWhen {
   shiftId: string;
-  coverageRequestId: string;
   className: string;
   shiftStartAt: string;
   shiftEndAt: string;
@@ -251,6 +253,7 @@ export const notificationTypes = {
       ctx.scheduleChange
         ? renderScheduleChanged({
             className: ctx.className,
+            schedule: ctx.scheduleChange.schedule,
             cancelledShifts: ctx.scheduleChange.shifts.map((shift) =>
               describeCancelledShift(shift, ctx.timeZone ?? NEURON_TIMEZONE),
             ),
@@ -271,7 +274,7 @@ export const notificationTypes = {
     title: (ctx) => `Shift Time Changed: ${ctx.className}`,
     body: (ctx) => {
       const move = describeMove(ctx);
-      return `The shift you're covering for ${ctx.className} on ${move.shiftDate} is now ${move.shiftTime} (${move.timeZoneLabel}), ${asSentence(`previously ${move.previousTime}`)} If you can't make the new time, let your program coordinator know.`;
+      return `Your shift for ${ctx.className} on ${move.shiftDate} is now ${move.shiftTime} (${move.timeZoneLabel}), ${asSentence(`previously ${move.previousTime}`)} If you can't make the new time, let your program coordinator know.`;
     },
     linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
     sourceType: "shift",

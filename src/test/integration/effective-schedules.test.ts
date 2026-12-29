@@ -675,6 +675,25 @@ describe("effective schedules", () => {
     ]);
   });
 
+  it("names explicit dates by the shifts that are left", async () => {
+    const c = await create([single("2099-10-01", "2099-10-08", "2099-10-15")]);
+    const id = c.schedules[0]!.id;
+    const [first] = await rows(c.id);
+    await shifts.cancelShift({ shiftId: first!.id, cancelReason: "" });
+    const input = {
+      id: c.id,
+      endedSchedules: [{ id, after: "2099-10-08" }],
+      updatedSchedules: [{ id, localStartTime: "09:00" }],
+    };
+    expect(
+      (await preview(input)).changes.map(({ kind, label }) => [kind, label]),
+    ).toEqual([
+      ["cancel", "Oct 8, 15, 10–11AM"],
+      ["move", "Oct 8, 15, 10–11AM"],
+    ]);
+    await save(input);
+  });
+
   it("moves the shifts it keeps when the same save cancels the rest", async () => {
     const c = await create([{ ...weekly("MO"), effectiveStart: cutoff }]);
     const id = c.schedules[0]!.id;
@@ -924,6 +943,7 @@ describe("effective schedules", () => {
           ...(action === "ending" && { timeZone: NEURON_TIMEZONE }),
           shifts: [
             {
+              id: shiftId,
               date: cutoff,
               attendance: 1,
               openRequests: action === "term" ? 0 : 1,
@@ -934,8 +954,17 @@ describe("effective schedules", () => {
       ]);
       expect(reviewed.activity).toHaveLength(2);
       expect((await rows(c.id))[0]!.canceled).toBe(false);
-      if (action === "term") await terms.updateTerm({ ...holiday, reviewed });
-      else await classes.updateClass({ ...request, reviewed });
+      const submit = (reviewed: ShiftImpact) =>
+        action === "term"
+          ? terms.updateTerm({ ...holiday, reviewed })
+          : classes.updateClass({ ...request, reviewed });
+      // Another shift on the same day needs its own review.
+      const [change] = reviewed.changes;
+      const other = { ...change!.shifts[0]!, id: randomUUID() };
+      await expect(
+        submit({ ...reviewed, changes: [{ ...change!, shifts: [other] }] }),
+      ).rejects.toThrow("affected shifts changed");
+      await submit(reviewed);
       expect((await rows(c.id)).find((s) => s.id === shiftId)?.canceled).toBe(
         true,
       );
@@ -1427,9 +1456,15 @@ describe("effective schedules", () => {
     },
   );
 
-  it.each([true, false])(
-    "serializes coverage acceptance and cancellation under the shift lock (coverage first = %s)",
-    async (coverageFirst) => {
+  it.each([
+    { change: "cancellation", coverageFirst: true },
+    { change: "cancellation", coverageFirst: false },
+    { change: "new time", coverageFirst: true },
+    { change: "new time", coverageFirst: false },
+  ])(
+    "serializes coverage acceptance and a $change under the shift lock (coverage first = $coverageFirst)",
+    async ({ change, coverageFirst }) => {
+      const moves = change === "new time";
       const coverer = randomUUID();
       await db.insert(user).values({
         id: coverer,
@@ -1453,23 +1488,37 @@ describe("effective schedules", () => {
           category: "other",
           details: "Appointment",
         });
-        const accept = () => coverage.fulfillCoverageRequest(coverer, request);
-        const end = await prepare({
+        const { startAt, endAt } = old!;
+        const accept = () =>
+          coverage.fulfillCoverageRequest(coverer, request, { startAt, endAt });
+        const edit = await prepare({
           id: c.id,
-          endedSchedules: [{ id: old!.scheduleId }],
+          ...(moves
+            ? {
+                updatedSchedules: [
+                  { id: old!.scheduleId, localStartTime: "09:00" },
+                ],
+              }
+            : { endedSchedules: [{ id: old!.scheduleId }] }),
         });
-        // Hold the request row so the winner has already locked the shift
-        // before starting its competitor on another connection.
+        // Hold a row the winner needs after it has locked the shift, then start
+        // its competitor on another connection.
         const result = await interleave(
-          sql`select id from coverage_request where id=${request} for update`,
-          coverageFirst ? accept : end,
-          coverageFirst ? end : accept,
+          moves && !coverageFirst
+            ? sql`select id from schedule where id=${old!.scheduleId} for update`
+            : sql`select id from coverage_request where id=${request} for update`,
+          coverageFirst ? accept : edit,
+          coverageFirst ? edit : accept,
         );
         expect(result).toMatchObject({
           status: "rejected",
           reason: {
             message: expect.stringContaining(
-              coverageFirst ? "Coverage or attendance changed" : "not open",
+              coverageFirst
+                ? "Coverage or attendance changed"
+                : moves
+                  ? "moved to another time"
+                  : "not open",
             ),
           },
         });
@@ -1478,12 +1527,17 @@ describe("effective schedules", () => {
             where: eq(coverageRequest.id, request),
           }),
         ).toMatchObject({
-          status: coverageFirst ? "resolved" : "cancelled",
-          version: 2,
+          status: coverageFirst ? "resolved" : moves ? "open" : "cancelled",
+          version: moves && !coverageFirst ? 1 : 2,
           coveredByVolunteerUserId: coverageFirst ? coverer : null,
         });
-        expect((await rows(c.id)).find((s) => s.id === old!.id)?.canceled).toBe(
-          !coverageFirst,
+        const [after] = await rows(c.id);
+        expect(after).toMatchObject({
+          id: old!.id,
+          canceled: !moves && !coverageFirst,
+        });
+        expect(clock(after!.startAt)).toBe(
+          moves && !coverageFirst ? "09:00" : "10:00",
         );
       } finally {
         await db.delete(user).where(eq(user.id, coverer));

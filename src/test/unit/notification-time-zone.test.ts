@@ -62,15 +62,17 @@ describe("notification times", () => {
         ...cancellation,
         cancelReason: "Closed",
         scheduleChange: {
+          schedule: "Mondays weekly, 10–11PM Vancouver time",
           shifts: [cancelledShift(Temporal.Instant.from(shift.shiftStartAt))],
         },
       },
       "America/Toronto",
     );
     expect(cancelled.body(context)).toBe(
-      "The remaining shifts for Yoga are cancelled: Jan 26, 2027 (Toronto time). Reason: Closed.",
+      "The remaining shifts for Yoga (Mondays weekly, 10–11PM Vancouver time) are cancelled: Jan 26, 2027 (Toronto time). Reason: Closed.",
     );
     const { text } = await cancelled.renderEmail(context);
+    expect(text).toContain("Yoga (Mondays weekly, 10–11PM Vancouver time)");
     expect(text).toContain("starting Jan 26, 2027.");
     expect(text).toContain("Cancelled shift (Toronto time)");
     expect(text).toContain("Jan 26, 2027 at 1:00 a.m.");
@@ -81,7 +83,6 @@ describe("notification times", () => {
     const move = {
       ...shift,
       ...shiftWhen(Temporal.Instant.from("2027-01-26T03:00:00Z")),
-      coverageRequestId: "request",
       shiftEndAt: "2027-01-26T04:00:00Z",
       previousStartAt: "2027-01-26T06:00:00Z",
       previousEndAt: "2027-01-26T07:00:00Z",
@@ -151,6 +152,8 @@ describe("notification times", () => {
           "America/Toronto",
         ),
       ),
-    ).toContain("May 13");
+    ).toBe(
+      "The remaining shifts for Yoga are cancelled: May 13, 2026 (Vancouver time).",
+    );
   });
 });

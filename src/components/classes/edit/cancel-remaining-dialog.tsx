@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { normalizeAfter, ShiftsAfterField } from "./shifts-after-field";
+import { normalizeAfter } from "./schedule-changes";
+import { ShiftsAfterField } from "./shifts-after-field";
 
 export type Cancellation = {
   /** The last day to keep. Without one, every shift left is cancelled. */

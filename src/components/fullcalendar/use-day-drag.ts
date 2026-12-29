@@ -47,13 +47,11 @@ export function useDayDrag(
     enabled: boolean;
     visibleDays: number;
     onShift: (days: number) => void;
-    onMove?: (container: HTMLElement) => void;
+    onMove?: () => void;
   },
 ) {
   const handleShift = useEffectEvent(onShift);
-  const handleMove = useEffectEvent((container: HTMLElement) =>
-    onMove?.(container),
-  );
+  const handleMove = useEffectEvent(() => onMove?.());
 
   useEffect(() => {
     const element = ref.current;
@@ -75,7 +73,7 @@ export function useDayDrag(
       if (change) flushSync(() => handleShift(change));
     };
     const applyOffset = () => {
-      handleMove(element);
+      handleMove();
       element.style.setProperty(
         "--calendar-drag",
         `${shifted * dayWidth - position}px`,

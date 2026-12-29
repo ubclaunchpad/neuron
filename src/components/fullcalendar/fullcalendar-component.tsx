@@ -49,11 +49,7 @@ import {
 } from "react";
 import useMeasure from "react-use-measure";
 import { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
-import {
-  EventPreviews,
-  EventPreviewTrigger,
-  useEventPreview,
-} from "./event-preview";
+import { EventPreview, useEventPreviewController } from "./event-preview";
 import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
@@ -403,7 +399,6 @@ type FullCalendarProps = Omit<
 export function FullCalendar({
   selectedEventId = null,
   eventClick,
-  renderEventPreview,
   ...props
 }: FullCalendarProps) {
   const [revealRequest, setRevealRequest] = useState<RevealRequest | null>(
@@ -428,12 +423,10 @@ export function FullCalendar({
   return (
     <SelectedEventContext value={selectedEventId}>
       <RevealEventContext value={reveal}>
-        <EventPreviews renderPreview={renderEventPreview}>
-          <FullCalendarBody
-            {...props}
-            eventClick={eventClick ? handleEventClick : undefined}
-          />
-        </EventPreviews>
+        <FullCalendarBody
+          {...props}
+          eventClick={eventClick ? handleEventClick : undefined}
+        />
       </RevealEventContext>
     </SelectedEventContext>
   );
@@ -474,6 +467,7 @@ function FullCalendarBody({
   dayCount = DAYS_PER_WEEK,
   onGridWidthChange,
   onDayShift,
+  renderEventPreview,
   plugins,
   initialView,
   initialScrollTime,
@@ -485,16 +479,11 @@ function FullCalendarBody({
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
-}: Omit<FullCalendarProps, "selectedEventId" | "renderEventPreview">) {
+}: Omit<FullCalendarProps, "selectedEventId">) {
   const { controller, viewType } = useFullCalendarContext();
   const selectedEventId = useContext(SelectedEventContext);
-  const {
-    onDatesSet: onPreviewDatesSet,
-    onScroll: onPreviewScroll,
-    onDayMove,
-    handlers: previewHandlers,
-  } = useEventPreview(selectedEventId);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
+  const previewController = useEventPreviewController();
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
   const [mountedView, setMountedView] = useState<
@@ -526,7 +515,7 @@ function FullCalendarBody({
     enabled: !!onDayShift && isTimeGridView(viewType),
     visibleDays,
     onShift: (days) => onDayShift?.(days),
-    onMove: onDayMove,
+    onMove: previewController.moveDays,
   });
 
   // FullCalendar keeps slot lane classes when only the dates change, so the
@@ -534,7 +523,7 @@ function FullCalendarBody({
   const [shading, setShading] = useState({ todayColumn: -1, offset: 0 });
   const handleDatesSet = useCallback(
     (info: DatesSetInfo) => {
-      onPreviewDatesSet();
+      previewController.moveDays();
       const { calendar } = info.view;
       const firstDay = toPlainDate(calendar, calendar.getDate());
       setShading({
@@ -542,7 +531,7 @@ function FullCalendarBody({
         offset: isShadedDay(firstDay) ? 0 : 1,
       });
     },
-    [onPreviewDatesSet],
+    [previewController],
   );
 
   const isTodayVisible =
@@ -701,11 +690,7 @@ function FullCalendarBody({
       data-calendar-today={
         !isTodayVisible ? "hidden" : shading.todayColumn ? "visible" : "first"
       }
-      {...previewHandlers}
-      onScrollCapture={(event) => {
-        onPreviewScroll?.();
-        handleScroll(event);
-      }}
+      onScrollCapture={handleScroll}
     >
       <FullCalendarComponent
         controller={controller}
@@ -768,6 +753,14 @@ function FullCalendarBody({
       {nowMarker && isTodayVisible && isTimeGridView(viewType) && (
         <FullCalendarNowButton marker={nowMarker} />
       )}
+      {renderEventPreview && (
+        <EventPreview
+          controller={previewController}
+          containerRef={calendarContainerRef}
+          selectedEventId={selectedEventId}
+          renderPreview={renderEventPreview}
+        />
+      )}
     </div>
   );
 }
@@ -809,8 +802,8 @@ function MonthEventContent({ info }: { info: EventDisplayInfo }) {
   const timeRangeLabel = getEventTimeLabel(info);
 
   return (
-    <EventPreviewTrigger
-      eventId={isSelected ? null : event.id}
+    <div
+      data-event-preview={isSelected ? undefined : event.id}
       ref={revealRef}
       data-event-selected={isSelected}
       className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
@@ -833,7 +826,7 @@ function MonthEventContent({ info }: { info: EventDisplayInfo }) {
           </span>
         </>
       )}
-    </EventPreviewTrigger>
+    </div>
   );
 }
 
@@ -869,8 +862,8 @@ function CalendarEventContent({ info }: { info: EventDisplayInfo }) {
     !timeRangeLabel || innerEventHeight < titleHeight + timeLineHeight;
 
   return (
-    <EventPreviewTrigger
-      eventId={isSelected ? null : event.id}
+    <div
+      data-event-preview={isSelected ? undefined : event.id}
       ref={revealRef}
       data-event-selected={isSelected}
       className={cn(
@@ -914,6 +907,6 @@ function CalendarEventContent({ info }: { info: EventDisplayInfo }) {
           <span className="truncate text-xs leading-3">{timeRangeLabel}</span>
         </div>
       </div>
-    </EventPreviewTrigger>
+    </div>
   );
 }

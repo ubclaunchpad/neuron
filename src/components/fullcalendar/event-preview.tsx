@@ -1,187 +1,162 @@
 "use client";
 
+import { PreviewCard, PreviewCardContent } from "@/components/ui/preview-card";
 import {
-  createPreviewCardHandle,
-  PreviewCard,
-  PreviewCardContent,
-  PreviewCardTrigger,
-  type PreviewCardHandle,
-} from "@/components/ui/preview-card";
-import {
-  createContext,
-  type ComponentProps,
   type ReactNode,
-  useCallback,
-  useContext,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
-  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import {
+  createEventPreviewController,
+  type EventPreviewController,
+} from "./event-preview-controller";
 
-const DELAY_MS = 500;
-const TRIGGER = "[data-slot='preview-card-trigger']";
-const PreviewContext = createContext<{
-  handle: PreviewCardHandle<string>;
-  id: string;
-} | null>(null);
+const EVENT = "[data-event-preview]";
 
-export function EventPreviewTrigger({
-  eventId,
-  ...props
-}: ComponentProps<"div"> & { eventId: string | null }) {
-  const preview = useContext(PreviewContext);
-  if (!preview || !eventId) return <div {...props} />;
-  return (
-    <PreviewCardTrigger
-      handle={preview.handle}
-      payload={eventId}
-      delay={DELAY_MS}
-      closeDelay={100}
-      render={<div {...props} />}
-    />
+type Controller = EventPreviewController<HTMLElement>;
+
+/** The mouse hovers one event at a time. Spare days are off screen. */
+function getHoveredEvent() {
+  return document.querySelector<HTMLElement>(`${EVENT}:hover:not([inert] *)`);
+}
+
+/** Lets the calendar report what moves its events without rendering for it. */
+export function useEventPreviewController(): Controller {
+  const [controller] = useState(() =>
+    createEventPreviewController(getHoveredEvent),
   );
+  return controller;
 }
 
-// FullCalendar puts focus on the event around our trigger. The grid and
-// scroller can also receive focus and contain many events, including inert days.
-function eventElement(trigger: Element) {
-  return trigger.parentElement?.closest("[tabindex], a");
+/** FullCalendar puts focus on an element of its own around the event. */
+function getFocusable(event: Element) {
+  return event.parentElement?.closest("[tabindex], a") ?? null;
 }
 
-function focusedTrigger(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return;
-  const trigger = target.querySelector<HTMLElement>(TRIGGER);
-  if (!trigger?.id || trigger.closest("[inert]")) return;
-  return eventElement(trigger) === target ? trigger : undefined;
+/** The grid can take focus too, and contains many events. */
+function getFocusedEvent(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return null;
+  const event = target.querySelector<HTMLElement>(EVENT);
+  if (!event || event.closest("[inert]")) return null;
+  return getFocusable(event) === target ? event : null;
 }
 
-/** One card serves all events without changing FullCalendar's view options. */
-export function EventPreviews({
+/**
+ * One card for every event, so hovering renders the card and not the calendar.
+ * Events opt in with `data-event-preview`, which holds their ID.
+ */
+export function EventPreview({
+  controller,
+  containerRef,
+  selectedEventId,
   renderPreview,
-  children,
 }: {
-  renderPreview?: (eventId: string) => ReactNode;
-  children: ReactNode;
+  controller: Controller;
+  containerRef: RefObject<HTMLElement | null>;
+  selectedEventId: string | null;
+  renderPreview: (eventId: string) => ReactNode;
 }) {
   const id = useId();
-  const [preview] = useState(() => ({
-    handle: createPreviewCardHandle<string>(),
-    id,
-  }));
-  const described = useRef<Element | null>(null);
-
-  return (
-    <PreviewContext value={renderPreview ? preview : null}>
-      {renderPreview && (
-        <PreviewCard
-          handle={preview.handle}
-          onOpenChange={(open, { trigger }) => {
-            described.current?.removeAttribute("aria-describedby");
-            described.current =
-              open && trigger ? (eventElement(trigger) ?? null) : null;
-            described.current?.setAttribute("aria-describedby", id);
-          }}
-        >
-          {({ payload }) => {
-            const content = payload && renderPreview(payload);
-            if (!content) return null;
-            return (
-              <PreviewCardContent id={id} side="right" align="start">
-                {content}
-              </PreviewCardContent>
-            );
-          }}
-        </PreviewCard>
-      )}
-      {children}
-    </PreviewContext>
+  const preview = useSyncExternalStore(
+    controller.subscribe,
+    controller.getPreview,
+    () => null,
   );
-}
+  const event = preview?.target ?? null;
+  const eventId = event?.dataset.eventPreview;
+  const content = eventId ? renderPreview(eventId) : null;
+  const isOpen = !!content;
 
-/** Base UI handles hover. The calendar also moves events under a still mouse. */
-export function useEventPreview(selectedEventId: string | null) {
-  const preview = useContext(PreviewContext);
-  const wheelTimer = useRef<number | undefined>(undefined);
-  // A swipe replaces dates mid-gesture. Close the old anchor but let the
-  // timer find the event under the pointer once the new dates settle.
-  const onDatesSet = useCallback(() => preview?.handle.close(), [preview]);
-  const close = useCallback(() => {
-    window.clearTimeout(wheelTimer.current);
-    wheelTimer.current = undefined;
-    preview?.handle.close();
-  }, [preview]);
-
+  // The side panel already shows the selected event.
   useLayoutEffect(() => {
-    close();
-    return () => window.clearTimeout(wheelTimer.current);
-  }, [close, selectedEventId]);
+    controller.close();
+  }, [controller, selectedEventId]);
 
   useEffect(() => {
-    if (!preview) return;
-    const { handle, id } = preview;
-    // A visible card takes Escape before the side panel.
-    function onEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.isComposing || !handle.isOpen) return;
-      const card = document.getElementById(id);
-      if (card?.checkVisibility({ visibilityProperty: true }))
-        event.stopPropagation();
-      close();
-    }
-    document.addEventListener("keydown", onEscape, true);
-    return () => document.removeEventListener("keydown", onEscape, true);
-  }, [preview, close]);
+    const container = containerRef.current;
+    if (!container) return;
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
 
-  if (!preview) return { onDatesSet };
-  const { handle, id } = preview;
+    // Unlike mouseover, this ignores events that move under a still mouse.
+    const onPointerMove = ({ pointerType, target }: PointerEvent) => {
+      if (pointerType !== "mouse" || !(target instanceof Element)) return;
+      controller.hover(target.closest<HTMLElement>(EVENT));
+    };
+    const onPointerDown = ({ pointerType }: PointerEvent) => {
+      if (pointerType === "mouse") controller.close();
+      else controller.touch();
+    };
+    // Only Tab. A click, or closing the side panel, also moves focus here.
+    const onKeyUp = ({ key, target }: KeyboardEvent) => {
+      const focused = key === "Tab" ? getFocusedEvent(target) : null;
+      if (focused) controller.focus(focused);
+    };
+    // Runs first, so Escape closes the card before the side panel.
+    const onKeyDown = (press: KeyboardEvent) => {
+      if (press.key !== "Escape" || press.isComposing) return;
+      if (controller.close()) press.stopPropagation();
+    };
 
-  function closeHover() {
-    // Vertical scrolling can bring a keyboard-focused event into view.
-    if (document.activeElement?.getAttribute("aria-describedby") !== id)
-      handle.close();
-  }
+    container.addEventListener("pointermove", onPointerMove, options);
+    container.addEventListener("pointerdown", onPointerDown, options);
+    container.addEventListener("pointerleave", () => controller.hover(null), {
+      signal: listeners.signal,
+    });
+    container.addEventListener("scroll", controller.scroll, options);
+    container.addEventListener("keyup", onKeyUp, options);
+    container.addEventListener("focusout", controller.blur, options);
+    document.addEventListener("keydown", onKeyDown, options);
+    return () => {
+      listeners.abort();
+      controller.close();
+    };
+  }, [controller, containerRef]);
 
-  function resumeHover(container: HTMLElement) {
-    window.clearTimeout(wheelTimer.current);
-    wheelTimer.current = window.setTimeout(() => {
-      wheelTimer.current = undefined;
-      if (handle.isOpen) return;
-      const trigger = container.querySelector(`${TRIGGER}:hover`);
-      if (trigger) handle.open(trigger.id);
-    }, DELAY_MS);
-  }
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!event || !container) return;
+    // Runs before the next paint, where a card without its event would jump to
+    // the corner of the page.
+    const removal = new MutationObserver(() => {
+      if (!event.isConnected) controller.close();
+    });
+    removal.observe(container, { childList: true, subtree: true });
+    const visibility = new IntersectionObserver((entries) => {
+      if (!entries.at(-1)?.isIntersecting) controller.close();
+    });
+    visibility.observe(event);
+    return () => {
+      removal.disconnect();
+      visibility.disconnect();
+    };
+  }, [controller, containerRef, event]);
 
-  // Sliding days do not fire scroll events. Keep waiting through the glide
-  // only for a wheel gesture, never for a touch swipe.
-  function onDayMove(container: HTMLElement) {
-    if (!wheelTimer.current) return;
-    if (handle.isOpen) handle.close();
-    resumeHover(container);
-  }
+  useLayoutEffect(() => {
+    const focusable = event && isOpen ? getFocusable(event) : null;
+    focusable?.setAttribute("aria-describedby", id);
+    return () => focusable?.removeAttribute("aria-describedby");
+  }, [event, isOpen, id]);
 
-  const handlers: ComponentProps<"div"> = {
-    onWheelCapture({ currentTarget }) {
-      closeHover();
-      resumeHover(currentTarget);
-    },
-    onMouseOver({ currentTarget }) {
-      if (wheelTimer.current) resumeHover(currentTarget);
-    },
-    onPointerDownCapture: close,
-    // Only Tab, never focus restored by a click or by the side panel.
-    onKeyUpCapture({ key, target }) {
-      if (key !== "Tab") return;
-      const trigger = focusedTrigger(target);
-      if (!trigger) return;
-      // A pending hover must not replace the event we just tabbed to.
-      close();
-      handle.open(trigger.id);
-    },
-    onBlurCapture({ target }) {
-      if (focusedTrigger(target)) close();
-    },
-  };
-
-  return { onDatesSet, onScroll: closeHover, onDayMove, handlers };
+  if (!isOpen) return null;
+  return (
+    <PreviewCard open>
+      <PreviewCardContent
+        id={id}
+        anchor={event}
+        side="right"
+        align="start"
+        onPointerEnter={controller.enterCard}
+        onPointerLeave={controller.leaveCard}
+        // The card covers the grid, so the next wheel event has to reach it.
+        onWheel={controller.scroll}
+      >
+        {content}
+      </PreviewCardContent>
+    </PreviewCard>
+  );
 }

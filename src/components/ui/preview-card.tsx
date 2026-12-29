@@ -18,9 +18,17 @@ function PreviewCardTrigger(props: PreviewCardPrimitive.Trigger.Props) {
   );
 }
 
-/** Pass `anchor` to place a controlled card without a trigger. */
+/**
+ * Pass `anchor` to place a controlled card without a trigger.
+ *
+ * `clickThrough` lets the mouse reach what the card covers, for dense grids
+ * where it lands on neighbouring items. The mouse then cannot rest on the card,
+ * which WCAG 1.4.13 asks for, so only use it when a click on the item shows the
+ * same content.
+ */
 function PreviewCardContent({
   className,
+  clickThrough = false,
   anchor,
   side = "bottom",
   sideOffset = 6,
@@ -31,7 +39,7 @@ function PreviewCardContent({
   Pick<
     PreviewCardPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
-  >) {
+  > & { clickThrough?: boolean }) {
   return (
     <PreviewCardPrimitive.Portal>
       <PreviewCardPrimitive.Positioner
@@ -41,13 +49,15 @@ function PreviewCardContent({
         side={side}
         sideOffset={sideOffset}
         collisionPadding={8}
-        className="isolate z-50 data-[anchor-hidden]:invisible"
+        className={cn(
+          "isolate z-50 data-[anchor-hidden]:invisible",
+          clickThrough && "pointer-events-none",
+        )}
       >
         <PreviewCardPrimitive.Popup
           data-slot="preview-card-content"
           className={cn(
-            // The pseudo-element lets a slow mouse cross the gap to the card.
-            "relative w-64 max-w-(--available-width) origin-(--transform-origin) rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md outline-none before:absolute before:-inset-2 before:-z-1 before:content-[''] data-open:duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:invisible",
+            "w-64 max-w-(--available-width) origin-(--transform-origin) rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md outline-none data-open:duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:invisible",
             className,
           )}
           {...props}

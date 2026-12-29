@@ -150,10 +150,8 @@ export function EventPreview({
         anchor={event}
         side="right"
         align="start"
-        onPointerEnter={controller.enterCard}
-        onPointerLeave={controller.leaveCard}
-        // The card covers the grid, so the next wheel event has to reach it.
-        onWheel={controller.scroll}
+        // It covers neighbouring events. The side panel has the same details.
+        clickThrough
       >
         {content}
       </PreviewCardContent>

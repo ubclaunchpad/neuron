@@ -1,5 +1,5 @@
 export const OPEN_DELAY_MS = 500;
-/** Long enough to cross the gap to the card, or on to the next event. */
+/** Long enough to cross the gap to the next event. */
 export const CLOSE_DELAY_MS = 100;
 
 type Preview<Target> = { target: Target; openedBy: "mouse" | "keyboard" };
@@ -16,7 +16,6 @@ export function createEventPreviewController<Target>(
 ) {
   let preview: Preview<Target> | null = null;
   let hovered: Target | null = null;
-  let isOnCard = false;
   // Touch leaves elements hovered after a tap or swipe.
   let isUsingMouse = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -26,16 +25,11 @@ export function createEventPreviewController<Target>(
     clearTimeout(timer);
     if (preview === next) return;
     preview = next;
-    if (!next) isOnCard = false;
     listeners.forEach((listener) => listener());
   }
   function schedule(action: () => void, delay: number) {
     clearTimeout(timer);
     timer = setTimeout(action, delay);
-  }
-  function closeSoon() {
-    if (preview?.openedBy === "mouse" && !isOnCard)
-      schedule(close, CLOSE_DELAY_MS);
   }
   /** Cancels a pending preview too. Returns whether one was showing. */
   function close() {
@@ -68,7 +62,7 @@ export function createEventPreviewController<Target>(
       if (target === hovered) return;
       hovered = target;
       if (preview?.openedBy === "mouse") {
-        if (!target) closeSoon();
+        if (!target) schedule(close, CLOSE_DELAY_MS);
         else if (target === preview.target) clearTimeout(timer);
         else show({ target, openedBy: "mouse" });
       } else if (target) {
@@ -76,15 +70,6 @@ export function createEventPreviewController<Target>(
       } else {
         clearTimeout(timer);
       }
-    },
-    // Entering the card can be reported before leaving the event.
-    enterCard: () => {
-      isOnCard = true;
-      clearTimeout(timer);
-    },
-    leaveCard: () => {
-      isOnCard = false;
-      closeSoon();
     },
     /** A finger or pen took over from the mouse. */
     touch: () => {

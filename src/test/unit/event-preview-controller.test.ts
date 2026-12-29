@@ -60,41 +60,12 @@ describe("previewing the event under the mouse", () => {
     expect(shown()).toBe("b");
   });
 
-  it("stays open while the mouse is on the card", () => {
+  it("closes shortly after the mouse leaves", () => {
     openByMouse("a");
     moveMouse(null);
-    controller.enterCard();
-    wait(OPEN_DELAY_MS);
+    wait(CLOSE_DELAY_MS - 1);
     expect(shown()).toBe("a");
-
-    controller.leaveCard();
-    controller.hover("a");
-    wait(OPEN_DELAY_MS);
-    expect(shown()).toBe("a");
-
-    moveMouse(null);
-    controller.enterCard();
-    controller.leaveCard();
-    wait(CLOSE_DELAY_MS);
-    expect(shown()).toBeNull();
-  });
-
-  it("stays open when the card is entered before the event is left", () => {
-    openByMouse("a");
-    controller.enterCard();
-    moveMouse(null);
-    wait(OPEN_DELAY_MS);
-    expect(shown()).toBe("a");
-  });
-
-  it("forgets the card once it closes under the mouse", () => {
-    openByMouse("a");
-    controller.enterCard();
-    moveMouse(null);
-    controller.close();
-    openByMouse("b");
-    moveMouse(null);
-    wait(CLOSE_DELAY_MS);
+    wait(1);
     expect(shown()).toBeNull();
   });
 
@@ -190,7 +161,6 @@ describe("previewing the focused event", () => {
     controller.focus("b");
     moveMouse("a");
     expect(shown()).toBe("b");
-    controller.leaveCard();
     wait(OPEN_DELAY_MS);
     expect(shown()).toBe("a");
     // The focus left behind no longer owns the card.

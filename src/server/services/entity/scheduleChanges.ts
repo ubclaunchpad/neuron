@@ -73,6 +73,10 @@ export function assertReviewed(actual: ShiftImpact, reviewed?: ShiftImpact) {
     );
   if (JSON.stringify(now.changes) !== JSON.stringify(seen.changes))
     invalid("The affected shifts changed. Save again to review the new dates.");
+  if (now.changes.length && now.notifies !== seen.notifies)
+    invalid(
+      "The term's visibility changed. Save again to review who gets an email.",
+    );
 }
 
 export type UpcomingShift = Awaited<

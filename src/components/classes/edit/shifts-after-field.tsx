@@ -47,12 +47,11 @@ export function ShiftsAfterField({
           },
         }}
       />
-      {first && (
-        <FieldDescription aria-live="polite">
-          The first shift {action === "cancel" ? "cancelled" : "moved"} is{" "}
-          {dayLabel(first)}.
-        </FieldDescription>
-      )}
+      <FieldDescription aria-live="polite">
+        {first
+          ? `The first shift ${action === "cancel" ? "cancelled" : "moved"} is ${dayLabel(first)}.`
+          : "No shifts are left after this day."}
+      </FieldDescription>
     </Field>
   );
 }

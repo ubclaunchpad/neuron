@@ -186,7 +186,8 @@ describe("shift staffing", () => {
 
   async function save(input: UpdateClassInput) {
     session.setAsAdmin({ id: admin });
-    const request = UpdateClass.parse(input);
+    const { revision } = await classService.getClass(input.id);
+    const request = UpdateClass.parse({ revision, ...input });
     const reviewed = await classService.previewClass(request);
     await classService.updateClass({ ...request, reviewed });
   }

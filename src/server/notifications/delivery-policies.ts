@@ -70,10 +70,14 @@ export function shallowEqualRecord(
   );
 }
 
-// A notice that names a start time is stale once the shift moves again.
+// A notice about a shift's time is stale once the shift moves again.
 async function loadUpcomingShift(
   tx: Transaction,
-  { shiftId, shiftStartAt }: { shiftId: unknown; shiftStartAt?: string },
+  {
+    shiftId,
+    shiftStartAt,
+    shiftEndAt,
+  }: { shiftId: unknown; shiftStartAt?: string; shiftEndAt?: string },
 ) {
   const shiftRow = await lockShiftForShare(tx, shiftId);
   if (
@@ -81,11 +85,20 @@ async function loadUpcomingShift(
     shiftRow.canceled ||
     !shiftRow.termPublished ||
     (shiftStartAt && shiftStartAt !== shiftRow.startAt.toString()) ||
+    (shiftEndAt && shiftEndAt !== shiftRow.endAt.toString()) ||
     Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
   ) {
     return undefined;
   }
   return shiftRow;
+}
+
+// Coverage stays on a shift that moves, so its notices take the current time.
+function atCurrentTime<TContext>(
+  context: TContext,
+  { startAt }: { startAt: Temporal.Instant },
+): TContext {
+  return { ...context, shiftStartAt: startAt.toString() };
 }
 
 function versionMatches(expected: unknown, actual: number): boolean {
@@ -130,7 +143,7 @@ async function validateCoverageFilled<
     return null;
   }
 
-  return { context };
+  return { context: atCurrentTime(context, shiftRow) };
 }
 
 export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
@@ -235,7 +248,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      return { context: atCurrentTime(context, shiftRow) };
     },
   },
 
@@ -267,7 +280,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      return { context: atCurrentTime(context, shiftRow) };
     },
   },
 

@@ -150,7 +150,8 @@ describe("schedule assignment notification job", () => {
   });
 
   async function save(patch: Partial<UpdateClassInput>) {
-    const request = UpdateClass.parse({ id: classId, ...patch });
+    const { revision } = await classes.getClass(classId);
+    const request = UpdateClass.parse({ id: classId, revision, ...patch });
     await classes.updateClass({
       ...request,
       reviewed: await classes.previewClass(request),
@@ -184,6 +185,54 @@ describe("schedule assignment notification job", () => {
     expect(mail.sentEmails[1]?.subject).toBe(
       "Schedule changed: Assignment class",
     );
+  });
+
+  it("splits a time that comes back after another one", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    const { id } = (await classes.getClass(classId)).schedules.find(
+      (s) => s.rule.type === "weekly" && s.rule.weekday === "MO",
+    )!;
+    const change = (patch: object) =>
+      save({ updatedSchedules: [{ id, ...patch }] });
+    await change({ localStartTime: "09:00", timeAfter: `${year}-06-30` });
+    await change({ localStartTime: "10:00", timeAfter: `${year}-07-31` });
+    await change({ addedVolunteerUserIds: [volunteerId] });
+    await execute();
+    const { text } = mail.sentEmails[0]!;
+    expect(text.match(/Weekly on Mondays, [^ ]+/g)).toEqual([
+      "Weekly on Mondays, 10–11AM",
+      "Weekly on Mondays, 9–11AM",
+      "Weekly on Mondays, 10–11AM",
+    ]);
+  });
+
+  it("emails an instructor added with a new time about every shift", async () => {
+    const instructorId = randomUUID();
+    await scope.db.insert(user).values({
+      id: instructorId,
+      name: "New",
+      lastName: "Instructor",
+      email: `${instructorId}@test.com`,
+      role: "instructor",
+      status: "active",
+      emailVerified: true,
+    });
+    await save({
+      updatedSchedules: [
+        {
+          id: scheduleId,
+          localStartTime: "09:00",
+          timeAfter: `${year}-07-15`,
+          addedInstructorUserIds: [instructorId],
+        },
+      ],
+    });
+    expect(queued()).toHaveLength(1);
+    await execute();
+    expect(mail.sentEmails[0]?.to).toBe(`${instructorId}@test.com`);
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 15, 10–11AM");
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 22, 9–11AM");
+    await scope.db.delete(user).where(eq(user.id, instructorId));
   });
 
   it("gives someone added with a new time one email, in place of a change", async () => {

@@ -62,12 +62,16 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
     for (const row of dueNoCheckinShifts) {
       await jobService.run(
         "jobs.check-shift-notifications",
-        { shiftId: row.id, checkType: "no-checkin" },
+        {
+          shiftId: row.id,
+          checkType: "no-checkin",
+          endAt: row.endAt.toString(),
+        },
         {
           ...(Temporal.Instant.compare(row.endAt, now) > 0
             ? { startAfter: row.endAt }
             : {}),
-          idempotencyKey: `no-checkin:${row.id}`,
+          idempotencyKey: `no-checkin:${row.id}:${row.endAt.toString()}`,
         },
       );
     }

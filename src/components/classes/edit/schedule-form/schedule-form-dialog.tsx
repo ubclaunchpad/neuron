@@ -29,6 +29,7 @@ import { LockedDates } from "./content/locked-dates";
 import { ScheduleHolidaysSection } from "./content/schedule-holidays-section";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
 import {
+  datesFrom,
   scheduleEditSchemaFor,
   type ScheduleEditSchemaInput,
   type ScheduleEditSchemaOutput,
@@ -57,10 +58,21 @@ export const ScheduleFormDialog = NiceModal.create(
   }) => {
     const modal = useModal();
     const locked = upcoming !== undefined;
+    const now = useCurrentTime();
+    // An older browser may not know a saved zone.
+    const todayIn = (timeZone: string) =>
+      isTimeZone(timeZone)
+        ? now.toZonedDateTimeISO(timeZone).toPlainDate().toString()
+        : undefined;
+    const datesIn = (timeZone: string) =>
+      published && termDates
+        ? datesFrom(todayIn(timeZone), termDates)
+        : termDates;
     const { control, handleSubmit, reset, setValue } = useForm({
-      resolver: zodResolver(
-        scheduleEditSchemaFor(locked ? undefined : termDates),
-      ),
+      resolver: (values, context, options) =>
+        zodResolver(
+          scheduleEditSchemaFor(locked ? undefined : datesIn(values.tzid)),
+        )(values, context, options),
       values: initial,
       mode: "onSubmit",
       reValidateMode: "onChange",
@@ -76,11 +88,7 @@ export const ScheduleFormDialog = NiceModal.create(
       name: "tzid",
       defaultValue: initial.tzid,
     });
-    const now = useCurrentTime();
-    // An older browser may not know a saved zone.
-    const today = isTimeZone(tzid)
-      ? isoDateToJSDate(now.toZonedDateTimeISO(tzid).toPlainDate().toString())
-      : undefined;
+    const today = isoDateToJSDate(todayIn(tzid));
 
     // Reset the form on open
     useEffect(() => {
@@ -177,7 +185,7 @@ export const ScheduleFormDialog = NiceModal.create(
               ) : (
                 <ScheduleAdvancedDatesSection
                   control={control}
-                  termDates={termDates}
+                  termDates={datesIn(tzid)}
                   today={today}
                   defaultOpen={
                     Boolean(initial.effectiveStart) ||

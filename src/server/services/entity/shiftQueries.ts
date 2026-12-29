@@ -90,6 +90,7 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
   const [row] = await tx
     .select({
       startAt: shift.startAt,
+      endAt: shift.endAt,
       canceled: shift.canceled,
       className: course.name,
       termPublished: term.published,

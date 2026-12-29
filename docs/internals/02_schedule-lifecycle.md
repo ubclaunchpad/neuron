@@ -109,7 +109,8 @@ is a new commitment.
 
 A move changes a shift's start and end on the same day. Its ID, staff, coverage and check-ins stay.
 Every live, unstarted shift after the chosen date gets the new time, so the latest edit wins over
-one planned for later. Giving the later shifts the current time again undoes a planned change. Shifts
+one planned for later. Giving the later shifts the current time again undoes a planned change. An
+edit that would move nothing is refused, because it looks like it delayed a planned change. Shifts
 someone cancelled keep the time they had.
 
 Wall times and dates are in the schedule's own zone, like when it was published. Compare the new
@@ -120,6 +121,10 @@ shift is left to ask.
 A covering volunteer stays on a moved shift. They get a notice they can't opt out of because no
 other email reaches them. Neither they nor an admin can undo accepted coverage in the app, so the
 review asks the admin to check with them.
+
+An open coverage request stays open. Notices still queued for it take the new time, but volunteers
+aren't invited again. Accepting one sends back the time the volunteer saw, and
+[the server refuses](../../src/server/services/entity/coverageService.ts) if the shift has moved.
 
 ### Cancelling the rest
 
@@ -136,9 +141,11 @@ start date or the term hasn't begun, and alternate weeks count from there. Dates
 out. An addition with nothing left to schedule is refused.
 
 Each of these edits shows a [review](../../src/server/services/entity/scheduleChanges.ts) of the
-affected shifts with their open requests, accepted coverage and check-ins. An admin can confirm the
-change even with activity. A new check-in or handoff after the preview requires another review. A
-moved shift must still start in the future.
+affected shifts and who is covering them. For a cancellation it also mentions open requests and
+check-ins. A moved shift keeps both, so the review leaves them out. An admin can confirm the change
+even with activity. A new check-in or handoff after the preview requires another review, and so does
+publishing or hiding the term, which decides who gets an email. A moved shift must still start in
+the future.
 
 ## Cancellations and holidays
 
@@ -188,8 +195,9 @@ on upcoming shifts from people who had left. Stop the old server first. Its save
 without staff or deadlock with the migration. Rolling the app back leaves the same gap.
 
 When a visible schedule changes its time, the volunteers and instructors who stay on it get one
-email with the new time and its first day. Someone added in the same save gets a single assignment
-email that already has the new time.
+email with the new time and its first day. Someone added in the same save gets a single email about
+all their shifts, which already has the new time. Adding an instructor without changing the time
+sends nothing.
 
 Adding a visible schedule emails its instructors and volunteers. See the
 [delivery tests](../../src/test/integration/schedule-assignment-notification-job.test.ts).

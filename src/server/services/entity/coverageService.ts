@@ -90,9 +90,11 @@ export interface ICoverageService {
     requestingVolunteerUserId: string,
     coverageRequestId: string,
   ): Promise<void>;
+  /** Refused if the shift has moved from the time the volunteer `agreedTo`. */
   fulfillCoverageRequest(
     coveredByVolunteerUserId: string,
     coverageRequestId: string,
+    agreedTo?: { startAt: Temporal.Instant; endAt: Temporal.Instant },
   ): Promise<void>;
   unassignCoverage(
     coveredByVolunteerUserId: string,
@@ -877,6 +879,7 @@ export class CoverageService implements ICoverageService {
   async fulfillCoverageRequest(
     coveredByVolunteerUserId: string,
     coverageRequestId: string,
+    agreedTo?: { startAt: Temporal.Instant; endAt: Temporal.Instant },
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const shiftRow = await this.lockCoverageShift(tx, coverageRequestId);
@@ -924,6 +927,19 @@ export class CoverageService implements ICoverageService {
       ) {
         throw new NeuronError(
           "Can not fulfill a coverage request for a past shift.",
+          NeuronErrorCodes.BAD_REQUEST,
+        );
+      }
+
+      if (
+        agreedTo &&
+        !(
+          agreedTo.startAt.equals(shiftRow.startAt) &&
+          agreedTo.endAt.equals(shiftRow.endAt)
+        )
+      ) {
+        throw new NeuronError(
+          "This shift moved to another time. Check that you can still make it.",
           NeuronErrorCodes.BAD_REQUEST,
         );
       }

@@ -252,9 +252,10 @@ it("mentions requests, check-ins and emails only when there are some", () => {
     "The coverage request for Mar 1 closes. Check-ins for Mar 1 stay on record.",
   );
   expect(summary(busy, true)).toContain("get an email");
+  expect(summary(busy, true)).toContain("can’t be restored");
   // A moved shift keeps both, and nobody hears about a hidden term.
   const quiet = summary(busy, false, "move");
-  for (const text of ["closes", "stay on record", "get an email"])
+  for (const text of ["closes", "stay on record", "get an email", "restored"])
     expect(quiet).not.toContain(text);
 });
 

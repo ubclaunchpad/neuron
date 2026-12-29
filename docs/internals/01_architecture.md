@@ -60,12 +60,14 @@ A preview runs the same planning code as a save. It makes no writes and releases
 the editor shows the result. Two things can change while the review is open.
 
 - **The plan changed.** The class or term revision identifies the editor's starting point. The
-  editors always send it. Without it, retrying an addition could create a second schedule.
-- **The shifts changed.** A manual cancellation can leave the class revision untouched. The
-  server recomputes the [shift impact](../../src/server/services/entity/scheduleChanges.ts)
-  under lock. An edit that moves, creates or cancels shifts requires a matching preview, including
-  dates, new times, coverage versions and attendance. The editors wait for a fresh read
-  before capturing their starting revision. Later background refreshes leave unsaved edits intact.
+  server requires it to change a published class's shifts. Without it, retrying an addition could
+  create a second schedule.
+- **The shifts changed.** A manual cancellation can leave the class revision untouched. The server
+  recomputes the [shift impact](../../src/server/services/entity/scheduleChanges.ts) under lock. An
+  edit that moves, creates or cancels shifts requires a matching preview, including dates, new
+  times, coverage versions, attendance and whether people get an email. The editors wait for a
+  fresh read before capturing their starting revision. Later background refreshes leave unsaved
+  edits intact.
 
 Deploy the review requirement with both editors. Even adding a holiday can cancel a shift.
 An older editor cannot submit the review for that cancellation. Reload an open editor after
@@ -75,6 +77,10 @@ Update the [assignment workers](../../src/server/jobs/definitions/notify-schedul
 before enabling the new editors. Older workers reject schedule changes and instructor jobs.
 Before rolling back, pause new edits and let the compatible workers finish queued assignments
 and retries. Check failed jobs too. An email about a time change may be a volunteer’s only notice.
+
+Migrations `0015` to `0019` ship in one release. `0019` drops two schedule columns that `0015` added,
+so no released server reads them or queued a job that depends on them. An unreleased build between
+the two does. Stop it before migrating, and don't roll back to it.
 
 The browser client drops empty arrays from every request. Give a list in an input a default, or
 let `null` mean empty when leaving it out means “unchanged”.
@@ -119,7 +125,7 @@ exercise this boundary with pg-boss.
   that moves gets another one and the old one is dropped.
 - The [assignment worker](../../src/server/jobs/definitions/notify-schedule-assignment.job.ts)
   checks publication, membership and recipient status again. It describes the unstarted, live
-  shifts as they are then, with a line for each time of day. Release database locks before
+  shifts as they are then, with a line for each stretch at one time. Release database locks before
   contacting the mail server.
 - A class image can still be in use elsewhere. The [cleanup worker](../../src/server/jobs/definitions/delete-image.job.ts)
   checks class and user references again before deleting the old file.
@@ -127,7 +133,7 @@ exercise this boundary with pg-boss.
 ## Time zones
 
 The program owns the scheduling zone, [America/Vancouver](../../src/lib/constants.ts). Weekly
-availability and "today" for effective dates are written in it. Nobody can change it from settings.
+availability is written in it. Nobody can change it from settings.
 
 Term and holiday dates are calendar dates without a zone. They're matched against each meeting's
 local date in its schedule's zone, so a holiday on January 25 cancels the January 25 meeting of a
@@ -135,9 +141,10 @@ Tokyo class, even though that meeting is on January 24 in Vancouver.
 
 Each schedule has its own zone, stored as the `TZID` of its rule. Its wall times and its meetings'
 local dates are in that zone, so a class taught from Toronto can meet at 6 PM Toronto time all
-year. The schedule form defaults to the display zone of the person adding it. Schedules
-from before this field existed were all saved in the scheduling zone. Changing a schedule's zone could put a meeting
-on another day, so publishing settles it along with the days.
+year. "Today" for a new schedule's first shift or a cancellation is read there too. The schedule
+form defaults to the display zone of the person adding it. Schedules from before this field existed
+were all saved in the scheduling zone. Changing a schedule's zone could put a meeting on another
+day, so publishing settles it along with the days.
 
 Each person has a display zone: the one saved in their profile, otherwise their browser's. It
 decides how an instant looks and which day a shift is grouped under. It never decides what gets

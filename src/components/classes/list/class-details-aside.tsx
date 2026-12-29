@@ -106,7 +106,9 @@ export function ClassDetailsAside() {
           ? formatCompressedDateList(s.rule.extraDates) || "No dates"
           : weekdayLabel(s.rule.weekday, "long") + "s",
       frequency: getFrequencyLabel(s.rule),
-      until: s.until && monthDay(s.until),
+      left: s.ended
+        ? "No shifts left"
+        : s.until && `until ${monthDay(s.until)}`,
       instructors: (s.instructors ?? []).map((i) => ({
         fullName: `${i.name} ${i.lastName}`,
         ...i,
@@ -237,7 +239,7 @@ export function ClassDetailsAside() {
                         time,
                         dates,
                         frequency,
-                        until,
+                        left,
                         instructors,
                         volunteers,
                       }) => (
@@ -247,7 +249,7 @@ export function ClassDetailsAside() {
                               {dates}
                             </h4>
                             <span className="shrink-0 text-muted-foreground">
-                              {[frequency, time, until && `until ${until}`]
+                              {[frequency, time, left]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>

@@ -159,7 +159,11 @@ export const TakeShiftModal = NiceModal.create(
                 disabled={loading || unavailable || !available || !committed}
                 pending={isPending}
                 onClick={() =>
-                  fillCoverageRequest({ coverageRequestId: item.id })
+                  fillCoverageRequest({
+                    coverageRequestId: item.id,
+                    startAt: shift.startAt,
+                    endAt: shift.endAt,
+                  })
                 }
               >
                 <Plus aria-hidden />

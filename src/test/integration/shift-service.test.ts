@@ -469,6 +469,8 @@ describe("ShiftService", () => {
       await expect(
         caller.coverage.fillCoverageRequest({
           coverageRequestId: target.requestId,
+          startAt: Temporal.Now.instant(),
+          endAt: Temporal.Now.instant(),
         }),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(
@@ -530,6 +532,8 @@ describe("ShiftService", () => {
     await expect(
       caller.coverage.fillCoverageRequest({
         coverageRequestId: requestId,
+        startAt,
+        endAt,
       }),
     ).resolves.toBeUndefined();
   });

@@ -15,7 +15,6 @@ import { UserStatus } from "@/models/interfaces";
 import { renderScheduleAssignment } from "@/server/emails/templates/schedule-assignment";
 import { lockScheduleAssignmentForShare } from "@/server/services/entity/classQueries";
 import { lockUserForShare } from "@/server/services/entity/userQueries";
-import { groupBy } from "@/utils/arrayUtils";
 import type { RegisteredJob } from "../types";
 
 export const NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME =
@@ -133,7 +132,7 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
     },
   };
 
-/** One line for each time of day that has shifts left. */
+/** One line for each stretch of shifts at the same time of day. */
 function describeSchedule(
   rrule: string,
   meetings: {
@@ -144,15 +143,18 @@ function describeSchedule(
   addedDates: boolean,
 ) {
   const rule = buildScheduleRuleFromRRule(rrule);
-  const byTime = groupBy(meetings, ({ startAt, endAt }) =>
-    formatTimeRange(
+  const stretches: { range: string; dates: string[] }[] = [];
+  for (const { date, startAt, endAt } of meetings) {
+    const range = formatTimeRange(
       localTime(startAt, rule.tzid).toString(),
       localTime(endAt, rule.tzid).toString(),
-    ),
-  );
-  return [...byTime].map(([range, rows]) => {
+    );
+    const current = stretches.at(-1);
+    if (current?.range === range) current.dates.push(date);
+    else stretches.push({ range, dates: [date] });
+  }
+  return stretches.map(({ range, dates }) => {
     const time = `${range} ${timeZoneLabel(rule.tzid)}`;
-    const dates = rows.map(({ date }) => date);
     if (addedDates) {
       const days = dates
         .map((d) => formatShortDate(Temporal.PlainDate.from(d)))

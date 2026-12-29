@@ -56,6 +56,13 @@ export const CoverageRequestIdInput = z.object({
   coverageRequestId: z.uuid(),
 });
 
+export const FillCoverageRequestInput = CoverageRequestIdInput.extend({
+  /** The time the volunteer agreed to. The shift can move while they decide. */
+  startAt: TemporalInstant,
+  endAt: TemporalInstant,
+});
+export type FillCoverageRequestInput = z.infer<typeof FillCoverageRequestInput>;
+
 export const ListCoverageRequestsInput = ListRequest.extend({
   status: CoverageStatusEnum.optional(),
   involvement: CoverageInvolvementEnum.optional(),

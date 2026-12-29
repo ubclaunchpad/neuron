@@ -104,6 +104,15 @@ export type TermDates = {
   startsToday?: boolean;
 };
 
+/** Shifts can't be added in the past, so an addition starts today at the earliest. */
+export const datesFrom = (
+  today: string | undefined,
+  { start, end }: TermDates,
+): TermDates =>
+  today && start < today
+    ? { start: today, end, startsToday: true }
+    : { start, end };
+
 /** Adds the date-range check, which needs the term's dates for any custom
  * date left unset. Mirrors the server's check. */
 export function scheduleEditSchemaFor(termDates: TermDates | undefined) {

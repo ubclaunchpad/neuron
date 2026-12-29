@@ -8,6 +8,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogFooter,
@@ -97,7 +98,9 @@ export const ReviewShifts = NiceModal.create(
           <AlertDialogHeader>
             <AlertDialogTitle>{reviewTitle(impact.changes)}</AlertDialogTitle>
           </AlertDialogHeader>
-          <ShiftReviewSummary impact={impact} />
+          <AlertDialogDescription render={<div />}>
+            <ShiftReviewSummary impact={impact} />
+          </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => finish(false)}>
               Back to editing
@@ -123,8 +126,15 @@ export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
       ? `${label} ${timeZoneLabel(timeZone)}`
       : label,
   );
+  const notes = [
+    zones.length === 1 && `Times are in ${timeZoneLabel(zones[0]!)}.`,
+    impact.notifies &&
+      "The instructors and volunteers on these shifts get an email.",
+    impact.changes.some(({ kind }) => kind === "cancel") &&
+      "Cancelled shifts can’t be restored.",
+  ].filter(Boolean);
   return (
-    <div className="flex flex-col gap-5 text-sm">
+    <div className="flex flex-col gap-5 text-sm text-foreground">
       <div className="flex max-h-96 flex-col gap-5 overflow-y-auto">
         {[...groups].map(([label, changes]) => (
           <section key={label} className="flex flex-col gap-2">
@@ -135,12 +145,8 @@ export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
           </section>
         ))}
       </div>
-      {(zones.length === 1 || impact.notifies) && (
-        <p className="text-muted-foreground">
-          {zones.length === 1 && `Times are in ${timeZoneLabel(zones[0]!)}. `}
-          {impact.notifies &&
-            "The instructors and volunteers on these shifts get an email."}
-        </p>
+      {notes.length > 0 && (
+        <p className="text-muted-foreground">{notes.join(" ")}</p>
       )}
     </div>
   );

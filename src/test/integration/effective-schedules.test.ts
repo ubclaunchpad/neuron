@@ -120,14 +120,20 @@ describe("effective schedules", () => {
       .from(shift)
       .where(eq(shift.courseId, id))
       .orderBy(shift.date, shift.id);
+  /** Reads the revision like an editor that just opened. */
+  const open = async (input: UpdateClassInput) =>
+    UpdateClass.parse({
+      revision: (await classes.getClass(input.id)).revision,
+      ...input,
+    });
   async function prepare(input: UpdateClassInput) {
-    const request = UpdateClass.parse(input);
+    const request = await open(input);
     const reviewed = await classes.previewClass(request);
     return () => classes.updateClass({ ...request, reviewed });
   }
   const save = async (input: UpdateClassInput) => (await prepare(input))();
-  const preview = (input: UpdateClassInput) =>
-    classes.previewClass(UpdateClass.parse(input));
+  const preview = async (input: UpdateClassInput) =>
+    classes.previewClass(await open(input));
   const scheduleOf = async (classId: string, id: string) =>
     (await classes.getClass(classId)).schedules.find((s) => s.id === id)!;
   const days = (impact: ShiftImpact, kind: "move" | "cancel" | "create") =>
@@ -626,6 +632,15 @@ describe("effective schedules", () => {
       getListClass(await classes.getClass(c.id)).schedules[0],
     ).toMatchObject({ localStartTime: "10:00:00", localEndTime: "11:00:00" });
 
+    // Starting the same time later still wouldn't delay the planned change.
+    await expect(
+      move({
+        localStartTime: "09:00",
+        localEndTime: "10:00",
+        timeAfter: "2099-10-19",
+      }),
+    ).rejects.toThrow("already run at this time");
+
     // Staff who join in between change nothing about the times.
     await move({ addedVolunteerUserIds: [actor] });
     // Leaving a time out keeps the next shift's, not the one saved for later.
@@ -1093,6 +1108,12 @@ describe("effective schedules", () => {
     };
     await save(input);
     await expect(save(input)).rejects.toThrow("Reload");
+    // Without a revision, a retry would look like another addition.
+    await expect(
+      classes.previewClass(
+        UpdateClass.parse({ id: c.id, addedSchedules: [single(cutoff)] }),
+      ),
+    ).rejects.toThrow("Reload");
     expect(new Set((await rows(c.id)).map((s) => s.scheduleId)).size).toBe(3);
   });
   it("uses wall time across DST and honors both holiday sources", async () => {
@@ -1246,6 +1267,29 @@ describe("effective schedules", () => {
     expect(
       (await rows(c.id)).find((s) => s.id === manual!.id)?.cancelReason,
     ).toBe("Cancelled independently");
+  });
+  it("asks again when the term becomes visible during the review", async () => {
+    const c = await create([single(cutoff)]);
+    const submit = await prepare({
+      id: c.id,
+      endedSchedules: [{ id: c.schedules[0]!.id }],
+    });
+    await terms.publishTerm(termId);
+    await expect(submit()).rejects.toThrow("visibility changed");
+    expect((await rows(c.id))[0]?.canceled).toBe(false);
+  });
+  it("refuses staff for a schedule the same save leaves without shifts", async () => {
+    const c = await create([{ ...weekly("MO"), effectiveStart: cutoff }]);
+    const id = c.schedules[0]!.id;
+    // The editor was open since before the last shift to keep.
+    setNow("2099-10-06");
+    await expect(
+      preview({
+        id: c.id,
+        endedSchedules: [{ id, after: "2099-10-05" }],
+        updatedSchedules: [{ id, addedVolunteerUserIds: [actor] }],
+      }),
+    ).rejects.toThrow("has ended");
   });
   it("moves a shift later today but rejects a time that has passed", async () => {
     setNow(cutoff, "09:55");

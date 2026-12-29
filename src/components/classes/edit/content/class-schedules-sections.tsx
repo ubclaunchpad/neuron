@@ -136,9 +136,6 @@ export function ClassSchedulesSection() {
         ? buildEmptySchedule(timeZone)
         : getValues(`schedules.${index}`);
     const today = todayIn(values.tzid);
-    // Shifts can't be added in the past.
-    const startsToday =
-      isClassPublished && !values.id && !!term && term.startDate < today;
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
         initial: values,
@@ -146,11 +143,7 @@ export function ClassSchedulesSection() {
         published: isClassPublished,
         upcoming: upcomingMeetings(today, values.id),
         termId,
-        termDates: term && {
-          start: startsToday ? today : term.startDate,
-          end: term.endDate,
-          startsToday,
-        },
+        termDates: term && { start: term.startDate, end: term.endDate },
       }),
     );
     if (result.hasError) return;

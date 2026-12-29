@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ScheduleEditSchema,
+  datesFrom,
   scheduleEditSchemaFor,
 } from "@/components/classes/edit/schedule-form/schema";
 
@@ -53,11 +54,9 @@ describe("ScheduleEditSchema", () => {
   });
 
   it("keeps a schedule added partway through a term out of the past", () => {
-    const schema = scheduleEditSchemaFor({
-      start: "2026-03-10",
-      end: "2026-04-30",
-      startsToday: true,
-    });
+    const term = { start: "2026-01-05", end: "2026-04-30" };
+    expect(datesFrom("2026-01-04", term)).toEqual(term);
+    const schema = scheduleEditSchemaFor(datesFrom("2026-03-10", term));
     const issues = (dates: object) =>
       schema
         .safeParse({ ...schedule, ...dates })

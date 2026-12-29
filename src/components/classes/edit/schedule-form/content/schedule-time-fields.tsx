@@ -152,15 +152,25 @@ function NewTimeStart({
   const timeAfter = useWatch({ control, name: "timeAfter" }) ?? undefined;
   const setAfter = (value?: string) =>
     setValue("timeAfter", value, { shouldDirty: true });
+  const planned =
+    later &&
+    `${formatTimeRange(later.start, later.end)} on ${dayLabel(later.date)}`;
   if (changed)
     return (
-      <ShiftsAfterField
-        action="move"
-        dates={dates}
-        today={today}
-        value={timeAfter}
-        onChange={setAfter}
-      />
+      <>
+        <ShiftsAfterField
+          action="move"
+          dates={dates}
+          today={today}
+          value={timeAfter}
+          onChange={setAfter}
+        />
+        {planned && (
+          <FieldDescription>
+            A change to {planned} is already planned.
+          </FieldDescription>
+        )}
+      </>
     );
   if (!later) return null;
   const current = formatTimeRange(next.start, next.end);
@@ -168,9 +178,7 @@ function NewTimeStart({
   const kept = timeAfter === keepAfter;
   return (
     <FieldDescription>
-      {kept
-        ? `Stays at ${current}. `
-        : `Changes to ${formatTimeRange(later.start, later.end)} on ${dayLabel(later.date)}. `}
+      {kept ? `Stays at ${current}. ` : `Changes to ${planned}. `}
       <Button
         type="button"
         variant="link-primary"

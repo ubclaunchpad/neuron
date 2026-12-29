@@ -14,6 +14,7 @@ import {
   not,
   eq,
   exists,
+  gt,
   inArray,
   type SQL,
 } from "drizzle-orm";
@@ -29,7 +30,6 @@ import {
   assertReviewed,
   type UpcomingShift,
 } from "./scheduleChanges";
-import { getRemainingScheduleIds } from "./classQueries";
 import type { Holiday } from "@/models/api/term";
 import {
   duration,
@@ -440,20 +440,25 @@ export class ClassService implements IClassService {
         const staffChanged = nextVolunteers.changed || nextInstructors.changed;
         const countChanged =
           edit.data.preferredVolunteerCount !== old.preferredVolunteerCount;
+        // The same save can cancel the shifts after this day.
+        const lastDay = endedSchedules.find((s) => s.id === old.id)?.after;
         const changedFrom =
           row.published && (localStartTime ?? localEndTime ?? timeAfter)
             ? await this.moveSchedule(tx, old, update, {
                 impact,
                 preview,
-                lastDay: endedSchedules.find((s) => s.id === old.id)?.after,
+                lastDay,
               })
             : undefined;
         if (!timingChanged && !changedFrom && !staffChanged && !countChanged)
           continue;
         changed = true;
-        if (row.published && !(await this.hasShiftsLeft(tx, old.id)))
+        if (
+          row.published &&
+          !(await this.hasUpcomingShift(tx, old.id, lastDay))
+        )
           invalid("This schedule has ended. Add a new one instead.");
-        // Staff added below hear about the new time in their first email.
+        // Volunteers added below hear about the new time in their first email.
         if (changedFrom && !preview) {
           for (const volunteerUserId of nextVolunteers.ids)
             if (volunteers.includes(volunteerUserId))
@@ -464,13 +469,15 @@ export class ClassService implements IClassService {
                 changedFrom,
               });
           for (const instructorUserId of nextInstructors.ids)
-            if (instructors.includes(instructorUserId))
-              assignments.push({
-                scheduleId: old.id,
-                instructorUserId,
-                change: "changed",
-                changedFrom,
-              });
+            assignments.push({
+              scheduleId: old.id,
+              instructorUserId,
+              change: "changed",
+              // A new instructor needs every shift, not only the moved ones.
+              changedFrom: instructors.includes(instructorUserId)
+                ? changedFrom
+                : undefined,
+            });
         }
         if (staffChanged)
           await this.validateStaff(
@@ -560,6 +567,9 @@ export class ClassService implements IClassService {
             .delete(schedule)
             .where(inArray(schedule.id, deletedSchedules));
       }
+      // Without a starting point, a retry could add a second schedule.
+      if (impact.changes.length && revision === undefined)
+        invalid("Reload the editor before changing a published schedule.");
       if (preview) return impact;
       assertReviewed(impact, reviewed);
       if (
@@ -607,9 +617,20 @@ export class ClassService implements IClassService {
     };
   }
 
-  private async hasShiftsLeft(tx: Transaction, scheduleId: string) {
-    return !!(await getRemainingScheduleIds(tx, eq(schedule.id, scheduleId)))
-      .length;
+  private async hasUpcomingShift(
+    tx: Transaction,
+    scheduleId: string,
+    lastDay?: string,
+  ) {
+    return !!(await tx.query.shift.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(shift.scheduleId, scheduleId),
+        not(shift.canceled),
+        gt(shift.startAt, Temporal.Now.instant()),
+        lastDay ? lte(shift.date, lastDay) : undefined,
+      ),
+    }));
   }
 
   /**
@@ -631,14 +652,14 @@ export class ClassService implements IClassService {
       tx,
       and(
         eq(shift.scheduleId, old.id),
-        // The same save can cancel the shifts after this day.
         lastDay ? lte(shift.date, lastDay) : undefined,
       ),
     );
     const [next] = upcoming;
     if (!next) invalid("This schedule has ended. Add a new one instead.");
+    const affected = upcoming.filter((s) => !timeAfter || s.date > timeAfter);
     // Unless this save cancels the shifts that would have moved.
-    if (timeAfter && !lastDay && !upcoming.some((s) => s.date > timeAfter))
+    if (!affected.length && !lastDay)
       invalid(
         "This schedule has no shifts after that date. Choose an earlier one.",
       );
@@ -646,16 +667,22 @@ export class ClassService implements IClassService {
     const start = localStartTime ?? localTime(next.startAt, timeZone);
     const end = localEndTime ?? localTime(next.endAt, timeZone);
     const durationMinutes = duration(start, end);
-    const moved = upcoming.filter(
+    const moved = affected.filter(
       (s) =>
-        (!timeAfter || s.date > timeAfter) &&
         !(
           localTime(s.startAt, timeZone).equals(start) &&
           localTime(s.endAt, timeZone).equals(end)
         ),
     );
     const [first] = moved;
-    if (!first) return;
+    if (!first) {
+      // Saving would look like it postponed a change that still goes ahead.
+      if (timeAfter && affected.length)
+        invalid(
+          `The shifts after ${formatDate(Temporal.PlainDate.from(timeAfter))} already run at this time. To delay a planned change, keep the current time and save first.`,
+        );
+      return;
+    }
     const rule: ScheduleRule = {
       ...buildScheduleRuleFromRRule(old.rrule),
       localStartTime: start.toString(),

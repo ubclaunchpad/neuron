@@ -497,6 +497,7 @@ describe("durable transactional domain events", () => {
         const classes = container.cradle.classService;
         const input = UpdateClass.parse({
           id: classId,
+          revision: (await classes.getClass(classId)).revision,
           endedSchedules: [{ id: scheduleId, after: dates[keep - 1], reason }],
         });
         await classes.updateClass({
@@ -552,7 +553,8 @@ describe("durable transactional domain events", () => {
         deferNotificationJobs();
         const classes = container.cradle.classService;
         const save = async (patch: object) => {
-          const input = UpdateClass.parse({ id: classId, ...patch });
+          const { revision } = await classes.getClass(classId);
+          const input = UpdateClass.parse({ id: classId, revision, ...patch });
           await classes.updateClass({
             ...input,
             reviewed: await classes.previewClass(input),
@@ -863,6 +865,7 @@ describe("durable transactional domain events", () => {
       const change = async (localStartTime: string, localEndTime: string) => {
         const request = UpdateClass.parse({
           id: classId,
+          revision: (await classes.getClass(classId)).revision,
           updatedSchedules: [{ id: scheduleId, localStartTime, localEndTime }],
         });
         const reviewed = await classes.previewClass(request);
@@ -924,9 +927,78 @@ describe("durable transactional domain events", () => {
         .delete(notificationEvent)
         .where(eq(notificationEvent.type, "shift.moved"));
       await db.delete(notification).where(eq(notification.type, "shift.moved"));
-      await change("13:00", "14:00");
+      // Only the end changes, so the start still matches.
+      await change("10:00", "12:00");
       await processNotificationJob.handler(payload, context);
       expect(await db.select().from(notification)).toEqual([]);
+    });
+    it("keeps coverage requests and their notices on a moved shift's time", async () => {
+      const { classId, scheduleId, shiftId, shifts } =
+        await createPublishedClassWithShift();
+      const { startAt, endAt } = shifts[0]!;
+      const { classService: classes, coverageService: coverage } =
+        container.cradle;
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs({ email: true });
+      const requestId = await coverage.createCoverageRequest(volunteer1Id, {
+        shiftId,
+        category: "health",
+        details: "Private reason",
+      });
+      const request = UpdateClass.parse({
+        id: classId,
+        revision: (await classes.getClass(classId)).revision,
+        updatedSchedules: [
+          { id: scheduleId, localStartTime: "14:00", localEndTime: "15:00" },
+        ],
+      });
+      await classes.updateClass({
+        ...request,
+        reviewed: await classes.previewClass(request),
+      });
+
+      // Queued before the move, so it was written for 10 AM.
+      const [job] = await findNotificationJobs({ type: "coverage.requested" });
+      await processNotificationJob.handler(
+        job!.data as ProcessNotificationPayload,
+        context,
+      );
+      const [email] = await findEmailJobs({ type: "coverage.requested" });
+      const { text } = email!.data as SendEmailPayload;
+      expect(text).toContain("2:00 p.m.");
+      expect(text).not.toContain("10:00 a.m.");
+
+      // A volunteer who agreed to the old time isn't held to the new one.
+      const cover = (
+        agreedTo: Parameters<typeof coverage.fulfillCoverageRequest>[2],
+      ) => coverage.fulfillCoverageRequest(volunteer2Id, requestId, agreedTo);
+      await expect(cover({ startAt, endAt })).rejects.toThrow(
+        "moved to another time",
+      );
+      await cover({
+        startAt: startAt.add({ hours: 4 }),
+        endAt: endAt.add({ hours: 4 }),
+      });
+      expect(await coverage.getCoverageRequestById(requestId)).toMatchObject({
+        status: "resolved",
+      });
+    });
+    it("skips a missed check-in planned for an earlier end", async () => {
+      const { shiftId, shifts } = await createPublishedClassWithShift();
+      const { endAt } = shifts[0]!;
+      const context = { container, cradle: container.cradle };
+      deferNotificationJobs();
+      const check = (end: Temporal.Instant) =>
+        checkShiftNotificationsJob.handler(
+          { shiftId, checkType: "no-checkin", endAt: end.toString() },
+          context,
+        );
+      await check(endAt.subtract({ hours: 1 }));
+      expect(await findNotificationJobs({ shiftId })).toEqual([]);
+      await check(endAt);
+      expect(
+        await findNotificationJobs({ shiftId, type: "shift.no-checkin" }),
+      ).toHaveLength(1);
     });
     it("reminds people again when a shift moves after its reminder", async () => {
       await boss().offWork("jobs.check-shift-notifications");

@@ -83,7 +83,7 @@ import {
   type ScheduleAssignmentChange,
 } from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import type { IJobService } from "../jobService";
-import type { IShiftService } from "./shiftService";
+import type { IShiftService, ShiftMove } from "./shiftService";
 import type { ITermService } from "./termService";
 import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
@@ -451,7 +451,7 @@ export class ClassService implements IClassService {
           edit.data.preferredVolunteerCount !== old.preferredVolunteerCount;
         // The same save can cancel the shifts after this day.
         const lastDay = endedSchedules.find((s) => s.id === old.id)?.after;
-        const changedFrom =
+        const moved =
           row.published && (localStartTime ?? localEndTime ?? timeAfter)
             ? await this.moveSchedule(tx, old, update, {
                 impact,
@@ -460,6 +460,7 @@ export class ClassService implements IClassService {
                 name: names.get(old.id),
               })
             : undefined;
+        const changedFrom = moved?.from;
         if (!timingChanged && !changedFrom && !staffChanged && !countChanged)
           continue;
         changed = true;
@@ -517,6 +518,7 @@ export class ClassService implements IClassService {
           await this.insertScheduleHolidays(tx, old.id, edit.holidays);
         }
         if (staffChanged) await this.updateStaff(tx, update, assignments);
+        if (moved) await this.shiftService.notifyMovedShifts(moved.moves, tx);
       }
       if (row.published && addedSchedules.length) {
         const holidays = await tx
@@ -652,8 +654,8 @@ export class ClassService implements IClassService {
 
   /**
    * Moves a published schedule's upcoming shifts to a new time, all of them or
-   * those after a day. They keep their IDs, coverage and check-ins. Returns the
-   * first day that moves.
+   * those after a day. They keep their IDs, coverage and check-ins. Returns what
+   * moved, if anything, and the first day it did.
    */
   private async moveSchedule(
     tx: Transaction,
@@ -670,7 +672,7 @@ export class ClassService implements IClassService {
       lastDay?: string;
       name?: ScheduleName;
     },
-  ): Promise<string | undefined> {
+  ): Promise<{ from: string; moves: ShiftMove[] } | undefined> {
     const upcoming = await lockUpcomingShifts(
       tx,
       and(
@@ -748,7 +750,7 @@ export class ClassService implements IClassService {
         })
         .where(eq(schedule.id, old.id));
     }
-    return first.date;
+    return { from: first.date, moves };
   }
 
   private async guardDraft(tx: Transaction, ids: string[]) {

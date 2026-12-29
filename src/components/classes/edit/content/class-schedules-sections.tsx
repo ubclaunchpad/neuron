@@ -69,6 +69,7 @@ import {
 } from "../cancel-remaining-dialog";
 import {
   describeTimeChange,
+  isSameTime,
   isScheduleEdited,
   type EndedSchedule,
 } from "../schedule-changes";
@@ -90,6 +91,11 @@ const todayIn = (timeZone: string) =>
   Temporal.Now.plainDateISO(
     isTimeZone(timeZone) ? timeZone : NEURON_TIMEZONE,
   ).toString();
+
+const withTimeOf = (
+  { localStartTime, localEndTime, timeAfter }: ScheduleEditSchemaInput,
+  schedule: ScheduleEditSchemaInput,
+) => ({ ...schedule, localStartTime, localEndTime, timeAfter });
 
 function describeSchedule(schedule: ScheduleEditSchemaInput) {
   const { data } = ScheduleEditSchema.safeParse(schedule);
@@ -131,10 +137,11 @@ export function ClassSchedulesSection() {
   });
 
   async function openSchedule(index?: number) {
-    const values =
+    const current =
       index === undefined
         ? buildEmptySchedule(timeZone)
-        : withLiveTime(getValues(`schedules.${index}`));
+        : getValues(`schedules.${index}`);
+    const values = withLiveTime(current);
     const today = todayIn(values.tzid);
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
@@ -149,6 +156,13 @@ export function ClassSchedulesSection() {
     if (result.hasError) return;
     const edited = scheduleOutputToFormValues(result.data);
     if (index === undefined) addSchedule(edited);
+    // Undoing the cancellation should bring back the time it left out.
+    else if (
+      values !== current &&
+      isSameTime(edited, values) &&
+      !edited.timeAfter
+    )
+      replaceSchedule(index, withTimeOf(current, edited));
     else replaceSchedule(index, edited);
   }
 
@@ -189,9 +203,7 @@ export function ClassSchedulesSection() {
 
   function withSavedTime(current: ScheduleEditSchemaInput) {
     const saved = initialSchedules.get(current.id);
-    if (!saved) return current;
-    const { localStartTime, localEndTime } = saved;
-    return { ...current, localStartTime, localEndTime, timeAfter: undefined };
+    return saved ? withTimeOf(saved, current) : current;
   }
 
   /** Leaves out a new time whose shifts are all being cancelled instead. */
@@ -206,7 +218,7 @@ export function ClassSchedulesSection() {
   }
 
   function handleDuplicateSchedule(index: number) {
-    const { id: _id, ...copy } = getValues(`schedules.${index}`);
+    const { id: _id, ...copy } = withLiveTime(getValues(`schedules.${index}`));
     copy.timeAfter = undefined;
     if (isClassPublished) {
       const today = todayIn(copy.tzid);
@@ -260,6 +272,8 @@ export function ClassSchedulesSection() {
                       ? savedSchedules.get(schedule.id ?? "")
                       : undefined;
                     const ending = endings.find((s) => s.id === schedule.id);
+                    const edited =
+                      !!original && isScheduleEdited(original, schedule);
                     // Published rows show the shifts as they are until saved.
                     const label = describeSchedule(
                       (saved && original) ?? schedule,
@@ -271,12 +285,11 @@ export function ClassSchedulesSection() {
                         schedule={schedule}
                         saved={saved}
                         ending={ending}
+                        edited={edited}
                         status={
                           !schedule.id && editingClass
                             ? "new"
-                            : ending ||
-                                (original &&
-                                  isScheduleEdited(original, schedule))
+                            : ending || edited
                               ? "edited"
                               : undefined
                         }
@@ -348,6 +361,7 @@ function ScheduleRow({
   schedule,
   saved,
   ending,
+  edited,
   status,
   onEdit,
   onDuplicate,
@@ -360,6 +374,7 @@ function ScheduleRow({
   /** Set for a published schedule, which can only stop, not be removed. */
   saved?: SingleSchedule;
   ending?: EndedSchedule;
+  edited: boolean;
   status?: "new" | "edited";
   onEdit: () => void;
   onDuplicate: () => void;
@@ -418,7 +433,9 @@ function ScheduleRow({
           <UnsavedChange undoLabel="Undo cancellation" onUndo={onUndoCancel}>
             {ending.after
               ? `Cancels shifts after ${dayLabel(ending.after)}`
-              : "Cancels all remaining shifts"}
+              : edited
+                ? "Cancels all remaining shifts and discards other edits to this schedule"
+                : "Cancels all remaining shifts"}
           </UnsavedChange>
         )}
         <ItemDescription>

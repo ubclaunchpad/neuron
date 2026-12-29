@@ -25,18 +25,18 @@ const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
 
 /** e.g. "8 shifts will move to 9–10AM, Jan 25 to Mar 22" */
 export function describeShiftChange({ kind, time, shifts }: ShiftChange) {
-  const first = shifts[0]!.date;
-  const last = shifts.at(-1)!.date;
+  // One holiday can cancel several shifts of a class on the same day.
+  const days = [...new Set(shifts.map(({ date }) => date))];
+  const [first, last] = [days[0]!, days.at(-1)!];
   const verb = {
     move: `will move${time ? ` to ${formatTimeRange(time.start, time.end)}` : ""}`,
     cancel: "will be cancelled",
     create: "will be added",
   }[kind];
   if (shifts.length === 1) return `${dayLabel(first)} ${verb}`;
-  // One holiday can cancel several shifts of a class on the same day.
-  if (first === last)
+  if (days.length === 1)
     return `${shiftCount(shifts.length)} on ${dayLabel(first)} ${verb}`;
-  return `${shiftCount(shifts.length)} ${verb}, ${monthDay(first)} to ${monthDay(last)}`;
+  return `${shiftCount(shifts.length)} ${verb}, ${monthDay(first)} ${days.length === 2 ? "and" : "to"} ${monthDay(last)}`;
 }
 
 /** Whose accepted coverage a change affects, and what happens to it. */

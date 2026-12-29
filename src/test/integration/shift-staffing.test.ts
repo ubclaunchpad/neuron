@@ -377,37 +377,46 @@ describe("shift staffing", () => {
     expect(notified(oldVol)).toEqual([`shift-activity-cancelled-${ids.next}`]);
   });
 
-  it("tells an early arrival who left the schedule that their shift moved", async () => {
-    const published = await publishClass();
-    const { ids } = published;
-    setNow(Temporal.Instant.from("2099-09-28T16:55:00Z"));
-    session.setAsVolunteer({ id: oldVol });
-    await caller.shift.checkIn({ shiftId: ids.next });
-    await swapStaff(published);
-    notifications.clear();
-    await editStaff(published, {
-      localStartTime: "10:30",
-      localEndTime: "11:20",
-    });
-    // Everyone else hears about it with the rest of their schedule.
-    expect(notifications.calls).toMatchObject([
-      {
-        type: "shift.moved",
-        audience: { kind: "user", userId: oldVol },
-        context: { shiftId: ids.next },
-      },
-    ]);
-    const { context } = notifications.calls[0]!;
-    const deliver = (userId: string) =>
-      db.transaction((tx) =>
-        getNotificationDeliveryPolicy("shift.moved")!.prepareFanout(tx, {
-          context,
-          audience: { kind: "user", userId },
-        }),
-      );
-    expect(await deliver(oldVol)).toEqual({ context });
-    expect(await deliver(admin)).toBeNull();
-  });
+  it.each([
+    { when: "leaving", sameSave: true },
+    { when: "after leaving", sameSave: false },
+  ])(
+    "tells an early arrival $when that their shift moved",
+    async ({ sameSave }) => {
+      const published = await publishClass();
+      const { ids } = published;
+      // Joining the schedule replaces the notice for the shift they cover.
+      await cover(await requestCoverage(ids.later, keptVol), newVol);
+      setNow(Temporal.Instant.from("2099-09-28T16:55:00Z"));
+      session.setAsVolunteer({ id: oldVol });
+      await caller.shift.checkIn({ shiftId: ids.next });
+      if (!sameSave) await swapStaff(published);
+      notifications.clear();
+      await editStaff(published, {
+        ...(sameSave && staffSwap()),
+        localStartTime: "10:30",
+        localEndTime: "11:20",
+      });
+      // Everyone else hears about it with the rest of their schedule.
+      expect(notifications.calls).toMatchObject([
+        {
+          type: "shift.moved",
+          audience: { kind: "user", userId: oldVol },
+          context: { shiftId: ids.next },
+        },
+      ]);
+      const { context } = notifications.calls[0]!;
+      const deliver = (userId: string) =>
+        db.transaction((tx) =>
+          getNotificationDeliveryPolicy("shift.moved")!.prepareFanout(tx, {
+            context,
+            audience: { kind: "user", userId },
+          }),
+        );
+      expect(await deliver(oldVol)).toEqual({ context });
+      expect(await deliver(admin)).toBeNull();
+    },
+  );
 
   it("refuses to delete an instructor who has past shifts", async () => {
     const published = await publishClass();

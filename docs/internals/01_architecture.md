@@ -78,6 +78,9 @@ before enabling the new editors. Older workers reject schedule changes and instr
 Before rolling back, pause new edits and let the compatible workers finish queued assignments
 and retries. Check failed jobs too. An email about a time change may be a volunteer’s only notice.
 
+Reminders are recorded by shift and start time. Someone reminded in the hour before this deploy can
+get that reminder once more. A page left open through it must be reloaded before covering a shift.
+
 Migrations `0015` to `0019` ship in one release. `0019` drops two schedule columns that `0015` added,
 so no released server reads them or queued a job that depends on them. An unreleased build between
 the two does. Stop it before migrating, and don't roll back to it.

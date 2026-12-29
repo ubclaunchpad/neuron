@@ -142,6 +142,7 @@ export interface IShiftService {
   ): Promise<string[]>;
   syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void>;
   moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void>;
+  notifyMovedShifts(moves: ShiftMove[], tx: Transaction): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(
     input: CancelShiftInput,
@@ -998,11 +999,7 @@ export class ShiftService implements IShiftService {
     await this.assignScheduleStaff(tx, shiftIds);
   }
 
-  /**
-   * Gives locked shifts that haven't started another time on the same day. Staff
-   * hear about their schedule's new time once. Anyone who is only on some of the
-   * shifts gets a notice for each.
-   */
+  /** Gives locked shifts that haven't started another time on the same day. */
   async moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
     if (!moves.length) return;
     const rows = moves.map(
@@ -1014,7 +1011,15 @@ export class ShiftService implements IShiftService {
       from (values ${sql.join(rows, sql`, `)}) as moved (id, start_at, end_at)
       where ${shift.id} = moved.id
     `);
+  }
 
+  /**
+   * Staff hear about their schedule's new time once. Anyone who is only on some
+   * of its shifts gets a notice for each. Call this once the schedule's staff
+   * are settled, or a volunteer who joins or leaves it hears twice or not at all.
+   */
+  async notifyMovedShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
+    if (!moves.length) return;
     const guests = await getScheduleGuests(
       tx,
       moves.map(({ id }) => id),

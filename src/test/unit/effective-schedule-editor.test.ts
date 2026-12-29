@@ -155,6 +155,10 @@ it("sums up each change in one line", () => {
   expect(describe({ kind: "create", time, shifts: dates })).toBe(
     "3 shifts will be added, Jan 25 to Mar 22",
   );
+  // Two days a season apart aren't a range.
+  expect(describe({ kind: "cancel", shifts: [dates[0]!, dates[2]!] })).toBe(
+    "2 shifts will be cancelled, Jan 25 and Mar 22",
+  );
   // One holiday, two schedules of the same class.
   expect(describe({ kind: "cancel", shifts: [dates[0]!, dates[0]!] })).toBe(
     "2 shifts on Mon, Jan 25 will be cancelled",

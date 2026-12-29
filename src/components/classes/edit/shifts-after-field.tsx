@@ -40,7 +40,7 @@ export function ShiftsAfterField({
         onClear={() => onChange(undefined)}
         calendarProps={{
           today: isoDateToJSDate(today),
-          defaultMonth: isoDateToJSDate(value ?? today),
+          defaultMonth: isoDateToJSDate(value ?? dates[0] ?? today),
           disabled: (date) => {
             const day = jsDateToIsoDate(date);
             return day < today || !last || day >= last;

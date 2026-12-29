@@ -522,6 +522,11 @@ describe("shift preview staffing", () => {
         expected,
       );
     });
+
+    it("never says they missed a cancelled shift", () => {
+      const shift = personal({ assigned: true, canceled: true });
+      expect(shiftStaffingSummary(shift, "me", finished)).toBeNull();
+    });
   });
 
   it("says nothing about staffing to viewers without a roster", () => {

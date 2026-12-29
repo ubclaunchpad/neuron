@@ -261,7 +261,8 @@ export function shiftStaffingSummary(
     return `${volunteers} · ${open} ${open === 1 ? "needs" : "need"} cover`;
   }
 
-  if (!("assigned" in shift) || !viewerId) return null;
+  // Nobody was on, or missed, a shift that never ran.
+  if (!("assigned" in shift) || !viewerId || shift.canceled) return null;
   const request = shift.coverageRequest;
   const phase = request && requestPhase(request, timing);
   if (request?.requestingVolunteer.id === viewerId) {

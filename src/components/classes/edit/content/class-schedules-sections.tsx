@@ -42,11 +42,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  formatScheduleRecurrence,
-  formatTimeRange,
-  joinWithSeparators,
-} from "@/lib/schedule-fmt";
+import { formatScheduleLabel, joinWithSeparators } from "@/lib/schedule-fmt";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
 import type { EndedSchedule } from "@/models/api/class";
@@ -98,7 +94,7 @@ const todayIn = (timeZone: string) =>
 function describeSchedule(schedule: ScheduleEditSchemaInput) {
   const { data } = ScheduleEditSchema.safeParse(schedule);
   return data
-    ? `${formatScheduleRecurrence(data.rule, { style: "short" })}, ${formatTimeRange(data.localStartTime, data.localEndTime)} ${timeZoneLabel(data.tzid)}`
+    ? `${formatScheduleLabel(data.rule, data.localStartTime, data.localEndTime)} ${timeZoneLabel(data.tzid)}`
     : "Review this schedule’s fields";
 }
 

@@ -182,6 +182,15 @@ export type Recurrence =
   | MonthlyRecurrence
   | SingleRecurrence;
 
+/** e.g. "Mondays weekly, 8–9AM" */
+export function formatScheduleLabel(
+  rule: Recurrence,
+  start: string | Temporal.PlainTime,
+  end: string | Temporal.PlainTime,
+) {
+  return `${formatScheduleRecurrence(rule, { style: "short" })}, ${formatTimeRange(start.toString(), end.toString())}`;
+}
+
 export function formatScheduleRecurrence(
   recurrence: Recurrence,
   options: RecurrenceFormatOptions = {},

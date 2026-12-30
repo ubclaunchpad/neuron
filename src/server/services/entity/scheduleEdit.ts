@@ -1,5 +1,4 @@
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
 import { isSameTimeZone } from "@/lib/time-zone";
 import type {
   CreateScheduleInput,
@@ -46,15 +45,6 @@ export function duration(start: Temporal.PlainTime, end: Temporal.PlainTime) {
 /** A shift's wall time in its schedule's zone. */
 export function localTime(instant: Temporal.Instant, timeZone: string) {
   return instant.toZonedDateTimeISO(timeZone).toPlainTime();
-}
-
-/** e.g. "Mondays weekly, 8–9AM" */
-export function scheduleLabel(
-  rule: ScheduleRule,
-  start: Temporal.PlainTime,
-  end: Temporal.PlainTime,
-) {
-  return `${formatScheduleRecurrence(rule, { style: "short" })}, ${formatTimeRange(start.toString(), end.toString())}`;
 }
 
 function scheduleHolidays(holidays: CreateScheduleInput["holidays"] = []) {

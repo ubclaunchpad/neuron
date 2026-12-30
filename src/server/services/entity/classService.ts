@@ -36,10 +36,10 @@ import {
   prepareSchedule,
   planNewSchedule,
   resolveScheduleEdit,
-  scheduleLabel,
   scheduleStatus,
 } from "./scheduleEdit";
 import { formatDate } from "@/lib/date-format";
+import { formatScheduleLabel } from "@/lib/schedule-fmt";
 import { timeZoneLabel } from "@/lib/time-zone";
 import { canEditClasses, canViewUnpublishedTerms } from "./shiftQueries";
 import { Role } from "@/models/interfaces";
@@ -539,7 +539,7 @@ export class ClassService implements IClassService {
           const { localStartTime: start, localEndTime: end } = addition;
           impact.changes.push({
             kind: "create",
-            label: scheduleLabel(slot.rule, start, end),
+            label: formatScheduleLabel(slot.rule, start, end),
             time: { start: start.toString(), end: end.toString() },
             timeZone: slot.rule.tzid,
             shifts: dates.map((date) => ({
@@ -626,7 +626,7 @@ export class ClassService implements IClassService {
   ): ScheduleName {
     const next = upcoming[0]!;
     return {
-      label: scheduleLabel(
+      label: formatScheduleLabel(
         // The rule can still list dates that were cancelled.
         rule.type === "single"
           ? { ...rule, extraDates: upcoming.map(({ date }) => date) }

@@ -1,6 +1,11 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
-
 import { renderEmail } from "../render";
+import {
+  EmailButton,
+  EmailGreeting,
+  EmailPanel,
+  EmailText,
+  Strong,
+} from "./components/email-content";
 import { baseUrl, EmailLayout } from "./components/email-layout";
 
 interface ScheduleAssignmentEmailProps {
@@ -12,7 +17,7 @@ interface ScheduleAssignmentEmailProps {
   change: "added" | "removed" | "changed";
 }
 
-export function ScheduleAssignmentEmail({
+export default function ScheduleAssignmentEmail({
   volunteerName,
   className,
   scheduleDescription,
@@ -32,50 +37,30 @@ export function ScheduleAssignmentEmail({
             ? `You have been added to a volunteer schedule for ${className}`
             : `You have been removed from a volunteer schedule for ${className}`
       }
-    >
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        {changed
+      title={
+        changed
           ? "Schedule Changed"
           : isAdded
             ? "New Schedule Assignment"
-            : "Schedule Assignment Removed"}
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Hi {volunteerName},
-      </Text>
-      <Text className="text-base leading-relaxed text-muted-foreground">
+            : "Schedule Assignment Removed"
+      }
+    >
+      <EmailGreeting name={volunteerName} />
+      <EmailText>
         {changed
           ? "Your schedule has changed for"
           : `You have been ${isAdded ? "added to" : "removed from"} the following volunteer schedule for`}{" "}
-        <strong className="text-foreground">{className}</strong>
+        <Strong>{className}</Strong>
         {changedFrom && ` from ${changedFrom}`}.
-      </Text>
-      <Section className="my-4 rounded-lg bg-muted p-4">
-        <Text className="m-0 text-sm font-medium text-foreground">
-          {isAdded || changed ? "Your schedule" : "Removed schedule"}
-        </Text>
-        {scheduleDescription.map((line) => (
-          <Text key={line} className="m-0 mt-1 text-sm text-muted-foreground">
-            {line}
-          </Text>
-        ))}
-      </Section>
-      <Section className="my-4 text-center">
-        <Button
-          href={scheduleUrl}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
-        >
-          View Schedule
-        </Button>
-      </Section>
+      </EmailText>
+      <EmailPanel
+        title={isAdded || changed ? "Your schedule" : "Removed schedule"}
+        lines={scheduleDescription}
+      />
+      <EmailButton href={scheduleUrl}>View Schedule</EmailButton>
     </EmailLayout>
   );
 }
-
-export default ScheduleAssignmentEmail;
 
 export function renderScheduleAssignment(props: ScheduleAssignmentEmailProps) {
   return renderEmail(<ScheduleAssignmentEmail {...props} />);

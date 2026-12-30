@@ -1,6 +1,6 @@
-import { Heading, Section, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailPanel, EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface ShiftCancelledEmailProps {
   className: string;
@@ -9,40 +9,27 @@ interface ShiftCancelledEmailProps {
   cancelledByName: string;
 }
 
-export function ShiftCancelledEmail({
+export default function ShiftCancelledEmail({
   className,
   shiftDate,
   cancelReason,
   cancelledByName,
 }: ShiftCancelledEmailProps) {
   return (
-    <EmailLayout preview={`Shift cancelled: ${className} on ${shiftDate}`}>
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Shift Cancelled
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        A shift for <strong className="text-foreground">{className}</strong> on{" "}
-        <strong className="text-foreground">{shiftDate}</strong> has been
-        cancelled by {cancelledByName}.
-      </Text>
+    <EmailLayout
+      preview={`Shift cancelled: ${className} on ${shiftDate}`}
+      title="Shift Cancelled"
+    >
+      <EmailText opening>
+        A shift for <Strong>{className}</Strong> on <Strong>{shiftDate}</Strong>{" "}
+        has been cancelled by {cancelledByName}.
+      </EmailText>
       {cancelReason.trim() && (
-        <Section className="my-4 rounded-lg bg-muted p-4">
-          <Text className="m-0 text-sm font-medium text-foreground">
-            Reason
-          </Text>
-          <Text className="m-0 mt-1 text-sm text-muted-foreground">
-            {cancelReason}
-          </Text>
-        </Section>
+        <EmailPanel title="Reason" lines={[cancelReason]} />
       )}
     </EmailLayout>
   );
 }
-
-export default ShiftCancelledEmail;
 
 export function renderShiftCancelled(props: ShiftCancelledEmailProps) {
   return renderEmail(<ShiftCancelledEmail {...props} />);

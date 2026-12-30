@@ -1,6 +1,6 @@
-import { Heading, Section, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailPanel, EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface ShiftNoCheckinEmailProps {
   className: string;
@@ -9,38 +9,26 @@ interface ShiftNoCheckinEmailProps {
   volunteerCount: number;
 }
 
-export function ShiftNoCheckinEmail({
+export default function ShiftNoCheckinEmail({
   className,
   shiftDate,
   volunteerNames,
   volunteerCount,
 }: ShiftNoCheckinEmailProps) {
   return (
-    <EmailLayout preview={`Missed check-in: ${className} on ${shiftDate}`}>
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Missed Check-in
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
+    <EmailLayout
+      preview={`Missed check-in: ${className} on ${shiftDate}`}
+      title="Missed Check-in"
+    >
+      <EmailText opening>
         {volunteerCount} volunteer{volunteerCount !== 1 ? "s" : ""} did not
-        check in for <strong className="text-foreground">{className}</strong> on{" "}
-        <strong className="text-foreground">{shiftDate}</strong>.
-      </Text>
-      <Section className="my-4 rounded-lg bg-muted p-4">
-        <Text className="m-0 text-sm font-medium text-foreground">
-          Missing Volunteers
-        </Text>
-        <Text className="m-0 mt-1 text-sm text-muted-foreground">
-          {volunteerNames}
-        </Text>
-      </Section>
+        check in for <Strong>{className}</Strong> on{" "}
+        <Strong>{shiftDate}</Strong>.
+      </EmailText>
+      <EmailPanel title="Missing Volunteers" lines={[volunteerNames]} />
     </EmailLayout>
   );
 }
-
-export default ShiftNoCheckinEmail;
 
 export function renderShiftNoCheckin(props: ShiftNoCheckinEmailProps) {
   return renderEmail(<ShiftNoCheckinEmail {...props} />);

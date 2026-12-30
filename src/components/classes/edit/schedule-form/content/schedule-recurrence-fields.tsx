@@ -24,6 +24,13 @@ import { Plus, Trash2 } from "lucide-react";
 import { FormSelectField } from "@/components/form/FormSelect";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 
+type RuleFieldsProps = {
+  control: ScheduleFormControl;
+  // Deep union to get all type combinations for errors
+  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
+  disabled?: boolean;
+};
+
 export function ScheduleRecurrenceFields({
   control,
   ruleType,
@@ -35,10 +42,8 @@ export function ScheduleRecurrenceFields({
   ruleType: ScheduleEditSchemaInput["rule"]["type"];
   today?: Date;
 }) {
-  // Deep union to get all type combinations for errors
   const { errors } = useFormState({ control });
-  const fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>> =
-    errors;
+  const fieldProps = { control, fullErrors: errors, disabled };
 
   return (
     <>
@@ -61,43 +66,18 @@ export function ScheduleRecurrenceFields({
         </SelectItem>
       </FormSelectField>
 
-      {ruleType === "weekly" && (
-        <WeeklyFields
-          control={control}
-          fullErrors={fullErrors}
-          disabled={disabled}
-        />
-      )}
+      {ruleType === "weekly" && <WeeklyFields {...fieldProps} />}
 
-      {ruleType === "monthly" && (
-        <MonthlyFields
-          control={control}
-          fullErrors={fullErrors}
-          disabled={disabled}
-        />
-      )}
+      {ruleType === "monthly" && <MonthlyFields {...fieldProps} />}
 
       {ruleType === "single" && (
-        <SingleDateFields
-          control={control}
-          fullErrors={fullErrors}
-          today={today}
-          disabled={disabled}
-        />
+        <SingleDateFields {...fieldProps} today={today} />
       )}
     </>
   );
 }
 
-function WeeklyFields({
-  control,
-  fullErrors,
-  disabled,
-}: {
-  control: ScheduleFormControl;
-  disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
-}) {
+function WeeklyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
   const interval = useWatch({ control, name: "rule.interval" });
 
   return (
@@ -120,21 +100,11 @@ function WeeklyFields({
         <span className="text-muted-foreground shrink-0">
           {Number(interval) === 1 ? "week on" : "weeks on"}
         </span>
-        <FormSelectField
+        <WeekdayField
           control={control}
-          name="rule.weekday"
-          placeholder="Day"
-          aria-label="Weekday"
-          fieldClassName="min-w-36 flex-1"
+          className="min-w-36 flex-1"
           disabled={disabled}
-          hideErrors
-        >
-          {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </FormSelectField>
+        />
       </div>
       <FieldError
         errors={fullErrors.rule?.interval ?? fullErrors.rule?.weekday}
@@ -143,15 +113,7 @@ function WeeklyFields({
   );
 }
 
-function MonthlyFields({
-  control,
-  fullErrors,
-  disabled,
-}: {
-  control: ScheduleFormControl;
-  disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
-}) {
+function MonthlyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
   return (
     <FieldSet>
       <FieldLegend variant="label">Repeats</FieldLegend>
@@ -174,24 +136,42 @@ function MonthlyFields({
           <SelectItem value="4">Fourth</SelectItem>
           <SelectItem value="5">Fifth</SelectItem>
         </FormSelectField>
-        <FormSelectField
+        <WeekdayField
           control={control}
-          name="rule.weekday"
-          placeholder="Day"
-          aria-label="Weekday"
-          fieldClassName="min-w-28 flex-1"
+          className="min-w-28 flex-1"
           disabled={disabled}
-          hideErrors
-        >
-          {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </FormSelectField>
+        />
       </div>
       <FieldError errors={fullErrors.rule?.nth ?? fullErrors.rule?.weekday} />
     </FieldSet>
+  );
+}
+
+function WeekdayField({
+  control,
+  className,
+  disabled,
+}: {
+  control: ScheduleFormControl;
+  className: string;
+  disabled?: boolean;
+}) {
+  return (
+    <FormSelectField
+      control={control}
+      name="rule.weekday"
+      placeholder="Day"
+      aria-label="Weekday"
+      fieldClassName={className}
+      disabled={disabled}
+      hideErrors
+    >
+      {Object.entries(WeekdayEnum.def.entries).map(([label, value]) => (
+        <SelectItem key={value} value={value}>
+          {label}
+        </SelectItem>
+      ))}
+    </FormSelectField>
   );
 }
 
@@ -200,12 +180,7 @@ function SingleDateFields({
   fullErrors,
   today,
   disabled,
-}: {
-  control: ScheduleFormControl;
-  disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
-  today?: Date;
-}) {
+}: RuleFieldsProps & { today?: Date }) {
   const { field } = useController({
     control,
     name: "rule.extraDates",

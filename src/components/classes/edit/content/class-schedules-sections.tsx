@@ -189,7 +189,10 @@ export function ClassSchedulesSection() {
         termStart: term?.startDate,
         today,
       });
-      if (copy.effectiveEnd && copy.effectiveEnd < today)
+      if (
+        copy.effectiveEnd &&
+        copy.effectiveEnd < (copy.effectiveStart ?? today)
+      )
         copy.effectiveEnd = undefined;
     }
     insertSchedule(index + 1, copy);
@@ -210,7 +213,9 @@ export function ClassSchedulesSection() {
     // Published rows show the shifts as they are until saved.
     const label = describeSchedule((saved && original) ?? schedule);
     return (
-      <Item key={key} variant="noBorder" size="sm">
+      // Editing gives the field a new key. Keep the row, so that focus can
+      // return to its button.
+      <Item key={schedule.id ?? key} variant="noBorder" size="sm">
         <ItemContent>
           <ItemTitle>
             {label}

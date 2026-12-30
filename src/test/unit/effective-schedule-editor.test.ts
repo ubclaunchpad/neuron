@@ -518,24 +518,30 @@ it.each([2, 3])(
         weekday,
         interval: `${interval}`,
       };
-      for (let day = 1; day <= 42; day++) {
+      for (let day = -14; day <= 42; day++) {
         const today = Temporal.PlainDate.from(termStart)
           .add({ days: day })
           .toString();
-        // The next shift, or the last one once the rest was cancelled.
-        for (const meetsOn of [
-          original.find((date) => date >= today)!,
-          original.filter((date) => date < today).at(-1),
+        const next = original.find((date) => date >= today);
+        // All that is left to go by once the rest was cancelled, if it ever met.
+        const last = original.filter((date) => date < today).at(-1);
+        for (const [meetsOn, term] of [
+          [next, termStart],
+          [last, termStart],
+          // The term can still be loading.
+          [next, undefined],
+          [last, undefined],
         ]) {
-          if (!meetsOn) continue;
+          if (!meetsOn && !term) continue;
           const start = startOfCopy(
             { ...initial.schedules[0]!, rule },
-            { meetsOn, termStart, today },
+            { meetsOn, termStart: term, today },
           );
+          const first = today < termStart ? termStart : today;
           // The copy can be moved to another day before it is saved.
-          for (const other of weekdays)
-            expect(meetings(other, start ?? today)).toEqual(
-              meetings(other, "2027-01-04").filter((date) => date >= today),
+          for (const other of term ? weekdays : [weekday])
+            expect(meetings(other, start ?? first)).toEqual(
+              meetings(other, "2027-01-04").filter((date) => date >= first),
             );
         }
       }

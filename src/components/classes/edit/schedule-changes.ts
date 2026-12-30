@@ -239,11 +239,17 @@ export function startOfCopy(
   }: { meetsOn?: string; termStart?: string; today: string },
 ) {
   const start = effectiveStart ?? termStart;
-  if (!start || start >= today) return effectiveStart;
-  if (rule.type !== "weekly" || !meetsOn) return undefined;
+  if (start && start >= today) return effectiveStart;
+  // One that was cancelled before it ever met still counts from its start.
+  const inWeek = meetsOn ?? start;
+  if (rule.type !== "weekly" || !inWeek) return undefined;
   const interval = Number(rule.interval);
   const thisWeek = mondayOf(today);
-  const weeks = thisWeek.until(mondayOf(meetsOn)).days / 7;
+  const weeks = thisWeek.until(mondayOf(inWeek)).days / 7;
   const wait = ((weeks % interval) + interval) % interval;
-  return wait ? thisWeek.add({ weeks: wait }).toString() : undefined;
+  if (!wait) return undefined;
+  // Until the term loads, that Monday could be before it begins. A day the
+  // original meets can't be.
+  if (!start && inWeek >= today) return inWeek;
+  return thisWeek.add({ weeks: wait }).toString();
 }

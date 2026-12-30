@@ -5,10 +5,17 @@ import {
   attendanceMessage,
   formatRosterAttendanceSummary,
   rosterAttendanceMessage,
+  shiftStaffingSummary,
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
 import { shiftTiming } from "@/models/check-in";
-import { UserStatus } from "@/models/interfaces";
+import { AttendanceStatus, UserStatus } from "@/models/interfaces";
+import type {
+  ListShift,
+  ListShiftWithPersonalStatus,
+  ListShiftWithRosterStatus,
+  ShiftCoverageSummary,
+} from "@/models/shift";
 
 const start = Temporal.Instant.from("2026-05-19T17:00Z");
 const end = start.add({ hours: 1 });
@@ -280,5 +287,79 @@ describe("admin roster attendance summary", () => {
       detail: "2 of 3 checked in · 1 excused",
       tone: "error",
     });
+  });
+});
+
+describe("shift preview staffing", () => {
+  const base = { id: "s1", canceled: false } as ListShift;
+  const upcoming = { started: false, finished: false };
+  const inProgress = { started: true, finished: false };
+  const finished = { started: true, finished: true };
+  const request = (
+    requester: string,
+    options: { coveredBy?: string; checkedIn?: boolean } = {},
+  ) =>
+    ({
+      status: options.coveredBy ? "resolved" : "open",
+      requesterCheckedIn: options.checkedIn ?? false,
+      requestingVolunteer: { id: requester },
+      coveredByVolunteer: options.coveredBy ? { id: options.coveredBy } : null,
+    }) as ShiftCoverageSummary;
+
+  const roster = (count: number, coverageRequests: ShiftCoverageSummary[]) =>
+    ({
+      ...base,
+      attendance: Array.from({ length: count }, () => ({})),
+      coverageRequests,
+    }) as ListShiftWithRosterStatus;
+
+  it.each([
+    ["No volunteers", roster(0, []), upcoming],
+    ["1 volunteer · 1 needs cover", roster(1, [request("a")]), upcoming],
+    [
+      "3 volunteers · 2 need cover",
+      roster(3, [request("a"), request("b"), request("c", { coveredBy: "d" })]),
+      upcoming,
+    ],
+    // Too late, or no longer needed.
+    ["2 volunteers", roster(2, [request("a")]), inProgress],
+    ["2 volunteers", roster(2, [request("a", { checkedIn: true })]), upcoming],
+  ])("tells staff: %s", (expected, shift, timing) => {
+    expect(shiftStaffingSummary(shift, "admin", timing)).toBe(expected);
+  });
+
+  const mine = (coverageRequest?: ShiftCoverageSummary, status?: string) =>
+    ({
+      ...base,
+      assigned: true,
+      coverageRequest,
+      attendance: status && { status },
+    }) as ListShiftWithPersonalStatus;
+  const covered = {
+    ...mine(request("me", { coveredBy: "a" })),
+    assigned: false,
+  };
+  const covering = request("a", { coveredBy: "me" });
+
+  it.each([
+    [null, { ...base, assigned: false }, upcoming],
+    ["You’re on this shift", mine(), upcoming],
+    ["You asked for cover", mine(request("me")), upcoming],
+    // Nobody took it in time, so the shift stays theirs.
+    ["You’re on this shift", mine(request("me")), inProgress],
+    ["Someone is covering for you", covered, upcoming],
+    ["Someone covered for you", covered, finished],
+    ["You’re covering this shift", mine(covering), upcoming],
+    ["You covered this shift", mine(covering, "present"), finished],
+    ["You were on this shift", mine(undefined, "late"), finished],
+    ["You were excused", mine(undefined, "excused"), finished],
+    ["You missed this shift", mine(undefined, "absent"), finished],
+    ["You missed this shift", mine(), finished],
+  ])("tells a volunteer: %s", (expected, shift, timing) => {
+    expect(shiftStaffingSummary(shift, "me", timing)).toBe(expected);
+  });
+
+  it("says nothing to viewers without a roster", () => {
+    expect(shiftStaffingSummary(base, "instructor", upcoming)).toBeNull();
   });
 });

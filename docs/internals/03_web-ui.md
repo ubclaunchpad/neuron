@@ -167,6 +167,15 @@ cache scope. A `use*` helper that calls no hooks is treated as a plain function
 without hook memoization. Read its source hook inside the helper or drop the
 `use` prefix.
 
+React Hook Form changes its `errors` object in place, so memoized code that
+depends on `errors` can keep showing an error that has been fixed. This applies
+to props, context and render callbacks in the same component. The
+[form adapters](../../src/components/form) handle it. Elsewhere, call
+`useFormState` where the error is shown and pass the whole result to
+`control.getFieldState(name, formState)`. Make at least one of those calls on
+every render, outside loops and conditions, because reading the state is what
+subscribes to it. Unit tests don't run React Compiler, so check this in the app.
+
 Lint misses some bailouts, including `try`/`finally` and `throw` inside `try`,
 and Neuron has no compiler coverage test.
 [VirtualizedScrollArea](../../src/components/ui/scroll-area.tsx) intentionally

@@ -32,7 +32,7 @@ function inferSelectItems(
 
 export interface FormSelectProps extends Omit<
   React.ComponentProps<typeof Select>,
-  "value" | "onValueChange"
+  "value"
 > {
   value: string;
   onChange: (value: string) => void;
@@ -47,6 +47,7 @@ export interface FormSelectProps extends Omit<
 function FormSelect({
   value,
   onChange,
+  onValueChange,
   onBlur,
   placeholder,
   id,
@@ -62,7 +63,10 @@ function FormSelect({
   return (
     <Select
       value={value}
-      onValueChange={onChange}
+      onValueChange={(next) => {
+        onChange(next);
+        onValueChange?.(next);
+      }}
       items={items ?? inferredItems}
       {...props}
     >

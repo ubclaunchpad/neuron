@@ -63,7 +63,7 @@ export const ScheduleFormDialog = NiceModal.create(
       published && termDates
         ? datesFrom(todayIn(timeZone), termDates)
         : termDates;
-    const { control, handleSubmit, reset, setValue } = useForm({
+    const { control, clearErrors, handleSubmit, reset, setValue } = useForm({
       resolver: (values, context, options) =>
         zodResolver(
           scheduleEditSchemaFor(locked ? undefined : datesIn(values.tzid)),
@@ -139,6 +139,7 @@ export const ScheduleFormDialog = NiceModal.create(
             <FieldGroup>
               <ScheduleRecurrenceFields
                 control={control}
+                clearErrors={clearErrors}
                 ruleType={ruleType}
                 today={today}
                 disabled={locked}

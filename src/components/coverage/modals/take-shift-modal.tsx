@@ -32,7 +32,12 @@ import {
 
 export type CoverageToTake = Pick<
   ListCoverageRequestBase,
-  "id" | "status" | "shift" | "requesterCheckedIn" | "hasScheduleConflict"
+  | "id"
+  | "status"
+  | "shift"
+  | "requesterCheckedIn"
+  | "hasScheduleConflict"
+  | "coveringVolunteer"
 >;
 
 // Own the dialog outside the row/aside so a refresh cannot silently unmount it.

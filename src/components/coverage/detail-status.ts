@@ -20,9 +20,8 @@ export function coveragePhase(
 export function coverageRequestPhase(
   request: Pick<
     ListCoverageRequestBase,
-    "status" | "shift" | "requesterCheckedIn"
-  > &
-    Partial<Pick<ListCoverageRequestBase, "coveringVolunteer">>,
+    "status" | "shift" | "requesterCheckedIn" | "coveringVolunteer"
+  >,
   now: Temporal.Instant,
 ) {
   return coveragePhase(

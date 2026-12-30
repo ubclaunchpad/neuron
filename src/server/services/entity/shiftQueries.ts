@@ -314,6 +314,7 @@ function dueShiftConditions(
     ),
   );
 }
+
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
   { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },

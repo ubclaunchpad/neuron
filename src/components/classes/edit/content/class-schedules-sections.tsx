@@ -42,7 +42,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { formatScheduleLabel, joinWithSeparators } from "@/lib/schedule-fmt";
+import { formatScheduleLabel } from "@/lib/schedule-fmt";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
 import type { EndedSchedule } from "@/models/api/class";
@@ -98,14 +98,16 @@ function describeSchedule(schedule: ScheduleEditSchemaInput) {
 
 export function ClassSchedulesSection() {
   const {
-    form: { control, getValues, setValue },
+    form: { control, setValue },
     initial,
     editingClass,
     termId,
   } = useClassForm();
   const timeZone = useDisplayTimeZone();
-  const isClassPublished = editingClass?.published;
-  const published = toMap(isClassPublished ? editingClass.schedules : []);
+  const isClassPublished = editingClass?.published ?? false;
+  const publishedSchedules = toMap(
+    editingClass?.published ? editingClass.schedules : [],
+  );
   const initialSchedules = toMap(initial.schedules);
   const endings = useWatch({ control, name: "endedSchedules" });
   const endingById = toMap(endings);
@@ -181,7 +183,7 @@ export function ClassSchedulesSection() {
     copy.timeAfter = undefined;
     if (isClassPublished) {
       const today = todayIn(copy.tzid);
-      const saved = published.get(id ?? "");
+      const saved = publishedSchedules.get(id ?? "");
       copy.effectiveStart = startOfCopy(copy, {
         meetsOn: saved?.upcoming?.next?.date ?? saved?.until,
         termStart: term?.startDate,
@@ -191,6 +193,80 @@ export function ClassSchedulesSection() {
         copy.effectiveEnd = undefined;
     }
     insertSchedule(index + 1, copy);
+  }
+
+  function renderSchedule(
+    { key, ...schedule }: (typeof schedules)[number],
+    index: number,
+  ) {
+    const original = initialSchedules.get(schedule.id);
+    const saved = publishedSchedules.get(schedule.id ?? "");
+    const ending = endingById.get(schedule.id);
+    const time = saved && scheduleTimeEdit(saved, schedule, ending);
+    const values = time?.initial ?? schedule;
+    const next = saved?.upcoming?.next;
+    const isNew = !schedule.id && !!editingClass;
+    const edited = !!original && isScheduleEdited(original, schedule);
+    // Published rows show the shifts as they are until saved.
+    const label = describeSchedule((saved && original) ?? schedule);
+    return (
+      <Item key={key} variant="noBorder" size="sm">
+        <ItemContent>
+          <ItemTitle>
+            {label}
+            {(isNew || edited || ending) && (
+              <Badge variant="compact" color={isNew ? "success" : "warning"}>
+                {isNew ? "New" : "Edited"}
+              </Badge>
+            )}
+          </ItemTitle>
+          {saved && !time?.description && !ending && (
+            <ItemDescription>
+              {next ? `Next on ${dayLabel(next.date)}` : "No shifts left"}
+              {saved.until && ` · Until ${monthDay(saved.until)}`}
+            </ItemDescription>
+          )}
+          {time?.description && (
+            <UnsavedChange
+              undoLabel="Undo time change"
+              onUndo={() => replaceSchedule(index, time.undo)}
+            >
+              {time.description}
+            </UnsavedChange>
+          )}
+          {ending && (
+            <UnsavedChange
+              undoLabel="Undo cancellation"
+              onUndo={() => setEnding(ending.id)}
+            >
+              {ending.after
+                ? `Cancels shifts after ${dayLabel(ending.after)}`
+                : edited
+                  ? "Cancels all remaining shifts and discards other edits"
+                  : "Cancels all remaining shifts"}
+            </UnsavedChange>
+          )}
+          <ItemDescription>
+            {schedule.instructors.length > 0
+              ? "Taught by " +
+                schedule.instructors.map((i) => i.label).join(", ")
+              : "No instructors assigned"}
+          </ItemDescription>
+        </ItemContent>
+
+        <ScheduleActions
+          saved={saved}
+          ending={ending}
+          onEdit={() => openSchedule(values, index, time)}
+          onDuplicate={() => handleDuplicateSchedule(index, values)}
+          onRemove={
+            saved
+              ? () => openCancel(saved, label)
+              : () => setRemovingIndex(index)
+          }
+        />
+      </Item>
+    );
   }
 
   return (
@@ -228,52 +304,7 @@ export function ClassSchedulesSection() {
             <>
               <div className="@container/schedules">
                 <ItemGroup variant="divided">
-                  {schedules.map((field, index) => {
-                    const schedule = getValues(`schedules.${index}`);
-                    const original = initialSchedules.get(schedule.id);
-                    const saved = published.get(schedule.id ?? "");
-                    const ending = endingById.get(schedule.id);
-                    const time =
-                      saved && scheduleTimeEdit(saved, schedule, ending);
-                    const values = time?.initial ?? schedule;
-                    const edited =
-                      !!original && isScheduleEdited(original, schedule);
-                    // Published rows show the shifts as they are until saved.
-                    const label = describeSchedule(
-                      (saved && original) ?? schedule,
-                    );
-                    return (
-                      <ScheduleRow
-                        key={field.key}
-                        label={label}
-                        schedule={schedule}
-                        saved={saved}
-                        ending={ending}
-                        edited={edited}
-                        status={
-                          !schedule.id && editingClass
-                            ? "new"
-                            : ending || edited
-                              ? "edited"
-                              : undefined
-                        }
-                        timeChange={time?.description}
-                        onEdit={() => openSchedule(values, index, time)}
-                        onDuplicate={() =>
-                          handleDuplicateSchedule(index, values)
-                        }
-                        onRemove={
-                          saved
-                            ? () => openCancel(saved, label)
-                            : () => setRemovingIndex(index)
-                        }
-                        onUndoTime={() =>
-                          time && replaceSchedule(index, time.undo)
-                        }
-                        onUndoCancel={() => saved && setEnding(saved.id)}
-                      />
-                    );
-                  })}
+                  {schedules.map(renderSchedule)}
                 </ItemGroup>
               </div>
 
@@ -323,153 +354,93 @@ export function ClassSchedulesSection() {
   );
 }
 
-function ScheduleRow({
-  label,
-  schedule,
+function ScheduleActions({
   saved,
   ending,
-  edited,
-  timeChange,
-  status,
   onEdit,
   onDuplicate,
   onRemove,
-  onUndoTime,
-  onUndoCancel,
 }: {
-  label: string;
-  schedule: ScheduleEditSchemaInput;
-  /** Set for a published schedule, which can only stop, not be removed. */
+  /** A published schedule can only stop, not be removed. */
   saved?: SingleSchedule;
   ending?: EndedSchedule;
-  edited: boolean;
-  timeChange?: string;
-  status?: "new" | "edited";
   onEdit: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
-  onUndoTime: () => void;
-  onUndoCancel: () => void;
 }) {
   const next = saved?.upcoming?.next;
-  const actions = {
-    remove: {
-      label: saved ? "Cancel remaining shifts" : "Remove schedule",
-      icon: saved ? CalendarX2 : Trash2,
-      onClick: onRemove,
-      disabled: !!saved && !next,
-    },
-    edit: {
+  const remove = {
+    label: saved ? "Cancel remaining shifts" : "Remove schedule",
+    icon: saved ? CalendarX2 : Trash2,
+    onClick: onRemove,
+    disabled: !!saved && !next,
+  };
+  const actions = [
+    {
       label: "Edit schedule",
       icon: SquarePen,
       onClick: onEdit,
       disabled: !!saved && (!next || (!!ending && !ending.after)),
     },
-    duplicate: {
+    {
       label: "Duplicate schedule",
       icon: Copy,
       onClick: onDuplicate,
       disabled: false,
     },
-  };
+  ];
   return (
-    <Item variant="noBorder" size="sm">
-      <ItemContent>
-        <ItemTitle>
-          {label}
-          {status && (
-            <Badge
-              variant="compact"
-              color={status === "new" ? "success" : "warning"}
+    <ItemActions>
+      <ButtonGroup className="hidden @md/schedules:flex">
+        {[remove, ...actions].map((action) => (
+          <SimpleTooltip key={action.label} content={action.label}>
+            <Button
+              variant={action === remove ? "destructive-outline" : "outline"}
+              onClick={action.onClick}
+              disabled={action.disabled}
+              aria-label={action.label}
             >
-              {status === "new" ? "New" : "Edited"}
-            </Badge>
-          )}
-        </ItemTitle>
-        {saved && !timeChange && !ending && (
-          <ItemDescription>
-            {next ? `Next on ${dayLabel(next.date)}` : "No shifts left"}
-            {saved.until && ` · Until ${monthDay(saved.until)}`}
-          </ItemDescription>
-        )}
-        {timeChange && (
-          <UnsavedChange undoLabel="Undo time change" onUndo={onUndoTime}>
-            {timeChange}
-          </UnsavedChange>
-        )}
-        {ending && (
-          <UnsavedChange undoLabel="Undo cancellation" onUndo={onUndoCancel}>
-            {ending.after
-              ? `Cancels shifts after ${dayLabel(ending.after)}`
-              : edited
-                ? "Cancels all remaining shifts and discards other edits"
-                : "Cancels all remaining shifts"}
-          </UnsavedChange>
-        )}
-        <ItemDescription>
-          {schedule.instructors.length > 0
-            ? "Taught by " +
-              joinWithSeparators(
-                schedule.instructors.map((i) => i.label),
-                { sep: ", " },
-              )
-            : "No instructors assigned"}
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <ButtonGroup className="hidden @md/schedules:flex">
-          {[actions.remove, actions.edit, actions.duplicate].map((action) => (
-            <SimpleTooltip key={action.label} content={action.label}>
-              <Button
-                variant={
-                  action === actions.remove ? "destructive-outline" : "outline"
-                }
-                onClick={action.onClick}
-                disabled={action.disabled}
-                aria-label={action.label}
-              >
-                <action.icon />
-              </Button>
-            </SimpleTooltip>
-          ))}
-        </ButtonGroup>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="outline"
-                size="icon"
-                className="@md/schedules:hidden"
-                aria-label="Schedule actions"
-              />
-            }
-          >
-            <Ellipsis />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {[actions.edit, actions.duplicate].map((action) => (
-              <DropdownMenuItem
-                key={action.label}
-                onClick={action.onClick}
-                disabled={action.disabled}
-              >
-                <action.icon />
-                {action.label}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
+              <action.icon />
+            </Button>
+          </SimpleTooltip>
+        ))}
+      </ButtonGroup>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              className="@md/schedules:hidden"
+              aria-label="Schedule actions"
+            />
+          }
+        >
+          <Ellipsis />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {actions.map((action) => (
             <DropdownMenuItem
-              variant="destructive"
-              onClick={actions.remove.onClick}
-              disabled={actions.remove.disabled}
+              key={action.label}
+              onClick={action.onClick}
+              disabled={action.disabled}
             >
-              <actions.remove.icon />
-              {actions.remove.label}
+              <action.icon />
+              {action.label}
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ItemActions>
-    </Item>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={remove.onClick}
+            disabled={remove.disabled}
+          >
+            <remove.icon />
+            {remove.label}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ItemActions>
   );
 }
 

@@ -32,6 +32,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import z from "zod";
 import { FormTextareaField } from "../../form/FormTextarea";
+import { useFieldErrors } from "../../form/use-field-errors";
 import { FieldGroup } from "../../ui/field";
 import { describeShiftTime } from "./shift-time";
 
@@ -58,11 +59,7 @@ function RequestCoverageSchemaForm({
   onSubmit: (data: RequestCoverageSchemaType) => void;
   isSubmitting: boolean;
 }) {
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({
+  const { control, handleSubmit } = useForm({
     resolver: zodResolver(RequestCoverageSchema),
     mode: "onSubmit",
     reValidateMode: "onChange",
@@ -73,6 +70,8 @@ function RequestCoverageSchemaForm({
       ack: false,
     },
   });
+
+  const errorAt = useFieldErrors(control, ["details", "category"]);
 
   return (
     <form className="flex flex-col gap-7" onSubmit={handleSubmit(onSubmit)}>
@@ -102,7 +101,7 @@ function RequestCoverageSchemaForm({
             hideErrors
           />
 
-          <FormError errors={errors.details ?? errors.category} />
+          <FormError errors={errorAt("details") ?? errorAt("category")} />
         </FormFieldController>
 
         <FormTextareaField

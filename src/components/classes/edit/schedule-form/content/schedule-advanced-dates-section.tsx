@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useFormState } from "react-hook-form";
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { FormDateInputField } from "@/components/form/FormDatePicker";
 import { FieldDescription } from "@/components/ui/field";
 import {
@@ -31,11 +32,11 @@ export function ScheduleAdvancedDatesSection({
   today?: Date;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
-  const { errors, submitCount } = useFormState({
-    control,
-    name: ["effectiveStart", "effectiveEnd"],
-  });
-  const hasDateError = Boolean(errors.effectiveStart ?? errors.effectiveEnd);
+  const { submitCount } = useFormState({ control });
+  const errorAt = useFieldErrors(control, ["effectiveStart", "effectiveEnd"]);
+  const hasDateError = Boolean(
+    errorAt("effectiveStart") ?? errorAt("effectiveEnd"),
+  );
 
   // A failed submit opens the section so its date error is visible; the user
   // can still collapse it afterwards.

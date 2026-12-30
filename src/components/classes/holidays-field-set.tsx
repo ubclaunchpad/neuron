@@ -1,5 +1,6 @@
 "use client";
 
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { DateRangeInput } from "@/components/ui/date-input";
 import {
   Field,
@@ -16,13 +17,14 @@ import type { ReactNode } from "react";
 import {
   Controller,
   useFieldArray,
-  useFormState,
   type Control,
+  type FieldErrors,
 } from "react-hook-form";
 import type { z } from "zod";
 import type { HolidaysSchema } from "./holiday-schema";
 
 type HolidayFormValues = { holidays?: z.input<typeof HolidaysSchema> };
+type Holiday = z.output<typeof HolidaysSchema>[number];
 
 /** Edits the `holidays` list of a term or schedule form. */
 export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
@@ -45,7 +47,7 @@ export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
     name: "holidays",
     keyName: "key",
   });
-  const { errors } = useFormState({ control });
+  const errorAt = useFieldErrors(control, "holidays");
 
   return (
     <FieldSet>
@@ -77,7 +79,7 @@ export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
           </div>
         )}
       </FieldGroup>
-      <FieldError errors={errors.holidays?.root} />
+      <FieldError errors={errorAt("holidays")?.root} />
     </FieldSet>
   );
 }
@@ -101,12 +103,10 @@ function HolidayRow({
       name={`holidays.${index}`}
       render={({
         field: { value, onChange, ...field },
-        fieldState: { invalid },
-        formState,
+        fieldState: { invalid, error },
       }) => {
-        // Read here, not in the list: React Hook Form edits its errors in
-        // place, so a compiled parent would keep a corrected row's old error.
-        const errors = formState.errors.holidays?.[index];
+        // The row's own error holds one for each of its dates.
+        const errors: FieldErrors<Holiday> | undefined = error;
         return (
           <Field data-invalid={invalid}>
             <div className="flex items-center gap-2">

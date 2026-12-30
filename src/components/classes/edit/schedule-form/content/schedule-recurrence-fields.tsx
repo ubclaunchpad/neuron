@@ -1,11 +1,11 @@
 import {
   useController,
-  useFormState,
   useWatch,
-  type FieldErrors,
+  type UseFormClearErrors,
 } from "react-hook-form";
 
 import { FormInputField } from "@/components/form/FormInput";
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import {
@@ -19,32 +19,28 @@ import {
 import { SelectItem } from "@/components/ui/select";
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
-import type { DeepAllUnionFields } from "@/utils/typeUtils";
 import { Plus, Trash2 } from "lucide-react";
 import { FormSelectField } from "@/components/form/FormSelect";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 
 type RuleFieldsProps = {
   control: ScheduleFormControl;
-  // Deep union to get all type combinations for errors
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
   disabled?: boolean;
 };
 
 export function ScheduleRecurrenceFields({
   control,
+  clearErrors,
   ruleType,
   today,
   disabled,
 }: {
   control: ScheduleFormControl;
+  clearErrors: UseFormClearErrors<ScheduleEditSchemaInput>;
   disabled?: boolean;
   ruleType: ScheduleEditSchemaInput["rule"]["type"];
   today?: Date;
 }) {
-  const { errors } = useFormState({ control });
-  const fieldProps = { control, fullErrors: errors, disabled };
-
   return (
     <>
       <FormSelectField
@@ -54,6 +50,10 @@ export function ScheduleRecurrenceFields({
         placeholder="Choose how often"
         required={!disabled}
         disabled={disabled}
+        // The new frequency's fields haven't been submitted yet.
+        onValueChange={(next) => {
+          if (next !== ruleType) clearErrors("rule");
+        }}
       >
         <SelectItem key={ScheduleType.weekly} value={ScheduleType.weekly}>
           Weekly
@@ -66,19 +66,24 @@ export function ScheduleRecurrenceFields({
         </SelectItem>
       </FormSelectField>
 
-      {ruleType === "weekly" && <WeeklyFields {...fieldProps} />}
+      {ruleType === "weekly" && (
+        <WeeklyFields control={control} disabled={disabled} />
+      )}
 
-      {ruleType === "monthly" && <MonthlyFields {...fieldProps} />}
+      {ruleType === "monthly" && (
+        <MonthlyFields control={control} disabled={disabled} />
+      )}
 
       {ruleType === "single" && (
-        <SingleDateFields {...fieldProps} today={today} />
+        <SingleDateFields control={control} today={today} disabled={disabled} />
       )}
     </>
   );
 }
 
-function WeeklyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
+function WeeklyFields({ control, disabled }: RuleFieldsProps) {
   const interval = useWatch({ control, name: "rule.interval" });
+  const errorAt = useFieldErrors(control, "rule");
 
   return (
     <FieldSet>
@@ -107,13 +112,15 @@ function WeeklyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
         />
       </div>
       <FieldError
-        errors={fullErrors.rule?.interval ?? fullErrors.rule?.weekday}
+        errors={errorAt("rule.interval") ?? errorAt("rule.weekday")}
       />
     </FieldSet>
   );
 }
 
-function MonthlyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
+function MonthlyFields({ control, disabled }: RuleFieldsProps) {
+  const errorAt = useFieldErrors(control, "rule");
+
   return (
     <FieldSet>
       <FieldLegend variant="label">Repeats</FieldLegend>
@@ -142,7 +149,7 @@ function MonthlyFields({ control, fullErrors, disabled }: RuleFieldsProps) {
           disabled={disabled}
         />
       </div>
-      <FieldError errors={fullErrors.rule?.nth ?? fullErrors.rule?.weekday} />
+      <FieldError errors={errorAt("rule.nth") ?? errorAt("rule.weekday")} />
     </FieldSet>
   );
 }
@@ -177,7 +184,6 @@ function WeekdayField({
 
 function SingleDateFields({
   control,
-  fullErrors,
   today,
   disabled,
 }: RuleFieldsProps & { today?: Date }) {
@@ -187,7 +193,9 @@ function SingleDateFields({
     exact: false,
   });
   const dates = field.value ?? [];
-  const errors = fullErrors.rule?.extraDates;
+  const errorAt = useFieldErrors(control, "rule");
+  // An array of row errors, or one error about the list itself.
+  const datesError = errorAt("rule.extraDates");
 
   return (
     <FieldSet>
@@ -199,41 +207,44 @@ function SingleDateFields({
       <FieldGroup spacing="compact">
         {/* Rows read from the array itself so removing a row cannot leave
             index-keyed rows showing a neighbour's stale date */}
-        {dates.map((value, index) => (
-          <Field key={index} data-invalid={!!errors?.[index]}>
-            <div className="flex items-center gap-2">
-              <DateInput
-                aria-label={`Class date ${index + 1}`}
-                aria-invalid={!!errors?.[index]}
-                value={isoDateToJSDate(value)}
-                calendarProps={{ today }}
-                onChange={(date) =>
-                  field.onChange(
-                    dates.map((d, i) =>
-                      i === index ? jsDateToIsoDate(date) : d,
-                    ),
-                  )
-                }
-                className="min-w-0 flex-1"
-                disabled={disabled}
-              />
-              {!disabled && (
-                <Button
-                  type="button"
-                  variant="ghost-muted"
-                  size="icon"
-                  aria-label={`Remove date ${index + 1}`}
-                  onClick={() =>
-                    field.onChange(dates.filter((_, i) => i !== index))
+        {dates.map((value, index) => {
+          const error = errorAt(`rule.extraDates.${index}`);
+          return (
+            <Field key={index} data-invalid={!!error}>
+              <div className="flex items-center gap-2">
+                <DateInput
+                  aria-label={`Class date ${index + 1}`}
+                  aria-invalid={!!error}
+                  value={isoDateToJSDate(value)}
+                  calendarProps={{ today }}
+                  onChange={(date) =>
+                    field.onChange(
+                      dates.map((d, i) =>
+                        i === index ? jsDateToIsoDate(date) : d,
+                      ),
+                    )
                   }
-                >
-                  <Trash2 />
-                </Button>
-              )}
-            </div>
-            <FieldError errors={errors?.[index]} />
-          </Field>
-        ))}
+                  className="min-w-0 flex-1"
+                  disabled={disabled}
+                />
+                {!disabled && (
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon"
+                    aria-label={`Remove date ${index + 1}`}
+                    onClick={() =>
+                      field.onChange(dates.filter((_, i) => i !== index))
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+              <FieldError errors={error} />
+            </Field>
+          );
+        })}
 
         {!disabled && (
           <div className="flex justify-start">
@@ -249,7 +260,7 @@ function SingleDateFields({
           </div>
         )}
       </FieldGroup>
-      <FieldError errors={Array.isArray(errors) ? undefined : errors} />
+      <FieldError errors={Array.isArray(datesError) ? undefined : datesError} />
     </FieldSet>
   );
 }

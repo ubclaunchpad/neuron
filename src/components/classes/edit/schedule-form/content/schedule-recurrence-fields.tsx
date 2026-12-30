@@ -1,11 +1,7 @@
-import {
-  useFormState,
-  useWatch,
-  type FieldPath,
-  type UseFormClearErrors,
-} from "react-hook-form";
+import { useWatch, type UseFormClearErrors } from "react-hook-form";
 
 import { FormInputField } from "@/components/form/FormInput";
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { PrimitiveArrayController } from "@/components/form/utils/PrimitiveArrayController";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -77,18 +73,6 @@ export function ScheduleRecurrenceFields({
   );
 }
 
-/**
- * React Hook Form changes its errors object in place, so React Compiler sees
- * the same object and skips the update. `formState` is new on every change.
- * Look errors up through it instead of passing `errors` around. Reading one is
- * also what subscribes, so look up at least one on every render.
- */
-function useRuleErrors(control: ScheduleFormControl) {
-  const formState = useFormState({ control, name: "rule" });
-  return (name: FieldPath<Pick<ScheduleEditSchemaInput, "rule">>) =>
-    control.getFieldState(name, formState).error;
-}
-
 function WeeklyFields({
   control,
   disabled,
@@ -97,7 +81,7 @@ function WeeklyFields({
   disabled?: boolean;
 }) {
   const interval = useWatch({ control, name: "rule.interval" });
-  const errorAt = useRuleErrors(control);
+  const errorAt = useFieldErrors(control, "rule");
 
   return (
     <FieldSet>
@@ -149,7 +133,7 @@ function MonthlyFields({
   control: ScheduleFormControl;
   disabled?: boolean;
 }) {
-  const errorAt = useRuleErrors(control);
+  const errorAt = useFieldErrors(control, "rule");
 
   return (
     <FieldSet>
@@ -203,7 +187,7 @@ function SingleDateFields({
   disabled?: boolean;
   today?: Date;
 }) {
-  const errorAt = useRuleErrors(control);
+  const errorAt = useFieldErrors(control, "rule");
   // An array of row errors, or one error about the list itself.
   const datesError = errorAt("rule.extraDates");
 

@@ -17,7 +17,7 @@ export function TermFormFooter() {
   const {
     submitting,
     publishing,
-    form,
+    isDirty,
     editing,
     published,
     termId,
@@ -45,7 +45,7 @@ export function TermFormFooter() {
   const isDeleting =
     useIsMutating({ mutationKey: getMutationKey(clientApi.term.delete) }) > 0;
   const busy = submitting || isUnpublishing || isDeleting;
-  const saveDisabled = (editing && !form.formState.isDirty) || busy;
+  const saveDisabled = (editing && !isDirty) || busy;
 
   // Focus once the button is enabled; it's disabled while the unpublish runs.
   useEffect(() => {
@@ -119,7 +119,7 @@ export function TermFormFooter() {
           disabled={busy}
           onClick={submitAndPublish}
         >
-          {editing && !form.formState.isDirty ? "Publish" : "Save & publish"}
+          {editing && !isDirty ? "Publish" : "Save & publish"}
         </Button>
       </WithPermission>
     </DialogFooter>

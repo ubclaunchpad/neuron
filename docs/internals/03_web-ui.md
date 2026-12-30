@@ -168,13 +168,20 @@ without hook memoization. Read its source hook inside the helper or drop the
 `use` prefix.
 
 React Hook Form changes its `errors` object in place, so memoized code that
-depends on `errors` can keep showing an error that has been fixed. This applies
-to props, context and render callbacks in the same component. The
-[form adapters](../../src/components/form) handle it. Elsewhere, call
-`useFormState` where the error is shown and pass the whole result to
-`control.getFieldState(name, formState)`. Make at least one of those calls on
-every render, outside loops and conditions, because reading the state is what
-subscribes to it. Unit tests don't run React Compiler, so check this in the app.
+depends on `errors` can keep showing an error that has been fixed. Read form
+state where it is used, in one of these ways:
+
+- The [form adapters](../../src/components/form) show a field's own error. Inside
+  a `Controller`, use its `fieldState`.
+- [useFieldErrors](../../src/components/form/use-field-errors.ts) looks up errors
+  shown anywhere else, such as one message for several fields.
+- Use `useFormState` for flags like `isSubmitted` in components that get the
+  form from context or only receive `control`. The `form` object never changes,
+  so nothing re-renders when its `formState` does.
+
+The component that calls `useForm` can read a form-level `errors.root` directly.
+Keep `errors` out of props, context and callbacks. Unit tests don't run React
+Compiler, so check error changes in the app.
 
 Lint misses some bailouts, including `try`/`finally` and `throw` inside `try`,
 and Neuron has no compiler coverage test.

@@ -7,13 +7,12 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { useForm, type FieldErrors, type UseFormReturn } from "react-hook-form";
+import { useForm, type UseFormReturn } from "react-hook-form";
 import {
   TermEditSchema,
   type TermEditSchemaInput,
   type TermEditSchemaOutput,
 } from "./schema";
-import type { DeepAllUnionFields } from "@/utils/typeUtils";
 import type { clientApi } from "@/trpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 
@@ -46,7 +45,6 @@ type TermSubmit = (
 
 type TermFormContextValue = {
   form: UseFormReturn<TermEditSchemaInput, any, TermEditSchemaOutput>;
-  fullErrors: FieldErrors<DeepAllUnionFields<TermEditSchemaInput>>;
   submitting: boolean;
   isDirty: boolean;
   editing: boolean;
@@ -85,9 +83,6 @@ export function TermFormProvider({
     reValidateMode: "onChange",
   });
 
-  // Deep union to get all type combinations for errors
-  const fullErrors: FieldErrors<DeepAllUnionFields<TermEditSchemaInput>> =
-    form.formState.errors;
   const { isDirty, isSubmitting } = form.formState;
   // Validation is async, so count it as submitting: otherwise a second click
   // can pass validation before the save starts and create a duplicate term.
@@ -107,7 +102,6 @@ export function TermFormProvider({
     <TermFormContext.Provider
       value={{
         form,
-        fullErrors,
         submitting: busy,
         isDirty,
         editing,

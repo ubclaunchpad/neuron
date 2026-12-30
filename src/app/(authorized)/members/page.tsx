@@ -73,27 +73,27 @@ export default function MembersPage() {
                 </Badge>
               </TabsTrigger>
             </TabsList>
+            {/* Each panel is its own element, so it keeps the tab panel role,
+                ID and label. The views stay mounted while hidden to keep
+                their search and scroll position. */}
             <TabsContent
               forceMount
-              asChild
               value={MembersTabs.volunteers}
-              className={cn(activeTab !== MembersTabs.volunteers && "hidden")}
+              className="mt-0 min-h-0"
             >
               <ViewVolunteersView />
             </TabsContent>
             <TabsContent
               forceMount
-              asChild
               value={MembersTabs.users}
-              className={cn(activeTab !== MembersTabs.users && "hidden")}
+              className="mt-0 min-h-0"
             >
               <ViewUsersView />
             </TabsContent>
             <TabsContent
               forceMount
-              asChild
               value={MembersTabs.verification}
-              className={cn(activeTab !== MembersTabs.verification && "hidden")}
+              className="mt-0 min-h-0"
             >
               <VerifyUsersView />
             </TabsContent>

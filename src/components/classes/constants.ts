@@ -7,6 +7,3 @@ export const CLASS_CATEGORIES = [
   "IMPACT 360",
   "Other Opportunities",
 ] as const;
-
-export const DEFAULT_CLASS_CATEGORY: (typeof CLASS_CATEGORIES)[number] =
-  "Other Opportunities";

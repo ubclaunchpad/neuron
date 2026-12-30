@@ -9,11 +9,10 @@ import type {
   FilterOption,
 } from "@/components/ui/filter-bar";
 import type { CoverageTab } from "@/components/coverage/constants";
-import { LocationTypeEnum, type LocationType } from "@/models/api/class";
+import { LocationTypeEnum } from "@/models/api/class";
 import {
   CoverageRequestCategoryEnum,
   PreferredClassFilterEnum,
-  type CoverageRequestCategory,
 } from "@/models/api/coverage";
 import type { CoverageFilterValues } from "./types";
 
@@ -64,194 +63,103 @@ function tryParseDay(
   }
 }
 
-function parseValidValues<T extends string>(
-  options: FilterOption[],
+/** The valid values, or undefined if there are none to filter by. */
+function parseValues<T extends string>(
+  value: FilterBarValue | undefined,
   schema: z.ZodType<T>,
-): T[] {
-  const result: T[] = [];
-  for (const option of options) {
+): T[] | undefined {
+  const values = getOptionArray(value).flatMap((option) => {
     const parsed = schema.safeParse(option.value);
-    if (parsed.success) result.push(parsed.data);
-  }
-  return result;
+    return parsed.success ? [parsed.data] : [];
+  });
+  return values.length > 0 ? values : undefined;
 }
 
 function extractCoverageFilters(
   filters: FilterBarValues,
   search: string | undefined,
-  permissions: CoverageFilterPermissions,
-  timeZone: string,
-): CoverageFilterValues {
-  const {
+  {
     canViewAll = false,
     canPreferClasses = false,
     canFillCoverage = false,
-  } = permissions;
-
+  }: CoverageFilterPermissions,
+  timeZone: string,
+): CoverageFilterValues {
   const dateRange = getDateRange(filters.dateRange);
-  const parsedFrom = tryParseDay(dateRange?.from, timeZone);
-  const parsedTo = tryParseDay(dateRange?.to, timeZone, { end: true });
-  const extracted: CoverageFilterValues = {};
+  const fits = (value: string) =>
+    canFillCoverage &&
+    !canViewAll &&
+    getOptionArray(filters.scheduleFit).some((s) => s.value === value)
+      ? true
+      : undefined;
 
-  if (parsedFrom) extracted.from = parsedFrom;
-  if (parsedTo) extracted.to = parsedTo;
-
-  const courseIds = parseValidValues(
-    getOptionArray(filters.classes),
-    uuidSchema,
-  );
-  if (courseIds.length > 0) extracted.courseIds = courseIds;
-
-  const locationTypes = parseValidValues<LocationType>(
-    getOptionArray(filters.locations),
-    LocationTypeEnum,
-  );
-  if (locationTypes.length > 0) extracted.locationTypes = locationTypes;
-
-  const classCategories = getOptionArray(filters.classCategories)
-    .map((c) => c.value)
-    .filter((v) => v.length > 0);
-  if (classCategories.length > 0) extracted.classCategories = classCategories;
-
-  const trimmedSearch = search?.trim();
-  if (trimmedSearch) extracted.search = trimmedSearch;
-
-  if (canPreferClasses) {
-    const parsedPreferred = PreferredClassFilterEnum.safeParse(
-      getOptionArray(filters.preferredClasses)[0]?.value,
-    );
-    if (parsedPreferred.success) {
-      extracted.preferredClasses = parsedPreferred.data;
-    }
-  }
-
-  if (canFillCoverage && !canViewAll) {
-    const fitValues = new Set(
-      getOptionArray(filters.scheduleFit).map((s) => s.value),
-    );
-    if (fitValues.has("no-conflicts")) extracted.excludeConflicts = true;
-    if (fitValues.has("matches-availability")) {
-      extracted.matchesAvailability = true;
-    }
-  }
-
-  if (canViewAll) {
-    const categories = parseValidValues<CoverageRequestCategory>(
-      getOptionArray(filters.categories),
-      CoverageRequestCategoryEnum,
-    );
-    if (categories.length > 0) extracted.categories = categories;
-
-    const requestingVolunteerIds = parseValidValues(
-      getOptionArray(filters.requestedBy),
-      uuidSchema,
-    );
-    if (requestingVolunteerIds.length > 0) {
-      extracted.requestingVolunteerIds = requestingVolunteerIds;
-    }
-
-    const coveringVolunteerIds = parseValidValues(
-      getOptionArray(filters.coveredBy),
-      uuidSchema,
-    );
-    if (coveringVolunteerIds.length > 0) {
-      extracted.coveringVolunteerIds = coveringVolunteerIds;
-    }
-  }
-
-  return extracted;
+  return {
+    from: tryParseDay(dateRange?.from, timeZone),
+    to: tryParseDay(dateRange?.to, timeZone, { end: true }),
+    courseIds: parseValues(filters.classes, uuidSchema),
+    locationTypes: parseValues(filters.locations, LocationTypeEnum),
+    classCategories: parseValues(filters.classCategories, z.string().min(1)),
+    // An empty search is no filter.
+    ...(search?.trim() && { search: search.trim() }),
+    preferredClasses: canPreferClasses
+      ? parseValues(filters.preferredClasses, PreferredClassFilterEnum)?.[0]
+      : undefined,
+    excludeConflicts: fits("no-conflicts"),
+    matchesAvailability: fits("matches-availability"),
+    ...(canViewAll && {
+      categories: parseValues(filters.categories, CoverageRequestCategoryEnum),
+      requestingVolunteerIds: parseValues(filters.requestedBy, uuidSchema),
+      coveringVolunteerIds: parseValues(filters.coveredBy, uuidSchema),
+    }),
+  };
 }
 
 export function hasActiveCoverageFilters(
   filters: FilterBarValues,
-  search?: string,
-  permissions?: CoverageFilterPermissions,
+  search: string,
+  permissions: CoverageFilterPermissions,
 ): boolean {
-  const effectivePermissions: CoverageFilterPermissions = permissions ?? {
-    canViewAll: true,
-    canPreferClasses: true,
-    canFillCoverage: true,
-  };
-  if (
-    !permissions &&
-    getOptionArray(filters.scheduleFit).some(
-      (s) => s.value === "no-conflicts" || s.value === "matches-availability",
-    )
-  ) {
-    return true;
-  }
   // Any zone will do to tell whether a filter is set.
   const active = extractCoverageFilters(
     filters,
     search,
-    effectivePermissions,
+    permissions,
     NEURON_TIMEZONE,
   );
-  return Object.keys(active).length > 0;
+  return Object.values(active).some((value) => value !== undefined);
 }
+
+/** Tabs of what is still to come list the soonest first. */
+const TAB_INPUTS: Record<CoverageTab, CoverageFilterValues> = {
+  upcoming: { status: "open", sortOrder: "asc" },
+  available: { involvement: "available", status: "open", sortOrder: "asc" },
+  covering: { involvement: "covering", status: "resolved", sortOrder: "asc" },
+  "my-requests": { involvement: "my-requests", sortOrder: "desc" },
+  resolved: { status: "resolved", sortOrder: "desc" },
+  // The server drops what is still to come, so a range can include today.
+  past: { pastOnly: true, sortOrder: "desc" },
+  withdrawn: { status: "withdrawn", sortOrder: "desc" },
+};
 
 export function buildFilterInput(
   tab: CoverageTab,
   filters: FilterBarValues,
-  options: BuildFilterInputOptions,
-): CoverageFilterValues {
-  const {
+  {
     search,
     now = Temporal.Now.instant(),
     timeZone,
     ...permissions
-  } = options;
-  const activeFilters = extractCoverageFilters(
-    filters,
-    search,
-    permissions,
-    timeZone,
-  );
-  const input: CoverageFilterValues = {};
+  }: BuildFilterInputOptions,
+): CoverageFilterValues {
+  const input = {
+    ...TAB_INPUTS[tab],
+    ...extractCoverageFilters(filters, search, permissions, timeZone),
+  };
   // These tabs start now. A range that starts earlier would add past shifts.
   if (
-    (tab === "upcoming" || tab === "available" || tab === "covering") &&
-    activeFilters.from &&
-    Temporal.Instant.compare(activeFilters.from, now) < 0
+    input.sortOrder === "asc" &&
+    (!input.from || Temporal.Instant.compare(input.from, now) < 0)
   )
-    delete activeFilters.from;
-
-  switch (tab) {
-    case "upcoming":
-      input.status = "open";
-      input.from = now;
-      input.sortOrder = "asc";
-      break;
-    case "available":
-      input.involvement = "available";
-      input.status = "open";
-      input.from = now;
-      input.sortOrder = "asc";
-      break;
-    case "covering":
-      input.involvement = "covering";
-      input.status = "resolved";
-      input.from = now;
-      input.sortOrder = "asc";
-      break;
-    case "my-requests":
-      input.involvement = "my-requests";
-      input.sortOrder = "desc";
-      break;
-    case "resolved":
-      input.status = "resolved";
-      input.sortOrder = "desc";
-      break;
-    case "past":
-      // The server drops what is still to come, so a range can include today.
-      input.pastOnly = true;
-      input.sortOrder = "desc";
-      break;
-    case "withdrawn":
-      input.status = "withdrawn";
-      input.sortOrder = "desc";
-      break;
-  }
-
-  return { ...input, ...activeFilters };
+    input.from = now;
+  return input;
 }

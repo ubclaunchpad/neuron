@@ -1,5 +1,6 @@
 import { asNullishField } from "@/components/form/utils/zod-form-utils";
 import {
+  EndedSchedule,
   LocationType,
   LocationTypeEnum,
   type UpdateClassInput,
@@ -18,13 +19,7 @@ export const ClassEditSchema = z
     category: z.string().nonempty("Please fill out this field."),
     subcategory: asNullishField(z.string()),
     levelRange: z.array(z.int().min(1).max(4)).length(2).nullish(),
-    endedSchedules: z.array(
-      z.object({
-        id: z.uuid(),
-        after: z.iso.date().optional(),
-        reason: z.string().optional(),
-      }),
-    ),
+    endedSchedules: z.array(EndedSchedule),
     schedules: z.array(ScheduleEditSchema),
     image: z.string().nullable(),
   })

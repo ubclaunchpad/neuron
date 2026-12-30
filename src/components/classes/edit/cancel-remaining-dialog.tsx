@@ -14,14 +14,11 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import type { EndedSchedule } from "@/models/api/class";
 import { normalizeAfter } from "./schedule-changes";
 import { ShiftsAfterField } from "./shifts-after-field";
 
-export type Cancellation = {
-  /** The last day to keep. Without one, every shift left is cancelled. */
-  after?: string;
-  reason?: string;
-};
+export type Cancellation = Omit<EndedSchedule, "id">;
 
 /** Asks when and why a published schedule stops. Resolves empty if dismissed. */
 export const CancelRemainingDialog = NiceModal.create(

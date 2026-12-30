@@ -47,6 +47,14 @@ export const CreateClass = z
 export type CreateClassInput = z.input<typeof CreateClass>;
 export type CreateClassOutput = z.output<typeof CreateClass>;
 
+export const EndedSchedule = z.object({
+  id: z.uuid(),
+  /** The last day to keep. Without one, every shift left is cancelled. */
+  after: z.iso.date().optional(),
+  reason: z.string().optional(),
+});
+export type EndedSchedule = z.infer<typeof EndedSchedule>;
+
 export const UpdateClass = z
   .object({
     id: z.uuid(),
@@ -61,16 +69,7 @@ export const UpdateClass = z
     upperLevel: z.int().nullish(),
     revision: z.int().nonnegative().optional(),
     reviewed: ShiftImpact.optional(),
-    // Cancels the rest of a published schedule, after a date or from now on.
-    endedSchedules: z
-      .array(
-        z.object({
-          id: z.uuid(),
-          after: z.iso.date().optional(),
-          reason: z.string().optional(),
-        }),
-      )
-      .optional(),
+    endedSchedules: z.array(EndedSchedule).optional(),
     addedSchedules: z.array(CreateSchedule).default([]),
     updatedSchedules: z.array(UpdateSchedule).default([]),
     deletedSchedules: z.array(z.uuid()).default([]),

@@ -2,6 +2,7 @@ import diff from "microdiff";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { isSameTimeZone } from "@/lib/time-zone";
+import type { EndedSchedule } from "@/models/api/class";
 import type { Meeting, SingleSchedule } from "@/models/schedule";
 import { dayLabel } from "../day-labels";
 import { diffArray, diffEntityArray } from "@/utils/formUtils";
@@ -11,8 +12,6 @@ import {
   type ScheduleEditSchemaOutput,
 } from "./schedule-form/schema";
 import type { ClassEditSchemaInput, ClassEditSchemaOutput } from "./schema";
-
-export type EndedSchedule = ClassEditSchemaOutput["endedSchedules"][number];
 
 const clock = (time: string) => Temporal.PlainTime.from(time).toString();
 

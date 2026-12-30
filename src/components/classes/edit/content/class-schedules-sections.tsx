@@ -49,6 +49,7 @@ import {
 } from "@/lib/schedule-fmt";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { Temporal } from "@/lib/temporal";
+import type { EndedSchedule } from "@/models/api/class";
 import type { SingleSchedule } from "@/models/schedule";
 import NiceModal from "@ebay/nice-modal-react";
 import {
@@ -74,7 +75,6 @@ import {
   startOfCopy,
   withLiveTime,
   withTimeOf,
-  type EndedSchedule,
 } from "../schedule-changes";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
 import {
@@ -182,14 +182,16 @@ export function ClassSchedulesSection() {
   }
 
   async function openCancel(saved: SingleSchedule, label: string) {
-    const result = await NiceModal.show(CancelRemainingDialog, {
-      label,
-      dates: saved.upcoming?.dates ?? [],
-      today: todayIn(saved.tzid),
-      initial: endings.find((s) => s.id === saved.id),
-    });
-    if (result)
-      setEnding(saved.id, { id: saved.id, ...(result as Cancellation) });
+    const result: Cancellation | undefined = await NiceModal.show(
+      CancelRemainingDialog,
+      {
+        label,
+        dates: saved.upcoming?.dates ?? [],
+        today: todayIn(saved.tzid),
+        initial: endings.find((s) => s.id === saved.id),
+      },
+    );
+    if (result) setEnding(saved.id, { id: saved.id, ...result });
   }
 
   function formValues(current: ScheduleEditSchemaInput) {

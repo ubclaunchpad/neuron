@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  awayTimeZoneAbbreviation,
   DATE_LOCALE,
   formatDate,
   formatDateRange,
@@ -132,5 +133,33 @@ describe("shared en-CA date formatting helpers", () => {
         timeZone: "UTC",
       }),
     ).toBe("Sep 8, 2026");
+  });
+});
+
+describe("awayTimeZoneAbbreviation", () => {
+  // Summer, so Vancouver and Los Angeles are on daylight time.
+  const summer = Temporal.Instant.from("2026-07-15T19:00:00Z");
+
+  it.each(["America/Vancouver", "Canada/Pacific"])(
+    "names no zone in the scheduling zone, %s",
+    (timeZone) => {
+      expect(awayTimeZoneAbbreviation(summer, { timeZone })).toBeNull();
+    },
+  );
+
+  it.each([
+    ["Asia/Tokyo", "GMT+9"],
+    ["America/Toronto", "EDT"],
+    // Same offset as Vancouver, but its own zone.
+    ["America/Los_Angeles", "PDT"],
+  ])("abbreviates %s as %s", (timeZone, expected) => {
+    expect(awayTimeZoneAbbreviation(summer, { timeZone })).toBe(expected);
+  });
+
+  it("follows the zone's clock change at that instant", () => {
+    const winter = Temporal.Instant.from("2026-01-15T19:00:00Z");
+    expect(
+      awayTimeZoneAbbreviation(winter, { timeZone: "America/Toronto" }),
+    ).toBe("EST");
   });
 });

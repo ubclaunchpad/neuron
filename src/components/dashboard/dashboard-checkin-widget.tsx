@@ -6,6 +6,10 @@ import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation"
 import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
+import {
+  TimeZoneAbbreviation,
+  useAwayTimeZoneAbbreviation,
+} from "@/components/ui/time-zone-abbreviation";
 import Link from "next/link";
 import { isDashboardCheckInShift, nextCheckInChange } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
@@ -53,6 +57,7 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 
 function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
   const timeZone = useDisplayTimeZone();
+  const zone = useAwayTimeZoneAbbreviation(shift.startAt, timeZone);
   const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
   // The mutation records it on the cached shift just before it settles.
@@ -129,6 +134,12 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
           </span>
           <span>
             {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+            {zone && (
+              <>
+                {" "}
+                <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
+              </>
+            )}
           </span>
         </span>
         {/* Past closing the message says they missed it. Wait for the server. */}
@@ -178,6 +189,7 @@ export function DashboardCheckInWidget({
   checkingIn,
 }: DashboardCheckIn) {
   const timeZone = useDisplayTimeZone();
+  const zone = useAwayTimeZoneAbbreviation(shift.startAt, timeZone);
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes } = countdownTo(checkInOpensAt, now);
 
@@ -205,6 +217,12 @@ export function DashboardCheckInWidget({
       </div>
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {shift.className} • {formatDateTime(shift.startAt, { timeZone })}
+        {zone && (
+          <>
+            {" "}
+            <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
+          </>
+        )}
       </p>
     </div>
   );

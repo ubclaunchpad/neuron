@@ -2,16 +2,13 @@
 
 import type * as React from "react";
 import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
-import { useIsHydrated } from "@/hooks/use-is-hydrated";
-import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
-  formatDuration,
-  formatTime,
-  formatTimeZoneAbbreviation,
-} from "@/lib/date-format";
+  TimeZoneAbbreviation,
+  useAwayTimeZoneAbbreviation,
+} from "@/components/ui/time-zone-abbreviation";
+import { formatDuration, formatTime } from "@/lib/date-format";
 import { getEntityAccentColor } from "@/lib/entity-accent";
 import type { Temporal } from "@/lib/temporal";
-import { isSameTimeZone } from "@/lib/time-zone";
 import { cn } from "@/lib/utils";
 
 type ScheduleItemRowProps = React.ComponentProps<"div"> & {
@@ -98,12 +95,12 @@ function ScheduleItemRowAccent({
 type ScheduleItemRowTimeProps = React.ComponentProps<"div"> &
   (
     | {
-        /** Names the zone, outside the scheduling zone, after hydration. */
+        /** Shown as the time, and named with its zone away from Vancouver. */
         startAt: Temporal.Instant;
         /** Shown as the duration unless `secondary` replaces it. */
         endAt?: Temporal.Instant;
         timeZone: string;
-        primary?: React.ReactNode;
+        primary?: never;
         secondary?: React.ReactNode;
       }
     | {
@@ -124,38 +121,40 @@ function ScheduleItemRowTime({
   secondary,
   ...props
 }: ScheduleItemRowTimeProps) {
-  const isHydrated = useIsHydrated();
-  const primaryLabel =
-    primary ?? (startAt ? formatTime(startAt, { timeZone }) : undefined);
+  const zone = useAwayTimeZoneAbbreviation(startAt, timeZone);
+  const primaryLabel = startAt ? formatTime(startAt, { timeZone }) : primary;
   const secondaryLabel =
     secondary ?? (startAt && endAt ? formatDuration(startAt, endAt) : null);
-  // Most people are in the scheduling zone and don't need the label.
-  const zone =
-    isHydrated && startAt && !isSameTimeZone(timeZone, NEURON_TIMEZONE)
-      ? formatTimeZoneAbbreviation(startAt, { timeZone })
-      : null;
 
   return (
     <div
       data-slot="schedule-item-row-time"
+      // Lets a lone description use the height a third line adds.
+      data-lines={zone && secondaryLabel != null ? 3 : undefined}
       className={cn(
-        "col-start-2 flex shrink-0 flex-row items-baseline gap-2 @min-[22rem]/schedule-row:flex-col @min-[22rem]/schedule-row:items-start @min-[22rem]/schedule-row:gap-1",
+        // On one line the zone follows the time it names, then the duration.
+        "col-start-2 flex shrink-0 flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 @min-[22rem]/schedule-row:flex-col @min-[22rem]/schedule-row:items-start @min-[22rem]/schedule-row:gap-1",
         className,
       )}
       {...props}
     >
-      <TypographyRegBold>{primaryLabel}</TypographyRegBold>
+      <TypographyRegBold className="whitespace-nowrap">
+        {primaryLabel}
+      </TypographyRegBold>
       {secondaryLabel != null && (
-        <TypographySmall className="text-muted-foreground">
+        <TypographySmall
+          tone="muted"
+          className="order-2 @min-[22rem]/schedule-row:order-none"
+        >
           {secondaryLabel}
         </TypographySmall>
       )}
-      {zone && (
+      {zone && timeZone && (
         <TypographySmall
-          data-slot="schedule-item-row-time-zone"
-          className="text-muted-foreground"
+          tone="muted"
+          className="order-1 whitespace-nowrap @min-[22rem]/schedule-row:order-none"
         >
-          {zone}
+          <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
         </TypographySmall>
       )}
     </div>
@@ -221,9 +220,10 @@ function ScheduleItemRowDescription({
       data-slot="schedule-item-row-description"
       className={cn(
         "line-clamp-1 text-left text-xs leading-normal font-normal text-muted-foreground",
-        // A stacked zone line makes the time column taller, so a lone
-        // description can use that height instead of leaving it empty.
-        "@min-[22rem]/schedule-row:group-has-[[data-slot=schedule-item-row-time-zone]]/schedule-row:only-of-type:line-clamp-2",
+        // A stacked time column with a zone line is three lines tall, so a
+        // description alone beside it can use two. Columns stack below 48rem
+        // and are already taller, so descriptions in them stay on one line.
+        "@min-[22rem]/schedule-row:group-has-data-[lines=3]/schedule-row:only-of-type:not-in-data-[slot=schedule-item-row-columns]:line-clamp-2",
         className,
       )}
       {...props}

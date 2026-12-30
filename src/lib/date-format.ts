@@ -1,4 +1,6 @@
+import { NEURON_TIMEZONE } from "./constants";
 import { Temporal } from "./temporal";
+import { isSameTimeZone } from "./time-zone";
 
 export const DATE_LOCALE = "en-CA" as const;
 
@@ -239,4 +241,17 @@ export function formatTimeZoneAbbreviation(
     timeZone,
   ).formatToParts(toEpochMs(value));
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
+}
+
+/**
+ * The abbreviation to show beside a time, or null in the scheduling zone,
+ * where most people are and don't need it. Render it only after hydration.
+ */
+export function awayTimeZoneAbbreviation(
+  value: FormattableInstant,
+  { timeZone }: DateFormatOptions,
+): string | null {
+  return isSameTimeZone(timeZone, NEURON_TIMEZONE)
+    ? null
+    : formatTimeZoneAbbreviation(value, { timeZone });
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { CoverageListView } from "@/components/coverage/list/coverage-list-view";
-import { DisplayTimeZoneNote } from "@/components/display-time-zone-note";
 import { CoverageFilters } from "@/components/coverage/filters/coverage-filters";
 import {
   PageLayout,
@@ -39,7 +38,6 @@ export default function CoveragePage() {
         <PageLayoutHeader hideShadow border="always">
           <PageLayoutHeaderContent>
             <PageLayoutHeaderTitle>Coverage Requests</PageLayoutHeaderTitle>
-            <DisplayTimeZoneNote />
           </PageLayoutHeaderContent>
           <div className="px-(--page-gutter) pb-4">
             <CoverageFilters />

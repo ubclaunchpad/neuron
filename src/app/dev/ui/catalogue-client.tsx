@@ -276,6 +276,11 @@ type DemoScheduleItem = {
 };
 
 const DEMO_TODAY = Temporal.PlainDate.from("2026-09-15");
+// 5 p.m. in Vancouver, which is 9 a.m. the next day in Tokyo.
+const DEMO_AWAY_SHIFT = {
+  startAt: Temporal.Instant.from("2026-09-16T00:00:00Z"),
+  endAt: Temporal.Instant.from("2026-09-16T01:30:00Z"),
+};
 
 const DEMO_DAY_GROUPS: readonly DayGroup<DemoScheduleItem>[] = [
   {
@@ -987,6 +992,31 @@ export function CatalogueClient() {
                         Checked in
                       </Badge>
                     </ScheduleItemRowActions>
+                  </ScheduleItemRow>
+
+                  <ScheduleItemRow
+                    selected={selectedRow === "shift-away"}
+                    openLabel="Select shift row away from Vancouver preview"
+                    onOpen={() => setSelectedRow("shift-away")}
+                  >
+                    <ScheduleItemRowBody>
+                      <ScheduleItemRowAccent seed="Rhythm Circle" />
+                      <ScheduleItemRowTime
+                        startAt={DEMO_AWAY_SHIFT.startAt}
+                        endAt={DEMO_AWAY_SHIFT.endAt}
+                        timeZone="Asia/Tokyo"
+                      />
+                      <ScheduleItemRowContent>
+                        <ScheduleItemRowTitle>
+                          Rhythm Circle
+                        </ScheduleItemRowTitle>
+                        <ScheduleItemRowDescription>
+                          Viewed from Tokyo, the time column names the zone, so
+                          a lone description like this one can wrap onto a
+                          second line beside it.
+                        </ScheduleItemRowDescription>
+                      </ScheduleItemRowContent>
+                    </ScheduleItemRowBody>
                   </ScheduleItemRow>
 
                   <ScheduleItemRow

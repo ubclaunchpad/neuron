@@ -3,7 +3,6 @@
 import type * as React from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { DisplayTimeZoneNote } from "@/components/display-time-zone-note";
 import {
   PageLayout,
   PageLayoutAside,
@@ -44,7 +43,6 @@ export function DashboardLayout({
       <PageLayoutHeader>
         <PageLayoutHeaderContent>
           <PageLayoutHeaderTitle>Home</PageLayoutHeaderTitle>
-          <DisplayTimeZoneNote />
         </PageLayoutHeaderContent>
       </PageLayoutHeader>
 

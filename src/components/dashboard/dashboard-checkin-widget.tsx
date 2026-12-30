@@ -6,6 +6,10 @@ import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation"
 import { attendanceMessage } from "@/components/schedule/detail-status";
 import { WithPermission } from "@/components/utils/with-permission";
 import { Button } from "@/components/ui/button";
+import {
+  TimeZoneAbbreviation,
+  useAwayTimeZoneAbbreviation,
+} from "@/components/ui/time-zone-abbreviation";
 import Link from "next/link";
 import { isDashboardCheckInShift, nextCheckInChange } from "./check-in-status";
 import { CHECK_IN, shiftTiming } from "@/models/check-in";
@@ -14,7 +18,7 @@ import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import type { ListShiftWithPersonalStatus } from "@/models/shift";
 import { Check, CheckCircle2Icon, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { CheckInInput } from "@/models/api/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
@@ -53,6 +57,9 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
 
 function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
   const timeZone = useDisplayTimeZone();
+  const zone = useAwayTimeZoneAbbreviation(shift.startAt, timeZone);
+  const detailsId = useId();
+  const messageId = useId();
   const checkIn = useCheckInMutation({ showSuccessToast: false });
   // Only a confirmed server response can move the tile to its success state.
   // The mutation records it on the cached shift just before it settles.
@@ -69,6 +76,7 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
   );
   const retry = checkIn.isError && !checkedIn && !pending && timing.canCheckIn;
   const unavailable = checkedIn || pending || !timing.canCheckIn;
+  const showMessage = !checkedIn && (timing.canCheckIn || !pending);
   const title = checkedIn
     ? // Once the class ends, the heading no longer says they checked in.
       ((timing.finished ? message?.detail : message?.heading) ?? "Checked in")
@@ -91,6 +99,9 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
         aria-disabled={unavailable}
         aria-busy={pending || undefined}
         aria-label={`${title} · ${shift.className}`}
+        // The label replaces the tile's text, so describe it with the time,
+        // its zone and the check-in message.
+        aria-describedby={showMessage ? `${detailsId} ${messageId}` : detailsId}
         onClick={() => {
           if (!unavailable) checkIn.mutate({ shiftId: shift.id });
         }}
@@ -127,13 +138,19 @@ function CheckInActiveCard({ shift, now, checkingIn }: DashboardCheckIn) {
           <span className="font-medium [overflow-wrap:anywhere]">
             {shift.className}
           </span>
-          <span>
+          <span id={detailsId}>
             {formatTimeRange(shift.startAt, shift.endAt, { timeZone })}
+            {zone && (
+              <>
+                {" "}
+                <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
+              </>
+            )}
           </span>
         </span>
         {/* Past closing the message says they missed it. Wait for the server. */}
-        {!checkedIn && (timing.canCheckIn || !pending) && (
-          <span className="text-xs leading-5">
+        {showMessage && (
+          <span id={messageId} className="text-xs leading-5">
             <span className="block font-medium">
               {retry
                 ? "Couldn’t check in. Select to try again."
@@ -178,6 +195,7 @@ export function DashboardCheckInWidget({
   checkingIn,
 }: DashboardCheckIn) {
   const timeZone = useDisplayTimeZone();
+  const zone = useAwayTimeZoneAbbreviation(shift.startAt, timeZone);
   const checkInOpensAt = shift.startAt.subtract({ minutes: CHECK_IN.early });
   const { days, hours, minutes } = countdownTo(checkInOpensAt, now);
 
@@ -205,6 +223,12 @@ export function DashboardCheckInWidget({
       </div>
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {shift.className} • {formatDateTime(shift.startAt, { timeZone })}
+        {zone && (
+          <>
+            {" "}
+            <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
+          </>
+        )}
       </p>
     </div>
   );

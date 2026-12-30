@@ -1,39 +1,27 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
-import { baseUrl, EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailButton, EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface VolunteerReactivatedEmailProps {
   volunteerName: string;
 }
 
-export function VolunteerReactivatedEmail({
+export default function VolunteerReactivatedEmail({
   volunteerName,
 }: VolunteerReactivatedEmailProps) {
   return (
-    <EmailLayout preview="Your Neuron account has been reactivated">
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Your Account Has Been Reactivated
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        Neuron account has been reactivated. You can log in again.
-      </Text>
-      <Section className="my-4 text-center">
-        <Button
-          href={new URL("/schedule", baseUrl).toString()}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
-        >
-          View Schedule
-        </Button>
-      </Section>
+    <EmailLayout
+      preview="Your Neuron account has been reactivated"
+      title="Your Account Has Been Reactivated"
+    >
+      <EmailText opening>
+        Hi <Strong>{volunteerName}</Strong>, your Neuron account has been
+        reactivated. You can log in again.
+      </EmailText>
+      <EmailButton href="/schedule">View Schedule</EmailButton>
     </EmailLayout>
   );
 }
-
-export default VolunteerReactivatedEmail;
 
 export function renderVolunteerReactivated(
   props: VolunteerReactivatedEmailProps,

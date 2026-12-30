@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { readFileSync } from "node:fs";
 import { inArray, sql } from "drizzle-orm";
@@ -56,15 +57,9 @@ describe("AvailabilityService", () => {
 
   async function seedVolunteer() {
     const id = randomUUID();
-    await scope.db.insert(user).values({
-      id,
-      name: "Vol",
-      lastName: "Unteer",
-      email: `availability-${id}@test.com`,
-      role: "volunteer",
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db
+      .insert(user)
+      .values(activeUser(id, "volunteer", "Vol Unteer"));
     createdUserIds.push(id);
     await scope.db.insert(volunteer).values({ userId: id });
     return id;
@@ -316,15 +311,9 @@ describe("AvailabilityService", () => {
           for (const { slots, hours } of volunteers) {
             const id = randomUUID();
             userIds.push(id);
-            await tx.insert(user).values({
-              id,
-              name: "Old",
-              lastName: "Volunteer",
-              email: `migration-${id}@test.com`,
-              role: "volunteer",
-              status: "active",
-              emailVerified: true,
-            });
+            await tx
+              .insert(user)
+              .values(activeUser(id, "volunteer", "Old Volunteer"));
             await tx.execute(
               sql`INSERT INTO "volunteer" ("user_id", "availability", "preferred_time_commitment_hours") VALUES (${id}, ${slots}::bit(${sql.raw(String(AVAILABILITY_SLOTS))}), ${hours})`,
             );

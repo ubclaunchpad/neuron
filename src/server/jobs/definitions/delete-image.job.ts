@@ -4,7 +4,7 @@ import type { RegisteredJob } from "../types";
 
 export const DELETE_IMAGE_JOB_NAME = "jobs.delete-image" as const;
 
-export interface DeleteImagePayload {
+interface DeleteImagePayload {
   imageKey: string;
 }
 

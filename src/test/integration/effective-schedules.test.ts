@@ -11,6 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -26,7 +27,6 @@ import type { ShiftImpact, Weekday } from "@/models/api/schedule";
 import * as schema from "@/server/db/schema";
 import {
   term,
-  course,
   schedule,
   shift,
   shiftAttendance,
@@ -76,15 +76,9 @@ describe("effective schedules", () => {
     (
       container.cradle.currentSessionService as MockCurrentSessionService
     ).setAsAdmin({ id: actor });
-    await db.insert(user).values({
-      id: actor,
-      role: "volunteer",
-      name: "Volunteer",
-      lastName: "Test",
-      email: actor + "@test.com",
-      status: "active",
-      emailVerified: true,
-    });
+    await db
+      .insert(user)
+      .values(activeUser(actor, "volunteer", "Volunteer Test"));
     await db.insert(volunteer).values({ userId: actor });
     termId = await terms.createTerm({
       name: "Fall",
@@ -1466,15 +1460,9 @@ describe("effective schedules", () => {
     async ({ change, coverageFirst }) => {
       const moves = change === "new time";
       const coverer = randomUUID();
-      await db.insert(user).values({
-        id: coverer,
-        role: "volunteer",
-        name: "Cover",
-        lastName: "Test",
-        email: coverer + "@test.com",
-        status: "active",
-        emailVerified: true,
-      });
+      await db
+        .insert(user)
+        .values(activeUser(coverer, "volunteer", "Cover Test"));
       await db.insert(volunteer).values({ userId: coverer });
       try {
         const c = await create([

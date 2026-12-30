@@ -1,7 +1,6 @@
 import { cn } from "@/lib/utils";
 
 export function TypographyXLTitle({
-  children,
   className,
   ...props
 }: React.ComponentProps<"h1">) {
@@ -12,14 +11,11 @@ export function TypographyXLTitle({
         className,
       )}
       {...props}
-    >
-      {children}
-    </h1>
+    />
   );
 }
 
 export function TypographyLargeTitle({
-  children,
   className,
   ...props
 }: React.ComponentProps<"h2">) {
@@ -30,14 +26,11 @@ export function TypographyLargeTitle({
         className,
       )}
       {...props}
-    >
-      {children}
-    </h2>
+    />
   );
 }
 
 export function TypographyPageTitle({
-  children,
   className,
   truncate = false,
   ...props
@@ -50,14 +43,11 @@ export function TypographyPageTitle({
         className,
       )}
       {...props}
-    >
-      {children}
-    </h3>
+    />
   );
 }
 
 export function TypographyTitle({
-  children,
   className,
   ...props
 }: React.ComponentProps<"span">) {
@@ -68,26 +58,18 @@ export function TypographyTitle({
         className,
       )}
       {...props}
-    >
-      {children}
-    </span>
+    />
   );
 }
 
 export function TypographyReg({
-  children,
   className,
   ...props
 }: React.ComponentProps<"p">) {
-  return (
-    <p className={cn("font-body text-sm", className)} {...props}>
-      {children}
-    </p>
-  );
+  return <p className={cn("font-body text-sm", className)} {...props} />;
 }
 
 export function TypographyRegBold({
-  children,
   className,
   ...props
 }: React.ComponentProps<"span">) {
@@ -95,14 +77,11 @@ export function TypographyRegBold({
     <span
       className={cn("font-body text-sm font-semibold", className)}
       {...props}
-    >
-      {children}
-    </span>
+    />
   );
 }
 
 export function TypographySmall({
-  children,
   className,
   tone = "default",
   ...props
@@ -118,8 +97,6 @@ export function TypographySmall({
         className,
       )}
       {...props}
-    >
-      {children}
-    </small>
+    />
   );
 }

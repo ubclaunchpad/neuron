@@ -164,9 +164,7 @@ export function planNewSchedule(
     [...termHolidays, ...slot.holidays],
   )
     .map((date) => planMeeting(rule, date, slot.durationMinutes))
-    .filter(
-      ({ startAt }) => Temporal.Instant.compare(startAt.toInstant(), now) > 0,
-    );
+    .filter(({ startAt }) => Temporal.Instant.compare(startAt, now) > 0);
   if (!meetings.length)
     invalid(
       "The new schedule has no upcoming shifts. Check its days, dates and holidays.",

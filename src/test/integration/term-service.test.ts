@@ -1,8 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { term } from "@/server/db/schema";
-import { inArray } from "drizzle-orm";
 import type { ITermService } from "@/server/services/entity/termService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -10,7 +9,7 @@ import {
 describe("TermService", () => {
   let scope: ITestServiceScope;
   let termService: ITermService;
-  let createdTermIds: string[] = [];
+  const createdTermIds: string[] = [];
 
   beforeEach(() => {
     scope = createTestScope();
@@ -18,13 +17,7 @@ describe("TermService", () => {
     termService = scope.resolve<ITermService>("termService");
   });
 
-  afterEach(async () => {
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() => cleanUp(scope, { termIds: createdTermIds }));
 
   describe("getAllTerms", () => {
     it("should return empty array when no terms exist", async () => {

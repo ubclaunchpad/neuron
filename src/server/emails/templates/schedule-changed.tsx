@@ -1,6 +1,10 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
-
 import { renderEmail } from "../render";
+import {
+  EmailButton,
+  EmailPanel,
+  EmailText,
+  Strong,
+} from "./components/email-content";
 import { baseUrl, EmailLayout } from "./components/email-layout";
 
 interface ScheduleChangedEmailProps {
@@ -15,7 +19,7 @@ interface ScheduleChangedEmailProps {
   scheduleUrl: string;
 }
 
-export function ScheduleChangedEmail({
+export default function ScheduleChangedEmail({
   className,
   schedule,
   cancelledShifts,
@@ -26,61 +30,34 @@ export function ScheduleChangedEmail({
   return (
     <EmailLayout
       preview={`The remaining shifts for ${className} are cancelled`}
+      title="Remaining Shifts Cancelled"
     >
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Remaining Shifts Cancelled
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        The remaining shifts for{" "}
-        <strong className="text-foreground">{className}</strong>
+      <EmailText opening>
+        The remaining shifts for <Strong>{className}</Strong>
         {schedule && ` (${schedule})`} are cancelled, starting{" "}
         <strong className="whitespace-nowrap text-foreground">
           {cancelledShifts[0]?.date}
         </strong>
         .
-      </Text>
-      <Section className="my-4 rounded-lg bg-muted p-4">
-        <Text className="m-0 text-sm font-medium text-foreground">
-          {cancelledShifts.length === 1
-            ? "Cancelled shift"
-            : "Cancelled shifts"}{" "}
-          <span className="whitespace-nowrap">({timeZoneLabel})</span>
-        </Text>
-        {cancelledShifts.map(({ date, time }) => (
-          <Text
-            key={`${date} ${time}`}
-            className="m-0 mt-1 text-sm text-muted-foreground"
-          >
-            {date} at {time}
-          </Text>
-        ))}
-      </Section>
+      </EmailText>
+      <EmailPanel
+        title={
+          <>
+            {cancelledShifts.length === 1
+              ? "Cancelled shift"
+              : "Cancelled shifts"}{" "}
+            <span className="whitespace-nowrap">({timeZoneLabel})</span>
+          </>
+        }
+        lines={cancelledShifts.map(({ date, time }) => `${date} at ${time}`)}
+      />
       {cancelReason.trim() && (
-        <Section className="my-4 rounded-lg bg-muted p-4">
-          <Text className="m-0 text-sm font-medium text-foreground">
-            Reason
-          </Text>
-          <Text className="m-0 mt-1 text-sm text-muted-foreground">
-            {cancelReason}
-          </Text>
-        </Section>
+        <EmailPanel title="Reason" lines={[cancelReason]} />
       )}
-      <Section className="my-4 text-center">
-        <Button
-          href={scheduleUrl}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
-        >
-          View Schedule
-        </Button>
-      </Section>
+      <EmailButton href={scheduleUrl}>View Schedule</EmailButton>
     </EmailLayout>
   );
 }
-
-export default ScheduleChangedEmail;
 
 export function renderScheduleChanged(props: ScheduleChangedEmailProps) {
   return renderEmail(<ScheduleChangedEmail {...props} />);

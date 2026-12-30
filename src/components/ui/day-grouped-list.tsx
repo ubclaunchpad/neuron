@@ -17,32 +17,25 @@ export type DayGroup<TItem> = {
   items: readonly TItem[];
 };
 
-type DayGroupSectionProps = React.ComponentProps<"section"> & {
-  date: Temporal.PlainDate;
-  isToday?: boolean;
-  showMonth?: boolean;
-  density?: "default" | "compact";
-};
-
 function DayGroupSection({
   date,
-  isToday = false,
-  showMonth = false,
-  density = "default",
-  className,
+  isToday,
+  showMonth,
+  density,
   children,
-  ...props
-}: DayGroupSectionProps) {
+}: {
+  date: Temporal.PlainDate;
+  isToday: boolean;
+  showMonth: boolean;
+  density: "default" | "compact";
+  children: React.ReactNode;
+}) {
   return (
     <section
       data-slot="day-group-section"
       data-date={date.toString()}
       data-density={density}
-      className={cn(
-        density === "compact" ? "space-y-1" : "scroll-mt-4 space-y-3",
-        className,
-      )}
-      {...props}
+      className={density === "compact" ? "space-y-1" : "scroll-mt-4 space-y-3"}
     >
       <div
         data-slot="day-group-header"
@@ -80,64 +73,40 @@ function DayGroupSection({
   );
 }
 
-type DayGroupedListProps<TItem> = Omit<
-  React.ComponentProps<"div">,
-  "children"
-> & {
+type DayGroupedListProps<TItem> = {
   groups: readonly DayGroup<TItem>[];
   renderItem: (item: TItem, date: Temporal.PlainDate) => React.ReactNode;
-  renderSkeleton?: () => React.ReactNode;
+  /** The placeholder for one item while loading. */
+  skeleton?: React.ReactNode;
   isLoading?: boolean;
   isFetchingNextPage?: boolean;
   hasNextPage?: boolean;
   emptyMessage?: React.ReactNode;
-  endMessage?: React.ReactNode;
   showMonthOnChange?: boolean;
-  showEndMessage?: boolean;
   density?: "default" | "compact";
   /** Today where the groups' dates are. */
   today: Temporal.PlainDate;
-  getSectionProps?: (
-    date: Temporal.PlainDate,
-  ) =>
-    | (React.ComponentProps<"section"> & Record<`data-${string}`, string>)
-    | undefined;
 };
 
 function DayGroupedList<TItem>({
   groups,
   renderItem,
-  renderSkeleton,
+  skeleton,
   isLoading = false,
   isFetchingNextPage = false,
   hasNextPage = false,
   emptyMessage = "No results found.",
-  endMessage = "No more results",
   showMonthOnChange = false,
-  showEndMessage,
   density = "default",
   today,
-  getSectionProps,
-  className,
-  ...props
 }: DayGroupedListProps<TItem>) {
-  const shouldShowEndMessage = showEndMessage ?? density === "default";
-
   return (
     <div
       data-slot="day-grouped-list"
       data-density={density}
-      className={cn(
-        density === "compact" ? "space-y-3" : "space-y-4",
-        className,
-      )}
-      {...props}
+      className={density === "compact" ? "space-y-3" : "space-y-4"}
     >
-      {isLoading && (
-        <SkeletonListGroup
-          itemRenderer={renderSkeleton ? () => renderSkeleton() : undefined}
-        />
-      )}
+      {isLoading && <SkeletonListGroup item={skeleton} />}
 
       {!isLoading && groups.length === 0 && (
         <ListEmptyState className={density === "compact" ? "py-4" : undefined}>
@@ -160,7 +129,6 @@ function DayGroupedList<TItem>({
             isToday={groupIsToday}
             showMonth={showMonth}
             density={density}
-            {...getSectionProps?.(group.date)}
           >
             {group.items.map((item) => renderItem(item, group.date))}
           </DayGroupSection>
@@ -169,12 +137,12 @@ function DayGroupedList<TItem>({
 
       {isFetchingNextPage && <ListLoadingState />}
 
-      {shouldShowEndMessage &&
+      {density === "default" &&
         !isLoading &&
         groups.length > 0 &&
-        !hasNextPage && <ListStateWrapper>{endMessage}</ListStateWrapper>}
+        !hasNextPage && <ListStateWrapper>No more results</ListStateWrapper>}
     </div>
   );
 }
 
-export { DayGroupedList, DayGroupSection };
+export { DayGroupedList };

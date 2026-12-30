@@ -1,32 +1,12 @@
 import type { ScheduleDB } from "@/server/db/schema";
-import type { ScheduleType, Weekday } from "./api/schedule";
+import type { Recurrence } from "./api/schedule";
 import { getEmbeddedUser, type User } from "./user";
 import type { Volunteer } from "./volunteer";
 
-export type WeeklyRule = {
-  type: typeof ScheduleType.weekly;
-  weekday: Weekday;
-  interval: number;
+export type ScheduleRule = Recurrence & {
   localStartTime: string;
   tzid: string;
 };
-
-export type MonthlyRule = {
-  type: typeof ScheduleType.monthly;
-  weekday: Weekday;
-  nth: number;
-  localStartTime: string;
-  tzid: string;
-};
-
-export type SingleRule = {
-  type: typeof ScheduleType.single;
-  extraDates: string[];
-  localStartTime: string;
-  tzid: string;
-};
-
-export type ScheduleRule = WeeklyRule | MonthlyRule | SingleRule;
 
 export type Meeting = { date: string; start: string; end: string };
 
@@ -149,4 +129,3 @@ export function getEmbeddedSchedule(s: Schedule) {
 }
 
 export type SingleSchedule = ReturnType<typeof getSingleSchedule>;
-export type EmbeddedSchedule = ReturnType<typeof getEmbeddedSchedule>;

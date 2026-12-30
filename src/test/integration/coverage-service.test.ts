@@ -1,18 +1,20 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { asValue } from "awilix";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { env } from "@/env";
 import * as schema from "@/server/db/schema";
-import { shift, user, volunteer, term, course } from "@/server/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { shift, user, volunteer } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 import { NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { IClassService } from "@/server/services/entity/classService";
 import { createTestContainer } from "../test-container";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -23,9 +25,9 @@ describe("CoverageService", () => {
   let termService: ITermService;
   let classService: IClassService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   const futureBaseDate = Temporal.Now.plainDateISO().add({ days: 30 });
   const termStartDate = futureBaseDate.toString();
@@ -59,52 +61,14 @@ describe("CoverageService", () => {
     volunteer3Id = randomUUID();
     instructorId = randomUUID();
 
-    await scope.db.insert(user).values([
-      {
-        id: volunteer1Id,
-        name: "Vol",
-        lastName: "One",
-        email: `vol1-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: volunteer2Id,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol2-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: volunteer3Id,
-        name: "Vol",
-        lastName: "Three",
-        email: `vol3-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `inst-${Date.now()}-${randomUUID()}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    await scope.db
+      .insert(user)
+      .values([
+        activeUser(volunteer1Id, "volunteer", "Vol One"),
+        activeUser(volunteer2Id, "volunteer", "Vol Two"),
+        activeUser(volunteer3Id, "volunteer", "Vol Three"),
+        activeUser(instructorId, "instructor", "Inst One"),
+      ]);
     createdUserIds.push(volunteer1Id, volunteer2Id, volunteer3Id, instructorId);
 
     await scope.db
@@ -156,24 +120,13 @@ describe("CoverageService", () => {
     shiftId = shifts[0]!.id;
   });
 
-  afterEach(async () => {
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   describe("listCoverageRequests", () => {
     it("should return empty list when no coverage requests exist", async () => {

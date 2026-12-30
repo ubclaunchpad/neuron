@@ -1,9 +1,9 @@
 "use client";
 
-import { formatMonthDay } from "@/lib/date-format";
 import { groupByDay } from "@/lib/group-by-day";
 import { Temporal } from "@/lib/temporal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DayGroupedList } from "@/components/ui/day-grouped-list";
 import { ListEmptyState, ListErrorState } from "@/components/ui/list-state";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
 import { ShiftItem } from "@/components/schedule/shift-item";
@@ -13,7 +13,6 @@ import { useShiftRange } from "@/components/schedule/hooks/use-shift-range";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
@@ -24,19 +23,14 @@ export function DashboardUpcomingShifts() {
   const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
   const { shifts, query } = useShiftRange(getDashboardShiftRange(now));
 
-  const upcomingShifts = useMemo(
-    () =>
-      shifts
-        .filter(
-          (s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0,
-        )
-        .slice(0, 7),
-    [shifts, now],
-  );
+  const upcomingShifts = shifts
+    .filter((s) => !s.canceled && Temporal.Instant.compare(s.endAt, now) >= 0)
+    .slice(0, 7);
 
-  const dayGroups = useMemo(
-    () => groupByDay(upcomingShifts, (shift) => shift.startAt, timeZone),
-    [upcomingShifts, timeZone],
+  const dayGroups = groupByDay(
+    upcomingShifts,
+    (shift) => shift.startAt,
+    timeZone,
   );
 
   const handleOpen = (shiftId: string) => {
@@ -53,7 +47,7 @@ export function DashboardUpcomingShifts() {
       </CardHeader>
       <CardContent className="flex-1 min-h-0 overflow-y-auto">
         {query.isLoading ? (
-          <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
+          <SkeletonListGroup item={<ShiftItemSkeleton />} />
         ) : query.isError ? (
           <ListErrorState onRetry={() => void query.refetch()} />
         ) : dayGroups.length === 0 ? (
@@ -61,31 +55,14 @@ export function DashboardUpcomingShifts() {
             Your assigned shifts will appear here.
           </ListEmptyState>
         ) : (
-          <div className="space-y-3">
-            {dayGroups.map((group) => (
-              <div key={group.date.toString()}>
-                <div className="flex items-center gap-2 mb-1 px-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {formatMonthDay(group.date)}
-                  </span>
-                  {group.date.equals(today) && (
-                    <span className="text-xs font-semibold text-primary">
-                      Today
-                    </span>
-                  )}
-                </div>
-                <div className="space-y-0.5">
-                  {group.items.map((shift) => (
-                    <ShiftItem
-                      key={shift.id}
-                      shift={shift}
-                      onOpen={handleOpen}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          <DayGroupedList
+            density="compact"
+            groups={dayGroups}
+            today={today}
+            renderItem={(shift) => (
+              <ShiftItem key={shift.id} shift={shift} onOpen={handleOpen} />
+            )}
+          />
         )}
       </CardContent>
     </Card>

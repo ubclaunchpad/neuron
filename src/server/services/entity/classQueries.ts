@@ -10,7 +10,12 @@ import {
 import { shift } from "@/server/db/schema/shift";
 import { user } from "@/server/db/schema/user";
 import { scheduleTimeZone } from "./scheduleRule";
-import { userRecipientColumns, type UserRecipient } from "./userQueries";
+import {
+  deduplicateRecipients,
+  getActiveInstructorRecipients,
+  userRecipientColumns,
+  type UserRecipient,
+} from "./userQueries";
 
 /**
  * The published schedules matching `where` with a live shift left, today or
@@ -55,17 +60,7 @@ export async function getClassInstructorUserIds(
   );
   if (scheduleIds.length === 0) return [];
 
-  const instructors = await db
-    .select({ userId: instructorToSchedule.instructorUserId })
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        inArray(instructorToSchedule.scheduleId, scheduleIds),
-        eq(user.status, UserStatus.active),
-      ),
-    );
-
+  const instructors = await getActiveInstructorRecipients(db, scheduleIds);
   return [...new Set(instructors.map((i) => i.userId))];
 }
 
@@ -99,23 +94,9 @@ export async function getScheduleStaffRecipients(
       ),
     );
 
-  const instructors = await db
-    .select(userRecipientColumns)
-    .from(instructorToSchedule)
-    .innerJoin(user, eq(user.id, instructorToSchedule.instructorUserId))
-    .where(
-      and(
-        inArray(instructorToSchedule.scheduleId, scheduleIds),
-        eq(user.status, UserStatus.active),
-      ),
-    );
+  const instructors = await getActiveInstructorRecipients(db, scheduleIds);
 
-  const seen = new Set<string>();
-  return [...volunteers, ...instructors].filter((recipient) => {
-    if (seen.has(recipient.userId)) return false;
-    seen.add(recipient.userId);
-    return true;
-  });
+  return deduplicateRecipients([...volunteers, ...instructors]);
 }
 
 export async function isClassImageReferenced(

@@ -44,6 +44,10 @@ export const isScheduleEdited = (
   current: ScheduleEditSchemaInput,
 ) => diff(normalizeInput(saved), normalizeInput(current)).length > 0;
 
+/** Only what changed is sent, since `undefined` means "leave it alone". */
+const ifChanged = <T>(old: unknown, current: T) =>
+  JSON.stringify(old) === JSON.stringify(current) ? undefined : current;
+
 export function scheduleChanges(
   initial: ClassEditSchemaInput,
   values: ClassEditSchemaOutput,
@@ -90,28 +94,24 @@ export function scheduleChanges(
           removedVolunteerUserIds: volunteers.deleted,
           addedInstructorUserIds: instructors.added,
           removedInstructorUserIds: instructors.deleted,
-          rule:
-            JSON.stringify(old.rule) === JSON.stringify(s.rule)
-              ? undefined
-              : s.rule,
-          holidays:
-            JSON.stringify(old.holidays) === JSON.stringify(s.holidays)
-              ? undefined
-              : s.holidays.length
-                ? s.holidays
-                : null,
-          preferredVolunteerCount:
-            old.preferredVolunteerCount === s.preferredVolunteerCount
-              ? undefined
-              : s.preferredVolunteerCount,
-          effectiveStart:
-            old.effectiveStart === s.effectiveStart
-              ? undefined
-              : (s.effectiveStart ?? null),
-          effectiveEnd:
-            old.effectiveEnd === s.effectiveEnd
-              ? undefined
-              : (s.effectiveEnd ?? null),
+          rule: ifChanged(old.rule, s.rule),
+          // Null clears a saved value.
+          holidays: ifChanged(
+            old.holidays?.length ? old.holidays : null,
+            s.holidays.length ? s.holidays : null,
+          ),
+          preferredVolunteerCount: ifChanged(
+            old.preferredVolunteerCount,
+            s.preferredVolunteerCount,
+          ),
+          effectiveStart: ifChanged(
+            old.effectiveStart ?? null,
+            s.effectiveStart ?? null,
+          ),
+          effectiveEnd: ifChanged(
+            old.effectiveEnd ?? null,
+            s.effectiveEnd ?? null,
+          ),
           localStartTime: retimed ? s.localStartTime : undefined,
           localEndTime: retimed ? s.localEndTime : undefined,
           timeAfter: retimed ? s.timeAfter : undefined,

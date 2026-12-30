@@ -4,6 +4,7 @@ import {
   shiftWhen,
   type ScheduleChangeSummary,
 } from "@/server/notifications/registry";
+import type { Audience } from "@/server/notifications/types";
 import type { Drizzle, Transaction } from "@/server/db";
 import type { INotificationService } from "@/server/services/notificationService";
 import {
@@ -116,6 +117,22 @@ export interface INotificationEventService {
   ): Promise<void>;
 }
 
+function coverageContext({
+  coverageRequestId,
+  coverageRequestVersion,
+  shiftId,
+  className,
+  shiftStartAt,
+}: CoverageFilledParams | CoverageAvailableParams) {
+  return {
+    coverageRequestId,
+    coverageRequestVersion,
+    shiftId,
+    className,
+    ...shiftWhen(shiftStartAt),
+  };
+}
+
 export class NotificationEventService implements INotificationEventService {
   private readonly notificationService: INotificationService;
   private readonly db: Drizzle;
@@ -209,30 +226,27 @@ export class NotificationEventService implements INotificationEventService {
     });
   }
 
+  private async classStaff(
+    classId: string,
+    tx?: Transaction,
+  ): Promise<Audience[]> {
+    const userIds = await getClassInstructorUserIds(tx ?? this.db, classId);
+    return [
+      { kind: "role", role: "admin" },
+      ...(userIds.length > 0 ? [{ kind: "users" as const, userIds }] : []),
+    ];
+  }
+
   async notifyCoverageRequested(
     params: CoverageRequestedParams,
     tx?: Transaction,
   ): Promise<void> {
     // 1. Notify admins + class instructors (with reason)
-    const instructorIds = await getClassInstructorUserIds(
-      tx ?? this.db,
-      params.classId,
-    );
-
     await this.notificationService.notify({
       type: "coverage.requested",
-      audience: [
-        { kind: "role", role: "admin" },
-        ...(instructorIds.length > 0
-          ? [{ kind: "users" as const, userIds: instructorIds }]
-          : []),
-      ],
+      audience: await this.classStaff(params.classId, tx),
       context: {
-        coverageRequestId: params.coverageRequestId,
-        coverageRequestVersion: params.coverageRequestVersion,
-        shiftId: params.shiftId,
-        className: params.className,
-        ...shiftWhen(params.shiftStartAt),
+        ...coverageContext(params),
         requestingVolunteerName: params.requestingVolunteerName,
         reason: params.reason,
       },
@@ -261,13 +275,7 @@ export class NotificationEventService implements INotificationEventService {
       await this.notificationService.notify({
         type: "coverage.available",
         audience: { kind: "users", userIds: eligibleIds },
-        context: {
-          coverageRequestId: params.coverageRequestId,
-          coverageRequestVersion: params.coverageRequestVersion,
-          shiftId: params.shiftId,
-          className: params.className,
-          ...shiftWhen(params.shiftStartAt),
-        },
+        context: coverageContext(params),
         actorId: params.requestingVolunteerUserId,
         idempotencyKey: `coverage-available-${params.coverageRequestId}-v${params.coverageRequestVersion}`,
         transaction: tx,
@@ -318,25 +326,11 @@ export class NotificationEventService implements INotificationEventService {
     tx?: Transaction,
   ): Promise<void> {
     // 1. Notify admins + class instructors
-    const instructorIds = await getClassInstructorUserIds(
-      tx ?? this.db,
-      params.classId,
-    );
-
     await this.notificationService.notify({
       type: "coverage.filled",
-      audience: [
-        { kind: "role", role: "admin" },
-        ...(instructorIds.length > 0
-          ? [{ kind: "users" as const, userIds: instructorIds }]
-          : []),
-      ],
+      audience: await this.classStaff(params.classId, tx),
       context: {
-        coverageRequestId: params.coverageRequestId,
-        coverageRequestVersion: params.coverageRequestVersion,
-        shiftId: params.shiftId,
-        className: params.className,
-        ...shiftWhen(params.shiftStartAt),
+        ...coverageContext(params),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerName: params.requestingVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
@@ -355,11 +349,7 @@ export class NotificationEventService implements INotificationEventService {
       type: "coverage.filled-personal",
       audience: { kind: "user", userId: params.requestingVolunteerUserId },
       context: {
-        coverageRequestId: params.coverageRequestId,
-        coverageRequestVersion: params.coverageRequestVersion,
-        shiftId: params.shiftId,
-        className: params.className,
-        ...shiftWhen(params.shiftStartAt),
+        ...coverageContext(params),
         coveredByVolunteerName: params.coveredByVolunteerName,
         requestingVolunteerUserId: params.requestingVolunteerUserId,
       },

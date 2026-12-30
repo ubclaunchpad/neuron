@@ -9,7 +9,7 @@ import {
   summarizeRosterAttendance,
 } from "@/components/schedule/detail-status";
 import { shiftTiming } from "@/models/check-in";
-import { AttendanceStatus, UserStatus } from "@/models/interfaces";
+import { UserStatus } from "@/models/interfaces";
 import type {
   ListShift,
   ListShiftWithPersonalStatus,

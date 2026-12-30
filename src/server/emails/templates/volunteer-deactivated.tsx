@@ -1,32 +1,27 @@
-import { Heading, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface VolunteerDeactivatedEmailProps {
   volunteerName: string;
 }
 
-export function VolunteerDeactivatedEmail({
+export default function VolunteerDeactivatedEmail({
   volunteerName,
 }: VolunteerDeactivatedEmailProps) {
   return (
-    <EmailLayout preview="Your Neuron account has been deactivated">
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Your Account Has Been Deactivated
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Hi <strong className="text-foreground">{volunteerName}</strong>, your
-        Neuron account has been deactivated. If you have any questions, please
-        reach out to an administrator.
-      </Text>
+    <EmailLayout
+      preview="Your Neuron account has been deactivated"
+      title="Your Account Has Been Deactivated"
+    >
+      <EmailText opening>
+        Hi <Strong>{volunteerName}</Strong>, your Neuron account has been
+        deactivated. If you have any questions, please reach out to an
+        administrator.
+      </EmailText>
     </EmailLayout>
   );
 }
-
-export default VolunteerDeactivatedEmail;
 
 export function renderVolunteerDeactivated(
   props: VolunteerDeactivatedEmailProps,

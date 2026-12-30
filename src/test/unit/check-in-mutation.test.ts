@@ -19,6 +19,7 @@ import {
   useDashboardCheckIn,
 } from "@/components/dashboard/dashboard-checkin-widget";
 import { useCheckInMutation } from "@/components/schedule/use-check-in-mutation";
+import { SHIFT_RANGE_KEY } from "@/components/schedule/hooks/use-shift-range";
 import { clientApi } from "@/trpc/client";
 import type { AppRouter, RouterOutputs } from "@/trpc/types";
 
@@ -59,7 +60,7 @@ const month = (...shifts: ShiftPage["shifts"]): ShiftPage => ({
   nextCursor: "2027-01",
   prevCursor: "2026-11",
 });
-const rangeKey = ["shift-range", "required", "2026-12", null, null, null];
+const rangeKey = [SHIFT_RANGE_KEY, "required", "2026-12"];
 const listKey = getQueryKey(clientApi.shift.list, undefined, "query");
 
 let queryClient: QueryClient;

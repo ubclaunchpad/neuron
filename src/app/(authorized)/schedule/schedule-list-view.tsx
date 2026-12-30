@@ -11,7 +11,6 @@ import { useCurrentTime } from "@/hooks/use-current-time";
 import { groupByDay } from "@/lib/group-by-day";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import type { PluginInput } from "@fullcalendar/react";
-import { useMemo } from "react";
 
 export function ScheduleListView() {
   const { shifts, isLoadingShifts, openAsideFor } = useSchedulePage();
@@ -20,14 +19,8 @@ export function ScheduleListView() {
   const now = useCurrentTime();
   const timeZone = useDisplayTimeZone();
 
-  const dayGroups = useMemo(
-    () => groupByDay(shifts, (shift) => shift.startAt, timeZone),
-    [shifts, timeZone],
-  );
-  const dates = useMemo(
-    () => dayGroups.map((group) => group.date),
-    [dayGroups],
-  );
+  const dayGroups = groupByDay(shifts, (shift) => shift.startAt, timeZone);
+  const dates = dayGroups.map((group) => group.date);
   const rootRef = useScheduleListScroll(dates);
 
   return (
@@ -37,11 +30,8 @@ export function ScheduleListView() {
           groups={dayGroups}
           today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
           isLoading={isLoadingShifts}
-          renderSkeleton={() => <ShiftItemSkeleton />}
+          skeleton={<ShiftItemSkeleton />}
           emptyMessage="No shifts found."
-          getSectionProps={(date) => ({
-            "data-schedule-date": date.toString(),
-          })}
           renderItem={(shift) => (
             <ShiftItem
               key={shift.id}

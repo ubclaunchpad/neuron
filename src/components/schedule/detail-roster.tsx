@@ -21,6 +21,7 @@ import {
   AsideFact,
 } from "@/components/aside";
 import { formatWeekdayDate, formatTimeRange } from "@/lib/date-format";
+import { fullName } from "@/lib/full-name";
 import {
   isSameTimeZone,
   isTimeZone,
@@ -104,9 +105,7 @@ type Person = {
   image?: string | null;
   email?: string | null;
 };
-function fullName(user: Person) {
-  return [user.name, user.lastName].join(" ");
-}
+
 export function ShiftClassTitle({
   course,
 }: {

@@ -23,10 +23,7 @@ export function ShiftPreview({ shift }: { shift: ListShift }) {
   const description = shift.classDescription?.trim();
   const start = shift.startAt.toZonedDateTimeISO(timeZone);
   const end = shift.endAt.toZonedDateTimeISO(timeZone);
-  const time = formatTimeRange(
-    start.toPlainTime().toString(),
-    end.toPlainTime().toString(),
-  );
+  const time = formatTimeRange(start.toPlainTime(), end.toPlainTime());
 
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5">

@@ -1,13 +1,7 @@
-import {
-  defaultShouldDehydrateQuery,
-  MutationCache,
-  QueryCache,
-  QueryClient,
-} from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 import { toast } from "sonner";
 import { getUserFacingErrorMessage } from "./error-message";
-import { superjson } from "./superjson";
 import { forceLogout } from "@/lib/auth/logout";
 import type { AppRouter } from "./types";
 
@@ -63,8 +57,6 @@ export const createQueryClient = () =>
     }),
     defaultOptions: {
       queries: {
-        // With SSR, we usually want to set some default staleTime
-        // above 0 to avoid refetching immediately on the client
         staleTime: 30 * 1000,
         retry: (attempt, error) => {
           if (unauthorized(error)) return false;
@@ -72,15 +64,6 @@ export const createQueryClient = () =>
         },
         retryDelay: (attempt) => 1000 * 2 ** attempt,
         meta: { suppressToast: false },
-      },
-      dehydrate: {
-        serializeData: superjson.serialize,
-        shouldDehydrateQuery: (query) =>
-          defaultShouldDehydrateQuery(query) ||
-          query.state.status === "pending",
-      },
-      hydrate: {
-        deserializeData: superjson.deserialize,
       },
     },
   });

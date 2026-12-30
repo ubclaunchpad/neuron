@@ -3,23 +3,6 @@ import diff from "microdiff";
 import type { FieldNamesMarkedBoolean, FieldValues } from "react-hook-form";
 import type { Primitive } from "zod/v3";
 
-export const filterFormFields = <T extends FieldValues>(
-  allFields: T,
-  dirtyFields: Partial<Readonly<FieldNamesMarkedBoolean<T>>>,
-): Partial<T> => {
-  const changedFieldValues = Object.keys(dirtyFields).reduce(
-    (acc, currentField) => {
-      return {
-        ...acc,
-        [currentField]: allFields[currentField],
-      };
-    },
-    {} as Partial<T>,
-  );
-
-  return changedFieldValues;
-};
-
 export const diffArray = <T extends Primitive>(
   beforeArray: T[],
   afterArray: T[],
@@ -86,7 +69,7 @@ export const diffEntityArray = <
   return { added, edited, deletedIds };
 };
 
-export type DirtyFields<TFieldValues extends FieldValues> = Partial<
+type DirtyFields<TFieldValues extends FieldValues> = Partial<
   Readonly<FieldNamesMarkedBoolean<TFieldValues>>
 >;
 

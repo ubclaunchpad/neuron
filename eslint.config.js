@@ -181,7 +181,6 @@ export default tseslint.config(
       "src/test/**/*.tsx",
       "src/models/schedule.ts",
       "src/models/extensions/Transformations.ts",
-      "src/models/extensions/ZonedDateTime.ts",
     ],
     rules: {
       "no-restricted-imports": [

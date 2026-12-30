@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "crypto";
-import { inArray } from "drizzle-orm";
 import { user } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { IUserService } from "@/server/services/entity/userService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -12,7 +12,7 @@ import {
 describe("UserService", () => {
   let scope: ITestServiceScope;
   let userService: IUserService;
-  let createdUserIds: string[] = [];
+  const createdUserIds: string[] = [];
 
   beforeEach(() => {
     scope = createTestScope();
@@ -20,13 +20,7 @@ describe("UserService", () => {
     userService = scope.resolve<IUserService>("userService");
   });
 
-  afterEach(async () => {
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() => cleanUp(scope, { userIds: createdUserIds }));
 
   describe("unique email handling (DrizzleQueryError.cause)", () => {
     it("throws BAD_REQUEST when createUser collides on email", async () => {

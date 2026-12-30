@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import { IconButton } from "@/components/ui/icon-button";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -24,7 +24,7 @@ import {
 import { useClipboard } from "@/hooks/use-clipboard";
 import { usePermission } from "@/hooks/use-permission";
 import { useDeleteClass } from "../primitives/delete-class-button";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 
 import {
   AsideNavigation,
@@ -45,20 +45,17 @@ import {
   AsideSkeletonStatus,
   AsideSkeletonHeading,
   AsideSkeletonBody,
-  isUnavailable,
   AsidePeople,
   AsideSection,
   AsideSectionHeader,
   AsideSectionTitle,
   AsideSectionCount,
-  AsideSectionActions,
   AsideSectionContent,
   AsideTitle,
 } from "@/components/aside";
 import { useClassesPage } from "@/components/classes/list/classes-page-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
 import { monthDay } from "../day-labels";
 import {
@@ -67,7 +64,9 @@ import {
   getFrequencyLabel,
   weekdayLabel,
 } from "@/lib/schedule-fmt";
+import { fullName } from "@/lib/full-name";
 import { clientApi } from "@/trpc/client";
+import { isUnavailable } from "@/trpc/error-message";
 import { classTimeZoneSuffix } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 
@@ -92,33 +91,29 @@ export function ClassDetailsAside() {
   );
 
   const timeZone = useDisplayTimeZone();
-  const scheduleViews = useMemo(() => {
-    const schedules = classData?.schedules ?? [];
-    // A schedule that ran its course only matters once they all have.
-    const running = schedules.filter((s) => !s.ended);
-    return (running.length ? running : schedules).map((s) => ({
-      id: s.id,
-      time:
-        formatTimeRange(s.localStartTime, s.localEndTime) +
-        classTimeZoneSuffix(s.tzid, timeZone),
-      dates:
-        s.rule.type === "single"
-          ? formatCompressedDateList(s.rule.extraDates) || "No dates"
-          : weekdayLabel(s.rule.weekday, "long") + "s",
-      frequency: getFrequencyLabel(s.rule),
-      left: s.ended
-        ? "No shifts left"
-        : s.until && `until ${monthDay(s.until)}`,
-      instructors: (s.instructors ?? []).map((i) => ({
-        fullName: `${i.name} ${i.lastName}`,
-        ...i,
-      })),
-      volunteers: (s.volunteers ?? []).map((v) => ({
-        fullName: `${v.name} ${v.lastName}`,
-        ...v,
-      })),
-    }));
-  }, [classData?.schedules, timeZone]);
+  const schedules = classData?.schedules ?? [];
+  // A schedule that ran its course only matters once they all have.
+  const running = schedules.filter((s) => !s.ended);
+  const scheduleViews = (running.length ? running : schedules).map((s) => ({
+    id: s.id,
+    time:
+      formatTimeRange(s.localStartTime, s.localEndTime) +
+      classTimeZoneSuffix(s.tzid, timeZone),
+    dates:
+      s.rule.type === "single"
+        ? formatCompressedDateList(s.rule.extraDates) || "No dates"
+        : weekdayLabel(s.rule.weekday) + "s",
+    frequency: getFrequencyLabel(s.rule),
+    left: s.ended ? "No shifts left" : s.until && `until ${monthDay(s.until)}`,
+    instructors: (s.instructors ?? []).map((i) => ({
+      fullName: fullName(i),
+      ...i,
+    })),
+    volunteers: (s.volunteers ?? []).map((v) => ({
+      fullName: fullName(v),
+      ...v,
+    })),
+  }));
 
   const unavailable = isUnavailable(error?.data?.code);
   const failed = unavailable || (isError && !classData);
@@ -154,17 +149,14 @@ export function ClassDetailsAside() {
           <AsideActions>
             <AsideControlGroup>
               {!failed && classData && (
-                <React.Fragment key={selectedClassId}>
-                  {
-                    <ClassTools
-                      id={classData.id}
-                      name={classData.name}
-                      published={classData.published}
-                      hasSchedules={scheduleViews.length > 0}
-                      onDelete={closeAside}
-                    />
-                  }
-                </React.Fragment>
+                <ClassTools
+                  key={selectedClassId}
+                  id={classData.id}
+                  name={classData.name}
+                  published={classData.published}
+                  hasSchedules={scheduleViews.length > 0}
+                  onDelete={closeAside}
+                />
               )}
               <AsideNavigation
                 ids={orderedIds}
@@ -329,42 +321,36 @@ function ClassTools({
       </WithPermission>
       {!canPublish || (published && !justPublished) ? (
         <>
-          <SimpleTooltip content="Copy link">
-            <Button
+          <IconButton
+            label="Copy link"
+            variant="ghost-muted"
+            size="icon-sm"
+            onClick={copy}
+          >
+            <Link2 />
+          </IconButton>
+          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
+            <IconButton
+              label="Edit class"
               variant="ghost-muted"
               size="icon-sm"
-              aria-label="Copy link"
-              onClick={copy}
+              render={edit}
             >
-              <Link2 />
-            </Button>
-          </SimpleTooltip>
-          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-            <SimpleTooltip content="Edit class">
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label="Edit class"
-                render={edit}
-              >
-                <SquarePen />
-              </Button>
-            </SimpleTooltip>
+              <SquarePen />
+            </IconButton>
           </WithPermission>
           {!published && (
             <WithPermission
               permissions={{ permission: { classes: ["delete"] } }}
             >
-              <SimpleTooltip content="Delete class">
-                <Button
-                  variant="ghost-destructive"
-                  size="icon-sm"
-                  aria-label="Delete class"
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 />
-                </Button>
-              </SimpleTooltip>
+              <IconButton
+                label="Delete class"
+                variant="ghost-destructive"
+                size="icon-sm"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 />
+              </IconButton>
             </WithPermission>
           )}
         </>

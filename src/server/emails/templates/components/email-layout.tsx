@@ -3,6 +3,7 @@ import {
   Column,
   Container,
   Head,
+  Heading,
   Html,
   Img,
   Preview,
@@ -16,6 +17,7 @@ import type { ReactNode } from "react";
 
 interface EmailLayoutProps {
   preview: string;
+  title: ReactNode;
   children: ReactNode;
 }
 
@@ -69,7 +71,7 @@ const tailwindConfig = {
 
 export const baseUrl = process.env.NEURON_BASE_URL ?? "http://localhost:3000";
 
-export function EmailLayout({ preview, children }: EmailLayoutProps) {
+export function EmailLayout({ preview, title, children }: EmailLayoutProps) {
   return (
     <Html>
       <Head>
@@ -98,7 +100,15 @@ export function EmailLayout({ preview, children }: EmailLayoutProps) {
                 </Column>
               </Row>
             </Section>
-            <Section className="px-10 py-8">{children}</Section>
+            <Section className="px-10 py-8">
+              <Heading
+                as="h2"
+                className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
+              >
+                {title}
+              </Heading>
+              {children}
+            </Section>
             <Section className="border-t border-solid border-border bg-muted px-10 py-6">
               <Text className="m-0 text-xs leading-5 text-muted-foreground">
                 This is an automated message from BC BWP. If you have any

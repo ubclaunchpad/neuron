@@ -1,6 +1,11 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
-import { baseUrl, EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import {
+  EmailButton,
+  EmailPanel,
+  EmailText,
+  Strong,
+} from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface ShiftMovedEmailProps {
   className: string;
@@ -12,7 +17,7 @@ interface ShiftMovedEmailProps {
   shiftId: string;
 }
 
-export function ShiftMovedEmail({
+export default function ShiftMovedEmail({
   className,
   shiftDate,
   shiftTime,
@@ -21,43 +26,32 @@ export function ShiftMovedEmail({
   shiftId,
 }: ShiftMovedEmailProps) {
   return (
-    <EmailLayout preview={`New time for ${className} on ${shiftDate}`}>
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Shift Time Changed
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Your shift for <strong className="text-foreground">{className}</strong>{" "}
-        on <strong className="text-foreground">{shiftDate}</strong> has a new
-        time.
-      </Text>
-      <Section className="my-4 rounded-lg bg-muted p-4">
-        <Text className="m-0 text-sm font-medium text-foreground">
-          {shiftTime}{" "}
-          <span className="whitespace-nowrap">({timeZoneLabel})</span>
-        </Text>
-        <Text className="m-0 mt-1 text-sm text-muted-foreground">
-          Previously {previousTime}
-        </Text>
-      </Section>
-      <Text className="text-base leading-relaxed text-muted-foreground">
+    <EmailLayout
+      preview={`New time for ${className} on ${shiftDate}`}
+      title="Shift Time Changed"
+    >
+      <EmailText opening>
+        Your shift for <Strong>{className}</Strong> on{" "}
+        <Strong>{shiftDate}</Strong> has a new time.
+      </EmailText>
+      <EmailPanel
+        title={
+          <>
+            {shiftTime}{" "}
+            <span className="whitespace-nowrap">({timeZoneLabel})</span>
+          </>
+        }
+        lines={[`Previously ${previousTime}`]}
+      />
+      <EmailText>
         If you can&apos;t make the new time, let your program coordinator know.
-      </Text>
-      <Section className="my-4 text-center">
-        <Button
-          href={new URL(`/schedule?shiftId=${shiftId}`, baseUrl).toString()}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
-        >
-          View Shift
-        </Button>
-      </Section>
+      </EmailText>
+      <EmailButton href={`/schedule?shiftId=${shiftId}`}>
+        View Shift
+      </EmailButton>
     </EmailLayout>
   );
 }
-
-export default ShiftMovedEmail;
 
 export function renderShiftMoved(props: ShiftMovedEmailProps) {
   return renderEmail(<ShiftMovedEmail {...props} />);

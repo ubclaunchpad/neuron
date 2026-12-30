@@ -11,7 +11,7 @@ import {
   buildFilterInput,
   hasActiveCoverageFilters,
 } from "@/components/coverage/filters/utils";
-import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { infiniteScrollHandler } from "@/lib/infinite-scroll";
 import { usePermission } from "@/hooks/use-permission";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
@@ -89,22 +89,18 @@ function useCoveragePageValue({
     placeholderData: (prev) => prev,
   });
 
-  const handleScroll = useInfiniteScroll(infiniteQuery);
+  const handleScroll = infiniteScrollHandler(infiniteQuery);
 
-  const items = useMemo(
-    () => infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [],
-    [infiniteQuery.data],
-  );
+  const items = infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [];
 
-  const dayGroups = useMemo(
-    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
-    [items, timeZone],
-  );
+  // Kept apart from the returned object so a selection does not regroup the list.
+  const orderedIds = items.map((item) => item.id);
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt, timeZone);
 
   return {
     selectedCoverageId: coverageId,
     openAsideFor: (id: string) => void setCoverageId(id),
-    orderedIds: items.map((item) => item.id),
+    orderedIds,
     dayGroups,
     hasActiveFilters,
     filtersByAvailability: filterInput.matchesAvailability === true,

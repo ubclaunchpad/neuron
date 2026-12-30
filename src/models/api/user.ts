@@ -7,7 +7,6 @@ export const DirectProvisionRoleEnum = z.enum([
   Role.admin,
   Role.instructor,
 ] as const);
-export type DirectProvisionRole = z.infer<typeof DirectProvisionRoleEnum>;
 
 export const UserIdInput = z.object({
   userId: z.uuid(),

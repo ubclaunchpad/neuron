@@ -148,8 +148,8 @@ function describeSchedule(
   const stretches: { range: string; dates: string[] }[] = [];
   for (const { date, startAt, endAt } of meetings) {
     const range = formatTimeRange(
-      localTime(startAt, rule.tzid).toString(),
-      localTime(endAt, rule.tzid).toString(),
+      localTime(startAt, rule.tzid),
+      localTime(endAt, rule.tzid),
     );
     const current = stretches.at(-1);
     if (current?.range === range) current.dates.push(date);

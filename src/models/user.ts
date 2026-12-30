@@ -51,4 +51,3 @@ export function getEmbeddedUser(u: User) {
 }
 
 export type ListUser = ReturnType<typeof getListUser>;
-export type EmbeddedUser = ReturnType<typeof getEmbeddedUser>;

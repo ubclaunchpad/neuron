@@ -9,13 +9,13 @@ import {
   lt,
   ne,
   not,
+  or,
   sql,
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
 import { getRemainingScheduleIds } from "./classQueries";
 import { isOnEffectiveRoster } from "./shiftQueries";
-import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { schedule, volunteerToSchedule } from "@/server/db/schema/schedule";
@@ -30,6 +30,26 @@ import {
  */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** Case-insensitive match against an already escaped pattern. */
+export function ilikeEscaped(
+  expression: SQLWrapper,
+  pattern: string,
+): SQL<unknown> {
+  return sql`${expression} ILIKE ${pattern} ESCAPE '\\'`;
+}
+
+/** Matches a first name, a last name, or both joined by a space. */
+export function nameMatches(
+  person: { name: SQLWrapper; lastName: SQLWrapper },
+  pattern: string,
+): SQL<unknown> {
+  return or(
+    ilikeEscaped(person.name, pattern),
+    ilikeEscaped(person.lastName, pattern),
+    ilikeEscaped(sql`(${person.name} || ' ' || ${person.lastName})`, pattern),
+  )!;
 }
 
 /**
@@ -133,6 +153,19 @@ export async function lockCoverageRequestForShare(
     )
     .for("share");
   return request;
+}
+
+export async function requesterHasCheckedIn(
+  db: Drizzle | Transaction,
+  shiftId: string,
+  volunteerUserId: string,
+): Promise<boolean> {
+  const rows = await requesterAttendanceQuery(
+    db,
+    shiftId,
+    volunteerUserId,
+  ).limit(1);
+  return rows.length > 0;
 }
 
 /**

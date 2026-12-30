@@ -43,7 +43,7 @@ async function resolveSessionAndPermission(
 }
 
 // Guards
-export async function getSession(): Promise<Session | null> {
+async function getSession(): Promise<Session | null> {
   const h = new Headers(await headers());
   try {
     return await auth.api.getSession({ headers: h });

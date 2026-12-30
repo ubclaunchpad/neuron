@@ -53,10 +53,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { InfiniteQueryLike } from "@/components/ui/searchable-select";
 import { Spinner } from "@/components/ui/spinner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import type { InfiniteQueryLike } from "@/lib/infinite-scroll";
 import { cn } from "@/lib/utils";
 
 export type FilterOption = { label: string; value: string };
@@ -65,7 +65,7 @@ export type DateRangeValue = { from?: string; to?: string };
 export type FilterBarValue = FilterOption[] | DateRangeValue;
 export type FilterBarValues = Record<string, FilterBarValue>;
 
-export type FilterBarAsyncOptionsQuery = (
+type FilterBarAsyncOptionsQuery = (
   search: string,
   enabled: boolean,
 ) => InfiniteQueryLike<FilterOption> & {
@@ -973,11 +973,8 @@ function FilterBarDateRange({
               fromDate || toDate ? { from: fromDate, to: toDate } : undefined
             }
             onDayClick={handleDayClick}
-            numberOfMonths={1}
             autoFocus
             captionLayout="dropdown"
-            startMonth={new Date(new Date().getFullYear() - 5, 11, 31)}
-            endMonth={new Date(new Date().getFullYear() + 5, 11, 31)}
           />
         </PopoverContent>
       </Popover>

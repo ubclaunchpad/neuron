@@ -25,6 +25,7 @@ import {
   type FilterOption,
 } from "@/components/ui/filter-bar";
 import { WithPermission } from "@/components/utils/with-permission";
+import { fullName } from "@/lib/full-name";
 import { CoverageRequestCategory } from "@/models/api/coverage";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
@@ -66,7 +67,7 @@ function useVolunteerFilterOptions(search: string, enabled: boolean) {
             value: volunteer.id,
             label: volunteer.preferredName
               ? `${volunteer.preferredName} ${volunteer.lastName}`
-              : `${volunteer.name} ${volunteer.lastName}`,
+              : fullName(volunteer),
           })),
         })),
       }),
@@ -92,7 +93,6 @@ export function CoverageFilters() {
       <FilterBarRow>
         <ToggleGroup
           className="flex-wrap"
-          type="single"
           variant="tab"
           size="sm"
           spacing={0.5}

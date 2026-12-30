@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
 import { readFileSync } from "node:fs";
@@ -7,7 +8,6 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
   user,
   volunteer,
-  term,
   course,
   schedule,
   shift,
@@ -33,6 +33,7 @@ import { jobsByName } from "@/server/jobs/registry";
 import type { MockImageService } from "../mocks/mock-image-service";
 import type { MockJobService } from "../mocks/mock-job-service";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -81,9 +82,9 @@ describe("ClassService", () => {
   let mockImageService: MockImageService;
   let mockJobService: MockJobService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   let volunteerId: string;
   let instructorId: string;
@@ -101,30 +102,12 @@ describe("ClassService", () => {
     volunteerId = randomUUID();
     instructorId = randomUUID();
 
-    await scope.db.insert(user).values([
-      {
-        id: volunteerId,
-        name: "Vol",
-        lastName: "One",
-        email: `vol-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `inst-${Date.now()}-${randomUUID()}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    await scope.db
+      .insert(user)
+      .values([
+        activeUser(volunteerId, "volunteer", "Vol One"),
+        activeUser(instructorId, "instructor", "Inst One"),
+      ]);
     createdUserIds.push(volunteerId, instructorId);
 
     await scope.db.insert(volunteer).values([{ userId: volunteerId }]);
@@ -132,19 +115,11 @@ describe("ClassService", () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
+    await cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    });
   });
 
   async function createTermAndClass(opts?: {
@@ -889,15 +864,9 @@ describe("ClassService", () => {
       const addedVolunteerId = randomUUID();
       createdUserIds.push(addedVolunteerId);
 
-      await scope.db.insert(user).values({
-        id: addedVolunteerId,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      });
+      await scope.db
+        .insert(user)
+        .values(activeUser(addedVolunteerId, "volunteer", "Vol Two"));
       await scope.db.insert(volunteer).values({ userId: addedVolunteerId });
       await classService.publishClass(classId);
 
@@ -1390,9 +1359,6 @@ describe("ClassService", () => {
       const { classId: classWithoutImage } = await createTermAndClass();
 
       await classService.deleteClass(classWithoutImage);
-      createdClassIds = createdClassIds.filter(
-        (id) => id !== classWithoutImage,
-      );
       expect(mockJobService.calls).toHaveLength(0);
 
       // Failed enqueue rolls back the deletion
@@ -1407,7 +1373,6 @@ describe("ClassService", () => {
       );
 
       await classService.deleteClass(classWithImage);
-      createdClassIds = createdClassIds.filter((id) => id !== classWithImage);
       expect(mockJobService.calls).toEqual([
         {
           jobName: DELETE_IMAGE_JOB_NAME,

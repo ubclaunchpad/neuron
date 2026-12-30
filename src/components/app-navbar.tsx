@@ -12,6 +12,7 @@ import {
 import { useQueryState } from "nuqs";
 import type { Route } from "next";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { UserAvatar } from "@/components/ui/avatar";
 import {
@@ -28,7 +29,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-import { ActiveContext } from "@/components/utils/active-context";
 import { WithPermission } from "@/components/utils/with-permission";
 import type { Permissions } from "@/lib/auth/extensions/permissions";
 import { useImageUrl } from "@/lib/build-image-url";
@@ -40,7 +40,7 @@ import { SettingsDialog } from "./settings/settings-dialog";
 import { settingsTabParser } from "./settings/settings-params";
 import { SettingsDropdown } from "./settings/settings-dropdown";
 
-export const navbarItems = [
+const navbarItems = [
   {
     href: "/",
     label: "Home",
@@ -71,6 +71,33 @@ export const navbarItems = [
     permissions: { permission: { users: ["view"] } },
   },
 ];
+
+function NavbarItem({ item }: { item: (typeof navbarItems)[number] }) {
+  const pathname = usePathname();
+  const isActive =
+    pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isActive}
+        tooltip={item.label}
+        render={
+          <Link
+            href={item.href as Route}
+            aria-current={isActive ? "page" : undefined}
+            aria-label={item.label}
+          />
+        }
+      >
+        <item.icon aria-hidden="true" />
+        <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
+          {item.label}
+        </span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
 
 function AccountMenu() {
   const { user } = useAuth();
@@ -147,28 +174,7 @@ export function AppNavbar() {
                       key={item.href}
                       permissions={item.permissions as Permissions}
                     >
-                      <ActiveContext url={item.href}>
-                        {({ isActive }) => (
-                          <SidebarMenuItem>
-                            <SidebarMenuButton
-                              asChild
-                              isActive={isActive}
-                              tooltip={item.label}
-                            >
-                              <Link
-                                href={item.href as Route}
-                                aria-current={isActive ? "page" : undefined}
-                                aria-label={item.label}
-                              >
-                                <item.icon aria-hidden="true" />
-                                <span className="truncate transition-opacity duration-200 group-data-[state=collapsed]:pointer-events-none group-data-[state=collapsed]:opacity-0 group-data-[state=collapsed]:select-none">
-                                  {item.label}
-                                </span>
-                              </Link>
-                            </SidebarMenuButton>
-                          </SidebarMenuItem>
-                        )}
-                      </ActiveContext>
+                      <NavbarItem item={item} />
                     </WithPermission>
                   ))}
                 </SidebarMenu>
@@ -198,5 +204,3 @@ export function AppNavbar() {
     </>
   );
 }
-
-AppNavbar.displayName = "AppSidebar";

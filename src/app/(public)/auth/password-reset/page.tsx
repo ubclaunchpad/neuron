@@ -1,9 +1,9 @@
 "use client";
 
-import { AuthForm } from "../auth-form";
+import { AuthErrorAlert, AuthForm, AuthSuccessAlert } from "../auth-form";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleX, CheckCircle2, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryState, parseAsString } from "nuqs";
@@ -13,28 +13,24 @@ import { z } from "zod";
 
 import { authClient } from "@/lib/auth/client";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
+import {
+  confirmPasswordSchema,
+  newPasswordSchema,
+  PASSWORDS_DIFFER_ERROR,
+} from "@/lib/auth/password-schema";
 
 import { FormInputField } from "@/components/form/FormInput";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 const PasswordResetSchema = z
   .object({
-    password: z
-      .string()
-      .nonempty("Please fill out this field.")
-      .min(8, "Password must be at least 8 characters long."),
-    confirmPassword: z.string().nonempty("Please fill out this field."),
+    password: newPasswordSchema,
+    confirmPassword: confirmPasswordSchema,
   })
-  .superRefine((val, ctx) => {
-    if (val.password !== val.confirmPassword) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["confirmPassword"],
-        message: "Passwords don't match.",
-      });
-    }
-  });
+  .refine(
+    (val) => val.password === val.confirmPassword,
+    PASSWORDS_DIFFER_ERROR,
+  );
 
 type PasswordResetSchemaType = z.infer<typeof PasswordResetSchema>;
 
@@ -123,27 +119,13 @@ export default function PasswordResetForm() {
       }
     >
       {/* Token error from query param */}
-      {tokenError && (
-        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
-          <CircleX />
-          <AlertDescription>{tokenError}</AlertDescription>
-        </Alert>
-      )}
+      {tokenError && <AuthErrorAlert>{tokenError}</AuthErrorAlert>}
       {/* Root error from submit */}
       {errors.root?.message && !tokenError && (
-        <Alert variant="destructive-soft" role="alert" aria-live="assertive">
-          <CircleX />
-          <AlertDescription>{errors.root.message}</AlertDescription>
-        </Alert>
+        <AuthErrorAlert>{errors.root.message}</AuthErrorAlert>
       )}
       {/* Success */}
-      {successMessage && (
-        <Alert variant="success" role="status" aria-live="polite">
-          <CheckCircle2 className="h-4 w-4" />
-          <AlertTitle>Success</AlertTitle>
-          <AlertDescription>{successMessage}</AlertDescription>
-        </Alert>
-      )}
+      {successMessage && <AuthSuccessAlert>{successMessage}</AuthSuccessAlert>}
       {!tokenError && (
         <>
           <FormInputField

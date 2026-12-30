@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { ArrowUpRight, Check, Copy, Navigation } from "lucide-react";
 import { toast } from "sonner";
 import { useClipboard } from "@/hooks/use-clipboard";
@@ -13,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function meetingUrl(value: string) {
+function meetingUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:" ? url : null;
@@ -58,19 +59,17 @@ function CopyIconButton({ value, label }: { value: string; label: string }) {
       <span role="status" className="sr-only">
         {copied ? "Copied" : ""}
       </span>
-      <SimpleTooltip content={title}>
-        <Button
-          variant="ghost-muted"
-          size="icon-sm"
-          aria-label={title}
-          onClick={async () => {
-            const result = await copy(value);
-            if (!result.success) toast.error("Unable to copy");
-          }}
-        >
-          {copied ? <Check /> : <Copy />}
-        </Button>
-      </SimpleTooltip>
+      <IconButton
+        label={title}
+        variant="ghost-muted"
+        size="icon-sm"
+        onClick={async () => {
+          const result = await copy(value);
+          if (!result.success) toast.error("Unable to copy");
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+      </IconButton>
     </>
   );
 }

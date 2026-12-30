@@ -8,6 +8,5 @@ const baseProcedure = trpc.procedure
   .use(serviceAvailabilityMiddleware)
   .use(timingMiddleware);
 
-export const publicProcedure = baseProcedure;
 export const authorizedProcedure = (permissions?: Permissions) =>
   baseProcedure.use(isAuthorized(permissions));

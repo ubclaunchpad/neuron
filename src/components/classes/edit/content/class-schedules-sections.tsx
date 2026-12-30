@@ -1,5 +1,5 @@
+import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -398,16 +398,15 @@ function ScheduleActions({
     <ItemActions>
       <ButtonGroup className="hidden @md/schedules:flex">
         {[remove, ...actions].map((action) => (
-          <SimpleTooltip key={action.label} content={action.label}>
-            <Button
-              variant={action === remove ? "destructive-outline" : "outline"}
-              onClick={action.onClick}
-              disabled={action.disabled}
-              aria-label={action.label}
-            >
-              <action.icon />
-            </Button>
-          </SimpleTooltip>
+          <IconButton
+            key={action.label}
+            label={action.label}
+            variant={action === remove ? "destructive-outline" : "outline"}
+            onClick={action.onClick}
+            disabled={action.disabled}
+          >
+            <action.icon />
+          </IconButton>
         ))}
       </ButtonGroup>
       <DropdownMenu>

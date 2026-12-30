@@ -1,11 +1,11 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import * as React from "react";
 
 import { Skeleton } from "./ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserList, type UserListItem } from "@/components/users/user-list";
 import { cn } from "@/lib/utils";
 import { DetailPanelClose } from "./ui/detail-panel";
@@ -55,29 +55,24 @@ export function AsideNavigation({
         const label =
           `${offset < 0 ? "Previous" : "Next"} ${itemLabel}`.trimEnd();
         return (
-          <SimpleTooltip key={offset} content={label}>
-            <Button
-              data-aside-nav={offset}
-              aria-label={label}
-              variant="ghost-muted"
-              size="icon-sm"
-              disabled={!id}
-              onClick={() => {
-                if (!id) return;
-                onSelect(id);
-              }}
-            >
-              {offset < 0 ? <ChevronLeft /> : <ChevronRight />}
-            </Button>
-          </SimpleTooltip>
+          <IconButton
+            key={offset}
+            label={label}
+            data-aside-nav={offset}
+            variant="ghost-muted"
+            size="icon-sm"
+            disabled={!id}
+            onClick={() => {
+              if (!id) return;
+              onSelect(id);
+            }}
+          >
+            {offset < 0 ? <ChevronLeft /> : <ChevronRight />}
+          </IconButton>
         );
       })}
     </>
   );
-}
-
-export function isUnavailable(code?: string) {
-  return code === "NOT_FOUND" || code === "FORBIDDEN" || code === "BAD_REQUEST";
 }
 
 export function AsideError({ onRetry }: { onRetry?: () => void }) {

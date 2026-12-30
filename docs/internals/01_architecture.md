@@ -204,9 +204,9 @@ and [coverage lists](../../src/server/services/entity/coverageService.ts) before
 The calendar and dashboard then show only meetings that take place. Direct lookups still resolve
 historical links. Both the requester and the covering volunteer can see who cancelled their
 meeting and why, even after the handoff closes.
-[Class saves](../../src/components/classes/use-refresh-class-queries.ts) and
-[term saves](../../src/components/classes/list/content/term-form/term-form-provider.tsx)
-refresh class, term, shift and coverage queries. The calendar also caches months under
+Class and term saves
+[share one refresh](../../src/components/classes/use-refresh-class-queries.ts) of class, term,
+shift and coverage queries. The calendar also caches months under
 `shift-range` outside tRPC. Invalidating only the router leaves those months stale.
 [Month cursors](../../src/lib/shift-months.ts) are Vancouver months in both the browser and the
 server. Resolving either side in UTC or the browser's time zone drops evening shifts at month end.

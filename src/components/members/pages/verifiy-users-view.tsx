@@ -2,14 +2,15 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { fullName } from "@/lib/full-name";
 import { UserStatus } from "@/models/interfaces";
 import type { ListUser } from "@/models/user";
-import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { ListItem } from "../list";
 import { StatusBadge } from "../status-badge";
+import { useRefreshUser } from "../use-refresh-user";
 import {
   ShellHeader,
   ShellSearchInput,
@@ -48,44 +49,29 @@ export function VerifyUsersView({ className }: { className?: string }) {
   );
 }
 
-export function VerifyUserListItem({ user }: { user: ListUser }) {
-  const apiUtils = clientApi.useUtils();
-  const refreshShifts = useRefreshShiftDetails();
-
-  const invalidateAfterDecision = (userId: string) => {
-    void refreshShifts();
-    return Promise.all([
-      apiUtils.user.byId.invalidate({ userId }),
-      apiUtils.user.list.invalidate(),
-      apiUtils.user.verificationCount.invalidate(),
-    ]);
+function VerifyUserListItem({ user }: { user: ListUser }) {
+  const refreshUser = useRefreshUser();
+  const callbacks = {
+    onSuccess: ({ userId }: { userId: string }) => refreshUser(userId),
+    onError: (
+      error: { data?: { code?: string } | null },
+      { userId }: { userId: string },
+    ) => {
+      // Someone else already decided; show their decision.
+      if (error.data?.code === "CONFLICT") void refreshUser(userId);
+    },
   };
-
-  const { mutate: verifyMutation } = clientApi.user.activate.useMutation({
-    onSuccess: ({ userId }) => invalidateAfterDecision(userId),
-    onError: (error, { userId }) => {
-      if (error.data?.code === "CONFLICT") {
-        void invalidateAfterDecision(userId);
-      }
-    },
-  });
-  const { mutate: rejectMutation } = clientApi.user.reject.useMutation({
-    onSuccess: ({ userId }) => invalidateAfterDecision(userId),
-    onError: (error, { userId }) => {
-      if (error.data?.code === "CONFLICT") {
-        void invalidateAfterDecision(userId);
-      }
-    },
-  });
+  const { mutate: verifyMutation } =
+    clientApi.user.activate.useMutation(callbacks);
+  const { mutate: rejectMutation } =
+    clientApi.user.reject.useMutation(callbacks);
 
   return (
     <ListItem
       mainContent={
         <>
           <div className="flex gap-2 items-center">
-            <span className="truncate">
-              {user.name} {user.lastName}
-            </span>
+            <span className="truncate">{fullName(user)}</span>
             <StatusBadge status={user.status} className="self-center" />
           </div>
           <span className="block text-sm text-muted-foreground truncate">
@@ -109,7 +95,7 @@ export function VerifyUserListItem({ user }: { user: ListUser }) {
             <span>Verify</span>
           </Button>
           <ConfirmDialog
-            title={`Deny ${user.name} ${user.lastName}’s request?`}
+            title={`Deny ${fullName(user)}’s request?`}
             description="Their account request will be rejected and removed from the pending requests list. You can review rejected users later."
             confirmLabel="Deny request"
             cancelLabel="Keep pending"

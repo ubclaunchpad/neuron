@@ -2,7 +2,7 @@ import { isUniqueViolation } from "@/server/db/errors";
 import { randomUUID } from "crypto";
 import { readFileSync } from "fs";
 import path from "path";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as DiContainerModule from "@/server/api/di-container";
 import { Role, UserStatus } from "@/models/interfaces";
@@ -15,6 +15,7 @@ import {
 import type { IUserService } from "@/server/services/entity/userService";
 import type { IVolunteerService } from "@/server/services/entity/volunteerService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -44,7 +45,7 @@ describe("Account provisioning and normalized identity invariants", () => {
   let scope: ITestServiceScope;
   let userService: IUserService;
   let volunteerService: IVolunteerService;
-  let createdUserIds: string[] = [];
+  const createdUserIds: string[] = [];
 
   function uniqueEmail(prefix: string, domain = "Example.COM") {
     return `${prefix}-${Date.now()}-${randomUUID().slice(0, 8)}@${domain}`;
@@ -72,13 +73,7 @@ describe("Account provisioning and normalized identity invariants", () => {
     volunteerService = scope.resolve<IVolunteerService>("volunteerService");
   });
 
-  afterEach(async () => {
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() => cleanUp(scope, { userIds: createdUserIds }));
 
   describe("direct user creation (UserService.createUser)", () => {
     it("normalizes email and creates admin/instructor without a volunteer profile", async () => {

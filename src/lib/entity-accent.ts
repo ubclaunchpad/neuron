@@ -1,5 +1,3 @@
-import { createPrng } from "@/utils/prngUtils";
-
 export const ENTITY_ACCENT_TOKENS = [
   "var(--entity-accent-1)",
   "var(--entity-accent-2)",
@@ -19,14 +17,37 @@ export const ENTITY_ACCENT_TOKENS = [
   "var(--entity-accent-16)",
 ] as const;
 
-export type EntityAccentToken = (typeof ENTITY_ACCENT_TOKENS)[number];
+type EntityAccentToken = (typeof ENTITY_ACCENT_TOKENS)[number];
 
-const ENTITY_ACCENT_TOKEN_LIST: EntityAccentToken[] = [...ENTITY_ACCENT_TOKENS];
-const DEFAULT_ENTITY_ACCENT: EntityAccentToken = ENTITY_ACCENT_TOKENS[0];
+const INT32_MIN = -2147483648;
+const INT32_MAX = 2147483647;
+
+function xorshift(value: number) {
+  value ^= value << 13;
+  value ^= value >> 17;
+  value ^= value << 5;
+
+  return value;
+}
+
+function hashSeed(seed: string) {
+  let hash = 0;
+
+  for (let i = 0; i < seed.length; i++) {
+    hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+    hash = xorshift(hash);
+  }
+
+  return hash;
+}
 
 /** Deterministically maps an entity label or identifier to a semantic accent CSS variable. */
-export function getEntityAccentColor(
-  seed: string | undefined,
-): EntityAccentToken {
-  return createPrng(seed).pick(ENTITY_ACCENT_TOKEN_LIST, DEFAULT_ENTITY_ACCENT);
+export function getEntityAccentColor(seed = ""): EntityAccentToken {
+  const value = xorshift(hashSeed(seed) || 1);
+  const fraction = (value - INT32_MIN) / (INT32_MAX - INT32_MIN);
+
+  return (
+    ENTITY_ACCENT_TOKENS[Math.floor(fraction * ENTITY_ACCENT_TOKENS.length)] ??
+    ENTITY_ACCENT_TOKENS[0]
+  );
 }

@@ -16,7 +16,7 @@ const UpdatedHoliday = z.object({
   startsOn: z.iso.date().optional(),
   endsOn: z.iso.date().optional(),
 });
-export type UpdatedHoliday = z.infer<typeof UpdatedHoliday>;
+type UpdatedHoliday = z.infer<typeof UpdatedHoliday>;
 
 export const CreateTermInput = z.object({
   name: z.string().min(1),

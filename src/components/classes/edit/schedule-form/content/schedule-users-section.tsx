@@ -9,6 +9,7 @@ import { FormFieldController } from "@/components/form/FormField";
 import { FormError, FormField, FormLabel } from "@/components/form/FormLayout";
 import { useFieldErrors } from "@/components/form/use-field-errors";
 import { Field } from "@/components/ui/field";
+import { fullName } from "@/lib/full-name";
 import { Role } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
 import { type UseInfiniteQueryResult } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ function createUseUsersInfiniteQuery(
           entities: (data.pages?.flatMap((page) => page.data ?? []) ?? []).map(
             (user) => ({
               ...user,
-              label: `${user.name} ${user.lastName}`,
+              label: fullName(user),
             }),
           ),
         }),
@@ -91,8 +92,7 @@ export function ScheduleUsersSection({
         label="Instructors"
         placeholder="Search instructors"
         entityName="instructors"
-        renderListItem={renderUser}
-        renderTooltip={renderUser}
+        renderEntity={renderUser}
         useInfiniteQuery={useInstructorsInfiniteQuery}
       />
 
@@ -135,8 +135,7 @@ export function ScheduleUsersSection({
             <FormInfiniteMultiSelect
               placeholder="Search volunteers"
               entityName="volunteers"
-              renderListItem={renderUser}
-              renderTooltip={renderUser}
+              renderEntity={renderUser}
               useInfiniteQuery={useVolunteersInfiniteQuery}
               {...field}
             />

@@ -90,7 +90,7 @@ export function useScheduleListScroll(dates: readonly Temporal.PlainDate[]) {
         scroller.scrollTo({ top: 0, behavior: "instant" });
       } else {
         const target = root.querySelector<HTMLElement>(
-          `[data-schedule-date="${targetDate.toString()}"]`,
+          `[data-date="${targetDate.toString()}"]`,
         );
         if (!target) return;
         scrollToElement(target, {

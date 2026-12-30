@@ -13,14 +13,14 @@ import {
   AlertDialogTitle,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
-import { formatTimeRange, joinWithSeparators } from "@/lib/schedule-fmt";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { formatTimeRange, joinList } from "@/lib/schedule-fmt";
 import { timeZoneLabel } from "@/lib/time-zone";
 import type { ShiftChange, ShiftImpact } from "@/models/api/schedule";
 import { groupBy } from "@/utils/arrayUtils";
 import { dayLabel, monthDay } from "./day-labels";
 
-const list = (items: string[]) =>
-  joinWithSeparators([...new Set(items)], { sep: ", ", final: " and " });
+const list = (items: string[]) => joinList([...new Set(items)]);
 const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
 
 /** e.g. "8 shifts will move to 9–10AM, Jan 25 to Mar 22" */
@@ -90,20 +90,9 @@ function reviewTitle(changes: ShiftChange[]) {
 export const ReviewShifts = NiceModal.create(
   ({ impact, publish }: { impact: ShiftImpact; publish?: boolean }) => {
     const modal = useModal();
-    const finish = (confirmed: boolean) => {
-      modal.resolve(confirmed);
-      void modal.hide();
-    };
+    const dialogProps = useModalDialog(false, () => modal.resolve(false));
     return (
-      <AlertDialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open) finish(false);
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <AlertDialog {...dialogProps}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{reviewTitle(impact.changes)}</AlertDialogTitle>
@@ -112,10 +101,8 @@ export const ReviewShifts = NiceModal.create(
             <ShiftReviewSummary impact={impact} />
           </AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => finish(false)}>
-              Back to editing
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => finish(true)}>
+            <AlertDialogCancel>Back to editing</AlertDialogCancel>
+            <AlertDialogAction onClick={() => modal.resolve(true)}>
               {publish ? "Save & publish" : "Save"}
             </AlertDialogAction>
           </AlertDialogFooter>

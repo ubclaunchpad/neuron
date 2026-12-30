@@ -42,9 +42,3 @@ export function jsDateToPlainDate(date: Date): Temporal.PlainDate {
 export function jsDateToIsoDate(date: Date | null | undefined): string {
   return date ? jsDateToPlainDate(date).toString() : "";
 }
-
-export function timeToJSDate(time?: string): Date | undefined {
-  if (!time) return undefined;
-  const t = Temporal.PlainTime.from(time);
-  return new Date(1970, 0, 1, t.hour, t.minute, t.second, t.millisecond);
-}

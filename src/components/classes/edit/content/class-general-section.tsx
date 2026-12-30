@@ -2,7 +2,7 @@
 
 import { ChevronDown, MapPin, Video } from "lucide-react";
 import { useEffect } from "react";
-import { useWatch } from "react-hook-form";
+import { useFormState, useWatch } from "react-hook-form";
 
 import { CLASS_CATEGORIES } from "@/components/classes/constants";
 import { FormFieldController } from "@/components/form/FormField";
@@ -40,8 +40,10 @@ import { ClassImageInput } from "./class-image-input";
 
 export function ClassGeneralSection() {
   const {
-    form: { control, setValue, getValues, trigger, formState },
+    form: { control, setValue, getValues, trigger },
   } = useClassForm();
+  // The form in context never changes, so its own formState can be out of date.
+  const { isSubmitted } = useFormState({ control });
 
   const category = useWatch({ control, name: "category" });
   const isExercise = category?.includes("Exercise") ?? false;
@@ -186,7 +188,7 @@ export function ClassGeneralSection() {
                             setValue("locationType", value as LocationType, {
                               shouldDirty: true,
                             });
-                            if (formState.isSubmitted) {
+                            if (isSubmitted) {
                               void trigger("location");
                             }
                           }}

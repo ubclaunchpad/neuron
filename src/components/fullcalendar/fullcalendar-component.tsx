@@ -420,6 +420,11 @@ export function FullCalendar({
     },
     [eventClick],
   );
+  const previewController = useEventPreviewController();
+  // The side panel now shows the event, and may already have been open.
+  useLayoutEffect(() => {
+    previewController.close();
+  }, [previewController, selectedEventId]);
 
   return (
     <SelectedEventContext value={selectedEventId}>
@@ -427,6 +432,7 @@ export function FullCalendar({
         <FullCalendarBody
           {...props}
           eventClick={eventClick ? handleEventClick : undefined}
+          previewController={previewController}
         />
       </RevealEventContext>
     </SelectedEventContext>
@@ -469,6 +475,7 @@ function FullCalendarBody({
   onGridWidthChange,
   onDayShift,
   renderEventPreview,
+  previewController,
   plugins,
   initialView,
   initialScrollTime,
@@ -480,10 +487,11 @@ function FullCalendarBody({
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
-}: Omit<FullCalendarProps, "selectedEventId">) {
+}: Omit<FullCalendarProps, "selectedEventId"> & {
+  previewController: ReturnType<typeof useEventPreviewController>;
+}) {
   const { controller, viewType } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
-  const previewController = useEventPreviewController();
   const [isScrolled, setIsScrolled] = useState(false);
   const [nowMarker, setNowMarker] = useState<HTMLElement | null>(null);
   const [mountedView, setMountedView] = useState<

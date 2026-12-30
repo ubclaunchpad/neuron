@@ -60,17 +60,17 @@ export function EventPreview({
     if (!container) return;
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
-    // Closing the side panel also returns focus to an event.
+    // True only while Tab is down. Closing the side panel or coming back to the
+    // page also focuses an event.
     let isTabbing = false;
+    const stopTabbing = () => {
+      isTabbing = false;
+    };
 
     // Unlike mouseover, this ignores events that move under a still mouse.
     const onPointerMove = ({ pointerType, target }: PointerEvent) => {
       if (pointerType === "mouse" && target instanceof Element)
         controller.hover(target.closest<HTMLElement>(EVENT));
-    };
-    const onPointerDown = () => {
-      isTabbing = false;
-      controller.close();
     };
     const onFocusIn = ({ target }: FocusEvent) => {
       if (!isTabbing || !(target instanceof HTMLElement)) return;
@@ -82,7 +82,9 @@ export function EventPreview({
     // Runs first, so Escape closes the card before the side panel.
     const onKeyDown = (press: KeyboardEvent) => {
       isTabbing = press.key === "Tab";
-      if (press.key === "Escape" && controller.close()) press.stopPropagation();
+      // Escape can also cancel text composition, as in Japanese input.
+      if (press.key !== "Escape" || press.isComposing) return;
+      if (controller.close()) press.stopPropagation();
     };
 
     container.addEventListener("pointermove", onPointerMove, options);
@@ -92,8 +94,11 @@ export function EventPreview({
     container.addEventListener("scroll", controller.scroll, options);
     container.addEventListener("focusin", onFocusIn, options);
     container.addEventListener("focusout", controller.blur, options);
-    document.addEventListener("pointerdown", onPointerDown, options);
+    document.addEventListener("pointerdown", controller.close, options);
     document.addEventListener("keydown", onKeyDown, options);
+    document.addEventListener("keyup", stopTabbing, options);
+    // Switching windows can lose the keyup.
+    window.addEventListener("blur", stopTabbing, { signal: listeners.signal });
     return () => {
       listeners.abort();
       controller.moveAway();

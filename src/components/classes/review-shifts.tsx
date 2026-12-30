@@ -14,14 +14,13 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { formatTimeRange, joinWithSeparators } from "@/lib/schedule-fmt";
+import { formatTimeRange, joinList } from "@/lib/schedule-fmt";
 import { timeZoneLabel } from "@/lib/time-zone";
 import type { ShiftChange, ShiftImpact } from "@/models/api/schedule";
 import { groupBy } from "@/utils/arrayUtils";
 import { dayLabel, monthDay } from "./day-labels";
 
-const list = (items: string[]) =>
-  joinWithSeparators([...new Set(items)], { sep: ", ", final: " and " });
+const list = (items: string[]) => joinList([...new Set(items)]);
 const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
 
 /** e.g. "8 shifts will move to 9–10AM, Jan 25 to Mar 22" */

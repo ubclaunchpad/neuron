@@ -131,7 +131,7 @@ const toHour12 = (hour: number) => hour % 12 || 12;
 function getEventTimeLabel({ view, event }: EventDisplayInfo) {
   const { start, end, allDay } = event;
   if (!start || allDay) return "";
-  const clock = (date: Date) => toPlainTime(view.calendar, date).toString();
+  const clock = (date: Date) => toPlainTime(view.calendar, date);
   return formatTimeRange(clock(start), clock(end ?? start));
 }
 

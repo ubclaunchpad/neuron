@@ -1,78 +1,40 @@
 import type { ScheduleType, Weekday } from "@/models/api/schedule";
 import { Temporal } from "./temporal";
 
-type ListSeparators = {
-  sep: string; // between items except the last two
-  final?: string; // between the last two items
-};
+type ClockTime = string | Temporal.PlainTime;
 
-interface TimeRangeFormatOptions {
-  meridiemSeparator?: string;
-  rangeSeparator?: string;
-}
-
-function toPlainTime(time: Date | string): Temporal.PlainTime {
-  return typeof time === "string"
-    ? Temporal.PlainTime.from(time)
-    : new Temporal.PlainTime(time.getHours(), time.getMinutes());
-}
-
-function clockParts(time: Temporal.PlainTime) {
-  const minute = String(time.minute).padStart(2, "0");
+function clockParts(time: ClockTime) {
+  const { hour, minute } = Temporal.PlainTime.from(time);
+  const minutes = String(minute).padStart(2, "0");
   return {
-    hour: time.hour % 12 || 12,
-    minute,
+    hour: hour % 12 || 12,
+    minutes,
     // "9" or "9:30"
-    short: `${time.hour % 12 || 12}${time.minute ? `:${minute}` : ""}`,
-    meridiem: time.hour < 12 ? "AM" : "PM",
+    short: `${hour % 12 || 12}${minute ? `:${minutes}` : ""}`,
+    meridiem: hour < 12 ? "AM" : "PM",
   };
 }
 
 /** e.g. "9:00 AM" */
-export function formatClockTime(time: Date | string): string {
-  const { hour, minute, meridiem } = clockParts(toPlainTime(time));
-  return `${hour}:${minute} ${meridiem}`;
+export function formatClockTime(time: ClockTime): string {
+  const { hour, minutes, meridiem } = clockParts(time);
+  return `${hour}:${minutes} ${meridiem}`;
 }
 
-/**
- * e.g. "9–10:30AM" or "11AM–1PM". Takes two dates or two times, because a date
- * and a time cannot be compared.
- */
-export function formatTimeRange(
-  start: Date,
-  end: Date,
-  options?: TimeRangeFormatOptions,
-): string;
-export function formatTimeRange(
-  start: string,
-  end: string,
-  options?: TimeRangeFormatOptions,
-): string;
-export function formatTimeRange(
-  start: Date | string,
-  end: Date | string,
-  { rangeSeparator = "–", meridiemSeparator = "" }: TimeRangeFormatOptions = {},
-): string {
-  // "09:00" and "09:00:00" are the same time. Dates also carry their day.
-  const isSameTime =
-    typeof start === "string" && typeof end === "string"
-      ? toPlainTime(start).equals(toPlainTime(end))
-      : start.valueOf() === end.valueOf();
-  if (isSameTime) return formatClockTime(start);
-
-  const from = clockParts(toPlainTime(start));
-  const to = clockParts(toPlainTime(end));
-  const fromMeridiem =
-    from.meridiem === to.meridiem ? "" : `${meridiemSeparator}${from.meridiem}`;
-  return `${from.short}${fromMeridiem}${rangeSeparator}${to.short}${meridiemSeparator}${to.meridiem}`;
+/** e.g. "9–10:30AM" or "11AM–1PM" */
+export function formatTimeRange(start: ClockTime, end: ClockTime): string {
+  if (Temporal.PlainTime.compare(start, end) === 0)
+    return formatClockTime(start);
+  const from = clockParts(start);
+  const to = clockParts(end);
+  const fromMeridiem = from.meridiem === to.meridiem ? "" : from.meridiem;
+  return `${from.short}${fromMeridiem}–${to.short}${to.meridiem}`;
 }
 
-export function joinWithSeparators(
-  items: string[],
-  { sep, final = sep }: ListSeparators,
-): string {
+/** e.g. "Monday, Tuesday and Friday" */
+export function joinList(items: string[]): string {
   if (items.length < 2) return items[0] ?? "";
-  return `${items.slice(0, -1).join(sep)}${final}${items.at(-1)}`;
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
 const MONTH_LABELS = [
@@ -135,10 +97,10 @@ type Recurrence =
 /** e.g. "Mondays weekly, 8–9AM" */
 export function formatScheduleLabel(
   rule: Recurrence,
-  start: string | Temporal.PlainTime,
-  end: string | Temporal.PlainTime,
+  start: ClockTime,
+  end: ClockTime,
 ): string {
-  return `${formatScheduleRecurrence(rule, { style: "short" })}, ${formatTimeRange(start.toString(), end.toString())}`;
+  return `${formatScheduleRecurrence(rule, { style: "short" })}, ${formatTimeRange(start, end)}`;
 }
 
 export function formatScheduleRecurrence(

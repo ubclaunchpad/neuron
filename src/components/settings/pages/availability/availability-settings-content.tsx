@@ -37,7 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY_AVAILABILITY } from "@/constants";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { joinWithSeparators } from "@/lib/schedule-fmt";
+import { joinList } from "@/lib/schedule-fmt";
 import { Temporal } from "@/lib/temporal";
 import { timeZoneLabel } from "@/lib/time-zone";
 import { nearestOpenTerm } from "@/models/term";
@@ -207,7 +207,7 @@ export function AvailabilitySettingsContent({
   const unsavedNote = isDirty
     ? "Unsaved changes"
     : otherUnsaved.length > 0
-      ? `Unsaved changes in ${joinWithSeparators(otherUnsaved, { sep: ", ", final: " and " })}`
+      ? `Unsaved changes in ${joinList(otherUnsaved)}`
       : "";
 
   const saveNotVolunteering = () => {

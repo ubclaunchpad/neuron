@@ -47,13 +47,24 @@ export function useShiftRange({
   overscanDays = 0,
 }: UseShiftRangeOptions) {
   const timeZone = useDisplayTimeZone();
-  const requiredMonths = shiftMonthsInRange(start, end);
-  const loadedMonths = shiftMonthsInRange(
-    addDays(start, -overscanDays, timeZone),
-    addDays(end, overscanDays, timeZone),
+  // The compiler leaves values that are used across hook calls uncached.
+  const requiredMonths = useMemo(
+    () => shiftMonthsInRange(start, end),
+    [start, end],
   );
-  const spareMonths = loadedMonths.filter(
-    (month) => !requiredMonths.includes(month),
+  const loadedMonths = useMemo(
+    () =>
+      overscanDays > 0
+        ? shiftMonthsInRange(
+            addDays(start, -overscanDays, timeZone),
+            addDays(end, overscanDays, timeZone),
+          )
+        : requiredMonths,
+    [start, end, overscanDays, timeZone, requiredMonths],
+  );
+  const spareMonths = useMemo(
+    () => loadedMonths.filter((month) => !requiredMonths.includes(month)),
+    [loadedMonths, requiredMonths],
   );
 
   const utils = clientApi.useUtils();

@@ -22,6 +22,7 @@ import { createParser, parseAsStringEnum, useQueryStates } from "nuqs";
 import {
   createContext,
   useContext,
+  useMemo,
   useState,
   type PropsWithChildren,
 } from "react";
@@ -49,7 +50,12 @@ function useNavigationState() {
   const [params, setParams] = useQueryStates(navigationParsers);
   const timeZone = useDisplayTimeZone();
   const [openedAt] = useState(() => Temporal.Now.instant());
-  const today = openedAt.toZonedDateTimeISO(timeZone).toPlainDate();
+  // The compiler leaves this uncached, since hooks run between here and its
+  // uses. A new date each render would invalidate everything that depends on it.
+  const today = useMemo(
+    () => openedAt.toZonedDateTimeISO(timeZone).toPlainDate(),
+    [openedAt, timeZone],
+  );
   const selectedDate = params.date ?? today;
   const [dateSelectionId, setDateSelectionId] = useState(0);
   const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(

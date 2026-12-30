@@ -152,19 +152,20 @@ function describeMove(ctx: ShiftMovedContext) {
   };
 }
 
-interface ShiftCancelledContext extends ShiftWhen {
+interface ShiftContext extends ShiftWhen {
+  shiftId: string;
+  className: string;
+}
+
+interface ShiftCancelledContext extends ShiftContext {
   scheduleChange?: ScheduleChangeSummary;
   /** The zone the context was localized to. */
   timeZone?: string;
-  shiftId: string;
-  className: string;
   cancelReason: string;
   cancelledByName: string;
 }
 
-interface ShiftMovedContext extends ShiftWhen {
-  shiftId: string;
-  className: string;
+interface ShiftMovedContext extends ShiftContext {
   shiftStartAt: string;
   shiftEndAt: string;
   previousStartAt: string;
@@ -173,54 +174,47 @@ interface ShiftMovedContext extends ShiftWhen {
   timeZone?: string;
 }
 
-interface CoverageRequestedContext extends ShiftWhen {
-  coverageRequestId: string;
-  coverageRequestVersion?: number;
-  shiftId: string;
-  className: string;
-  requestingVolunteerName: string;
-  reason: string;
-}
-
-interface CoverageAvailableContext extends ShiftWhen {
-  coverageRequestId: string;
-  coverageRequestVersion?: number;
-  shiftId: string;
-  className: string;
-}
-
-interface ShiftReminderContext extends ShiftWhen {
-  shiftId: string;
-  className: string;
+interface ShiftReminderContext extends ShiftContext {
   /** Gone once `shiftDate` is localized, which includes the time. */
   shiftTime?: string;
 }
 
-interface ShiftNoCheckinContext extends ShiftWhen {
-  shiftId: string;
-  className: string;
+interface ShiftNoCheckinContext extends ShiftContext {
   volunteerNames: string;
   volunteerCount: number;
 }
 
-interface CoverageFilledContext extends ShiftWhen {
+interface CoverageContext extends ShiftContext {
   coverageRequestId: string;
   coverageRequestVersion?: number;
-  shiftId: string;
-  className: string;
-  coveredByVolunteerName: string;
+}
+
+interface CoverageRequestedContext extends CoverageContext {
   requestingVolunteerName: string;
+  reason: string;
+}
+
+interface CoverageFilledPersonalContext extends CoverageContext {
+  coveredByVolunteerName: string;
   requestingVolunteerUserId?: string;
 }
 
-interface CoverageFilledPersonalContext extends ShiftWhen {
-  coverageRequestId: string;
-  coverageRequestVersion?: number;
-  shiftId: string;
-  className: string;
-  coveredByVolunteerName: string;
-  requestingVolunteerUserId?: string;
+interface CoverageFilledContext extends CoverageFilledPersonalContext {
+  requestingVolunteerName: string;
 }
+
+/** What a notification is about, and where it opens. */
+const shiftSource = {
+  linkUrl: (ctx: ShiftContext) => `/schedule?shiftId=${ctx.shiftId}`,
+  sourceType: "shift",
+  sourceId: (ctx: ShiftContext) => ctx.shiftId,
+};
+const coverageSource = {
+  linkUrl: (ctx: CoverageContext) =>
+    `/coverage?requestId=${ctx.coverageRequestId}`,
+  sourceType: "coverageRequest",
+  sourceId: (ctx: CoverageContext) => ctx.coverageRequestId,
+};
 
 function reminderDate({ shiftDate, shiftTime }: ShiftReminderContext) {
   return shiftTime ? `${shiftDate} at ${shiftTime}` : shiftDate;
@@ -245,10 +239,9 @@ export const notificationTypes = {
       ctx.scheduleChange
         ? describeRemaining(ctx, ctx.scheduleChange)
         : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${describeReason(ctx.cancelReason)}`,
+    ...shiftSource,
     linkUrl: (ctx) =>
-      ctx.scheduleChange ? "/schedule" : `/schedule?shiftId=${ctx.shiftId}`,
-    sourceType: "shift",
-    sourceId: (ctx) => ctx.shiftId,
+      ctx.scheduleChange ? "/schedule" : shiftSource.linkUrl(ctx),
     renderEmail: (ctx) =>
       ctx.scheduleChange
         ? renderScheduleChanged({
@@ -276,9 +269,7 @@ export const notificationTypes = {
       const move = describeMove(ctx);
       return `Your shift for ${ctx.className} on ${move.shiftDate} is now ${move.shiftTime} (${move.timeZoneLabel}), ${asSentence(`previously ${move.previousTime}`)} If you can't make the new time, let your program coordinator know.`;
     },
-    linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
-    sourceType: "shift",
-    sourceId: (ctx) => ctx.shiftId,
+    ...shiftSource,
     renderEmail: (ctx) =>
       renderShiftMoved({
         className: ctx.className,
@@ -300,16 +291,8 @@ export const notificationTypes = {
     title: (ctx) => `Coverage Needed: ${ctx.className}`,
     body: (ctx) =>
       `${ctx.requestingVolunteerName} is requesting coverage for ${ctx.className} on ${ctx.shiftDate}.`,
-    linkUrl: (ctx) => `/coverage?requestId=${ctx.coverageRequestId}`,
-    sourceType: "coverageRequest",
-    sourceId: (ctx) => ctx.coverageRequestId,
-    renderEmail: (ctx) =>
-      renderCoverageRequested({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        requestingVolunteerName: ctx.requestingVolunteerName,
-        reason: ctx.reason,
-      }),
+    ...coverageSource,
+    renderEmail: renderCoverageRequested,
   } satisfies NotificationTypeDefinition<CoverageRequestedContext>,
 
   "coverage.available": {
@@ -322,16 +305,9 @@ export const notificationTypes = {
     title: (ctx) => `Coverage Opportunity: ${ctx.className}`,
     body: (ctx) =>
       `A shift for ${ctx.className} on ${ctx.shiftDate} needs coverage.`,
-    linkUrl: (ctx) => `/coverage?requestId=${ctx.coverageRequestId}`,
-    sourceType: "coverageRequest",
-    sourceId: (ctx) => ctx.coverageRequestId,
-    renderEmail: (ctx) =>
-      renderCoverageAvailable({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        coverageRequestId: ctx.coverageRequestId,
-      }),
-  } satisfies NotificationTypeDefinition<CoverageAvailableContext>,
+    ...coverageSource,
+    renderEmail: renderCoverageAvailable,
+  } satisfies NotificationTypeDefinition<CoverageContext>,
 
   "shift.reminder": {
     key: "shift.reminder",
@@ -342,9 +318,7 @@ export const notificationTypes = {
     title: (ctx) => `Shift Reminder: ${ctx.className}`,
     body: (ctx) =>
       `Your shift for ${ctx.className} is on ${reminderDate(ctx)}.`,
-    linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
-    sourceType: "shift",
-    sourceId: (ctx) => ctx.shiftId,
+    ...shiftSource,
     renderEmail: (ctx) =>
       renderShiftReminder({
         className: ctx.className,
@@ -363,16 +337,8 @@ export const notificationTypes = {
     title: (ctx) => `Missed Check-in: ${ctx.className}`,
     body: (ctx) =>
       `${ctx.volunteerCount} volunteer${ctx.volunteerCount !== 1 ? "s" : ""} did not check in for ${ctx.className} on ${ctx.shiftDate}: ${ctx.volunteerNames}.`,
-    linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
-    sourceType: "shift",
-    sourceId: (ctx) => ctx.shiftId,
-    renderEmail: (ctx) =>
-      renderShiftNoCheckin({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        volunteerNames: ctx.volunteerNames,
-        volunteerCount: ctx.volunteerCount,
-      }),
+    ...shiftSource,
+    renderEmail: renderShiftNoCheckin,
   } satisfies NotificationTypeDefinition<ShiftNoCheckinContext>,
 
   "coverage.filled": {
@@ -388,16 +354,8 @@ export const notificationTypes = {
     title: (ctx) => `Coverage Filled: ${ctx.className}`,
     body: (ctx) =>
       `${ctx.coveredByVolunteerName} has picked up the shift for ${ctx.className} on ${ctx.shiftDate} (originally requested by ${ctx.requestingVolunteerName}).`,
-    linkUrl: (ctx) => `/coverage?requestId=${ctx.coverageRequestId}`,
-    sourceType: "coverageRequest",
-    sourceId: (ctx) => ctx.coverageRequestId,
-    renderEmail: (ctx) =>
-      renderCoverageFilled({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        coveredByVolunteerName: ctx.coveredByVolunteerName,
-        requestingVolunteerName: ctx.requestingVolunteerName,
-      }),
+    ...coverageSource,
+    renderEmail: renderCoverageFilled,
   } satisfies NotificationTypeDefinition<CoverageFilledContext>,
 
   "coverage.filled-personal": {
@@ -410,15 +368,8 @@ export const notificationTypes = {
     title: (ctx) => `Your Coverage Request Was Filled: ${ctx.className}`,
     body: (ctx) =>
       `Good news! ${ctx.coveredByVolunteerName} has picked up your shift for ${ctx.className} on ${ctx.shiftDate}. You no longer need to attend this shift.`,
-    linkUrl: (ctx) => `/coverage?requestId=${ctx.coverageRequestId}`,
-    sourceType: "coverageRequest",
-    sourceId: (ctx) => ctx.coverageRequestId,
-    renderEmail: (ctx) =>
-      renderCoverageFilledPersonal({
-        className: ctx.className,
-        shiftDate: ctx.shiftDate,
-        coveredByVolunteerName: ctx.coveredByVolunteerName,
-      }),
+    ...coverageSource,
+    renderEmail: renderCoverageFilledPersonal,
   } satisfies NotificationTypeDefinition<CoverageFilledPersonalContext>,
 } as const;
 

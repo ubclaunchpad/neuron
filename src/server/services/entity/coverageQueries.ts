@@ -16,7 +16,6 @@ import {
 } from "drizzle-orm";
 import { getRemainingScheduleIds } from "./classQueries";
 import { isOnEffectiveRoster } from "./shiftQueries";
-import { CoverageStatus } from "@/models/api/coverage";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { schedule, volunteerToSchedule } from "@/server/db/schema/schedule";

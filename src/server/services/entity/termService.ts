@@ -35,7 +35,6 @@ import {
   gte,
   inArray,
   lt,
-  not,
   or,
   sql,
   lte,

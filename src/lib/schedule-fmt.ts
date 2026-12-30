@@ -1,3 +1,4 @@
+import type { Temporal } from "@/lib/temporal";
 import type { ScheduleType, Weekday } from "@/models/api/schedule";
 import type { Locale as DateFnsLocale } from "date-fns";
 import { addDays, compareAsc, format, isSameDay } from "date-fns";

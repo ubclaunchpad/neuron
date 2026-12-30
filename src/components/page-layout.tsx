@@ -27,7 +27,7 @@ const PageLayoutContext = React.createContext<PageLayoutContextValue | null>(
 
 function usePageLayout() {
   const ctx = React.useContext(PageLayoutContext);
-  if (!ctx) throw new Error("usePageAside must be used within PageLayout");
+  if (!ctx) throw new Error("usePageLayout must be used within PageLayout");
   return ctx;
 }
 

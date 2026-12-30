@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { formatTimeRange, joinWithSeparators } from "@/lib/schedule-fmt";
 import { timeZoneLabel } from "@/lib/time-zone";
 import type { ShiftChange, ShiftImpact } from "@/models/api/schedule";
@@ -90,20 +91,9 @@ function reviewTitle(changes: ShiftChange[]) {
 export const ReviewShifts = NiceModal.create(
   ({ impact, publish }: { impact: ShiftImpact; publish?: boolean }) => {
     const modal = useModal();
-    const finish = (confirmed: boolean) => {
-      modal.resolve(confirmed);
-      void modal.hide();
-    };
+    const dialogProps = useModalDialog(false, () => modal.resolve(false));
     return (
-      <AlertDialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open) finish(false);
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <AlertDialog {...dialogProps}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{reviewTitle(impact.changes)}</AlertDialogTitle>
@@ -112,10 +102,8 @@ export const ReviewShifts = NiceModal.create(
             <ShiftReviewSummary impact={impact} />
           </AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => finish(false)}>
-              Back to editing
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => finish(true)}>
+            <AlertDialogCancel>Back to editing</AlertDialogCancel>
+            <AlertDialogAction onClick={() => modal.resolve(true)}>
               {publish ? "Save & publish" : "Save"}
             </AlertDialogAction>
           </AlertDialogFooter>

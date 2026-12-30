@@ -31,6 +31,7 @@ import {
   type TermDates,
 } from "./schema";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { isoDateToJSDate } from "@/lib/temporal-conversions";
 import { isTimeZone } from "@/lib/time-zone";
 
@@ -52,6 +53,7 @@ export const ScheduleFormDialog = NiceModal.create(
     termDates?: TermDates;
   }) => {
     const modal = useModal();
+    const dialogProps = useModalDialog(false, () => modal.reject());
     const locked = upcoming !== undefined;
     const now = useCurrentTime();
     // An older browser may not know a saved zone.
@@ -100,21 +102,7 @@ export const ScheduleFormDialog = NiceModal.create(
     };
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={async (open) => {
-          if (open) {
-            await modal.show();
-          } else {
-            modal.reject();
-            await modal.hide();
-          }
-        }}
-        // Unmount after the close animation so the next open starts fresh.
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent asChild className="sm:max-w-150">
           <form onSubmit={handleSubmit(onSubmit)}>
             <DialogHeader>

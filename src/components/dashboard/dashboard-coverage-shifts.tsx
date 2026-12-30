@@ -118,7 +118,7 @@ export function DashboardCoverageShifts() {
             groups={dayGroups}
             today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
             isLoading={isLoading}
-            renderSkeleton={() => <ShiftItemSkeleton />}
+            skeleton={<ShiftItemSkeleton />}
             emptyMessage="No shifts need coverage"
             renderItem={(item) => (
               <DashboardCoverageItem

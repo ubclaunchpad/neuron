@@ -65,7 +65,7 @@ export function OpenCoverageCard({
           today={today}
           groups={groups}
           isLoading={isLoading}
-          renderSkeleton={() => <ShiftItemSkeleton />}
+          skeleton={<ShiftItemSkeleton />}
           emptyMessage="No shifts need coverage"
           renderItem={(item) => {
             const requester = fullName(item.requestingVolunteer);

@@ -159,12 +159,7 @@ export function UsersList({
       <div className="px-(--page-gutter) pb-10">
         {!isReloading && <ListBody items={users}>{children}</ListBody>}
 
-        {isLoading && (
-          <SkeletonList
-            numItems={3}
-            itemRenderer={() => <UserCardSkeleton />}
-          />
-        )}
+        {isLoading && <SkeletonList numItems={3} item={<UserCardSkeleton />} />}
 
         {showNoMoreResults && (
           <ListStateWrapper tone="muted">No more results</ListStateWrapper>

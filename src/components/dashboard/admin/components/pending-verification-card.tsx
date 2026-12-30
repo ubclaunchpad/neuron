@@ -146,7 +146,7 @@ export function PendingVerificationCard() {
       viewAllLabel={hasMore ? `View all ${totalCount} requests` : undefined}
     >
       {isLoading ? (
-        <SkeletonList numItems={2} itemRenderer={() => <UserCardSkeleton />} />
+        <SkeletonList numItems={2} item={<UserCardSkeleton />} />
       ) : isError ? (
         <ListErrorState onRetry={refetch} />
       ) : users.length === 0 ? (

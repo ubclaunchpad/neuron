@@ -47,7 +47,7 @@ export function DashboardUpcomingShifts() {
       </CardHeader>
       <CardContent className="flex-1 min-h-0 overflow-y-auto">
         {query.isLoading ? (
-          <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
+          <SkeletonListGroup item={<ShiftItemSkeleton />} />
         ) : query.isError ? (
           <ListErrorState onRetry={() => void query.refetch()} />
         ) : dayGroups.length === 0 ? (

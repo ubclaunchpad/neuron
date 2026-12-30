@@ -66,7 +66,7 @@ export function MissingCheckInsCard({
       badgeColor="warning"
     >
       {isLoading ? (
-        <SkeletonListGroup itemRenderer={() => <ShiftItemSkeleton />} />
+        <SkeletonListGroup item={<ShiftItemSkeleton />} />
       ) : isError ? (
         <ListErrorState onRetry={onRetry} />
       ) : items.length === 0 ? (

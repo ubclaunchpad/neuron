@@ -30,11 +30,8 @@ export function ScheduleListView() {
           groups={dayGroups}
           today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
           isLoading={isLoadingShifts}
-          renderSkeleton={() => <ShiftItemSkeleton />}
+          skeleton={<ShiftItemSkeleton />}
           emptyMessage="No shifts found."
-          getSectionProps={(date) => ({
-            "data-schedule-date": date.toString(),
-          })}
           renderItem={(shift) => (
             <ShiftItem
               key={shift.id}

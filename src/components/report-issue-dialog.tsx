@@ -1,18 +1,9 @@
 "use client";
 
+import { FormDialog } from "@/components/form/FormDialog";
 import { FormInputField } from "@/components/form/FormInput";
 import { FormTextareaField } from "@/components/form/FormTextarea";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldGroup } from "@/components/ui/field";
 import { SubmitBugReportInput } from "@/models/api/bug-report";
 import { clientApi } from "@/trpc/client";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
@@ -55,73 +46,43 @@ export const ReportIssueDialog = NiceModal.create(() => {
   };
 
   return (
-    <Dialog
-      open={modal.visible}
-      onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+    <FormDialog
+      title="Report Issue"
+      description="Let us know about any issues you're experiencing."
+      isSubmitting={submitBugReport.isPending}
+      onSubmit={form.handleSubmit(onSubmit)}
+      submitButton={
+        <Button type="submit" size="sm" disabled={submitBugReport.isPending}>
+          {submitBugReport.isPending ? "Submitting..." : "Submit"}
+        </Button>
+      }
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Report Issue</DialogTitle>
-          <DialogDescription>
-            Let us know about any issues you&apos;re experiencing.
-          </DialogDescription>
-        </DialogHeader>
+      <FormInputField
+        control={form.control}
+        name="title"
+        label="Title"
+        placeholder="Brief description of the issue"
+        maxLength={200}
+        required
+      />
 
-        <form
-          className="flex flex-col gap-6"
-          onSubmit={form.handleSubmit(onSubmit)}
-        >
-          <FieldGroup>
-            <FormInputField
-              control={form.control}
-              name="title"
-              label="Title"
-              placeholder="Brief description of the issue"
-              maxLength={200}
-              required
-            />
+      <FormTextareaField
+        control={form.control}
+        name="description"
+        label="What happened?"
+        placeholder="Describe the issue in detail..."
+        rows={5}
+        required
+      />
 
-            <FormTextareaField
-              control={form.control}
-              name="description"
-              label="What happened?"
-              placeholder="Describe the issue in detail..."
-              rows={5}
-              required
-            />
-
-            <FormInputField
-              control={form.control}
-              name="email"
-              autoComplete="email"
-              label="Contact Email"
-              placeholder="your.email@example.com"
-              type="email"
-            />
-          </FieldGroup>
-
-          <DialogFooter>
-            <DialogClose
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={submitBugReport.isPending}
-                />
-              }
-            >
-              Cancel
-            </DialogClose>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={submitBugReport.isPending}
-            >
-              {submitBugReport.isPending ? "Submitting..." : "Submit"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <FormInputField
+        control={form.control}
+        name="email"
+        autoComplete="email"
+        label="Contact Email"
+        placeholder="your.email@example.com"
+        type="email"
+      />
+    </FormDialog>
   );
 });

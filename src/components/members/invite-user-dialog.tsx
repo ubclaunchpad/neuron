@@ -1,17 +1,8 @@
 "use client";
 
+import { FormDialog } from "@/components/form/FormDialog";
 import { FormInputField } from "@/components/form/FormInput";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldGroup } from "@/components/ui/field";
 import { getBetterAuthErrorMessage } from "@/lib/auth/extensions/get-better-auth-error";
 import { authClient } from "@/lib/auth/client";
 import { DirectProvisionRoleEnum } from "@/models/api/user";
@@ -68,54 +59,32 @@ export const InviteUserDialog = NiceModal.create(() => {
   };
 
   return (
-    <Dialog
-      open={modal.visible}
-      onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+    <FormDialog
+      title="Invite User"
+      description="Send an invitation email to an admin or instructor."
+      isSubmitting={isInvitingUser}
+      onSubmit={form.handleSubmit(onSubmit)}
+      submitButton={
+        <Button type="submit" size="sm" pending={isInvitingUser}>
+          <span>Send Invite</span>
+        </Button>
+      }
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Invite User</DialogTitle>
-          <DialogDescription>
-            Send an invitation email to an admin or instructor.
-          </DialogDescription>
-        </DialogHeader>
+      <StaffRoleField control={form.control} name="role" />
 
-        <form
-          className="flex flex-col gap-6"
-          onSubmit={form.handleSubmit(onSubmit)}
-        >
-          <FieldGroup>
-            <StaffRoleField control={form.control} name="role" />
+      <FormInputField
+        control={form.control}
+        name="email"
+        label="Email Address"
+        placeholder="name@example.com"
+        type="email"
+        autoComplete="off"
+        required
+      />
 
-            <FormInputField
-              control={form.control}
-              name="email"
-              label="Email Address"
-              placeholder="name@example.com"
-              type="email"
-              autoComplete="off"
-              required
-            />
-
-            <p className="text-sm text-muted-foreground text-center">
-              The user will receive an email to create their account.
-            </p>
-          </FieldGroup>
-
-          <DialogFooter>
-            <DialogClose
-              render={
-                <Button variant="outline" size="sm" disabled={isInvitingUser} />
-              }
-            >
-              Cancel
-            </DialogClose>
-            <Button type="submit" size="sm" pending={isInvitingUser}>
-              <span>Send Invite</span>
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <p className="text-sm text-muted-foreground text-center">
+        The user will receive an email to create their account.
+      </p>
+    </FormDialog>
   );
 });

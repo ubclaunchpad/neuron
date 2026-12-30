@@ -1,16 +1,8 @@
 "use client";
 
+import { FormDialog } from "@/components/form/FormDialog";
 import { FormInputField } from "@/components/form/FormInput";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { fullName } from "@/lib/full-name";
 import { CreateUserInput } from "@/models/api/user";
@@ -55,65 +47,45 @@ export const CreateUserDialog = NiceModal.create(() => {
   };
 
   return (
-    <Dialog
-      open={modal.visible}
-      onOpenChange={(open) => (open ? modal.show() : modal.hide())}
+    <FormDialog
+      title="Create Account"
+      description="Create a new user account."
+      isSubmitting={isCreating}
+      onSubmit={form.handleSubmit(onSubmit)}
+      submitButton={
+        <Button type="submit" size="sm" pending={isCreating}>
+          Create User
+        </Button>
+      }
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create Account</DialogTitle>
-          <DialogDescription>Create a new user account.</DialogDescription>
-        </DialogHeader>
+      <StaffRoleField control={form.control} name="role" />
 
-        <form
-          className="flex flex-col gap-6"
-          onSubmit={form.handleSubmit(onSubmit)}
-        >
-          <FieldGroup>
-            <StaffRoleField control={form.control} name="role" />
+      <FieldGroup className="sm:flex-row">
+        <FormInputField
+          control={form.control}
+          name="name"
+          label="First Name"
+          placeholder="Jane"
+          required
+        />
+        <FormInputField
+          control={form.control}
+          name="lastName"
+          label="Last Name"
+          placeholder="Doe"
+          required
+        />
+      </FieldGroup>
 
-            <FieldGroup className="sm:flex-row">
-              <FormInputField
-                control={form.control}
-                name="name"
-                label="First Name"
-                placeholder="Jane"
-                required
-              />
-              <FormInputField
-                control={form.control}
-                name="lastName"
-                label="Last Name"
-                placeholder="Doe"
-                required
-              />
-            </FieldGroup>
-
-            <FormInputField
-              control={form.control}
-              name="email"
-              label="Email Address"
-              placeholder="name@example.com"
-              type="email"
-              autoComplete="off"
-              required
-            />
-          </FieldGroup>
-
-          <DialogFooter>
-            <DialogClose
-              render={
-                <Button variant="outline" size="sm" disabled={isCreating} />
-              }
-            >
-              Cancel
-            </DialogClose>
-            <Button type="submit" size="sm" pending={isCreating}>
-              Create User
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <FormInputField
+        control={form.control}
+        name="email"
+        label="Email Address"
+        placeholder="name@example.com"
+        type="email"
+        autoComplete="off"
+        required
+      />
+    </FormDialog>
   );
 });

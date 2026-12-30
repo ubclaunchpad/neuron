@@ -34,29 +34,20 @@ export function NotificationItem({
   const timeZone = useDisplayTimeZone();
   const utils = clientApi.useUtils();
 
-  const invalidate = () => {
-    void utils.notification.unreadCount.invalidate();
-    void utils.notification.list.invalidate();
+  const { id: notificationId, read } = notification;
+  const options = {
+    onSuccess: () => {
+      void utils.notification.unreadCount.invalidate();
+      void utils.notification.list.invalidate();
+    },
   };
-
-  const markAsRead = clientApi.notification.markAsRead.useMutation({
-    onSuccess: invalidate,
-  });
-
-  const markAsUnread = clientApi.notification.markAsUnread.useMutation({
-    onSuccess: invalidate,
-  });
-
-  const archive = clientApi.notification.archive.useMutation({
-    onSuccess: invalidate,
-  });
-
-  const unarchive = clientApi.notification.unarchive.useMutation({
-    onSuccess: invalidate,
-  });
+  const markAsRead = clientApi.notification.markAsRead.useMutation(options);
+  const markAsUnread = clientApi.notification.markAsUnread.useMutation(options);
+  const archive = clientApi.notification.archive.useMutation(options);
+  const unarchive = clientApi.notification.unarchive.useMutation(options);
 
   const handleClick = () => {
-    markAsRead.mutate({ notificationId: notification.id });
+    markAsRead.mutate({ notificationId });
     if (notification.linkUrl) {
       router.push(notification.linkUrl as Route);
     }
@@ -64,8 +55,8 @@ export function NotificationItem({
   };
 
   const handleView = () => {
-    if (!notification.read) {
-      markAsRead.mutate({ notificationId: notification.id });
+    if (!read) {
+      markAsRead.mutate({ notificationId });
     }
     setDetailOpen(true);
   };
@@ -77,14 +68,10 @@ export function NotificationItem({
   };
 
   const handleToggleRead = () => {
-    if (notification.read) {
-      markAsUnread.mutate({ notificationId: notification.id });
-    } else {
-      markAsRead.mutate({ notificationId: notification.id });
-    }
+    (read ? markAsUnread : markAsRead).mutate({ notificationId });
   };
 
-  const isUnread = !notification.read;
+  const isUnread = !read;
 
   return (
     <div
@@ -146,9 +133,7 @@ export function NotificationItem({
                 label="Unarchive"
                 variant="outline"
                 size="icon-sm"
-                onClick={() =>
-                  unarchive.mutate({ notificationId: notification.id })
-                }
+                onClick={() => unarchive.mutate({ notificationId })}
               >
                 <ArchiveRestore />
               </IconButton>
@@ -166,9 +151,7 @@ export function NotificationItem({
                   label="Archive"
                   variant="outline"
                   size="icon-sm"
-                  onClick={() =>
-                    archive.mutate({ notificationId: notification.id })
-                  }
+                  onClick={() => archive.mutate({ notificationId })}
                 >
                   <Archive />
                 </IconButton>

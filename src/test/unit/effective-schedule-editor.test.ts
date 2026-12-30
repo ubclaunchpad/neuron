@@ -14,13 +14,11 @@ import { ClassSchedulesSection } from "@/components/classes/edit/content/class-s
 import { ClassEditSchema } from "@/components/classes/edit/schema";
 import { classToFormValues } from "@/components/classes/edit/utils";
 import {
-  describeTimeChange,
   isScheduleEdited,
-  keepHiddenTime,
   scheduleChanges,
+  scheduleTimeEdit,
   settleTimeAfter,
   startOfCopy,
-  withLiveTime,
 } from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
 import { TermForm } from "@/components/classes/list/content/term-form/content/term-form";
@@ -442,7 +440,7 @@ it("describes an unsaved time change the way it will be saved", () => {
   const describe = (
     patch: Partial<NonNullable<typeof first>>,
     ending?: { id: string; after?: string },
-  ) => describeTimeChange(base, { ...first!, ...patch }, ending);
+  ) => scheduleTimeEdit(base, { ...first!, ...patch }, ending).description;
   // Native time inputs leave out the seconds.
   const time = { localStartTime: "09:00", localEndTime: "10:00" };
   expect(describe({})).toBeUndefined();
@@ -473,25 +471,30 @@ it("sets a new time aside while its shifts are being cancelled", () => {
   };
   const cancelsMoved = { id: base.id, after: "2099-10-07" };
   const open = (ending?: typeof cancelsMoved) =>
-    withLiveTime(base, first!, pending, ending);
+    scheduleTimeEdit(base, pending, ending);
 
   // The new time still applies to the shift on the 12th.
-  expect(open()).toBe(pending);
-  expect(open({ ...cancelsMoved, after: "2099-10-13" })).toBe(pending);
+  expect(open().initial).toBe(pending);
+  expect(open({ ...cancelsMoved, after: "2099-10-13" }).initial).toBe(pending);
 
-  const opened = open(cancelsMoved);
+  const edit = open(cancelsMoved);
+  const opened = edit.initial;
+  expect(edit.upcoming?.dates).toEqual(["2099-10-05"]);
+  expect(edit.upcoming?.later).toBeUndefined();
+  expect(edit.description).toBeUndefined();
+  expect(open().undo).toEqual(first);
   expect(opened).toEqual(first);
   // Editing staffing keeps it for when the cancellation is undone.
   const staffed = { ...opened, preferredVolunteerCount: "3" };
-  expect(keepHiddenTime(pending, opened, staffed)).toEqual({
+  expect(edit.apply(staffed)).toEqual({
     ...pending,
     preferredVolunteerCount: "3",
   });
   // Another time replaces it.
   const retimed = { ...opened, localStartTime: "08:00" };
-  expect(keepHiddenTime(pending, opened, retimed)).toBe(retimed);
+  expect(edit.apply(retimed)).toBe(retimed);
   // Clearing a time the form did show is not the same as hiding it.
-  expect(keepHiddenTime(pending, pending, first!)).toBe(first);
+  expect(open().apply(first!)).toBe(first);
 });
 
 it.each([2, 3])(

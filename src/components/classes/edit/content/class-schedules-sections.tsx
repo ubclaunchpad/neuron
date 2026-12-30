@@ -65,12 +65,9 @@ import {
   type Cancellation,
 } from "../cancel-remaining-dialog";
 import {
-  describeTimeChange,
   isScheduleEdited,
-  keepHiddenTime,
+  scheduleTimeEdit,
   startOfCopy,
-  withLiveTime,
-  withTimeOf,
 } from "../schedule-changes";
 import { ScheduleFormDialog } from "../schedule-form/schedule-form-dialog";
 import {
@@ -107,8 +104,8 @@ export function ClassSchedulesSection() {
     termId,
   } = useClassForm();
   const timeZone = useDisplayTimeZone();
-  const isClassPublished = editingClass?.published ?? false;
-  const savedSchedules = toMap(editingClass?.schedules ?? []);
+  const isClassPublished = editingClass?.published;
+  const published = toMap(isClassPublished ? editingClass.schedules : []);
   const initialSchedules = toMap(initial.schedules);
   const endings = useWatch({ control, name: "endedSchedules" });
   const endingById = toMap(endings);
@@ -132,19 +129,20 @@ export function ClassSchedulesSection() {
     keyName: "key",
   });
 
-  async function openSchedule(index?: number) {
-    const current =
-      index === undefined
-        ? buildEmptySchedule(timeZone)
-        : getValues(`schedules.${index}`);
-    const values = formValues(current);
-    const today = todayIn(values.tzid);
+  async function openSchedule(
+    values = buildEmptySchedule(timeZone),
+    index?: number,
+    time?: ReturnType<typeof scheduleTimeEdit>,
+  ) {
     const result = await tryCatch<ScheduleEditSchemaOutput>(
       NiceModal.show(ScheduleFormDialog, {
         initial: values,
         isEditing: index !== undefined,
         published: isClassPublished,
-        upcoming: upcomingMeetings(today, values.id),
+        upcoming: time?.upcoming && {
+          ...time.upcoming,
+          today: todayIn(values.tzid),
+        },
         termId,
         termDates: term && { start: term.startDate, end: term.endDate },
       }),
@@ -152,23 +150,7 @@ export function ClassSchedulesSection() {
     if (result.hasError) return;
     const edited = scheduleOutputToFormValues(result.data);
     if (index === undefined) addSchedule(edited);
-    else replaceSchedule(index, keepHiddenTime(current, values, edited));
-  }
-
-  /** What's left of a published schedule, given an unsaved cancellation. */
-  function upcomingMeetings(today: string, id?: string) {
-    const saved = savedSchedules.get(id ?? "");
-    const { next, later, dates } = saved?.upcoming ?? {};
-    if (!next || !dates) return undefined;
-    const lastDay = endingById.get(id)?.after;
-    const kept = (date: string) => !lastDay || date <= lastDay;
-    return {
-      next,
-      later: later && kept(later.date) ? later : undefined,
-      dates: dates.filter(kept),
-      today,
-      until: saved?.until,
-    };
+    else replaceSchedule(index, time ? time.apply(edited) : edited);
   }
 
   function setEnding(id: string, ending?: EndedSchedule) {
@@ -192,21 +174,14 @@ export function ClassSchedulesSection() {
     if (result) setEnding(saved.id, { id: saved.id, ...result });
   }
 
-  function formValues(current: ScheduleEditSchemaInput) {
-    const saved = savedSchedules.get(current.id ?? "");
-    const original = initialSchedules.get(current.id);
-    const ending = endingById.get(current.id);
-    return isClassPublished && saved && original
-      ? withLiveTime(saved, original, current, ending)
-      : current;
-  }
-
-  function handleDuplicateSchedule(index: number) {
-    const { id, ...copy } = formValues(getValues(`schedules.${index}`));
+  function handleDuplicateSchedule(
+    index: number,
+    { id, ...copy }: ScheduleEditSchemaInput,
+  ) {
     copy.timeAfter = undefined;
     if (isClassPublished) {
       const today = todayIn(copy.tzid);
-      const saved = savedSchedules.get(id ?? "");
+      const saved = published.get(id ?? "");
       copy.effectiveStart = startOfCopy(copy, {
         meetsOn: saved?.upcoming?.next?.date ?? saved?.until,
         termStart: term?.startDate,
@@ -256,10 +231,11 @@ export function ClassSchedulesSection() {
                   {schedules.map((field, index) => {
                     const schedule = getValues(`schedules.${index}`);
                     const original = initialSchedules.get(schedule.id);
-                    const saved = isClassPublished
-                      ? savedSchedules.get(schedule.id ?? "")
-                      : undefined;
+                    const saved = published.get(schedule.id ?? "");
                     const ending = endingById.get(schedule.id);
+                    const time =
+                      saved && scheduleTimeEdit(saved, schedule, ending);
+                    const values = time?.initial ?? schedule;
                     const edited =
                       !!original && isScheduleEdited(original, schedule);
                     // Published rows show the shifts as they are until saved.
@@ -281,16 +257,18 @@ export function ClassSchedulesSection() {
                               ? "edited"
                               : undefined
                         }
-                        onEdit={() => openSchedule(index)}
-                        onDuplicate={() => handleDuplicateSchedule(index)}
+                        timeChange={time?.description}
+                        onEdit={() => openSchedule(values, index, time)}
+                        onDuplicate={() =>
+                          handleDuplicateSchedule(index, values)
+                        }
                         onRemove={
                           saved
                             ? () => openCancel(saved, label)
                             : () => setRemovingIndex(index)
                         }
                         onUndoTime={() =>
-                          original &&
-                          replaceSchedule(index, withTimeOf(original, schedule))
+                          time && replaceSchedule(index, time.undo)
                         }
                         onUndoCancel={() => saved && setEnding(saved.id)}
                       />
@@ -351,6 +329,7 @@ function ScheduleRow({
   saved,
   ending,
   edited,
+  timeChange,
   status,
   onEdit,
   onDuplicate,
@@ -364,6 +343,7 @@ function ScheduleRow({
   saved?: SingleSchedule;
   ending?: EndedSchedule;
   edited: boolean;
+  timeChange?: string;
   status?: "new" | "edited";
   onEdit: () => void;
   onDuplicate: () => void;
@@ -372,7 +352,6 @@ function ScheduleRow({
   onUndoCancel: () => void;
 }) {
   const next = saved?.upcoming?.next;
-  const timeChange = saved && describeTimeChange(saved, schedule, ending);
   const actions = {
     remove: {
       label: saved ? "Cancel remaining shifts" : "Remove schedule",

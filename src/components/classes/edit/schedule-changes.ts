@@ -168,37 +168,56 @@ export function settleTimeAfter(
   return normalizeAfter(dates, values.timeAfter);
 }
 
-export const withTimeOf = (
-  { localStartTime, localEndTime, timeAfter }: ScheduleEditSchemaInput,
-  schedule: ScheduleEditSchemaInput,
-) => ({ ...schedule, localStartTime, localEndTime, timeAfter });
-
-/**
- * What a published schedule's form opens with. Leaves out a new time whose
- * shifts are all being cancelled instead.
- */
-export const withLiveTime = (
+/** A cancellation can hide a time change without discarding it. The row,
+ * editor and duplicate action must agree on which shifts are left. */
+export function scheduleTimeEdit(
   saved: SingleSchedule,
-  original: ScheduleEditSchemaInput,
   current: ScheduleEditSchemaInput,
   ending?: EndedSchedule,
-) =>
-  describeTimeChange(saved, current, ending)
-    ? current
-    : withTimeOf(original, current);
-
-/**
- * Keeps a time the form left out, unless it set another one, so that undoing
- * the cancellation brings it back.
- */
-export const keepHiddenTime = (
-  current: ScheduleEditSchemaInput,
-  opened: ScheduleEditSchemaInput,
-  edited: ScheduleEditSchemaInput,
-) =>
-  opened !== current && isSameTime(edited, opened) && !edited.timeAfter
-    ? withTimeOf(current, edited)
-    : edited;
+) {
+  const { next, later, dates = [] } = saved.upcoming ?? {};
+  const kept = (date: string) =>
+    !ending || (!!ending.after && date <= ending.after);
+  const remaining = ending ? dates.filter(kept) : dates;
+  const { localStartTime, localEndTime, timeAfter } = current;
+  const same = isSameTime(current, saved);
+  const visible =
+    !!next &&
+    (!same || !!timeAfter) &&
+    remaining.some((date) => !timeAfter || date > timeAfter);
+  const undo = {
+    ...current,
+    localStartTime: saved.localStartTime,
+    localEndTime: saved.localEndTime,
+    timeAfter: undefined,
+  };
+  let description;
+  if (visible) {
+    const time = formatTimeRange(localStartTime, localEndTime);
+    description = !timeAfter
+      ? `Moves all remaining shifts to ${time}`
+      : same
+        ? `Keeps ${time} after ${dayLabel(timeAfter)}`
+        : `Moves shifts after ${dayLabel(timeAfter)} to ${time}`;
+  }
+  return {
+    initial: visible ? current : undo,
+    undo,
+    upcoming: next && {
+      next,
+      later: later && kept(later.date) ? later : undefined,
+      dates: remaining,
+      until: saved.until,
+    },
+    description,
+    // A staffing-only edit must leave the hidden time available for Undo.
+    apply(edited: ScheduleEditSchemaInput) {
+      return !visible && !edited.timeAfter && isSameTime(edited, saved)
+        ? { ...edited, localStartTime, localEndTime, timeAfter }
+        : edited;
+    },
+  };
+}
 
 const mondayOf = (date: string) => {
   const day = Temporal.PlainDate.from(date);
@@ -227,25 +246,4 @@ export function startOfCopy(
   const weeks = thisWeek.until(mondayOf(meetsOn)).days / 7;
   const wait = ((weeks % interval) + interval) % interval;
   return wait ? thisWeek.add({ weeks: wait }).toString() : undefined;
-}
-
-/** What an unsaved time change does to a published schedule, if anything. */
-export function describeTimeChange(
-  saved: SingleSchedule,
-  current: ScheduleEditSchemaInput,
-  ending?: EndedSchedule,
-) {
-  const { next, dates = [] } = saved.upcoming ?? {};
-  if (!next || (ending && !ending.after)) return undefined;
-  const same = isSameTime(current, saved);
-  const { timeAfter } = current;
-  if (same && !timeAfter) return undefined;
-  // An unsaved cancellation can cover every shift that would have moved.
-  const first = dates.find((date) => !timeAfter || date > timeAfter);
-  if (!first || (ending?.after && first > ending.after)) return undefined;
-  const time = formatTimeRange(current.localStartTime, current.localEndTime);
-  if (!timeAfter) return `Moves all remaining shifts to ${time}`;
-  return same
-    ? `Keeps ${time} after ${dayLabel(timeAfter)}`
-    : `Moves shifts after ${dayLabel(timeAfter)} to ${time}`;
 }

@@ -43,18 +43,22 @@ interface ProcessNotificationParams {
   validateDelivery?: boolean;
 }
 
+interface NotificationQuery {
+  userId: string;
+  type?: string;
+  read?: boolean;
+  archived?: boolean;
+  limit?: number;
+  cursor?: string;
+}
+
 export interface INotificationService {
   notify(params: NotifyParams): Promise<string | null>;
   cancel(jobId: string): Promise<void>;
 
-  getNotifications(params: {
-    userId: string;
-    type?: string;
-    read?: boolean;
-    archived?: boolean;
-    limit?: number;
-    cursor?: string;
-  }): Promise<{ items: NotificationDB[]; nextCursor: string | null }>;
+  getNotifications(
+    params: NotificationQuery,
+  ): Promise<{ items: NotificationDB[]; nextCursor: string | null }>;
 
   getUnreadCount(userId: string): Promise<number>;
   markAsRead(notificationId: string, userId: string): Promise<void>;
@@ -125,14 +129,10 @@ export class NotificationService implements INotificationService {
     archived,
     limit = 20,
     cursor,
-  }: {
-    userId: string;
-    type?: string;
-    read?: boolean;
-    archived?: boolean;
-    limit?: number;
-    cursor?: string;
-  }): Promise<{ items: NotificationDB[]; nextCursor: string | null }> {
+  }: NotificationQuery): Promise<{
+    items: NotificationDB[];
+    nextCursor: string | null;
+  }> {
     const conditions = [eq(notification.userId, userId)];
 
     if (type !== undefined) {

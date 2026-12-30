@@ -4,8 +4,9 @@ import { Temporal } from "@/lib/temporal";
 import { isSameTimeZone } from "@/lib/time-zone";
 import type { EndedSchedule } from "@/models/api/class";
 import type { Meeting, SingleSchedule } from "@/models/schedule";
-import { dayLabel } from "../day-labels";
+import { toMap } from "@/utils/arrayUtils";
 import { diffArray, diffEntityArray } from "@/utils/formUtils";
+import { dayLabel } from "../day-labels";
 import {
   ScheduleEditSchema,
   type ScheduleEditSchemaInput,
@@ -53,9 +54,9 @@ export function scheduleChanges(
     values.schedules.map(normalize),
     "id",
   );
-  const byId = new Map(saved.map((s) => [s.id, s]));
+  const byId = toMap(saved);
   const { endedSchedules } = values;
-  const endings = new Map(endedSchedules.map((s) => [s.id, s]));
+  const endings = toMap(endedSchedules);
   return {
     endedSchedules,
     deletedSchedules: deletedIds,

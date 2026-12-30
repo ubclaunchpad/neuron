@@ -84,6 +84,7 @@ import { isTimeZone, timeZoneLabel } from "@/lib/time-zone";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { tryCatch } from "@/lib/try-catch";
 import { clientApi } from "@/trpc/client";
+import { toMap } from "@/utils/arrayUtils";
 
 // An older browser may not know a saved zone.
 const todayIn = (timeZone: string) =>
@@ -107,9 +108,10 @@ export function ClassSchedulesSection() {
   } = useClassForm();
   const timeZone = useDisplayTimeZone();
   const isClassPublished = editingClass?.published ?? false;
-  const savedSchedules = new Map(editingClass?.schedules.map((s) => [s.id, s]));
-  const initialSchedules = new Map(initial.schedules.map((s) => [s.id, s]));
+  const savedSchedules = toMap(editingClass?.schedules ?? []);
+  const initialSchedules = toMap(initial.schedules);
   const endings = useWatch({ control, name: "endedSchedules" });
+  const endingById = toMap(endings);
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   // Usually cached by the class list; without it the dialog just shows
   // generic "Term start/end" placeholders.
@@ -158,7 +160,7 @@ export function ClassSchedulesSection() {
     const saved = savedSchedules.get(id ?? "");
     const { next, later, dates } = saved?.upcoming ?? {};
     if (!next || !dates) return undefined;
-    const lastDay = endings.find((s) => s.id === id)?.after;
+    const lastDay = endingById.get(id)?.after;
     const kept = (date: string) => !lastDay || date <= lastDay;
     return {
       next,
@@ -184,7 +186,7 @@ export function ClassSchedulesSection() {
         label,
         dates: saved.upcoming?.dates ?? [],
         today: todayIn(saved.tzid),
-        initial: endings.find((s) => s.id === saved.id),
+        initial: endingById.get(saved.id),
       },
     );
     if (result) setEnding(saved.id, { id: saved.id, ...result });
@@ -193,7 +195,7 @@ export function ClassSchedulesSection() {
   function formValues(current: ScheduleEditSchemaInput) {
     const saved = savedSchedules.get(current.id ?? "");
     const original = initialSchedules.get(current.id);
-    const ending = endings.find((s) => s.id === current.id);
+    const ending = endingById.get(current.id);
     return isClassPublished && saved && original
       ? withLiveTime(saved, original, current, ending)
       : current;
@@ -257,7 +259,7 @@ export function ClassSchedulesSection() {
                     const saved = isClassPublished
                       ? savedSchedules.get(schedule.id ?? "")
                       : undefined;
-                    const ending = endings.find((s) => s.id === schedule.id);
+                    const ending = endingById.get(schedule.id);
                     const edited =
                       !!original && isScheduleEdited(original, schedule);
                     // Published rows show the shifts as they are until saved.

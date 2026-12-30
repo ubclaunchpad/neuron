@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -24,7 +23,7 @@ import {
 import { useClipboard } from "@/hooks/use-clipboard";
 import { usePermission } from "@/hooks/use-permission";
 import { useDeleteClass } from "../primitives/delete-class-button";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 
 import {
   AsideNavigation,
@@ -92,33 +91,29 @@ export function ClassDetailsAside() {
   );
 
   const timeZone = useDisplayTimeZone();
-  const scheduleViews = useMemo(() => {
-    const schedules = classData?.schedules ?? [];
-    // A schedule that ran its course only matters once they all have.
-    const running = schedules.filter((s) => !s.ended);
-    return (running.length ? running : schedules).map((s) => ({
-      id: s.id,
-      time:
-        formatTimeRange(s.localStartTime, s.localEndTime) +
-        classTimeZoneSuffix(s.tzid, timeZone),
-      dates:
-        s.rule.type === "single"
-          ? formatCompressedDateList(s.rule.extraDates) || "No dates"
-          : weekdayLabel(s.rule.weekday) + "s",
-      frequency: getFrequencyLabel(s.rule),
-      left: s.ended
-        ? "No shifts left"
-        : s.until && `until ${monthDay(s.until)}`,
-      instructors: (s.instructors ?? []).map((i) => ({
-        fullName: fullName(i),
-        ...i,
-      })),
-      volunteers: (s.volunteers ?? []).map((v) => ({
-        fullName: fullName(v),
-        ...v,
-      })),
-    }));
-  }, [classData?.schedules, timeZone]);
+  const schedules = classData?.schedules ?? [];
+  // A schedule that ran its course only matters once they all have.
+  const running = schedules.filter((s) => !s.ended);
+  const scheduleViews = (running.length ? running : schedules).map((s) => ({
+    id: s.id,
+    time:
+      formatTimeRange(s.localStartTime, s.localEndTime) +
+      classTimeZoneSuffix(s.tzid, timeZone),
+    dates:
+      s.rule.type === "single"
+        ? formatCompressedDateList(s.rule.extraDates) || "No dates"
+        : weekdayLabel(s.rule.weekday) + "s",
+    frequency: getFrequencyLabel(s.rule),
+    left: s.ended ? "No shifts left" : s.until && `until ${monthDay(s.until)}`,
+    instructors: (s.instructors ?? []).map((i) => ({
+      fullName: fullName(i),
+      ...i,
+    })),
+    volunteers: (s.volunteers ?? []).map((v) => ({
+      fullName: fullName(v),
+      ...v,
+    })),
+  }));
 
   const unavailable = isUnavailable(error?.data?.code);
   const failed = unavailable || (isError && !classData);
@@ -154,17 +149,14 @@ export function ClassDetailsAside() {
           <AsideActions>
             <AsideControlGroup>
               {!failed && classData && (
-                <React.Fragment key={selectedClassId}>
-                  {
-                    <ClassTools
-                      id={classData.id}
-                      name={classData.name}
-                      published={classData.published}
-                      hasSchedules={scheduleViews.length > 0}
-                      onDelete={closeAside}
-                    />
-                  }
-                </React.Fragment>
+                <ClassTools
+                  key={selectedClassId}
+                  id={classData.id}
+                  name={classData.name}
+                  published={classData.published}
+                  hasSchedules={scheduleViews.length > 0}
+                  onDelete={closeAside}
+                />
               )}
               <AsideNavigation
                 ids={orderedIds}

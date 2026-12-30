@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { asClass } from "awilix";
 import { user, notificationPreference } from "@/server/db/schema";
@@ -29,17 +30,9 @@ describe("PreferenceService", () => {
     preferenceService = scope.resolve<IPreferenceService>("preferenceService");
 
     userId = randomUUID();
-    await scope.db.insert(user).values({
-      id: userId,
-      name: "Test",
-      lastName: "User",
-      email: `pref-test-${Date.now()}-${randomUUID()}@test.com`,
-      role: "volunteer",
-      status: "active",
-      emailVerified: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    await scope.db
+      .insert(user)
+      .values(activeUser(userId, "volunteer", "Test User"));
     createdUserIds.push(userId);
   });
 
@@ -288,17 +281,9 @@ describe("PreferenceService", () => {
 
     beforeEach(async () => {
       user2Id = randomUUID();
-      await scope.db.insert(user).values({
-        id: user2Id,
-        name: "Test",
-        lastName: "User2",
-        email: `pref-test2-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      await scope.db
+        .insert(user)
+        .values(activeUser(user2Id, "volunteer", "Test User2"));
       createdUserIds.push(user2Id);
     });
 

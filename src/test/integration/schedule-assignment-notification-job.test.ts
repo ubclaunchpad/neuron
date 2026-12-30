@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { UpdateClass, type UpdateClassInput } from "@/models/api/class";
 import { env } from "@/env";
 import {
@@ -49,15 +50,9 @@ describe("schedule assignment notification job", () => {
     mail = scope.resolve<MockEmailService>("emailService");
     jobs = scope.resolve<MockJobService>("jobService");
     volunteerId = randomUUID();
-    await scope.db.insert(user).values({
-      id: volunteerId,
-      name: "Target",
-      lastName: "Volunteer",
-      email: `${volunteerId}@test.com`,
-      role: "volunteer",
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db
+      .insert(user)
+      .values(activeUser(volunteerId, "volunteer", "Target Volunteer"));
     await scope.db.insert(volunteer).values({ userId: volunteerId });
     termId = await terms.createTerm({
       name: `Assignment ${randomUUID()}`,
@@ -233,15 +228,9 @@ describe("schedule assignment notification job", () => {
 
   it("emails an instructor added with a new time about every shift", async () => {
     const instructorId = randomUUID();
-    await scope.db.insert(user).values({
-      id: instructorId,
-      name: "New",
-      lastName: "Instructor",
-      email: `${instructorId}@test.com`,
-      role: "instructor",
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db
+      .insert(user)
+      .values(activeUser(instructorId, "instructor", "New Instructor"));
     await save({
       updatedSchedules: [
         {

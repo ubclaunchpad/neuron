@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { eq } from "drizzle-orm";
 import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
@@ -57,44 +58,14 @@ describe("CoverageService DB queries", () => {
     volunteer3Id = randomUUID();
     instructorId = randomUUID();
 
-    await scope.db.insert(user).values([
-      {
-        id: volunteer1Id,
-        name: "Vol",
-        lastName: "One",
-        email: `cov-q-v1-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer2Id,
-        name: "Vol",
-        lastName: "Two",
-        email: `cov-q-v2-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer3Id,
-        name: "Vol",
-        lastName: "Three",
-        email: `cov-q-v3-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `cov-q-i1-${randomUUID()}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-      },
-    ]);
+    await scope.db
+      .insert(user)
+      .values([
+        activeUser(volunteer1Id, "volunteer", "Vol One"),
+        activeUser(volunteer2Id, "volunteer", "Vol Two"),
+        activeUser(volunteer3Id, "volunteer", "Vol Three"),
+        activeUser(instructorId, "instructor", "Inst One"),
+      ]);
     createdUserIds.push(volunteer1Id, volunteer2Id, volunteer3Id, instructorId);
 
     await scope.db
@@ -676,15 +647,9 @@ describe("CoverageService DB queries", () => {
     // Volunteer3 hands off their 10:30-11:30 shift to a 4th volunteer -> no longer conflicted
     scope.mockSession.setAsAdmin();
     const volunteer4Id = randomUUID();
-    await scope.db.insert(user).values({
-      id: volunteer4Id,
-      name: "Vol",
-      lastName: "Four",
-      email: `cov-q-v4-${randomUUID()}@test.com`,
-      role: "volunteer",
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db
+      .insert(user)
+      .values(activeUser(volunteer4Id, "volunteer", "Vol Four"));
     createdUserIds.push(volunteer4Id);
     await scope.db.insert(volunteer).values({ userId: volunteer4Id });
 

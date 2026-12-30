@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
@@ -44,15 +45,7 @@ describe("ShiftService", () => {
 
   async function addUser(role: "volunteer" | "instructor" | "admin") {
     const id = randomUUID();
-    await scope.db.insert(user).values({
-      id,
-      name: "Vol",
-      lastName: "One",
-      email: `${id}@test.com`,
-      role,
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db.insert(user).values(activeUser(id, role, "Vol One"));
     createdUserIds.push(id);
     if (role === "volunteer")
       await scope.db.insert(volunteer).values({ userId: id });
@@ -717,17 +710,9 @@ describe("ShiftService", () => {
         .update(user)
         .set({ status: "active" })
         .where(eq(user.id, volunteerId));
-      await scope.db.insert(user).values({
-        id: replacementId,
-        name: "Cover",
-        lastName: "Volunteer",
-        email: `cover-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      await scope.db
+        .insert(user)
+        .values(activeUser(replacementId, "volunteer", "Cover Volunteer"));
       createdUserIds.push(replacementId);
       await scope.db.insert(volunteer).values({ userId: replacementId });
       await scope.db.insert(coverageRequest).values({

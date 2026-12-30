@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
 import { readFileSync } from "node:fs";
@@ -101,30 +102,12 @@ describe("ClassService", () => {
     volunteerId = randomUUID();
     instructorId = randomUUID();
 
-    await scope.db.insert(user).values([
-      {
-        id: volunteerId,
-        name: "Vol",
-        lastName: "One",
-        email: `vol-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `inst-${Date.now()}-${randomUUID()}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    await scope.db
+      .insert(user)
+      .values([
+        activeUser(volunteerId, "volunteer", "Vol One"),
+        activeUser(instructorId, "instructor", "Inst One"),
+      ]);
     createdUserIds.push(volunteerId, instructorId);
 
     await scope.db.insert(volunteer).values([{ userId: volunteerId }]);
@@ -881,15 +864,9 @@ describe("ClassService", () => {
       const addedVolunteerId = randomUUID();
       createdUserIds.push(addedVolunteerId);
 
-      await scope.db.insert(user).values({
-        id: addedVolunteerId,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      });
+      await scope.db
+        .insert(user)
+        .values(activeUser(addedVolunteerId, "volunteer", "Vol Two"));
       await scope.db.insert(volunteer).values({ userId: addedVolunteerId });
       await classService.publishClass(classId);
 

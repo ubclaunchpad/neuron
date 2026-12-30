@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { asValue } from "awilix";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -60,52 +61,14 @@ describe("CoverageService", () => {
     volunteer3Id = randomUUID();
     instructorId = randomUUID();
 
-    await scope.db.insert(user).values([
-      {
-        id: volunteer1Id,
-        name: "Vol",
-        lastName: "One",
-        email: `vol1-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: volunteer2Id,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol2-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: volunteer3Id,
-        name: "Vol",
-        lastName: "Three",
-        email: `vol3-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `inst-${Date.now()}-${randomUUID()}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    await scope.db
+      .insert(user)
+      .values([
+        activeUser(volunteer1Id, "volunteer", "Vol One"),
+        activeUser(volunteer2Id, "volunteer", "Vol Two"),
+        activeUser(volunteer3Id, "volunteer", "Vol Three"),
+        activeUser(instructorId, "instructor", "Inst One"),
+      ]);
     createdUserIds.push(volunteer1Id, volunteer2Id, volunteer3Id, instructorId);
 
     await scope.db

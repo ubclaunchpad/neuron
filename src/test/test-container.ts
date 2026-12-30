@@ -6,7 +6,7 @@ import {
   type AwilixContainer,
 } from "awilix";
 import { env } from "@/env";
-import type { NeuronCradle, NeuronContainer } from "@/server/api/di-container";
+import type { NeuronCradle } from "@/server/api/di-container";
 import type { Session } from "@/lib/auth";
 import type { IEmailService } from "@/server/services/emailService";
 import type { IImageService } from "@/server/services/imageService";

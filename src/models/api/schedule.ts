@@ -31,27 +31,25 @@ const WeeklyRule = z.object({
   weekday: WeekdayEnum,
   interval: z.number().int().min(1).default(1),
 });
-export type WeeklyRule = z.infer<typeof WeeklyRule>;
 
 const MonthlyRule = z.object({
   type: z.literal(ScheduleType.monthly),
   weekday: WeekdayEnum,
   nth: z.number().int().min(1).max(5),
 });
-export type MonthlyRule = z.infer<typeof MonthlyRule>;
 
 const SingleRule = z.object({
   type: z.literal(ScheduleType.single),
   extraDates: z.array(z.iso.date()).min(1),
 });
-export type SingleRule = z.infer<typeof SingleRule>;
 
-export const ScheduleRule = z.discriminatedUnion("type", [
+const ScheduleRule = z.discriminatedUnion("type", [
   WeeklyRule,
   MonthlyRule,
   SingleRule,
 ]);
-export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
+/** How often a schedule meets, without its time of day. */
+export type Recurrence = z.infer<typeof ScheduleRule>;
 
 // The browser leaves empty arrays out of its requests, so these lists default.
 const ReviewedShift = z.object({

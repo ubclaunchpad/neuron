@@ -10,6 +10,7 @@ import { FormSelectField } from "@/components/form/FormSelect";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -17,15 +18,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
-import { formatTime, formatWeekdayDate } from "@/lib/date-format";
 import {
   CoverageRequestCategory,
   CoverageRequestCategoryEnum,
 } from "@/models/api/coverage";
-import { timeZoneSuffix } from "@/lib/time-zone";
 import type { SingleShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
+import { isOutdated } from "@/trpc/error-message";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -33,6 +34,7 @@ import z from "zod";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { useFieldErrors } from "../../form/use-field-errors";
 import { FieldGroup } from "../../ui/field";
+import { describeShiftTime } from "./shift-time";
 
 const RequestCoverageSchema = z.object({
   category: z
@@ -52,12 +54,10 @@ type RequestCoverageSchemaType = z.infer<typeof RequestCoverageSchema>;
 
 function RequestCoverageSchemaForm({
   onSubmit,
-  onCancel,
   isSubmitting,
 }: {
   onSubmit: (data: RequestCoverageSchemaType) => void;
   isSubmitting: boolean;
-  onCancel?: () => void;
 }) {
   const { control, handleSubmit } = useForm({
     resolver: zodResolver(RequestCoverageSchema),
@@ -86,9 +86,9 @@ function RequestCoverageSchemaForm({
             orientation="horizontal"
             hideErrors
           >
-            {CoverageRequestCategory.getSelectOptions().map(({ id, label }) => (
-              <SelectItem key={id} value={id}>
-                {label}
+            {CoverageRequestCategory.values.map((category) => (
+              <SelectItem key={category} value={category}>
+                {CoverageRequestCategory.getName(category)}
               </SelectItem>
             ))}
           </FormSelectField>
@@ -122,14 +122,13 @@ function RequestCoverageSchemaForm({
       </FieldGroup>
 
       <DialogFooter>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => onCancel?.()}
-          disabled={isSubmitting}
+        <DialogClose
+          render={
+            <Button size="sm" variant="outline" disabled={isSubmitting} />
+          }
         >
           Cancel
-        </Button>
+        </DialogClose>
         <Button type="submit" size="sm" pending={isSubmitting}>
           Request Coverage
         </Button>
@@ -147,11 +146,7 @@ export const RequestCoverageModal = NiceModal.create(
     const { mutate: requestCoverage, isPending } =
       clientApi.coverage.requestCoverage.useMutation({
         onError: (error) => {
-          if (
-            ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN"].includes(
-              error.data?.code ?? "",
-            )
-          ) {
+          if (isOutdated(error.data?.code)) {
             void refresh();
             void modal.hide();
           }
@@ -172,26 +167,16 @@ export const RequestCoverageModal = NiceModal.create(
       });
     };
 
-    // Format date/time text
-    const day = formatWeekdayDate(shift.startAt, { timeZone });
-    const startTime = formatTime(shift.startAt, { timeZone });
-    const endTime = `${formatTime(shift.endAt, { timeZone })}${timeZoneSuffix(timeZone)}`;
+    const { day, hours } = describeShiftTime(shift, timeZone);
+    const dialogProps = useModalDialog(isPending);
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open && !isPending) void modal.hide();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Request Coverage for {shift.class.name}</DialogTitle>
             <DialogDescription>
-              Request coverage for the {startTime} to {endTime} shift on {day}.
+              Request coverage for the {hours} shift on {day}.
             </DialogDescription>
           </DialogHeader>
 
@@ -199,7 +184,6 @@ export const RequestCoverageModal = NiceModal.create(
             key={shift.id}
             onSubmit={onSubmit}
             isSubmitting={isPending}
-            onCancel={() => modal.hide()}
           />
         </DialogContent>
       </Dialog>

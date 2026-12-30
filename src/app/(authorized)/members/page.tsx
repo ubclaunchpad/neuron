@@ -77,21 +77,21 @@ export default function MembersPage() {
                 ID and label. The views stay mounted while hidden to keep
                 their search and scroll position. */}
             <TabsContent
-              forceMount
+              keepMounted
               value={MembersTabs.volunteers}
               className="mt-0 min-h-0"
             >
               <ViewVolunteersView />
             </TabsContent>
             <TabsContent
-              forceMount
+              keepMounted
               value={MembersTabs.users}
               className="mt-0 min-h-0"
             >
               <ViewUsersView />
             </TabsContent>
             <TabsContent
-              forceMount
+              keepMounted
               value={MembersTabs.verification}
               className="mt-0 min-h-0"
             >

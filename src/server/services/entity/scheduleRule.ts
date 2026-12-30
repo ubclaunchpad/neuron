@@ -126,14 +126,16 @@ function toTemporalZonedDateTime(
   });
 }
 
-/** When a meeting starts and ends, at the wall times its schedule plans. */
-export interface Meeting {
+interface Meeting {
   date: Temporal.PlainDate;
-  startAt: Temporal.ZonedDateTime;
-  endAt: Temporal.ZonedDateTime;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
 }
 
-/** Throws for a time that a clock change skips or repeats that day. */
+/**
+ * When a meeting starts and ends, at the wall times its schedule plans. Throws
+ * for a time that a clock change skips or repeats that day.
+ */
 export function planMeeting(
   rule: ScheduleRule,
   date: Temporal.PlainDate,
@@ -150,10 +152,10 @@ export function planMeeting(
 function unambiguous(
   wall: Temporal.PlainDateTime,
   timeZone: string,
-): Temporal.ZonedDateTime {
+): Temporal.Instant {
   const earlier = wall.toZonedDateTime(timeZone, { disambiguation: "earlier" });
   const later = wall.toZonedDateTime(timeZone, { disambiguation: "later" });
-  if (earlier.equals(later)) return earlier;
+  if (earlier.equals(later)) return earlier.toInstant();
   const time = formatTime(wall.toZonedDateTime("UTC").toInstant(), {
     timeZone: "UTC",
   });

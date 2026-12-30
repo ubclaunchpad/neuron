@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { randomUUID } from "crypto";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { getEligibleCoverageVolunteerIds } from "@/server/services/entity/coverageQueries";
@@ -8,15 +9,15 @@ import {
   shift,
   user,
   volunteer,
-  term,
   course,
 } from "@/server/db/schema";
 import { appRouter } from "@/server/api/root";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { IShiftService } from "@/server/services/entity/shiftService";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -27,9 +28,9 @@ describe("ShiftService", () => {
   let classService: IClassService;
   let shiftService: IShiftService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   let volunteerId: string;
   let instructorId: string;
@@ -44,15 +45,7 @@ describe("ShiftService", () => {
 
   async function addUser(role: "volunteer" | "instructor" | "admin") {
     const id = randomUUID();
-    await scope.db.insert(user).values({
-      id,
-      name: "Vol",
-      lastName: "One",
-      email: `${id}@test.com`,
-      role,
-      status: "active",
-      emailVerified: true,
-    });
+    await scope.db.insert(user).values(activeUser(id, role, "Vol One"));
     createdUserIds.push(id);
     if (role === "volunteer")
       await scope.db.insert(volunteer).values({ userId: id });
@@ -64,21 +57,13 @@ describe("ShiftService", () => {
     instructorId = await addUser("instructor");
   });
 
-  afterEach(async () => {
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   function slot(volunteerUserIds: string[], date = "2026-07-15", hour = 10) {
     const localStartTime = Temporal.PlainTime.from({ hour });
@@ -725,17 +710,9 @@ describe("ShiftService", () => {
         .update(user)
         .set({ status: "active" })
         .where(eq(user.id, volunteerId));
-      await scope.db.insert(user).values({
-        id: replacementId,
-        name: "Cover",
-        lastName: "Volunteer",
-        email: `cover-${Date.now()}-${randomUUID()}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      await scope.db
+        .insert(user)
+        .values(activeUser(replacementId, "volunteer", "Cover Volunteer"));
       createdUserIds.push(replacementId);
       await scope.db.insert(volunteer).values({ userId: replacementId });
       await scope.db.insert(coverageRequest).values({

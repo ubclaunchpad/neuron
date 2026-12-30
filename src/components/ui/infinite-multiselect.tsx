@@ -22,7 +22,7 @@ import {
 } from "../ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import type { InfiniteQueryLike } from "../ui/searchable-select";
+import type { InfiniteQueryLike } from "@/lib/infinite-scroll";
 
 export type SelectEntity = {
   id: string;
@@ -40,13 +40,10 @@ type InfiniteMultiSelectProps<
   values: TEntity[];
   onAppend: (entity: TEntity) => void;
   onRemove: (idx: number, entity: TEntity) => void;
-  renderLabel?: (entity: TEntity) => React.ReactNode;
-  renderListItem?: (entity: TEntity) => React.ReactNode;
-  renderTooltip?: ((entity: TEntity) => React.ReactNode) | boolean;
-  placeholder?: string;
-  buttonText?: string;
-  emptyText?: string;
-  entityName?: string;
+  /** Describes an entity in the list and in its chip's tooltip. */
+  renderEntity: (entity: TEntity) => React.ReactNode;
+  placeholder: string;
+  entityName: string;
 };
 
 function InfiniteMultiSelect<
@@ -57,12 +54,9 @@ function InfiniteMultiSelect<
   onAppend,
   onRemove,
   useInfiniteQuery,
-  renderListItem,
-  renderTooltip,
-  renderLabel,
-  placeholder = "Add item...",
-  emptyText,
-  entityName = "items",
+  renderEntity,
+  placeholder,
+  entityName,
   id,
   ref,
   onBlur,
@@ -84,21 +78,21 @@ function InfiniteMultiSelect<
         const content = (
           <InputGroup className="w-fit gap-1">
             <InputGroupAddon align="inline-start">
-              <InputGroupText>
-                {renderLabel ? renderLabel(value) : value.label}
-              </InputGroupText>
+              <InputGroupText>{value.label}</InputGroupText>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <InputGroupButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Remove"
-                    onClick={() => onRemove(idx, value)}
-                  >
-                    <X />
-                  </InputGroupButton>
+                <TooltipTrigger
+                  render={
+                    <InputGroupButton
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Remove"
+                      onClick={() => onRemove(idx, value)}
+                    />
+                  }
+                >
+                  <X />
                 </TooltipTrigger>
                 <TooltipContent>Remove</TooltipContent>
               </Tooltip>
@@ -106,37 +100,33 @@ function InfiniteMultiSelect<
           </InputGroup>
         );
 
-        return !!renderTooltip ? (
+        return (
           <Tooltip key={value.id}>
-            <TooltipTrigger asChild>{content}</TooltipTrigger>
-            <TooltipContent>
-              {typeof renderTooltip === "function"
-                ? renderTooltip(value)
-                : value.label}
-            </TooltipContent>
+            <TooltipTrigger render={content} />
+            <TooltipContent>{renderEntity(value)}</TooltipContent>
           </Tooltip>
-        ) : (
-          content
         );
       })}
 
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            ref={ref}
-            onBlur={onBlur}
-            aria-invalid={ariaInvalid}
-            aria-label={ariaLabel}
-            aria-describedby={ariaDescribedBy}
-            variant="outline-muted"
-            role="combobox"
-            aria-expanded={open}
-            className="min-w-0 w-50 max-w-full justify-between font-normal"
-          >
-            <span className="truncate">{placeholder}</span>
-            <Plus className="opacity-50" />
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              id={id}
+              ref={ref}
+              onBlur={onBlur}
+              aria-invalid={ariaInvalid}
+              aria-label={ariaLabel}
+              aria-describedby={ariaDescribedBy}
+              variant="outline-muted"
+              role="combobox"
+              aria-expanded={open}
+              className="min-w-0 w-50 max-w-full justify-between font-normal"
+            />
+          }
+        >
+          <span className="truncate">{placeholder}</span>
+          <Plus className="opacity-50" />
         </PopoverTrigger>
         <PopoverContent align="start" padding="none">
           <Command shouldFilter={false}>
@@ -148,9 +138,7 @@ function InfiniteMultiSelect<
             <InfiniteCommandList
               query={infiniteQuery as InfiniteQueryLike<TEntity>}
             >
-              <CommandEmpty>
-                {emptyText ?? `No ${entityName} found.`}
-              </CommandEmpty>
+              <CommandEmpty>{`No ${entityName} found.`}</CommandEmpty>
               <CommandGroup>
                 {entities.map((entity) => (
                   <CommandItem
@@ -158,7 +146,7 @@ function InfiniteMultiSelect<
                     value={entity.id}
                     onSelect={() => onAppend(entity)}
                   >
-                    {renderListItem ? renderListItem(entity) : entity.label}
+                    {renderEntity(entity)}
                   </CommandItem>
                 ))}
               </CommandGroup>

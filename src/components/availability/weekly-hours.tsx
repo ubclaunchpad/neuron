@@ -12,7 +12,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SLOTS_PER_DAY } from "@/constants";
-import { formatTimeRange } from "@/lib/schedule-fmt";
+import { formatClockTime } from "@/lib/schedule-fmt";
 import {
   copyDay,
   getDayRanges,
@@ -31,8 +31,7 @@ import { WEEK_DAYS } from "./week-days";
  * read as ending where the day starts (12:00 AM). */
 function formatSlot(slot: number): string {
   if (slot === SLOTS_PER_DAY) return "Midnight";
-  const time = slotTime(slot);
-  return formatTimeRange(time, time);
+  return formatClockTime(slotTime(slot));
 }
 
 const timeOptions = Array.from({ length: SLOTS_PER_DAY + 1 }, (_, slot) => ({

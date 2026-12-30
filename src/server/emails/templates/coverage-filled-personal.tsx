@@ -1,6 +1,6 @@
-import { Heading, Text } from "@react-email/components";
-import { EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface CoverageFilledPersonalEmailProps {
   className: string;
@@ -8,7 +8,7 @@ interface CoverageFilledPersonalEmailProps {
   coveredByVolunteerName: string;
 }
 
-export function CoverageFilledPersonalEmail({
+export default function CoverageFilledPersonalEmail({
   className,
   shiftDate,
   coveredByVolunteerName,
@@ -16,26 +16,16 @@ export function CoverageFilledPersonalEmail({
   return (
     <EmailLayout
       preview={`Your coverage request was filled: ${className} on ${shiftDate}`}
+      title="Your Coverage Request Was Filled"
     >
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Your Coverage Request Was Filled
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Good news!{" "}
-        <strong className="text-foreground">{coveredByVolunteerName}</strong>{" "}
-        has picked up your shift for{" "}
-        <strong className="text-foreground">{className}</strong> on{" "}
-        <strong className="text-foreground">{shiftDate}</strong>. You no longer
-        need to attend this shift.
-      </Text>
+      <EmailText opening>
+        Good news! <Strong>{coveredByVolunteerName}</Strong> has picked up your
+        shift for <Strong>{className}</Strong> on <Strong>{shiftDate}</Strong>.
+        You no longer need to attend this shift.
+      </EmailText>
     </EmailLayout>
   );
 }
-
-export default CoverageFilledPersonalEmail;
 
 export function renderCoverageFilledPersonal(
   props: CoverageFilledPersonalEmailProps,

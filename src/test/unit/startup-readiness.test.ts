@@ -218,6 +218,25 @@ describe("instrumentation register()", () => {
   });
 });
 
+/** A JobService on a fake pg-boss that knows one job. */
+async function createJobService(
+  PgBoss: new () => unknown,
+  testJob: RegisteredJob<{ message: string }>,
+) {
+  vi.doMock("pg-boss", () => ({ PgBoss }));
+  vi.doMock("@/server/jobs/registry", () => ({
+    registeredJobs: [testJob],
+    jobsByName: new Map([[testJob.name, testJob]]),
+    isKnownJobName: (name: string) => name === testJob.name,
+    isRegisteredJobName: (name: string) => name === testJob.name,
+  }));
+  const { JobService } = await import("@/server/services/jobService");
+  return new JobService({
+    container: {} as any,
+    env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
+  });
+}
+
 describe("JobService startup barrier", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -284,22 +303,7 @@ describe("JobService startup barrier", () => {
       handler: async () => {},
     };
 
-    vi.doMock("pg-boss", () => ({
-      PgBoss: MockPgBoss,
-    }));
-
-    vi.doMock("@/server/jobs/registry", () => ({
-      registeredJobs: [testJob],
-      jobsByName: new Map([[testJob.name, testJob]]),
-      isKnownJobName: (name: string) => name === testJob.name,
-      isRegisteredJobName: (name: string) => name === testJob.name,
-    }));
-
-    const { JobService } = await import("@/server/services/jobService");
-    const service = new JobService({
-      container: {} as any,
-      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
-    });
+    const service = await createJobService(MockPgBoss, testJob);
 
     const firstStart = service.start();
 
@@ -406,22 +410,7 @@ describe("JobService startup barrier", () => {
       handler: async () => {},
     };
 
-    vi.doMock("pg-boss", () => ({
-      PgBoss: FlakyPgBoss,
-    }));
-
-    vi.doMock("@/server/jobs/registry", () => ({
-      registeredJobs: [testJob],
-      jobsByName: new Map([[testJob.name, testJob]]),
-      isKnownJobName: (name: string) => name === testJob.name,
-      isRegisteredJobName: (name: string) => name === testJob.name,
-    }));
-
-    const { JobService } = await import("@/server/services/jobService");
-    const service = new JobService({
-      container: {} as any,
-      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
-    });
+    const service = await createJobService(FlakyPgBoss, testJob);
 
     const results = await Promise.allSettled([
       service.start(),
@@ -484,22 +473,7 @@ describe("JobService startup barrier", () => {
       handler: async () => {},
     };
 
-    vi.doMock("pg-boss", () => ({
-      PgBoss: StopFailsPgBoss,
-    }));
-
-    vi.doMock("@/server/jobs/registry", () => ({
-      registeredJobs: [testJob],
-      jobsByName: new Map([[testJob.name, testJob]]),
-      isKnownJobName: (name: string) => name === testJob.name,
-      isRegisteredJobName: (name: string) => name === testJob.name,
-    }));
-
-    const { JobService } = await import("@/server/services/jobService");
-    const service = new JobService({
-      container: {} as any,
-      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
-    });
+    const service = await createJobService(StopFailsPgBoss, testJob);
 
     await expect(service.start()).rejects.toThrow("queue creation failed");
     expect(closeCalls).toEqual([1]);
@@ -535,22 +509,7 @@ describe("JobService startup barrier", () => {
       handler: async () => {},
     };
 
-    vi.doMock("pg-boss", () => ({
-      PgBoss: FailingStartPgBoss,
-    }));
-
-    vi.doMock("@/server/jobs/registry", () => ({
-      registeredJobs: [testJob],
-      jobsByName: new Map([[testJob.name, testJob]]),
-      isKnownJobName: (name: string) => name === testJob.name,
-      isRegisteredJobName: (name: string) => name === testJob.name,
-    }));
-
-    const { JobService } = await import("@/server/services/jobService");
-    const service = new JobService({
-      container: {} as any,
-      env: { DATABASE_URL: "postgresql://test", NODE_ENV: "test" } as any,
-    });
+    const service = await createJobService(FailingStartPgBoss, testJob);
 
     await expect(service.start()).rejects.toThrow("schema permission denied");
     await expect(service.start()).rejects.toThrow("schema permission denied");

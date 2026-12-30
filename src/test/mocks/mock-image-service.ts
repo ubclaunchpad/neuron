@@ -8,7 +8,6 @@ interface StoredImage {
 
 export class MockImageService implements IImageService {
   public storedImages = new Map<string, StoredImage>();
-  public presignedUrls: string[] = [];
 
   async getPresignedUrl(
     fileExtension: string,
@@ -16,8 +15,6 @@ export class MockImageService implements IImageService {
     const safeExt = (fileExtension ?? "").replace(/^\./, "");
     const key = safeExt ? `${randomUUID()}.${safeExt}` : randomUUID();
     const url = `https://mock-minio.test/upload/${key}`;
-
-    this.presignedUrls.push(url);
 
     return { url, key };
   }
@@ -34,10 +31,5 @@ export class MockImageService implements IImageService {
       key,
       uploadedAt: new Date(),
     });
-  }
-
-  clear(): void {
-    this.storedImages.clear();
-    this.presignedUrls = [];
   }
 }

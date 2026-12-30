@@ -12,17 +12,15 @@ import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   type PropsWithChildren,
 } from "react";
 import { useShiftRange } from "./hooks/use-shift-range";
 import { useScheduleNavigation } from "./schedule-navigation-context";
 
-export type ShiftDateRange = {
+type ShiftDateRange = {
   start: Temporal.Instant;
   end: Temporal.Instant;
 };
@@ -72,19 +70,15 @@ export function SchedulePageProvider({
     dayCount,
     revealDate,
   } = useScheduleNavigation();
-  const dateRange = useMemo(
-    () =>
-      getScheduleDateRange(
-        displayedPeriod === "week" ? windowStart : selectedDate,
-        displayedPeriod,
-        {
-          timeZone,
-          dayCount,
-          firstDay: FIRST_DAY_OF_WEEK,
-          monthGrid: layout === "calendar",
-        },
-      ),
-    [selectedDate, windowStart, dayCount, layout, displayedPeriod, timeZone],
+  const dateRange = getScheduleDateRange(
+    displayedPeriod === "week" ? windowStart : selectedDate,
+    displayedPeriod,
+    {
+      timeZone,
+      dayCount,
+      firstDay: FIRST_DAY_OF_WEEK,
+      monthGrid: layout === "calendar",
+    },
   );
 
   const { shifts, monthShifts, query } = useShiftRange({
@@ -138,15 +132,12 @@ export function SchedulePageProvider({
     revealDate,
   ]);
 
-  const openAsideFor = useCallback(
-    (id: string, { followDate = false } = {}) => {
-      selection.current = followDate
-        ? { id, state: "requested", focusDate, moveId }
-        : { id, state: "settled", timeZone, focusDate, hasExplicitDate };
-      void setShiftId(id);
-    },
-    [setShiftId, focusDate, moveId, timeZone, hasExplicitDate],
-  );
+  const openAsideFor = (id: string, { followDate = false } = {}) => {
+    selection.current = followDate
+      ? { id, state: "requested", focusDate, moveId }
+      : { id, state: "settled", timeZone, focusDate, hasExplicitDate };
+    void setShiftId(id);
+  };
 
   // The previous month's shifts stand in while another month loads.
   const isLoadingShifts = query.isLoading || query.isPlaceholderData;
@@ -158,30 +149,17 @@ export function SchedulePageProvider({
   const isLoadingSelectedShift =
     !!shiftId && (hasExplicitDate ? isLoadingShifts : isSelectedShiftPending);
 
-  const value = useMemo(
-    () => ({
-      dateRange,
-      isShiftsReady,
-      isLoadingShifts,
-      shifts,
-      calendarShifts: monthShifts,
-      selectedShiftId: shiftId,
-      selectedShiftStartAt,
-      isLoadingSelectedShift,
-      openAsideFor,
-    }),
-    [
-      dateRange,
-      isShiftsReady,
-      isLoadingShifts,
-      shifts,
-      monthShifts,
-      shiftId,
-      selectedShiftStartAt,
-      isLoadingSelectedShift,
-      openAsideFor,
-    ],
-  );
+  const value = {
+    dateRange,
+    isShiftsReady,
+    isLoadingShifts,
+    shifts,
+    calendarShifts: monthShifts,
+    selectedShiftId: shiftId,
+    selectedShiftStartAt,
+    isLoadingSelectedShift,
+    openAsideFor,
+  };
 
   return (
     <SchedulePageContext.Provider value={value}>

@@ -1,8 +1,6 @@
 "use client";
 
 import { CalendarCheck, CalendarX } from "lucide-react";
-import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
-import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { Badge } from "@/components/ui/badge";
 import {
   ScheduleItemRow,
@@ -15,19 +13,17 @@ import {
   ScheduleItemRowTime,
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
-import { WithPermission } from "@/components/utils/with-permission";
 import { formatShortDate } from "@/lib/date-format";
-import {
-  coveragePhase,
-  coverageBadges,
-} from "@/components/coverage/detail-status";
-import type { Temporal } from "@/lib/temporal";
+import { coverageRequestPhase } from "@/components/coverage/detail-status";
+import { CoverageItemActions } from "@/components/coverage/primitives/coverage-item-actions";
+import { fullName } from "@/lib/full-name";
 import { useAuth } from "@/providers/client-auth-provider";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import {
   useCoveragePage,
   type CoverageListItem,
 } from "../coverage-page-context";
+import type { Temporal } from "@/lib/temporal";
 
 export function CoverageItem({
   coverageRequest,
@@ -44,15 +40,8 @@ export function CoverageItem({
   const isSelected = selectedCoverageId === coverageRequest.id;
 
   const isMyRequest = user?.id === coverageRequest.requestingVolunteer.id;
-  const phase = coveragePhase(
-    coverageRequest.status,
-    now.epochMilliseconds >= startAt.epochMilliseconds,
-    !!coverageRequest.shift.canceled,
-    !!coverageRequest.coveringVolunteer,
-    coverageRequest.requesterCheckedIn,
-  );
+  const phase = coverageRequestPhase(coverageRequest, now);
   const isOpen = phase === "open";
-  const badge = coverageBadges[phase];
   const showConflictBadge =
     isOpen && !isMyRequest && coverageRequest.hasScheduleConflict === true;
   const showAvailabilityBadge =
@@ -96,18 +85,14 @@ export function CoverageItem({
             <ScheduleItemRowDescription>
               Instructor:{" "}
               {coverageRequest.shift.instructors.length > 0
-                ? coverageRequest.shift.instructors
-                    .map((i) => `${i.name} ${i.lastName}`)
-                    .join(", ")
+                ? coverageRequest.shift.instructors.map(fullName).join(", ")
                 : "None assigned"}
             </ScheduleItemRowDescription>
             {coverageRequest.shift.volunteers !== undefined && (
               <ScheduleItemRowDescription>
                 Volunteer(s):{" "}
                 {coverageRequest.shift.volunteers.length > 0
-                  ? coverageRequest.shift.volunteers
-                      .map((v) => `${v.name} ${v.lastName}`)
-                      .join(", ")
+                  ? coverageRequest.shift.volunteers.map(fullName).join(", ")
                   : "None assigned"}
               </ScheduleItemRowDescription>
             )}
@@ -116,8 +101,7 @@ export function CoverageItem({
             <ScheduleItemRowTitle>
               Requested by:{" "}
               <span className="font-bold">
-                {coverageRequest.requestingVolunteer.name}{" "}
-                {coverageRequest.requestingVolunteer.lastName}
+                {fullName(coverageRequest.requestingVolunteer)}
               </span>
             </ScheduleItemRowTitle>
             <ScheduleItemRowDescription>
@@ -129,25 +113,12 @@ export function CoverageItem({
       </ScheduleItemRowBody>
 
       <ScheduleItemRowActions className="min-w-24">
-        {isOpen && !isMyRequest && (
-          <WithPermission permissions={{ permission: { coverage: ["fill"] } }}>
-            <FillCoverageButton item={coverageRequest} tooltipAlign="end" />
-          </WithPermission>
-        )}
-
-        {isOpen && isMyRequest && (
-          <WithPermission
-            permissions={{ permission: { coverage: ["request"] } }}
-          >
-            <WithdrawCoverageButton item={coverageRequest} />
-          </WithPermission>
-        )}
-
-        {!isOpen && (
-          <Badge variant="colored" color={badge.color}>
-            {badge.label}
-          </Badge>
-        )}
+        <CoverageItemActions
+          item={coverageRequest}
+          phase={phase}
+          isMyRequest={isMyRequest}
+          tooltipAlign="end"
+        />
       </ScheduleItemRowActions>
     </ScheduleItemRow>
   );

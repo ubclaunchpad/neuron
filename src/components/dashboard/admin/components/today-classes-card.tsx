@@ -79,7 +79,7 @@ export function TodayClassesCard({
           today={today}
           groups={groups}
           isLoading={isLoading}
-          renderSkeleton={() => <ShiftItemSkeleton />}
+          skeleton={<ShiftItemSkeleton />}
           emptyMessage={
             programDay ? "No classes scheduled" : "No classes scheduled today"
           }

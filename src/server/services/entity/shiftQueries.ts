@@ -13,6 +13,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
+import { fullName } from "@/lib/full-name";
 import { union } from "drizzle-orm/pg-core";
 import { CoverageStatus } from "@/models/api/coverage";
 import { hasPermission } from "@/lib/auth/extensions/permissions";
@@ -201,7 +202,7 @@ export async function getEffectiveShiftVolunteers(
     );
   return volunteers.map(({ name, lastName, ...recipient }) => ({
     ...recipient,
-    name: `${name} ${lastName}`,
+    name: fullName({ name, lastName }),
   }));
 }
 
@@ -289,32 +290,46 @@ export function shiftReminderKey(shiftId: string, startAt: Temporal.Instant) {
 // Matches shiftReminderKey for the stored start.
 const dueReminderKey = sql`'shift-reminder-' || ${shift.id}::text || '-' || floor(extract(epoch from ${shift.startAt}))::bigint::text`;
 
+/** Live shifts whose `column` falls in (after, until] and that have not been notified yet. */
+function dueShiftConditions(
+  db: Drizzle | Transaction,
+  column: typeof shift.startAt | typeof shift.endAt,
+  {
+    after,
+    until,
+    eventKey,
+  }: { after: Temporal.Instant; until: Temporal.Instant; eventKey: SQL },
+) {
+  return and(
+    eq(term.published, true),
+    eq(course.published, true),
+    eq(shift.canceled, false),
+    gt(column, after),
+    lte(column, until),
+    notExists(
+      db
+        .select({ eventKey: notificationEvent.eventKey })
+        .from(notificationEvent)
+        .where(eq(notificationEvent.eventKey, eventKey)),
+    ),
+  );
+}
+
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
   { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
-    .select({
-      id: shift.id,
-      startAt: shift.startAt,
-    })
+    .select({ id: shift.id, startAt: shift.startAt })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
     .where(
-      and(
-        eq(term.published, true),
-        eq(course.published, true),
-        eq(shift.canceled, false),
-        gt(shift.startAt, now),
-        lte(shift.startAt, deadline),
-        notExists(
-          db
-            .select({ eventKey: notificationEvent.eventKey })
-            .from(notificationEvent)
-            .where(eq(notificationEvent.eventKey, dueReminderKey)),
-        ),
-      ),
+      dueShiftConditions(db, shift.startAt, {
+        after: now,
+        until: deadline,
+        eventKey: dueReminderKey,
+      }),
     );
 }
 
@@ -326,31 +341,15 @@ export async function findDueShiftNoCheckins(
   }: { earliest: Temporal.Instant; deadline: Temporal.Instant },
 ) {
   return db
-    .select({
-      id: shift.id,
-      endAt: shift.endAt,
-    })
+    .select({ id: shift.id, endAt: shift.endAt })
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
     .where(
-      and(
-        eq(term.published, true),
-        eq(course.published, true),
-        eq(shift.canceled, false),
-        gt(shift.endAt, earliest),
-        lte(shift.endAt, deadline),
-        notExists(
-          db
-            .select({ eventKey: notificationEvent.eventKey })
-            .from(notificationEvent)
-            .where(
-              eq(
-                notificationEvent.eventKey,
-                sql`'shift-no-checkin-' || ${shift.id}::text`,
-              ),
-            ),
-        ),
-      ),
+      dueShiftConditions(db, shift.endAt, {
+        after: earliest,
+        until: deadline,
+        eventKey: sql`'shift-no-checkin-' || ${shift.id}::text`,
+      }),
     );
 }

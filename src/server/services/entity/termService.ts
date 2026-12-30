@@ -3,7 +3,6 @@ import {
   type CreateTermInput,
   type Holiday,
 } from "@/models/api/term";
-import { hasPermission } from "@/lib/auth/extensions/permissions";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { buildTerm, type Term } from "@/models/term";
 import { type Drizzle, type Transaction } from "@/server/db";
@@ -20,6 +19,7 @@ import {
 } from "./scheduleChanges";
 import type { ShiftImpact } from "@/models/api/schedule";
 import { groupBy } from "@/utils/arrayUtils";
+import { canViewUnpublishedTerms } from "./shiftQueries";
 import type { IShiftService } from "./shiftService";
 import { shift, schedule } from "@/server/db/schema";
 import { blackout, term, course } from "@/server/db/schema/course";
@@ -35,7 +35,6 @@ import {
   gte,
   inArray,
   lt,
-  not,
   or,
   sql,
   lte,
@@ -45,17 +44,15 @@ import {
 // Matches the term form: a term spans at least two days. Checking here gives
 // callers a readable error instead of the chk_term_date_ok violation.
 function assertEndAfterStart(startDate: string, endDate: string): void {
-  if (
-    Temporal.PlainDate.compare(
-      Temporal.PlainDate.from(startDate),
-      Temporal.PlainDate.from(endDate),
-    ) >= 0
-  ) {
-    throw new NeuronError(
-      "A term's end date must be after its start date.",
-      NeuronErrorCodes.BAD_REQUEST,
-    );
-  }
+  if (Temporal.PlainDate.compare(startDate, endDate) >= 0)
+    invalid("A term's end date must be after its start date.");
+}
+
+function termNotFound(id: string): never {
+  throw new NeuronError(
+    `Could not find Term with id ${id}`,
+    NeuronErrorCodes.NOT_FOUND,
+  );
 }
 
 export interface ITermService {
@@ -89,18 +86,10 @@ export class TermService implements ITermService {
     this.currentSessionService = currentSessionService;
   }
 
-  private canSeeUnpublished(): boolean {
-    const user = this.currentSessionService.getUser();
-    if (!user) return false;
-    return hasPermission({
-      user,
-      permission: { terms: ["view-unpublished"] },
-    });
-  }
-
   private publishedFilter(): SQL<unknown> | undefined {
-    if (this.canSeeUnpublished()) return undefined;
-    return eq(term.published, true);
+    return canViewUnpublishedTerms(this.currentSessionService.getUser())
+      ? undefined
+      : eq(term.published, true);
   }
 
   async getCurrentTerm(
@@ -161,11 +150,7 @@ export class TermService implements ITermService {
       },
     });
 
-    if (!termData)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+    if (!termData) termNotFound(id);
 
     return {
       ...buildTerm(termData),
@@ -351,11 +336,7 @@ export class TermService implements ITermService {
       .where(eq(term.id, id))
       .returning({ id: term.id });
 
-    if (!updated)
-      throw new NeuronError(
-        `Could not find Term with id ${id}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
+    if (!updated) termNotFound(id);
   }
 
   async deleteTerm(id: string): Promise<void> {
@@ -365,12 +346,7 @@ export class TermService implements ITermService {
         .from(term)
         .where(eq(term.id, id))
         .for("update");
-      if (!existing) {
-        throw new NeuronError(
-          `Could not find Term with id ${id}`,
-          NeuronErrorCodes.NOT_FOUND,
-        );
-      }
+      if (!existing) termNotFound(id);
 
       const classes = await tx
         .select({ id: course.id, published: course.published })

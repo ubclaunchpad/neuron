@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import type { PgBoss } from "pg-boss";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { env } from "@/env";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { jsDateToInstant } from "@/server/lib/temporal";
@@ -264,62 +265,16 @@ describe("durable transactional domain events", () => {
     volunteer3Id = randomUUID();
     volunteer4Id = randomUUID();
 
-    await db.insert(user).values([
-      {
-        id: adminId,
-        name: "Admin",
-        lastName: "User",
-        email: `admin-${adminId}@test.com`,
-        role: "admin",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: instructorId,
-        name: "Inst",
-        lastName: "One",
-        email: `inst-${instructorId}@test.com`,
-        role: "instructor",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer1Id,
-        name: "Vol",
-        lastName: "One",
-        email: `vol1-${volunteer1Id}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer2Id,
-        name: "Vol",
-        lastName: "Two",
-        email: `vol2-${volunteer2Id}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer3Id,
-        name: "Vol",
-        lastName: "Three",
-        email: `vol3-${volunteer3Id}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-      {
-        id: volunteer4Id,
-        name: "Vol",
-        lastName: "Four",
-        email: `vol4-${volunteer4Id}@test.com`,
-        role: "volunteer",
-        status: "active",
-        emailVerified: true,
-      },
-    ]);
+    await db
+      .insert(user)
+      .values([
+        activeUser(adminId, "admin", "Admin User"),
+        activeUser(instructorId, "instructor", "Inst One"),
+        activeUser(volunteer1Id, "volunteer", "Vol One"),
+        activeUser(volunteer2Id, "volunteer", "Vol Two"),
+        activeUser(volunteer3Id, "volunteer", "Vol Three"),
+        activeUser(volunteer4Id, "volunteer", "Vol Four"),
+      ]);
     createdUserIds.push(
       adminId,
       instructorId,
@@ -600,10 +555,7 @@ describe("durable transactional domain events", () => {
             { container, cradle: container.cradle },
           );
         expect(emailService.sentEmails.map((e) => e.to).sort()).toEqual(
-          [
-            `vol1-${volunteer1Id}@test.com`,
-            `inst-${instructorId}@test.com`,
-          ].sort(),
+          [`${volunteer1Id}@test.com`, `${instructorId}@test.com`].sort(),
         );
         for (const { text } of emailService.sentEmails) {
           expect(text).toContain("Sep 1");
@@ -2913,9 +2865,9 @@ describe("durable transactional domain events", () => {
         await sendEmailJob.handler(job.data as SendEmailPayload, context);
       expect(emailService.sentEmails.map((e) => e.to)).toEqual(
         expect.arrayContaining([
-          `vol1-${volunteer1Id}@test.com`,
-          `vol2-${volunteer2Id}@test.com`,
-          `vol3-${volunteer3Id}@test.com`,
+          `${volunteer1Id}@test.com`,
+          `${volunteer2Id}@test.com`,
+          `${volunteer3Id}@test.com`,
         ]),
       );
       for (const email of emailService.sentEmails) {

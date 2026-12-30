@@ -37,7 +37,7 @@ export function CoverageListView() {
             isFetchingNextPage={isFetchingNextPage}
             hasNextPage={hasNextPage}
             showMonthOnChange
-            renderSkeleton={() => <CoverageItemSkeleton />}
+            skeleton={<CoverageItemSkeleton />}
             emptyMessage={
               // Availability is per term, so shifts in a term without an
               // answer never match it.

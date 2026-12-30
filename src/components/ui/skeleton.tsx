@@ -36,93 +36,39 @@ function FormFieldSkeleton({
   );
 }
 
+/** Repeats one placeholder item. */
 function SkeletonList({
   numItems,
-  containerClassName = "space-y-2",
-  itemClassName,
-  itemRenderer,
+  item,
+  className = "space-y-2",
 }: {
   numItems: number;
-  containerClassName?: string;
-  itemClassName?: string;
-  itemRenderer?: (index: number) => React.ReactNode;
+  item: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className={containerClassName}>
-      {Array.from({ length: numItems }, (_, itemIndex) =>
-        itemRenderer ? (
-          <React.Fragment key={itemIndex}>
-            {itemRenderer(itemIndex)}
-          </React.Fragment>
-        ) : (
-          <Skeleton key={itemIndex} className={itemClassName} />
-        ),
-      )}
-    </div>
-  );
-}
-
-function SkeletonListGroup({
-  numGroups = 3,
-  containerClassName = "space-y-3",
-  titleContainerClassName = "pt-3 pb-2",
-  titleClassName = "h-6 w-31",
-  itemContainerClassName = "flex flex-col gap-3 px-5",
-  itemClassName,
-  itemRenderer,
-}: {
-  numGroups?: number;
-  containerClassName?: string;
-  titleContainerClassName?: string;
-  titleClassName?: string;
-  itemContainerClassName?: string;
-  itemClassName?: string;
-  itemRenderer?: (index: number) => React.ReactNode;
-}) {
-  return (
-    <>
-      {Array.from({ length: numGroups }, (_, groupIndex) => {
-        const numItems = groupIndex + 1;
-
-        return (
-          <section key={groupIndex} className={containerClassName}>
-            <div className={titleContainerClassName}>
-              <Skeleton className={titleClassName} />
-            </div>
-            <SkeletonList
-              numItems={numItems}
-              containerClassName={itemContainerClassName}
-              itemClassName={itemClassName}
-              itemRenderer={itemRenderer}
-            />
-          </section>
-        );
-      })}
-    </>
-  );
-}
-
-function UserListSkeleton({ count = 3 }: { count?: number }) {
-  return (
-    <div className="flex flex-col gap-3">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="inline-flex items-start gap-2">
-          <Skeleton className="rounded-lg size-10 flex-shrink-0" />
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-4 w-2/3 mb-1" />
-            <Skeleton className="h-3 w-1/2 mb-1" />
-            <Skeleton className="h-3 w-40" />
-          </div>
-        </div>
+    <div className={className}>
+      {Array.from({ length: numItems }, (_, index) => (
+        <React.Fragment key={index}>{item}</React.Fragment>
       ))}
     </div>
   );
 }
 
-export {
-  FormFieldSkeleton,
-  Skeleton,
-  SkeletonList,
-  SkeletonListGroup,
-  UserListSkeleton,
-};
+/** Stands in for a list grouped by day, with a longer group each time. */
+function SkeletonListGroup({ item }: { item: React.ReactNode }) {
+  return [1, 2, 3].map((numItems) => (
+    <section key={numItems} className="space-y-3">
+      <div className="pt-3 pb-2">
+        <Skeleton className="h-6 w-31" />
+      </div>
+      <SkeletonList
+        numItems={numItems}
+        item={item}
+        className="flex flex-col gap-3 px-5"
+      />
+    </section>
+  ));
+}
+
+export { FormFieldSkeleton, Skeleton, SkeletonList, SkeletonListGroup };

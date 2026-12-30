@@ -1,16 +1,10 @@
+import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { clientApi } from "@/trpc/client";
-import { useQueryClient } from "@tanstack/react-query";
 
+/** A class or term change reshapes its shifts and coverage; refresh them all. */
 export function useRefreshClassQueries() {
-  const queryClient = useQueryClient();
   const apiUtils = clientApi.useUtils();
+  const refreshShifts = useRefreshShiftDetails();
 
-  return () =>
-    Promise.all([
-      apiUtils.class.invalidate(),
-      apiUtils.term.invalidate(),
-      apiUtils.shift.invalidate(),
-      apiUtils.coverage.invalidate(),
-      queryClient.invalidateQueries({ queryKey: ["shift-range"] }),
-    ]);
+  return () => Promise.all([apiUtils.term.invalidate(), refreshShifts()]);
 }

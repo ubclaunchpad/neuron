@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { EndedSchedule } from "@/models/api/class";
 import { normalizeAfter } from "./schedule-changes";
 import { ShiftsAfterField } from "./shifts-after-field";
@@ -38,22 +39,10 @@ export const CancelRemainingDialog = NiceModal.create(
     const id = useId();
     const [after, setAfter] = useState(initial?.after);
     const [reason, setReason] = useState(initial?.reason ?? "");
-    const finish = (result?: Cancellation) => {
-      modal.resolve(result);
-      void modal.hide();
-    };
+    const dialogProps = useModalDialog(false, () => modal.resolve());
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={(open) => {
-          if (!open) finish();
-        }}
-        // Unmount after the close animation so the next open starts fresh.
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent className="sm:max-w-110">
           <DialogHeader>
             <DialogTitle>Cancel remaining shifts</DialogTitle>
@@ -87,12 +76,13 @@ export const CancelRemainingDialog = NiceModal.create(
             <Button
               size="sm"
               variant="destructive"
-              onClick={() =>
-                finish({
+              onClick={() => {
+                modal.resolve({
                   after: normalizeAfter(dates, after),
                   reason: reason.trim() || undefined,
-                })
-              }
+                } satisfies Cancellation);
+                void modal.hide();
+              }}
             >
               Cancel shifts
             </Button>

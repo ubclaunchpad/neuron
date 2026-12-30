@@ -1,6 +1,6 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
-import { baseUrl, EmailLayout } from "./components/email-layout";
 import { renderEmail } from "../render";
+import { EmailButton, EmailText, Strong } from "./components/email-content";
+import { EmailLayout } from "./components/email-layout";
 
 interface ShiftReminderEmailProps {
   className: string;
@@ -8,36 +8,26 @@ interface ShiftReminderEmailProps {
   shiftId: string;
 }
 
-export function ShiftReminderEmail({
+export default function ShiftReminderEmail({
   className,
   shiftDate,
   shiftId,
 }: ShiftReminderEmailProps) {
   return (
-    <EmailLayout preview={`Shift reminder: ${className} on ${shiftDate}`}>
-      <Heading
-        as="h2"
-        className="m-0 mb-2 font-display text-xl font-semibold text-foreground"
-      >
-        Shift Reminder
-      </Heading>
-      <Text className="mt-0 text-base leading-relaxed text-muted-foreground">
-        Your shift for <strong className="text-foreground">{className}</strong>{" "}
-        is on <strong className="text-foreground">{shiftDate}</strong>.
-      </Text>
-      <Section className="my-4 text-center">
-        <Button
-          href={new URL(`/schedule?shiftId=${shiftId}`, baseUrl).toString()}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-white"
-        >
-          View Shift
-        </Button>
-      </Section>
+    <EmailLayout
+      preview={`Shift reminder: ${className} on ${shiftDate}`}
+      title="Shift Reminder"
+    >
+      <EmailText opening>
+        Your shift for <Strong>{className}</Strong> is on{" "}
+        <Strong>{shiftDate}</Strong>.
+      </EmailText>
+      <EmailButton href={`/schedule?shiftId=${shiftId}`}>
+        View Shift
+      </EmailButton>
     </EmailLayout>
   );
 }
-
-export default ShiftReminderEmail;
 
 export function renderShiftReminder(props: ShiftReminderEmailProps) {
   return renderEmail(<ShiftReminderEmail {...props} />);

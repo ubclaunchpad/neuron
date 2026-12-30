@@ -1,9 +1,14 @@
 import { HolidaysSchema } from "../../holiday-schema";
 import { formatDate } from "@/lib/date-format";
 import { Temporal } from "@/lib/temporal";
-import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
+import { WeekdayEnum } from "@/models/api/schedule";
 import type { Control } from "react-hook-form";
 import z from "zod";
+
+const Weekday = z
+  .string("Please select a weekday.")
+  .min(1, "Please select a weekday.")
+  .pipe(WeekdayEnum);
 
 const Single = z.object({
   type: z.literal("single"),
@@ -12,10 +17,7 @@ const Single = z.object({
 
 const Weekly = z.object({
   type: z.literal("weekly"),
-  weekday: z
-    .string("Please select a weekday.")
-    .min(1, "Please select a weekday.")
-    .pipe(WeekdayEnum),
+  weekday: Weekday,
   interval: z.coerce
     .number<string | number>("Please fill out this field.")
     .int("Please enter only whole numbers.")
@@ -24,10 +26,7 @@ const Weekly = z.object({
 
 const Monthly = z.object({
   type: z.literal("monthly"),
-  weekday: z
-    .string("Please select a weekday.")
-    .min(1, "Please select a weekday.")
-    .pipe(WeekdayEnum),
+  weekday: Weekday,
   nth: z.coerce
     .number<string | number>("Please fill out this field.")
     .int("Please enter only whole numbers.")
@@ -43,7 +42,7 @@ export const ScheduleRuleEditSchema = z.discriminatedUnion("type", [
 
 export type ScheduleRuleEditSchemaType = z.infer<typeof ScheduleRuleEditSchema>;
 
-export const UserSchema = z.object({
+const UserSchema = z.object({
   id: z.uuid(),
   label: z.string("Please fill out this field."),
   email: z.string("Please fill out this field."),

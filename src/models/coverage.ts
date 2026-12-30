@@ -1,11 +1,7 @@
 import type { CoverageRequestDB } from "@/server/db/schema";
 import type { CoverageRequestCategory, CoverageStatus } from "./api/coverage";
 import type { EmbeddedShift } from "./shift";
-import {
-  getCoverageVolunteer,
-  getEmbeddedVolunteer,
-  type Volunteer,
-} from "./volunteer";
+import { getCoverageVolunteer, type Volunteer } from "./volunteer";
 
 export type CoverageRequest = {
   id: string;
@@ -44,42 +40,6 @@ export function buildCoverageRequest(
     coveringVolunteer: coveringVolunteer,
   } as const;
 }
-
-export function getSingleCoverageRequest(r: CoverageRequest) {
-  return {
-    id: r.id,
-    shift: r.shift,
-    requestedAt: r.requestedAt,
-    status: r.status,
-    requesterCheckedIn: r.requesterCheckedIn,
-    category: r.category,
-    details: r.details,
-    comments: r.comments,
-    requestingVolunteer: getEmbeddedVolunteer(r.requestingVolunteer),
-    coveringVolunteer: r.coveringVolunteer
-      ? getEmbeddedVolunteer(r.coveringVolunteer)
-      : undefined,
-  } as const;
-}
-
-export function getEmbeddedCoverageRequest(r: CoverageRequest) {
-  return {
-    id: r.id,
-    shift: r.shift,
-    requestedAt: r.requestedAt,
-    status: r.status,
-    requesterCheckedIn: r.requesterCheckedIn,
-    requestingVolunteer: getEmbeddedVolunteer(r.requestingVolunteer),
-    coveringVolunteer: r.coveringVolunteer
-      ? getEmbeddedVolunteer(r.coveringVolunteer)
-      : undefined,
-  } as const;
-}
-
-export type SingleCoverageRequest = ReturnType<typeof getSingleCoverageRequest>;
-export type EmbeddedCoverageRequest = ReturnType<
-  typeof getEmbeddedCoverageRequest
->;
 
 export function getListCoverageRequestBase(
   r: CoverageRequest,

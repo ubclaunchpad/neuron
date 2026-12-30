@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { settleTimeAfter, type UpcomingMeetings } from "../schedule-changes";
 import { useForm, useWatch } from "react-hook-form";
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
@@ -31,6 +31,7 @@ import {
   type TermDates,
 } from "./schema";
 import { useCurrentTime } from "@/hooks/use-current-time";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { isoDateToJSDate } from "@/lib/temporal-conversions";
 import { isTimeZone } from "@/lib/time-zone";
 
@@ -52,6 +53,7 @@ export const ScheduleFormDialog = NiceModal.create(
     termDates?: TermDates;
   }) => {
     const modal = useModal();
+    const dialogProps = useModalDialog(false, () => modal.reject());
     const locked = upcoming !== undefined;
     const now = useCurrentTime();
     // An older browser may not know a saved zone.
@@ -90,34 +92,17 @@ export const ScheduleFormDialog = NiceModal.create(
       if (modal.visible) reset(initial);
     }, [initial, reset, modal.visible]);
 
-    const onSubmit = useCallback(
-      async (data: ScheduleEditSchemaOutput) => {
-        modal.resolve(
-          upcoming
-            ? { ...data, timeAfter: settleTimeAfter(upcoming, data) }
-            : data,
-        );
-        await modal.hide();
-      },
-      [modal, upcoming],
-    );
+    const onSubmit = async (data: ScheduleEditSchemaOutput) => {
+      modal.resolve(
+        upcoming
+          ? { ...data, timeAfter: settleTimeAfter(upcoming, data) }
+          : data,
+      );
+      await modal.hide();
+    };
 
     return (
-      <Dialog
-        open={modal.visible}
-        onOpenChange={async (open) => {
-          if (open) {
-            await modal.show();
-          } else {
-            modal.reject();
-            await modal.hide();
-          }
-        }}
-        // Unmount after the close animation so the next open starts fresh.
-        onOpenChangeComplete={(open) => {
-          if (!open) modal.remove();
-        }}
-      >
+      <Dialog {...dialogProps}>
         <DialogContent asChild className="sm:max-w-150">
           <form onSubmit={handleSubmit(onSubmit)}>
             <DialogHeader>

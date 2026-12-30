@@ -1,5 +1,6 @@
 import { buildImageUrl } from "@/lib/build-image-url";
 import type { PublicConfig } from "@/lib/public-config";
+import { fullName } from "@/lib/full-name";
 import type { SingleClass } from "@/models/class";
 import type {
   ScheduleEditSchemaInput,
@@ -32,13 +33,13 @@ export function classToFormValues(
         tzid: s.tzid,
         volunteers: (s.volunteers ?? []).map((v) => ({
           id: v.id,
-          label: `${v.name} ${v.lastName}`,
+          label: fullName(v),
           email: v.email,
         })),
         preferredVolunteerCount: s.preferredVolunteerCount,
         instructors: s.instructors.map((i) => ({
           id: i.id,
-          label: `${i.name} ${i.lastName}`,
+          label: fullName(i),
           email: i.email,
         })),
         rule: scheduleRuleToFormValues(s.rule),
@@ -54,7 +55,7 @@ export function classToFormValues(
  * Flat rule shape used by the schedule form. Every field exists regardless of
  * `type` so switching the rule type keeps all inputs registered.
  */
-export type ScheduleRuleFormValues = {
+type ScheduleRuleFormValues = {
   type: ScheduleRuleEditSchemaType["type"];
   extraDates: string[];
   weekday: string;
@@ -62,7 +63,7 @@ export type ScheduleRuleFormValues = {
   interval: string;
 };
 
-export function scheduleRuleToFormValues(
+function scheduleRuleToFormValues(
   r: ScheduleRuleEditSchemaType,
 ): ScheduleRuleFormValues {
   return {

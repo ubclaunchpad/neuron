@@ -3,7 +3,6 @@ import {
   buildRRuleFromScheduleRule,
   expandScheduleOccurrences,
   planMeeting,
-  type Meeting,
 } from "./scheduleRule";
 import {
   sql,
@@ -29,6 +28,7 @@ import {
   assertReviewed,
   type UpcomingShift,
 } from "./scheduleChanges";
+import { assertAllFound } from "./assert-all-found";
 import type { Holiday } from "@/models/api/term";
 import {
   duration,
@@ -255,13 +255,7 @@ export class ClassService implements IClassService {
       where: inArray(course.id, ids),
     });
 
-    if (classes.length !== ids.length) {
-      const firstMissing = ids.find((id) => !classes.some((d) => d.id === id));
-      throw new NeuronError(
-        `Could not find Class with id ${firstMissing}`,
-        NeuronErrorCodes.NOT_FOUND,
-      );
-    }
+    assertAllFound("Class", ids, classes);
 
     return classes;
   }
@@ -558,7 +552,7 @@ export class ClassService implements IClassService {
             continue;
           }
           const scheduleId = await this.insertSchedule(tx, id, slot);
-          await this.materialize(tx, scheduleId, meetings);
+          await this.shiftService.createShifts(scheduleId, meetings, tx);
           for (const volunteerUserId of slot.volunteerUserIds)
             assignments.push({ scheduleId, volunteerUserId, change: "added" });
           for (const instructorUserId of slot.instructorUserIds)
@@ -716,18 +710,18 @@ export class ClassService implements IClassService {
       return;
     }
     const rule = { ...oldRule, localStartTime: start.toString() };
-    const moves = moved.map(({ id, date, startAt, endAt }) => {
-      const meeting = planMeeting(
+    const moves = moved.map(({ id, date, ...previous }) => {
+      const { startAt, endAt } = planMeeting(
         rule,
         Temporal.PlainDate.from(date),
         durationMinutes,
       );
       return {
         id,
-        startAt: meeting.startAt.toInstant(),
-        endAt: meeting.endAt.toInstant(),
-        previousStartAt: startAt,
-        previousEndAt: endAt,
+        startAt,
+        endAt,
+        previousStartAt: previous.startAt,
+        previousEndAt: previous.endAt,
       };
     });
     if (
@@ -770,22 +764,6 @@ export class ClassService implements IClassService {
       invalid(
         "A draft schedule already has shifts. Review its history before editing or deleting it.",
       );
-  }
-
-  private async materialize(
-    tx: Transaction,
-    scheduleId: string,
-    meetings: Meeting[],
-  ) {
-    await this.shiftService.createShifts(
-      scheduleId,
-      meetings.map(({ date, startAt, endAt }) => ({
-        date,
-        startAt: startAt.toInstant(),
-        endAt: endAt.toInstant(),
-      })),
-      tx,
-    );
   }
 
   /**
@@ -888,7 +866,7 @@ export class ClassService implements IClassService {
         );
       }
       for (const { scheduleId, meetings } of drafts)
-        await this.materialize(tx, scheduleId, meetings);
+        await this.shiftService.createShifts(scheduleId, meetings, tx);
 
       await tx
         .update(course)

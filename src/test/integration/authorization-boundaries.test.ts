@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as DiContainerModule from "@/server/api/di-container";
 import { randomUUID } from "crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { AVAILABILITY_SLOTS } from "@/constants";
 import { Role, UserStatus } from "@/models/interfaces";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/server/db/schema";
 import type { IUserService } from "@/server/services/entity/userService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -41,7 +42,6 @@ vi.mock("@/server/api/di-container", async (importOriginal) => {
 
 import { auth } from "@/lib/auth";
 import { appRouter } from "@/server/api/root";
-import type { TRPCContext } from "@/server/api/trpc-context";
 
 function extractCookieHeader(response: Response): string {
   const headersObj = response.headers as Headers & {
@@ -85,9 +85,9 @@ describe("Authorization boundaries, active status enforcement, and session revoc
   let scope: ITestServiceScope;
   let userService: IUserService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdCourseIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdCourseIds: string[] = [];
 
   beforeEach(() => {
     scope = createTestScope();
@@ -96,21 +96,13 @@ describe("Authorization boundaries, active status enforcement, and session revoc
     emailSendMock.mockClear();
   });
 
-  afterEach(async () => {
-    if (createdCourseIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdCourseIds));
-      createdCourseIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdCourseIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   function createCaller() {
     return appRouter.createCaller(scope.container.cradle);

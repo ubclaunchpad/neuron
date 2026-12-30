@@ -298,27 +298,51 @@ describe("buildFilterInput", () => {
 });
 
 describe("hasActiveCoverageFilters", () => {
+  const allowed = {
+    canViewAll: true,
+    canPreferClasses: true,
+    canFillCoverage: true,
+  };
+
   it("detects empty, search, array, and dateRange states", () => {
-    expect(hasActiveCoverageFilters({}, "")).toBe(false);
-    expect(hasActiveCoverageFilters({}, "   ")).toBe(false);
-    expect(hasActiveCoverageFilters({}, "chair")).toBe(true);
+    expect(hasActiveCoverageFilters({}, "", allowed)).toBe(false);
+    expect(hasActiveCoverageFilters({}, "   ", allowed)).toBe(false);
+    expect(hasActiveCoverageFilters({}, "chair", allowed)).toBe(true);
     expect(
       hasActiveCoverageFilters(
         { preferredClasses: [{ label: "Only preferred", value: "only" }] },
         "",
+        allowed,
       ),
     ).toBe(true);
-    expect(hasActiveCoverageFilters({ preferredClasses: [] }, "")).toBe(false);
+    expect(
+      hasActiveCoverageFilters({ preferredClasses: [] }, "", allowed),
+    ).toBe(false);
+    // One choice, so an old value isn't skipped for a later valid one.
+    expect(
+      hasActiveCoverageFilters(
+        {
+          preferredClasses: [
+            { label: "Old", value: "old" },
+            { label: "Exclude preferred", value: "exclude" },
+          ],
+        },
+        "",
+        allowed,
+      ),
+    ).toBe(false);
     expect(
       hasActiveCoverageFilters(
         { locations: [{ label: "Online", value: "MeetingLink" }] },
         "",
+        allowed,
       ),
     ).toBe(true);
     expect(
       hasActiveCoverageFilters(
         { dateRange: { from: "2026-05-01T00:00:00Z" } },
         "",
+        allowed,
       ),
     ).toBe(true);
   });

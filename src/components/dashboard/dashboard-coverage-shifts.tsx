@@ -2,8 +2,6 @@
 import type { Temporal } from "@/lib/temporal";
 
 import { groupByDay } from "@/lib/group-by-day";
-import { FillCoverageButton } from "@/components/coverage/primitives/fill-coverage-button";
-import { WithdrawCoverageButton } from "@/components/coverage/primitives/withdraw-coverage-button";
 import { ShiftItemSkeleton } from "@/components/schedule/shift-item-skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListErrorState } from "@/components/ui/list-state";
@@ -18,13 +16,9 @@ import {
   ScheduleItemRowTime,
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
-import { WithPermission } from "@/components/utils/with-permission";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import {
-  coveragePhase,
-  coverageBadges,
-} from "@/components/coverage/detail-status";
-import { Badge } from "@/components/ui/badge";
+import { coverageRequestPhase } from "@/components/coverage/detail-status";
+import { CoverageItemActions } from "@/components/coverage/primitives/coverage-item-actions";
 import type { ListCoverageRequestBase } from "@/models/coverage";
 import { useAuth } from "@/providers/client-auth-provider";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
@@ -32,7 +26,6 @@ import { clientApi } from "@/trpc/client";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
 import { DASHBOARD_POLL_MS } from "./admin/hooks/use-admin-dashboard-data";
 
 function DashboardCoverageItem({
@@ -47,16 +40,6 @@ function DashboardCoverageItem({
   const { user } = useAuth();
   const timeZone = useDisplayTimeZone();
   const { startAt, endAt } = item.shift;
-  const isMyRequest = user?.id === item.requestingVolunteer.id;
-  const phase = coveragePhase(
-    item.status,
-    now.epochMilliseconds >= startAt.epochMilliseconds,
-    !!item.shift.canceled,
-    !!item.coveringVolunteer,
-    item.requesterCheckedIn,
-  );
-  const isOpen = phase === "open";
-  const badge = coverageBadges[phase];
 
   return (
     <ScheduleItemRow
@@ -79,24 +62,11 @@ function DashboardCoverageItem({
       </ScheduleItemRowBody>
 
       <ScheduleItemRowActions>
-        {isOpen && !isMyRequest && (
-          <WithPermission permissions={{ permission: { coverage: ["fill"] } }}>
-            <FillCoverageButton item={item} />
-          </WithPermission>
-        )}
-
-        {isOpen && isMyRequest && (
-          <WithPermission
-            permissions={{ permission: { coverage: ["request"] } }}
-          >
-            <WithdrawCoverageButton item={item} />
-          </WithPermission>
-        )}
-        {!isOpen && (
-          <Badge variant="colored" color={badge.color}>
-            {badge.label}
-          </Badge>
-        )}
+        <CoverageItemActions
+          item={item}
+          phase={coverageRequestPhase(item, now)}
+          isMyRequest={user?.id === item.requestingVolunteer.id}
+        />
       </ScheduleItemRowActions>
     </ScheduleItemRow>
   );
@@ -122,17 +92,10 @@ export function DashboardCoverageShifts() {
       },
     );
 
-  const items = useMemo(
-    () =>
-      (data?.pages.flatMap((page) => page.data) ??
-        []) as ListCoverageRequestBase[],
-    [data],
-  );
+  const items = (data?.pages.flatMap((page) => page.data) ??
+    []) as ListCoverageRequestBase[];
 
-  const dayGroups = useMemo(
-    () => groupByDay(items, (item) => item.shift.startAt, timeZone),
-    [items, timeZone],
-  );
+  const dayGroups = groupByDay(items, (item) => item.shift.startAt, timeZone);
 
   const handleOpen = (item: ListCoverageRequestBase) => {
     router.push(`/coverage?coverageId=${item.id}`);
@@ -155,7 +118,7 @@ export function DashboardCoverageShifts() {
             groups={dayGroups}
             today={now.toZonedDateTimeISO(timeZone).toPlainDate()}
             isLoading={isLoading}
-            renderSkeleton={() => <ShiftItemSkeleton />}
+            skeleton={<ShiftItemSkeleton />}
             emptyMessage="No shifts need coverage"
             renderItem={(item) => (
               <DashboardCoverageItem

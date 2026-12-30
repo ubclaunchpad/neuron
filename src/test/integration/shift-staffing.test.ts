@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { asClass, asValue } from "awilix";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -13,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { activeUser } from "../helpers/active-user";
 import { env } from "@/env";
 import {
   CreateClass,
@@ -88,15 +89,7 @@ describe("shift staffing", () => {
 
   async function addUser(role: "admin" | "volunteer" | "instructor") {
     const id = randomUUID();
-    await db.insert(user).values({
-      id,
-      role,
-      name: "Test",
-      lastName: id,
-      email: `${id}@test.com`,
-      status: "active",
-      emailVerified: true,
-    });
+    await db.insert(user).values(activeUser(id, role, `Test ${id}`));
     if (role === "volunteer") await db.insert(volunteer).values({ userId: id });
     userIds.push(id);
     return id;

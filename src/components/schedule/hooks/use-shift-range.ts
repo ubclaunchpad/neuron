@@ -9,6 +9,9 @@ import type { ListShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
 
+/** The schedule's month cache: a plain query built from shift.list, outside tRPC. */
+export const SHIFT_RANGE_KEY = "shift-range";
+
 type UseShiftRangeOptions = {
   start: Temporal.Instant;
   end: Temporal.Instant;
@@ -17,10 +20,6 @@ type UseShiftRangeOptions = {
    * the range's own shifts.
    */
   overscanDays?: number;
-  userId?: string;
-  courseId?: string;
-  scheduleId?: string;
-  enabled?: boolean;
 };
 
 // Spare days are calendar days on screen, so they extend the range in the
@@ -46,12 +45,9 @@ export function useShiftRange({
   start,
   end,
   overscanDays = 0,
-  userId,
-  courseId,
-  scheduleId,
-  enabled = true,
 }: UseShiftRangeOptions) {
   const timeZone = useDisplayTimeZone();
+  // The compiler leaves values that are used across hook calls uncached.
   const requiredMonths = useMemo(
     () => shiftMonthsInRange(start, end),
     [start, end],
@@ -73,27 +69,15 @@ export function useShiftRange({
 
   const utils = clientApi.useUtils();
 
-  const filters = [userId ?? null, courseId ?? null, scheduleId ?? null];
-  const monthsQuery = (
-    scope: "required" | "spare",
-    months: string[],
-    isEnabled: boolean,
-  ) =>
+  const monthsQuery = (scope: "required" | "spare", months: string[]) =>
     queryOptions({
-      queryKey: [
-        "shift-range",
-        // Keep required and spare cache entries separate so they never share
-        // toast metadata while still sharing the "shift-range" invalidation prefix.
-        scope,
-        // Inactive startup queries must not occupy a month key before cache seeding.
-        isEnabled && months.length > 0 ? months.join("|") : null,
-        ...filters,
-      ],
-      enabled: isEnabled && months.length > 0,
+      // Keep required and spare cache entries separate so they never share
+      // toast metadata while still sharing the key's invalidation prefix.
+      queryKey: [SHIFT_RANGE_KEY, scope, months.join("|")],
       initialData: () => {
-        if (!isEnabled || months.length === 0) return undefined;
+        if (months.length === 0) return undefined;
         const pages = months.map((cursor) =>
-          utils.shift.list.getData({ cursor, userId, courseId, scheduleId }),
+          utils.shift.list.getData({ cursor }),
         );
         return pages.every((page) => page !== undefined) ? pages : undefined;
       },
@@ -103,7 +87,7 @@ export function useShiftRange({
         const pages = await Promise.all(
           months.map((cursor) =>
             utils.shift.list.fetch(
-              { cursor, userId, courseId, scheduleId },
+              { cursor },
               {
                 staleTime: SHIFT_MONTH_STALE_TIME,
                 // The outer required query owns visible error toasts; inner
@@ -116,17 +100,11 @@ export function useShiftRange({
         return pages;
       },
       // Moving to another month keeps the shifts already loaded on screen
-      // until the new ones arrive, unless the filters changed.
-      placeholderData: (previous, previousQuery) =>
-        months.length > 0 &&
-        previousQuery?.queryKey
-          .slice(3)
-          .every((part, index) => part === filters[index])
-          ? previous
-          : undefined,
+      // until the new ones arrive.
+      placeholderData: (previous) => (months.length > 0 ? previous : undefined),
     });
 
-  const shiftQuery = useQuery(monthsQuery("required", requiredMonths, enabled));
+  const shiftQuery = useQuery(monthsQuery("required", requiredMonths));
   // Spare-day months must not hold up or fail the range's own shifts, so they
   // wait for those, rather than joining their batched request. A placeholder
   // from the previous month counts as success while the real ones load.
@@ -137,40 +115,27 @@ export function useShiftRange({
   const spareQuery = useQuery({
     // The key waits for the range's first load, so spare months already
     // cached by then seed it. It then stays put while the range refetches.
-    ...monthsQuery("spare", spareMonths, enabled && shiftQuery.isSuccess),
-    enabled: enabled && spareMonths.length > 0 && isRangeLoaded,
+    ...monthsQuery("spare", shiftQuery.isSuccess ? spareMonths : []),
+    enabled: spareMonths.length > 0 && isRangeLoaded,
     // Off-screen days failing is not worth an error; the range shows its own.
     meta: { suppressToast: true },
   });
 
   // Opportunistically prefetch the month before and after the loaded months.
   // Strings, so moving a day within the same months does not prefetch again.
-  const beforeCursor = loadedMonths.length
-    ? offsetShiftMonth(loadedMonths[0]!, -1)
-    : null;
-  const afterCursor = loadedMonths.length
-    ? offsetShiftMonth(loadedMonths[loadedMonths.length - 1]!, 1)
-    : null;
+  const beforeCursor = offsetShiftMonth(loadedMonths[0]!, -1);
+  const afterCursor = offsetShiftMonth(loadedMonths.at(-1)!, 1);
   useEffect(() => {
     // Keep speculative work out of the visible range's initial request batch.
-    if (!enabled || !beforeCursor || !afterCursor || !isRangeLoaded) return;
+    if (!isRangeLoaded) return;
 
     for (const cursor of [beforeCursor, afterCursor]) {
       void utils.shift.list.prefetch(
-        { cursor, userId, courseId, scheduleId },
+        { cursor },
         { staleTime: SHIFT_MONTH_STALE_TIME, meta: { suppressToast: true } },
       );
     }
-  }, [
-    enabled,
-    beforeCursor,
-    afterCursor,
-    userId,
-    courseId,
-    scheduleId,
-    utils.shift.list,
-    isRangeLoaded,
-  ]);
+  }, [beforeCursor, afterCursor, utils.shift.list, isRangeLoaded]);
 
   const monthShifts = useMemo(() => {
     if (!shiftQuery.data) return [] as ListShift[];
@@ -190,16 +155,9 @@ export function useShiftRange({
     );
   }, [shiftQuery.data, spareQuery.data]);
 
-  const shifts = useMemo(() => {
-    return monthShifts.filter((shift) =>
-      isWithinRange(shift.startAt, start, end),
-    );
-  }, [monthShifts, start, end]);
+  const shifts = monthShifts.filter((shift) =>
+    isWithinRange(shift.startAt, start, end),
+  );
 
-  return {
-    shifts,
-    monthShifts,
-    months: requiredMonths,
-    query: shiftQuery,
-  };
+  return { shifts, monthShifts, query: shiftQuery };
 }

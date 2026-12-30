@@ -7,7 +7,7 @@ import { GeneralProfileFormProvider } from "@/components/settings/pages/profile/
 import { ProfileImageInput } from "@/components/settings/pages/profile/general/profile-image-input";
 import type { Button } from "@/components/ui/button";
 import type * as ButtonModule from "@/components/ui/button";
-import type * as FileDropzoneModule from "@/hooks/use-file-dropzone";
+import type * as JsxRuntime from "react/jsx-dev-runtime";
 
 type ButtonProps = ComponentProps<typeof Button>;
 
@@ -27,13 +27,16 @@ vi.mock("@/components/ui/button", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/hooks/use-file-dropzone", async (importOriginal) => {
-  const original = await importOriginal<typeof FileDropzoneModule>();
+// Refs stay empty too, so attach a stand-in to the file input itself.
+vi.mock("react/jsx-dev-runtime", async (importOriginal) => {
+  const original = await importOriginal<typeof JsxRuntime>();
   return {
     ...original,
-    useFileDropzone: (...args: Parameters<typeof original.useFileDropzone>) => {
-      const [state, actions] = original.useFileDropzone(...args);
-      return [state, { ...actions, openFileDialog: mocks.openFileDialog }];
+    jsxDEV: (...args: Parameters<typeof original.jsxDEV>) => {
+      const props = args[1] as ComponentProps<"input">;
+      if (args[0] === "input" && props.type === "file" && props.ref)
+        Object.assign(props.ref, { current: { click: mocks.openFileDialog } });
+      return original.jsxDEV(...args);
     },
   };
 });

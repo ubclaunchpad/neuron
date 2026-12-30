@@ -34,7 +34,7 @@ export function SettingsDropdown({
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuTrigger render={children} />
         <DropdownMenuContent
           className="w-80 max-w-(--available-width)"
           align="start"

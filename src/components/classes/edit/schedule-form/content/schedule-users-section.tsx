@@ -17,6 +17,12 @@ import type { ListUser } from "@/models/user";
 import type { SelectEntity } from "@/components/ui/infinite-multiselect";
 import { useWatch } from "react-hook-form";
 
+// A new array on each render would resubscribe each time.
+const VOLUNTEER_ERROR_FIELDS = [
+  "preferredVolunteerCount",
+  "volunteers",
+] as const;
+
 type SelectUser = ListUser & SelectEntity;
 type UsersInfiniteQueryData = { entities: SelectUser[] };
 
@@ -61,10 +67,7 @@ export function ScheduleUsersSection({
     name: "preferredVolunteerCount",
   });
   const preferred = Number.parseInt(String(preferredVolunteerCount));
-  const errorAt = useFieldErrors(control, [
-    "preferredVolunteerCount",
-    "volunteers",
-  ]);
+  const errorAt = useFieldErrors(control, VOLUNTEER_ERROR_FIELDS);
 
   const renderUser = useCallback(
     (user: SelectUser) => (

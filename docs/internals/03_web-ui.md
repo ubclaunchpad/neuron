@@ -175,9 +175,9 @@ state where it is used, in one of these ways:
   a `Controller`, use its `fieldState`.
 - [useFieldErrors](../../src/components/form/use-field-errors.ts) looks up errors
   shown anywhere else, such as one message for several fields.
-- Use `useFormState` for flags like `isSubmitted` when the form comes from
-  context. That `form` object never changes, so nothing re-renders when its
-  `formState` does.
+- Use `useFormState` for flags like `isSubmitted` in components that get the
+  form from context or only receive `control`. The `form` object never changes,
+  so nothing re-renders when its `formState` does.
 
 The component that calls `useForm` can read a form-level `errors.root` directly.
 Keep `errors` out of props, context and callbacks. Unit tests don't run React

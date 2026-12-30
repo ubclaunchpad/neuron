@@ -8,11 +8,7 @@ import type {
 import type { ScheduleDB, BlackoutDB, ShiftDB } from "@/server/db/schema";
 import type { Holiday } from "@/models/api/term";
 import type { Schedule, ScheduleRule, ScheduleStatus } from "@/models/schedule";
-import {
-  buildScheduleRuleFromRRule,
-  expandScheduleOccurrences,
-  planMeeting,
-} from "./scheduleRule";
+import { expandScheduleOccurrences, planMeeting } from "./scheduleRule";
 import {
   assertHolidays,
   assertValidDateRange,
@@ -87,11 +83,11 @@ export function prepareSchedule(input: CreateScheduleInput, term: TermDates) {
 }
 
 export function resolveScheduleEdit(
-  saved: ScheduleDB & { blackouts: BlackoutDB[] },
+  saved: ScheduleDB & { blackouts: BlackoutDB[]; rule: ScheduleRule },
   input: UpdateScheduleInput,
   term: TermDates,
 ) {
-  const oldRule = buildScheduleRuleFromRRule(saved.rrule);
+  const oldRule = saved.rule;
   const oldStart = Temporal.PlainTime.from(oldRule.localStartTime);
   const oldEnd = oldStart.add({ minutes: saved.durationMinutes });
   const start = input.localStartTime ?? oldStart;

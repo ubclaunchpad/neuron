@@ -3,7 +3,6 @@ import {
   buildRRuleFromScheduleRule,
   expandScheduleOccurrences,
   planMeeting,
-  scheduleTimeZone,
   type Meeting,
 } from "./scheduleRule";
 import {
@@ -71,7 +70,6 @@ import {
   schedule,
   user,
   volunteerToSchedule,
-  type ScheduleDB,
   type TermDB,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
@@ -381,7 +379,10 @@ export class ClassService implements IClassService {
       const assignments: ScheduleAssignmentChange[] = [];
       // A save can cancel some of a schedule's shifts and move the rest. Use
       // one name for both, from before either.
-      const names = new Map<string, ScheduleName>();
+      const cancellations = new Map<
+        string,
+        { rule: ScheduleRule; name: ScheduleName; lastDay?: string }
+      >();
 
       for (const { id: scheduleId, after, reason } of endedSchedules) {
         const upcoming = await lockUpcomingShifts(
@@ -394,8 +395,9 @@ export class ClassService implements IClassService {
           invalid(
             "This schedule has no shifts left to cancel. Reload the editor and try again.",
           );
-        const name = this.nameSchedule(byId.get(scheduleId)!, upcoming);
-        names.set(scheduleId, name);
+        const rule = buildScheduleRuleFromRRule(byId.get(scheduleId)!.rrule);
+        const name = this.nameSchedule(rule, upcoming);
+        cancellations.set(scheduleId, { rule, name, lastDay: after });
         await reviewChanges(tx, impact, [{ kind: "cancel", ...name, shifts }]);
         if (preview) continue;
         await cancelRemaining(
@@ -420,9 +422,12 @@ export class ClassService implements IClassService {
       );
       for (const update of updatedSchedules) {
         const old = byId.get(update.id)!;
+        const cancellation = cancellations.get(old.id);
+        const oldRule =
+          cancellation?.rule ?? buildScheduleRuleFromRRule(old.rrule);
         const { localStartTime, localEndTime, timeAfter, ...rest } = update;
         const edit = resolveScheduleEdit(
-          old,
+          { ...old, rule: oldRule },
           // Published shifts can already run at more than one time, so a new
           // time is compared with each of them instead of the saved rule.
           row.published ? rest : update,
@@ -449,15 +454,13 @@ export class ClassService implements IClassService {
         const staffChanged = nextVolunteers.changed || nextInstructors.changed;
         const countChanged =
           edit.data.preferredVolunteerCount !== old.preferredVolunteerCount;
-        // The same save can cancel the shifts after this day.
-        const lastDay = endedSchedules.find((s) => s.id === old.id)?.after;
         const moved =
           row.published && (localStartTime ?? localEndTime ?? timeAfter)
-            ? await this.moveSchedule(tx, old, update, {
+            ? await this.moveSchedule(tx, oldRule, update, {
                 impact,
                 preview,
-                lastDay,
-                name: names.get(old.id),
+                name: cancellation?.name,
+                lastDay: cancellation?.lastDay,
               })
             : undefined;
         const changedFrom = moved?.from;
@@ -466,7 +469,7 @@ export class ClassService implements IClassService {
         changed = true;
         if (
           row.published &&
-          !(await this.hasUpcomingShift(tx, old.id, lastDay))
+          !(await this.hasUpcomingShift(tx, old.id, cancellation?.lastDay))
         )
           invalid("This schedule has ended. Add a new one instead.");
         // Volunteers added below hear about the new time in their first email.
@@ -618,10 +621,9 @@ export class ClassService implements IClassService {
 
   /** Names a published schedule by the shifts it has left, in date order. */
   private nameSchedule(
-    { rrule }: ScheduleDB,
+    rule: ScheduleRule,
     upcoming: UpcomingShift[],
   ): ScheduleName {
-    const rule = buildScheduleRuleFromRRule(rrule);
     const next = upcoming[0]!;
     return {
       label: scheduleLabel(
@@ -659,8 +661,13 @@ export class ClassService implements IClassService {
    */
   private async moveSchedule(
     tx: Transaction,
-    old: ScheduleDB,
-    { localStartTime, localEndTime, timeAfter }: UpdateScheduleInput,
+    oldRule: ScheduleRule,
+    {
+      id: scheduleId,
+      localStartTime,
+      localEndTime,
+      timeAfter,
+    }: UpdateScheduleInput,
     {
       impact,
       preview,
@@ -676,7 +683,7 @@ export class ClassService implements IClassService {
     const upcoming = await lockUpcomingShifts(
       tx,
       and(
-        eq(shift.scheduleId, old.id),
+        eq(shift.scheduleId, scheduleId),
         lastDay ? lte(shift.date, lastDay) : undefined,
       ),
     );
@@ -688,7 +695,7 @@ export class ClassService implements IClassService {
       invalid(
         "This schedule has no shifts after that date. Choose an earlier one.",
       );
-    const timeZone = scheduleTimeZone(old.rrule);
+    const timeZone = oldRule.tzid;
     const start = localStartTime ?? localTime(next.startAt, timeZone);
     const end = localEndTime ?? localTime(next.endAt, timeZone);
     const durationMinutes = duration(start, end);
@@ -708,10 +715,7 @@ export class ClassService implements IClassService {
         );
       return;
     }
-    const rule: ScheduleRule = {
-      ...buildScheduleRuleFromRRule(old.rrule),
-      localStartTime: start.toString(),
-    };
+    const rule = { ...oldRule, localStartTime: start.toString() };
     const moves = moved.map(({ id, date, startAt, endAt }) => {
       const meeting = planMeeting(
         rule,
@@ -735,7 +739,7 @@ export class ClassService implements IClassService {
     await reviewChanges(tx, impact, [
       {
         kind: "move",
-        ...(name ?? this.nameSchedule(old, upcoming)),
+        ...(name ?? this.nameSchedule(oldRule, upcoming)),
         time: { start: start.toString(), end: end.toString() },
         shifts: moved,
       },
@@ -748,7 +752,7 @@ export class ClassService implements IClassService {
           durationMinutes,
           rrule: buildRRuleFromScheduleRule(rule).toString(),
         })
-        .where(eq(schedule.id, old.id));
+        .where(eq(schedule.id, scheduleId));
     }
     return { from: first.date, moves };
   }

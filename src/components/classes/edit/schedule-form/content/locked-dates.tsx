@@ -22,44 +22,35 @@ export function LockedDates({
     { termId: termId ?? "" },
     { enabled: !!termId },
   );
+  const dates = [
+    {
+      id: useId(),
+      label: "Start date",
+      value: start ?? term?.startDate,
+      fallback: "Term start",
+    },
+    {
+      id: useId(),
+      label: "End date",
+      value: end ?? term?.endDate,
+      fallback: "Term end",
+    },
+  ];
   return (
     <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <LockedDate
-        label="Start date"
-        value={start ?? term?.startDate}
-        fallback="Term start"
-      />
-      <LockedDate
-        label="End date"
-        value={end ?? term?.endDate}
-        fallback="Term end"
-      />
+      {dates.map(({ id, label, value, fallback }) => (
+        <Field key={id}>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <DateInput
+            // Start over once the date is known. It can't be edited here.
+            key={value}
+            id={id}
+            defaultValue={isoDateToJSDate(value)}
+            placeholder={fallback}
+            disabled
+          />
+        </Field>
+      ))}
     </div>
-  );
-}
-
-function LockedDate({
-  label,
-  value,
-  fallback,
-}: {
-  label: string;
-  value?: string;
-  /** Shown while the term's dates load. */
-  fallback: string;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <DateInput
-        // Start over once the date is known. It can't be edited here.
-        key={value}
-        id={id}
-        defaultValue={isoDateToJSDate(value)}
-        placeholder={fallback}
-        disabled
-      />
-    </Field>
   );
 }

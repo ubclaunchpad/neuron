@@ -8,15 +8,15 @@ import {
   shift,
   user,
   volunteer,
-  term,
   course,
 } from "@/server/db/schema";
 import { appRouter } from "@/server/api/root";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { IShiftService } from "@/server/services/entity/shiftService";
 import type { IClassService } from "@/server/services/entity/classService";
 import type { ITermService } from "@/server/services/entity/termService";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -27,9 +27,9 @@ describe("ShiftService", () => {
   let classService: IClassService;
   let shiftService: IShiftService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   let volunteerId: string;
   let instructorId: string;
@@ -64,21 +64,13 @@ describe("ShiftService", () => {
     instructorId = await addUser("instructor");
   });
 
-  afterEach(async () => {
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   function slot(volunteerUserIds: string[], date = "2026-07-15", hour = 10) {
     const localStartTime = Temporal.PlainTime.from({ hour });

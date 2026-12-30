@@ -1,4 +1,6 @@
+import { inArray } from "drizzle-orm";
 import type { NeuronCradle, NeuronContainer } from "@/server/api/di-container";
+import { course, term, user } from "@/server/db/schema";
 import { createTestContainer } from "../test-container";
 import { type MockCurrentSessionService } from "../mocks/mock-current-session-service";
 
@@ -63,4 +65,24 @@ class TestServiceScope implements ITestServiceScope {
 export function createTestScope(): ITestServiceScope {
   const container = createTestContainer();
   return new TestServiceScope(container);
+}
+
+/** Deletes what a test created, empties the lists, and disposes of the scope. */
+export async function cleanUp(
+  scope: ITestServiceScope,
+  {
+    classIds = [],
+    termIds = [],
+    userIds = [],
+  }: { classIds?: string[]; termIds?: string[]; userIds?: string[] },
+): Promise<void> {
+  for (const [table, ids] of [
+    [course, classIds],
+    [term, termIds],
+    [user, userIds],
+  ] as const) {
+    if (ids.length)
+      await scope.db.delete(table).where(inArray(table.id, ids.splice(0)));
+  }
+  scope.dispose();
 }

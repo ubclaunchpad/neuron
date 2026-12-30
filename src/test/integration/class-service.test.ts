@@ -7,7 +7,6 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import {
   user,
   volunteer,
-  term,
   course,
   schedule,
   shift,
@@ -33,6 +32,7 @@ import { jobsByName } from "@/server/jobs/registry";
 import type { MockImageService } from "../mocks/mock-image-service";
 import type { MockJobService } from "../mocks/mock-job-service";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -81,9 +81,9 @@ describe("ClassService", () => {
   let mockImageService: MockImageService;
   let mockJobService: MockJobService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   let volunteerId: string;
   let instructorId: string;
@@ -132,19 +132,11 @@ describe("ClassService", () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
+    await cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    });
   });
 
   async function createTermAndClass(opts?: {
@@ -1390,9 +1382,6 @@ describe("ClassService", () => {
       const { classId: classWithoutImage } = await createTermAndClass();
 
       await classService.deleteClass(classWithoutImage);
-      createdClassIds = createdClassIds.filter(
-        (id) => id !== classWithoutImage,
-      );
       expect(mockJobService.calls).toHaveLength(0);
 
       // Failed enqueue rolls back the deletion
@@ -1407,7 +1396,6 @@ describe("ClassService", () => {
       );
 
       await classService.deleteClass(classWithImage);
-      createdClassIds = createdClassIds.filter((id) => id !== classWithImage);
       expect(mockJobService.calls).toEqual([
         {
           jobName: DELETE_IMAGE_JOB_NAME,

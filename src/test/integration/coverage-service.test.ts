@@ -5,14 +5,15 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { env } from "@/env";
 import * as schema from "@/server/db/schema";
-import { shift, user, volunteer, term, course } from "@/server/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { shift, user, volunteer } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 import { NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type { ICoverageService } from "@/server/services/entity/coverageService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { IClassService } from "@/server/services/entity/classService";
 import { createTestContainer } from "../test-container";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -23,9 +24,9 @@ describe("CoverageService", () => {
   let termService: ITermService;
   let classService: IClassService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   const futureBaseDate = Temporal.Now.plainDateISO().add({ days: 30 });
   const termStartDate = futureBaseDate.toString();
@@ -156,24 +157,13 @@ describe("CoverageService", () => {
     shiftId = shifts[0]!.id;
   });
 
-  afterEach(async () => {
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   describe("listCoverageRequests", () => {
     it("should return empty list when no coverage requests exist", async () => {

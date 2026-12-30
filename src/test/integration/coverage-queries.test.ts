@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { AVAILABILITY_SLOTS, SLOTS_PER_DAY } from "@/constants";
 import {
-  course,
   coursePreference,
   coverageRequest,
   shift,
-  term,
   user,
   volunteer,
   volunteerAvailability,
@@ -18,6 +16,7 @@ import type { ICoverageService } from "@/server/services/entity/coverageService"
 import type { ITermService } from "@/server/services/entity/termService";
 import { getShiftAvailabilitySlots } from "@/utils/availabilityUtils";
 import {
+  cleanUp,
   createTestScope,
   type ITestServiceScope,
 } from "../helpers/test-service-scope";
@@ -36,9 +35,9 @@ describe("CoverageService DB queries", () => {
   let termService: ITermService;
   let classService: IClassService;
 
-  let createdUserIds: string[] = [];
-  let createdTermIds: string[] = [];
-  let createdClassIds: string[] = [];
+  const createdUserIds: string[] = [];
+  const createdTermIds: string[] = [];
+  const createdClassIds: string[] = [];
 
   let volunteer1Id: string;
   let volunteer2Id: string;
@@ -150,21 +149,13 @@ describe("CoverageService DB queries", () => {
     shiftId = createdShift!.id;
   });
 
-  afterEach(async () => {
-    if (createdClassIds.length > 0) {
-      await scope.db.delete(course).where(inArray(course.id, createdClassIds));
-      createdClassIds = [];
-    }
-    if (createdTermIds.length > 0) {
-      await scope.db.delete(term).where(inArray(term.id, createdTermIds));
-      createdTermIds = [];
-    }
-    if (createdUserIds.length > 0) {
-      await scope.db.delete(user).where(inArray(user.id, createdUserIds));
-      createdUserIds = [];
-    }
-    scope.dispose();
-  });
+  afterEach(() =>
+    cleanUp(scope, {
+      classIds: createdClassIds,
+      termIds: createdTermIds,
+      userIds: createdUserIds,
+    }),
+  );
 
   it("returns numeric totals, hydrated instructors, and enforces cr2 notExists exclusion", async () => {
     const req1Id = await coverageService.createCoverageRequest(volunteer1Id, {

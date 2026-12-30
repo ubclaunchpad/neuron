@@ -21,6 +21,7 @@ export function ScheduleHolidaysSection({
   return (
     <HolidaysFieldSet
       control={control}
+      legendVariant="label"
       today={today}
       disabled={disabled}
       description={

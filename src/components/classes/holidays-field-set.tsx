@@ -29,11 +29,14 @@ type Holiday = z.output<typeof HolidaysSchema>[number];
 /** Edits the `holidays` list of a term or schedule form. */
 export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
   description,
+  legendVariant,
   today,
   disabled,
   ...props
 }: {
   description: ReactNode;
+  /** `label` when the fieldset sits inside a larger section. */
+  legendVariant?: "legend" | "label";
   control: Control<TFieldValues, any, any>;
   /** The day to mark as today, if it isn't the browser's. */
   today?: Date;
@@ -51,7 +54,7 @@ export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
 
   return (
     <FieldSet>
-      <FieldLegend>Holidays</FieldLegend>
+      <FieldLegend variant={legendVariant}>Holidays</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
 
       <FieldGroup spacing="compact">

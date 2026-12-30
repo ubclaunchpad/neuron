@@ -17,11 +17,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScheduleAdvancedDatesSection } from "./content/schedule-advanced-dates-section";
+import { ScheduleDateFields } from "./content/schedule-date-fields";
 import { ScheduleRecurrenceFields } from "./content/schedule-recurrence-fields";
 import { ScheduleTimeFields } from "./content/schedule-time-fields";
 import { LockedDates } from "./content/locked-dates";
 import { ScheduleHolidaysSection } from "./content/schedule-holidays-section";
+import { ScheduleOverridesSection } from "./content/schedule-overrides-section";
 import { ScheduleUsersSection } from "./content/schedule-users-section";
 import {
   datesFrom,
@@ -137,29 +138,35 @@ export const ScheduleFormDialog = NiceModal.create(
               <FieldSeparator />
               <ScheduleUsersSection control={control} />
               <FieldSeparator />
-              <ScheduleHolidaysSection
+              <ScheduleOverridesSection
                 control={control}
-                today={today}
-                disabled={locked}
-              />
-              <FieldSeparator />
-              {locked ? (
-                <LockedDates
-                  termId={termId}
-                  start={initial.effectiveStart ?? undefined}
-                  end={upcoming.until ?? initial.effectiveEnd ?? undefined}
-                />
-              ) : (
-                <ScheduleAdvancedDatesSection
+                locked={locked}
+                defaultOpen={
+                  Boolean(initial.effectiveStart) ||
+                  Boolean(initial.effectiveEnd) ||
+                  Boolean(upcoming?.until) ||
+                  Boolean(initial.holidays?.length)
+                }
+              >
+                {locked ? (
+                  <LockedDates
+                    termId={termId}
+                    start={initial.effectiveStart ?? undefined}
+                    end={upcoming.until ?? initial.effectiveEnd ?? undefined}
+                  />
+                ) : (
+                  <ScheduleDateFields
+                    control={control}
+                    termDates={datesIn(tzid)}
+                    today={today}
+                  />
+                )}
+                <ScheduleHolidaysSection
                   control={control}
-                  termDates={datesIn(tzid)}
                   today={today}
-                  defaultOpen={
-                    Boolean(initial.effectiveStart) ||
-                    Boolean(initial.effectiveEnd)
-                  }
+                  disabled={locked}
                 />
-              )}
+              </ScheduleOverridesSection>
             </FieldGroup>
 
             <DialogFooter>

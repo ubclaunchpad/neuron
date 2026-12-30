@@ -1,4 +1,9 @@
-import { useFormState, useWatch, type FieldErrors } from "react-hook-form";
+import {
+  useFormState,
+  useWatch,
+  type FieldPath,
+  type UseFormClearErrors,
+} from "react-hook-form";
 
 import { FormInputField } from "@/components/form/FormInput";
 import { PrimitiveArrayController } from "@/components/form/utils/PrimitiveArrayController";
@@ -15,27 +20,23 @@ import {
 import { SelectItem } from "@/components/ui/select";
 import { isoDateToJSDate, jsDateToIsoDate } from "@/lib/temporal-conversions";
 import { ScheduleType, WeekdayEnum } from "@/models/api/schedule";
-import type { DeepAllUnionFields } from "@/utils/typeUtils";
 import { Plus, Trash2 } from "lucide-react";
 import { FormSelectField } from "@/components/form/FormSelect";
 import type { ScheduleEditSchemaInput, ScheduleFormControl } from "../schema";
 
 export function ScheduleRecurrenceFields({
   control,
+  clearErrors,
   ruleType,
   today,
   disabled,
 }: {
   control: ScheduleFormControl;
+  clearErrors: UseFormClearErrors<ScheduleEditSchemaInput>;
   disabled?: boolean;
   ruleType: ScheduleEditSchemaInput["rule"]["type"];
   today?: Date;
 }) {
-  // Deep union to get all type combinations for errors
-  const { errors } = useFormState({ control });
-  const fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>> =
-    errors;
-
   return (
     <>
       <FormSelectField
@@ -45,6 +46,10 @@ export function ScheduleRecurrenceFields({
         placeholder="Choose how often"
         required={!disabled}
         disabled={disabled}
+        // The new frequency's fields haven't been submitted yet.
+        onValueChange={(next) => {
+          if (next !== ruleType) clearErrors("rule");
+        }}
       >
         <SelectItem key={ScheduleType.weekly} value={ScheduleType.weekly}>
           Weekly
@@ -58,43 +63,41 @@ export function ScheduleRecurrenceFields({
       </FormSelectField>
 
       {ruleType === "weekly" && (
-        <WeeklyFields
-          control={control}
-          fullErrors={fullErrors}
-          disabled={disabled}
-        />
+        <WeeklyFields control={control} disabled={disabled} />
       )}
 
       {ruleType === "monthly" && (
-        <MonthlyFields
-          control={control}
-          fullErrors={fullErrors}
-          disabled={disabled}
-        />
+        <MonthlyFields control={control} disabled={disabled} />
       )}
 
       {ruleType === "single" && (
-        <SingleDateFields
-          control={control}
-          fullErrors={fullErrors}
-          today={today}
-          disabled={disabled}
-        />
+        <SingleDateFields control={control} today={today} disabled={disabled} />
       )}
     </>
   );
 }
 
+/**
+ * React Hook Form changes its errors object in place, so React Compiler sees
+ * the same object and skips the update. `formState` is new on every change.
+ * Look errors up through it instead of passing `errors` around. Reading one is
+ * also what subscribes, so look up at least one on every render.
+ */
+function useRuleErrors(control: ScheduleFormControl) {
+  const formState = useFormState({ control, name: "rule" });
+  return (name: FieldPath<Pick<ScheduleEditSchemaInput, "rule">>) =>
+    control.getFieldState(name, formState).error;
+}
+
 function WeeklyFields({
   control,
-  fullErrors,
   disabled,
 }: {
   control: ScheduleFormControl;
   disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
   const interval = useWatch({ control, name: "rule.interval" });
+  const errorAt = useRuleErrors(control);
 
   return (
     <FieldSet>
@@ -133,7 +136,7 @@ function WeeklyFields({
         </FormSelectField>
       </div>
       <FieldError
-        errors={fullErrors.rule?.interval ?? fullErrors.rule?.weekday}
+        errors={errorAt("rule.interval") ?? errorAt("rule.weekday")}
       />
     </FieldSet>
   );
@@ -141,13 +144,13 @@ function WeeklyFields({
 
 function MonthlyFields({
   control,
-  fullErrors,
   disabled,
 }: {
   control: ScheduleFormControl;
   disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
 }) {
+  const errorAt = useRuleErrors(control);
+
   return (
     <FieldSet>
       <FieldLegend variant="label">Repeats</FieldLegend>
@@ -186,22 +189,24 @@ function MonthlyFields({
           ))}
         </FormSelectField>
       </div>
-      <FieldError errors={fullErrors.rule?.nth ?? fullErrors.rule?.weekday} />
+      <FieldError errors={errorAt("rule.nth") ?? errorAt("rule.weekday")} />
     </FieldSet>
   );
 }
 
 function SingleDateFields({
   control,
-  fullErrors,
   today,
   disabled,
 }: {
   control: ScheduleFormControl;
   disabled?: boolean;
-  fullErrors: FieldErrors<DeepAllUnionFields<ScheduleEditSchemaInput>>;
   today?: Date;
 }) {
+  const errorAt = useRuleErrors(control);
+  // An array of row errors, or one error about the list itself.
+  const datesError = errorAt("rule.extraDates");
+
   return (
     <FieldSet>
       <FieldLegend variant="label">Dates</FieldLegend>
@@ -217,36 +222,38 @@ function SingleDateFields({
             <FieldGroup spacing="compact">
               {/* Rows read from the array itself so removing a row cannot leave
                   index-keyed rows showing a neighbour's stale date */}
-              {fields.map((value, index) => (
-                <Field
-                  key={index}
-                  data-invalid={!!fullErrors.rule?.extraDates?.[index]}
-                >
-                  <div className="flex items-center gap-2">
-                    <DateInput
-                      aria-label={`Class date ${index + 1}`}
-                      aria-invalid={!!fullErrors.rule?.extraDates?.[index]}
-                      value={isoDateToJSDate(value)}
-                      calendarProps={{ today }}
-                      onChange={(date) => update(index, jsDateToIsoDate(date))}
-                      className="min-w-0 flex-1"
-                      disabled={disabled}
-                    />
-                    {!disabled && (
-                      <Button
-                        type="button"
-                        variant="ghost-muted"
-                        size="icon"
-                        aria-label={`Remove date ${index + 1}`}
-                        onClick={() => remove(index)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    )}
-                  </div>
-                  <FieldError errors={fullErrors.rule?.extraDates?.[index]} />
-                </Field>
-              ))}
+              {fields.map((value, index) => {
+                const error = errorAt(`rule.extraDates.${index}`);
+                return (
+                  <Field key={index} data-invalid={!!error}>
+                    <div className="flex items-center gap-2">
+                      <DateInput
+                        aria-label={`Class date ${index + 1}`}
+                        aria-invalid={!!error}
+                        value={isoDateToJSDate(value)}
+                        calendarProps={{ today }}
+                        onChange={(date) =>
+                          update(index, jsDateToIsoDate(date))
+                        }
+                        className="min-w-0 flex-1"
+                        disabled={disabled}
+                      />
+                      {!disabled && (
+                        <Button
+                          type="button"
+                          variant="ghost-muted"
+                          size="icon"
+                          aria-label={`Remove date ${index + 1}`}
+                          onClick={() => remove(index)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                    <FieldError errors={error} />
+                  </Field>
+                );
+              })}
 
               {!disabled && (
                 <div className="flex justify-start">
@@ -265,13 +272,7 @@ function SingleDateFields({
           </>
         )}
       />
-      <FieldError
-        errors={
-          Array.isArray(fullErrors.rule?.extraDates)
-            ? undefined
-            : fullErrors.rule?.extraDates
-        }
-      />
+      <FieldError errors={Array.isArray(datesError) ? undefined : datesError} />
     </FieldSet>
   );
 }

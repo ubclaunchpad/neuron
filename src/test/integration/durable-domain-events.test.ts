@@ -1,5 +1,5 @@
 import { UpdateTermInput } from "@/models/api/term";
-import { UpdateClass } from "@/models/api/class";
+import { UpdateClass, type UpdateClassInput } from "@/models/api/class";
 import { randomUUID } from "crypto";
 import { asClass, asValue, createContainer, InjectionMode } from "awilix";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -453,6 +453,26 @@ describe("durable transactional domain events", () => {
   }
 
   describe("published schedule jobs", () => {
+    async function saveSchedules(changes: UpdateClassInput) {
+      const classes = container.cradle.classService;
+      const { revision } = await classes.getClass(changes.id);
+      const input = UpdateClass.parse({ ...changes, revision });
+      const reviewed = await classes.previewClass(input);
+      await classes.updateClass({ ...input, reviewed });
+      return reviewed;
+    }
+
+    function moveSchedule(
+      { classId, scheduleId }: { classId: string; scheduleId: string },
+      localStartTime: string,
+      localEndTime: string,
+    ) {
+      return saveSchedules({
+        id: classId,
+        updatedSchedules: [{ id: scheduleId, localStartTime, localEndTime }],
+      });
+    }
+
     it("keeps cancellations private when a hidden term is saved and published", async () => {
       const { termId, shiftId } = await createPublishedClassWithShift({
         publishTerm: false,
@@ -494,15 +514,9 @@ describe("durable transactional domain events", () => {
         });
         const cancelled = dates.slice(keep);
         deferNotificationJobs({ email: true });
-        const classes = container.cradle.classService;
-        const input = UpdateClass.parse({
+        await saveSchedules({
           id: classId,
-          revision: (await classes.getClass(classId)).revision,
           endedSchedules: [{ id: scheduleId, after: dates[keep - 1], reason }],
-        });
-        await classes.updateClass({
-          ...input,
-          reviewed: await classes.previewClass(input),
         });
         const jobs = await findNotificationJobs({ type: "shift.cancelled" });
         expect(jobs).toHaveLength(1);
@@ -553,15 +567,8 @@ describe("durable transactional domain events", () => {
         });
         deferNotificationJobs();
         const classes = container.cradle.classService;
-        const save = async (patch: object) => {
-          const { revision } = await classes.getClass(classId);
-          const input = UpdateClass.parse({ id: classId, revision, ...patch });
-          await classes.updateClass({
-            ...input,
-            reviewed: await classes.previewClass(input),
-          });
-        };
-        await save({
+        await saveSchedules({
+          id: classId,
           addedSchedules: [
             {
               localStartTime: "12:00",
@@ -583,7 +590,10 @@ describe("durable transactional domain events", () => {
         const added = (await classes.getClass(classId)).schedules.find(
           (s) => s.id !== scheduleId,
         )!;
-        await save({ endedSchedules: [{ id: added.id, after: dates[0] }] });
+        await saveSchedules({
+          id: classId,
+          endedSchedules: [{ id: added.id, after: dates[0] }],
+        });
         for (const entry of pending)
           await notifyScheduleAssignmentJob.handler(
             entry.data as ScheduleAssignmentChange,
@@ -610,10 +620,8 @@ describe("durable transactional domain events", () => {
         dates: [`${fixtureYear}-07-15`, date],
       });
       deferNotificationJobs();
-      const classes = container.cradle.classService;
-      const input = UpdateClass.parse({
+      await saveSchedules({
         id: classId,
-        revision: (await classes.getClass(classId)).revision,
         updatedSchedules: [
           {
             id: scheduleId,
@@ -633,10 +641,6 @@ describe("durable transactional domain events", () => {
             instructorUserIds: [instructorId],
           },
         ],
-      });
-      await classes.updateClass({
-        ...input,
-        reviewed: await classes.previewClass(input),
       });
       const pending = await boss().findJobs(
         NOTIFY_SCHEDULE_ASSIGNMENT_JOB_NAME,
@@ -844,10 +848,9 @@ describe("durable transactional domain events", () => {
     });
     it("moves covered shifts, tells both sides once and drops the notice if they move again", async () => {
       const dates = ["15", "22"].map((day) => `${fixtureYear}-07-${day}`);
-      const { classId, scheduleId, shifts } =
-        await createPublishedClassWithShift({ dates });
-      const { classService: classes, coverageService: coverage } =
-        container.cradle;
+      const published = await createPublishedClassWithShift({ dates });
+      const { shifts } = published;
+      const coverage = container.cradle.coverageService;
       const context = { container, cradle: container.cradle };
       const requestId = await coverage.createCoverageRequest(volunteer1Id, {
         shiftId: shifts[0]!.id,
@@ -863,17 +866,7 @@ describe("durable transactional domain events", () => {
         enabled: false,
       });
       deferNotificationJobs({ email: true });
-      const change = async (localStartTime: string, localEndTime: string) => {
-        const request = UpdateClass.parse({
-          id: classId,
-          revision: (await classes.getClass(classId)).revision,
-          updatedSchedules: [{ id: scheduleId, localStartTime, localEndTime }],
-        });
-        const reviewed = await classes.previewClass(request);
-        await classes.updateClass({ ...request, reviewed });
-        return reviewed;
-      };
-      const reviewed = await change("10:00", "11:30");
+      const reviewed = await moveSchedule(published, "10:00", "11:30");
       expect(reviewed).toMatchObject({
         notifies: true,
         changes: [{ kind: "move", shifts: dates.map((date) => ({ date })) }],
@@ -929,7 +922,7 @@ describe("durable transactional domain events", () => {
         .where(eq(notificationEvent.type, "shift.moved"));
       await db.delete(notification).where(eq(notification.type, "shift.moved"));
       // Only the end changes, so the start still matches.
-      await change("10:00", "12:00");
+      await moveSchedule(published, "10:00", "12:00");
       await processNotificationJob.handler(payload, context);
       expect(await db.select().from(notification)).toEqual([]);
       // So does the email that was already waiting to go out.
@@ -937,11 +930,10 @@ describe("durable transactional domain events", () => {
       expect(emailService.sentEmails).toEqual([]);
     });
     it("keeps coverage requests and their notices on a moved shift's time", async () => {
-      const { classId, scheduleId, shiftId, shifts } =
-        await createPublishedClassWithShift();
+      const published = await createPublishedClassWithShift();
+      const { shiftId, shifts } = published;
       const { startAt, endAt } = shifts[0]!;
-      const { classService: classes, coverageService: coverage } =
-        container.cradle;
+      const coverage = container.cradle.coverageService;
       const context = { container, cradle: container.cradle };
       deferNotificationJobs({ email: true });
       const requestId = await coverage.createCoverageRequest(volunteer1Id, {
@@ -949,18 +941,7 @@ describe("durable transactional domain events", () => {
         category: "health",
         details: "Private reason",
       });
-      const move = async (localStartTime: string, localEndTime: string) => {
-        const request = UpdateClass.parse({
-          id: classId,
-          revision: (await classes.getClass(classId)).revision,
-          updatedSchedules: [{ id: scheduleId, localStartTime, localEndTime }],
-        });
-        await classes.updateClass({
-          ...request,
-          reviewed: await classes.previewClass(request),
-        });
-      };
-      await move("13:00", "14:00");
+      await moveSchedule(published, "13:00", "14:00");
 
       // Queued before the move, so it was written for 10 AM.
       const [job] = await findNotificationJobs({ type: "coverage.requested" });
@@ -973,7 +954,7 @@ describe("durable transactional domain events", () => {
       expect(text).toContain("1:00 p.m.");
       expect(text).not.toContain("10:00 a.m.");
       // The email can wait through another move.
-      await move("14:00", "15:00");
+      await moveSchedule(published, "14:00", "15:00");
       await sendEmailJob.handler(email!.data as SendEmailPayload, context);
       expect(emailService.sentEmails).toHaveLength(1);
       expect(emailService.sentEmails[0]?.text).toContain("2:00 p.m.");
@@ -1089,15 +1070,9 @@ describe("durable transactional domain events", () => {
         .update(shift)
         .set({ startAt: upcoming, endAt: upcoming.add({ hours: 1 }) })
         .where(eq(shift.id, shiftId));
-      const classes = container.cradle.classService;
-      const end = UpdateClass.parse({
+      await saveSchedules({
         id: classId,
-        revision: (await classes.getClass(classId)).revision,
         endedSchedules: [{ id: scheduleId }],
-      });
-      await classes.updateClass({
-        ...end,
-        reviewed: await classes.previewClass(end),
       });
       await enqueueShiftNotificationChecksJob.handler({}, context);
       await checkShiftNotificationsJob.handler(

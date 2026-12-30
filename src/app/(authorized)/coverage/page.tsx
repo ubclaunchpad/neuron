@@ -47,7 +47,7 @@ export default function CoveragePage() {
           </div>
         </PageLayoutHeader>
 
-        <PageLayoutContent>
+        <PageLayoutContent fill>
           <CoverageListView />
         </PageLayoutContent>
       </CoveragePageProvider>

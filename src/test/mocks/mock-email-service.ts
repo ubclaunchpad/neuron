@@ -29,20 +29,4 @@ export class MockEmailService implements IEmailService {
     });
     return { messageId: `mock-${Date.now()}` };
   }
-
-  getLastEmail(): SentEmail | undefined {
-    return this.sentEmails[this.sentEmails.length - 1];
-  }
-
-  getEmailsTo(email: string): SentEmail[] {
-    return this.sentEmails.filter((e) => e.to === email);
-  }
-
-  getAllEmails(): SentEmail[] {
-    return [...this.sentEmails];
-  }
-
-  clear(): void {
-    this.sentEmails = [];
-  }
 }

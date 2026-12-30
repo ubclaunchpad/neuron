@@ -21,6 +21,7 @@ export function useAwayTimeZoneAbbreviation(
 /**
  * Shows the abbreviation and reads the zone's name, e.g. "Tokyo time", since
  * screen readers spell out or misread abbreviations like "CST" and "GMT-12".
+ * The name can't be selected, so copied text reads "GMT+9" alone.
  */
 export function TimeZoneAbbreviation({
   abbreviation,
@@ -32,7 +33,7 @@ export function TimeZoneAbbreviation({
   return (
     <>
       <span aria-hidden="true">{abbreviation}</span>
-      <span className="sr-only">{timeZoneLabel(timeZone)}</span>
+      <span className="sr-only select-none">{timeZoneLabel(timeZone)}</span>
     </>
   );
 }

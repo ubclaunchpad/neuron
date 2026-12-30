@@ -125,15 +125,19 @@ function ScheduleItemRowTime({
   const primaryLabel = startAt ? formatTime(startAt, { timeZone }) : primary;
   const secondaryLabel =
     secondary ?? (startAt && endAt ? formatDuration(startAt, endAt) : null);
+  // A conditional `secondary`, such as `late && "Late"`, can be false or "".
+  const hasSecondary =
+    secondaryLabel != null && secondaryLabel !== false && secondaryLabel !== "";
 
   return (
     <div
       data-slot="schedule-item-row-time"
       // Lets a lone description use the height a third line adds.
-      data-lines={zone && secondaryLabel != null ? 3 : undefined}
+      data-time-lines={zone && hasSecondary ? 3 : undefined}
       className={cn(
-        // On one line the zone follows the time it names, then the duration.
-        "col-start-2 flex shrink-0 flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 @min-[22rem]/schedule-row:flex-col @min-[22rem]/schedule-row:items-start @min-[22rem]/schedule-row:gap-1",
+        // On one line the zone follows the time it names. Stacked, it moves
+        // under the duration. Screen readers keep the source order.
+        "col-start-2 flex shrink-0 flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 @min-[22rem]/schedule-row:flex-col @min-[22rem]/schedule-row:flex-nowrap @min-[22rem]/schedule-row:items-start @min-[22rem]/schedule-row:gap-1",
         className,
       )}
       {...props}
@@ -141,21 +145,16 @@ function ScheduleItemRowTime({
       <TypographyRegBold className="whitespace-nowrap">
         {primaryLabel}
       </TypographyRegBold>
-      {secondaryLabel != null && (
-        <TypographySmall
-          tone="muted"
-          className="order-2 @min-[22rem]/schedule-row:order-none"
-        >
-          {secondaryLabel}
-        </TypographySmall>
-      )}
       {zone && timeZone && (
         <TypographySmall
           tone="muted"
-          className="order-1 whitespace-nowrap @min-[22rem]/schedule-row:order-none"
+          className="whitespace-nowrap @min-[22rem]/schedule-row:order-last"
         >
           <TimeZoneAbbreviation abbreviation={zone} timeZone={timeZone} />
         </TypographySmall>
+      )}
+      {hasSecondary && (
+        <TypographySmall tone="muted">{secondaryLabel}</TypographySmall>
       )}
     </div>
   );
@@ -223,7 +222,7 @@ function ScheduleItemRowDescription({
         // A stacked time column with a zone line is three lines tall, so a
         // description alone beside it can use two. Columns stack below 48rem
         // and are already taller, so descriptions in them stay on one line.
-        "@min-[22rem]/schedule-row:group-has-data-[lines=3]/schedule-row:only-of-type:not-in-data-[slot=schedule-item-row-columns]:line-clamp-2",
+        "@min-[22rem]/schedule-row:group-has-data-[time-lines=3]/schedule-row:only-of-type:not-in-data-[slot=schedule-item-row-columns]:line-clamp-2",
         className,
       )}
       {...props}

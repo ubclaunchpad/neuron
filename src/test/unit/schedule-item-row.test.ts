@@ -19,7 +19,7 @@ describe("ScheduleItemRowTime", () => {
     );
     expect(html).toContain("1 hour");
     expect(html).not.toContain("GMT+9");
-    expect(html).not.toContain("data-lines");
+    expect(html).not.toContain("data-time-lines");
   });
 
   it("keeps custom secondary text beside the formatted time", () => {

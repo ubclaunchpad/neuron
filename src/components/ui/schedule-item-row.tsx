@@ -2,9 +2,16 @@
 
 import type * as React from "react";
 import { TypographyRegBold, TypographySmall } from "@/components/ui/typography";
-import { formatDuration, formatTime } from "@/lib/date-format";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
+import { NEURON_TIMEZONE } from "@/lib/constants";
+import {
+  formatDuration,
+  formatTime,
+  formatTimeZoneAbbreviation,
+} from "@/lib/date-format";
 import { getEntityAccentColor } from "@/lib/entity-accent";
 import type { Temporal } from "@/lib/temporal";
+import { isSameTimeZone } from "@/lib/time-zone";
 import { cn } from "@/lib/utils";
 
 type ScheduleItemRowProps = React.ComponentProps<"div"> & {
@@ -91,11 +98,13 @@ function ScheduleItemRowAccent({
 type ScheduleItemRowTimeProps = React.ComponentProps<"div"> &
   (
     | {
+        /** Names the zone, outside the scheduling zone, after hydration. */
         startAt: Temporal.Instant;
-        endAt: Temporal.Instant;
+        /** Shown as the duration unless `secondary` replaces it. */
+        endAt?: Temporal.Instant;
         timeZone: string;
-        primary?: never;
-        secondary?: never;
+        primary?: React.ReactNode;
+        secondary?: React.ReactNode;
       }
     | {
         startAt?: never;
@@ -115,9 +124,16 @@ function ScheduleItemRowTime({
   secondary,
   ...props
 }: ScheduleItemRowTimeProps) {
-  const primaryLabel = startAt ? formatTime(startAt, { timeZone }) : primary;
+  const isHydrated = useIsHydrated();
+  const primaryLabel =
+    primary ?? (startAt ? formatTime(startAt, { timeZone }) : undefined);
   const secondaryLabel =
-    startAt && endAt ? formatDuration(startAt, endAt) : secondary;
+    secondary ?? (startAt && endAt ? formatDuration(startAt, endAt) : null);
+  // Most people are in the scheduling zone and don't need the label.
+  const zone =
+    isHydrated && startAt && !isSameTimeZone(timeZone, NEURON_TIMEZONE)
+      ? formatTimeZoneAbbreviation(startAt, { timeZone })
+      : null;
 
   return (
     <div
@@ -132,6 +148,14 @@ function ScheduleItemRowTime({
       {secondaryLabel != null && (
         <TypographySmall className="text-muted-foreground">
           {secondaryLabel}
+        </TypographySmall>
+      )}
+      {zone && (
+        <TypographySmall
+          data-slot="schedule-item-row-time-zone"
+          className="text-muted-foreground"
+        >
+          {zone}
         </TypographySmall>
       )}
     </div>
@@ -197,6 +221,9 @@ function ScheduleItemRowDescription({
       data-slot="schedule-item-row-description"
       className={cn(
         "line-clamp-1 text-left text-xs leading-normal font-normal text-muted-foreground",
+        // A stacked zone line makes the time column taller, so a lone
+        // description can use that height instead of leaving it empty.
+        "@min-[22rem]/schedule-row:group-has-[[data-slot=schedule-item-row-time-zone]]/schedule-row:only-of-type:line-clamp-2",
         className,
       )}
       {...props}

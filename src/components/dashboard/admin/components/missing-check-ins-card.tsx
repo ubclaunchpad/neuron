@@ -16,7 +16,7 @@ import {
   ScheduleItemRowTitle,
 } from "@/components/ui/schedule-item-row";
 import { SkeletonListGroup } from "@/components/ui/skeleton";
-import { formatElapsed, formatTime } from "@/lib/date-format";
+import { formatElapsed } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import {
   resolveLiveAlertStatus,
@@ -103,7 +103,8 @@ export function MissingCheckInsCard({
                 <ScheduleItemRowBody>
                   <ScheduleItemRowAccent seed={className} />
                   <ScheduleItemRowTime
-                    primary={formatTime(startAt, { timeZone })}
+                    startAt={startAt}
+                    timeZone={timeZone}
                     secondary={secondaryTime}
                   />
                   <ScheduleItemRowContent>

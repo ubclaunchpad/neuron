@@ -10,6 +10,7 @@ import { getEntityAccentColor } from "@/lib/entity-accent";
 import { formatTimeRange } from "@/lib/schedule-fmt";
 import { DAYS_PER_WEEK } from "@/lib/schedule-window";
 import { timeZoneLabel } from "@/lib/time-zone";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { Temporal } from "@/lib/temporal";
 import { cn } from "@/lib/utils";
 import type {
@@ -45,7 +46,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import useMeasure from "react-use-measure";
 import { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
@@ -285,18 +285,6 @@ function renderSlotHeaderContent(info: SlotHeaderInfo) {
         {hour >= 12 ? "PM" : "AM"}
       </span>
     </div>
-  );
-}
-
-const noop = () => undefined;
-const subscribeNever = () => noop;
-
-/** False while hydrating, for text the server would render differently. */
-function useIsHydrated() {
-  return useSyncExternalStore(
-    subscribeNever,
-    () => true,
-    () => false,
   );
 }
 

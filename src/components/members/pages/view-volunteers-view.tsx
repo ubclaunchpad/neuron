@@ -17,7 +17,7 @@ import { NEURON_TIMEZONE } from "@/lib/constants";
 import { timeZoneLabel } from "@/lib/time-zone";
 import { Temporal } from "@/lib/temporal";
 import type { Term } from "@/models/term";
-import type { ListUser, User } from "@/models/user";
+import type { ListUser } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
 import NiceModal from "@ebay/nice-modal-react";
 import {
@@ -30,6 +30,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { ListItem } from "../list";
+import { useSetListedUserStatus } from "../use-set-listed-user-status";
 import { StatusBadge } from "../status-badge";
 import { UserProfileDialog } from "../user-profile-dialog";
 import {
@@ -207,28 +208,20 @@ function triggerCsvDownload(csv: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ViewVolunteerListItem({
-  user: initialUser,
-}: {
-  user: ListUser;
-}) {
+// Renders from the list data. A query per row would refetch every member
+// whenever the window regains focus.
+export function ViewVolunteerListItem({ user }: { user: ListUser }) {
   const { user: ownUser } = useAuth();
   const apiUtils = clientApi.useUtils();
-  const { data: user } = clientApi.user.byId.useQuery(
-    { userId: initialUser.id },
-    {
-      initialData: initialUser as User,
-      // React Query timestamps initial data when the query is created.
-      placeholderData: (prev) => prev,
-    },
-  );
-
   const avatarSrc = useImageUrl(user.image);
   const refreshShifts = useRefreshShiftDetails();
+
+  const setListedUserStatus = useSetListedUserStatus();
 
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
     onSuccess: async ({ userId }) => {
       await Promise.all([
+        setListedUserStatus(userId, UserStatus.active),
         apiUtils.user.byId.invalidate({ userId }),
         refreshShifts(),
       ]);
@@ -237,6 +230,7 @@ export function ViewVolunteerListItem({
   const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
     onSuccess: async ({ userId }) => {
       await Promise.all([
+        setListedUserStatus(userId, UserStatus.inactive),
         apiUtils.user.byId.invalidate({ userId }),
         refreshShifts(),
       ]);
@@ -282,7 +276,7 @@ export function ViewVolunteerListItem({
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {
                       userId: user.id,
-                      initialUser: initialUser,
+                      initialUser: user,
                     });
                   }}
                 >

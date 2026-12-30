@@ -71,8 +71,10 @@ export function UsersViewShell({
   const users = infiniteQuery.data?.users ?? [];
 
   const hasUsers = users.length > 0;
-  const isLoading = infiniteQuery.isFetching;
-  const isReloading = isLoading && !infiniteQuery.isFetchingNextPage;
+  // Skeletons only for the first load and the next page. A refetch keeps the
+  // rows on screen, so a change to one member doesn't move the list.
+  const isLoading = infiniteQuery.isPending || infiniteQuery.isFetchingNextPage;
+  const isReloading = infiniteQuery.isPending;
   const isEmpty = !isLoading && !hasUsers;
   const showNoMoreResults =
     !isLoading && hasUsers && !infiniteQuery.hasNextPage;

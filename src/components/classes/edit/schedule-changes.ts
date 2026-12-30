@@ -200,6 +200,35 @@ export const keepHiddenTime = (
     ? withTimeOf(current, edited)
     : edited;
 
+const mondayOf = (date: string) => {
+  const day = Temporal.PlainDate.from(date);
+  return day.subtract({ days: day.dayOfWeek - 1 });
+};
+
+/**
+ * The start date for a copy of a published schedule. Shifts can't be added in
+ * the past and a new schedule counts its weeks from the day it starts, so a copy
+ * may have to wait for a week that the original meets in. It starts on the
+ * Monday, which leaves the copy free to meet on any day of that week.
+ */
+export function startOfCopy(
+  { effectiveStart, rule }: ScheduleEditSchemaInput,
+  {
+    meetsOn,
+    termStart,
+    today,
+  }: { meetsOn?: string; termStart?: string; today: string },
+) {
+  const start = effectiveStart ?? termStart;
+  if (!start || start >= today) return effectiveStart;
+  if (rule.type !== "weekly" || !meetsOn) return undefined;
+  const interval = Number(rule.interval);
+  const thisWeek = mondayOf(today);
+  const weeks = thisWeek.until(mondayOf(meetsOn)).days / 7;
+  const wait = ((weeks % interval) + interval) % interval;
+  return wait ? thisWeek.add({ weeks: wait }).toString() : undefined;
+}
+
 /** What an unsaved time change does to a published schedule, if anything. */
 export function describeTimeChange(
   saved: SingleSchedule,

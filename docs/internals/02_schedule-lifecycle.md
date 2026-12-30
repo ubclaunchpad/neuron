@@ -137,8 +137,9 @@ schedule can stop again earlier, never later. Add a schedule for later meetings.
 ### Adding a schedule
 
 A schedule added to a published class creates shifts at once. It starts today unless it has a later
-start date or the term hasn't begun, and alternate weeks count from there. Dates in the past drop
-out. An addition with nothing left to schedule is refused.
+start date or the term hasn't begun, and alternate weeks count from there. Duplicating an
+every-other-week schedule sets a start date when the copy would otherwise land on the opposite
+weeks. Dates in the past drop out. An addition with nothing left to schedule is refused.
 
 Each of these edits shows a [review](../../src/server/services/entity/scheduleChanges.ts) of the
 affected shifts, who is covering them and any early check-ins. For a cancellation it also mentions

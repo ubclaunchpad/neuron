@@ -71,6 +71,7 @@ import {
   describeTimeChange,
   isScheduleEdited,
   keepHiddenTime,
+  startOfCopy,
   withLiveTime,
   withTimeOf,
   type EndedSchedule,
@@ -201,12 +202,16 @@ export function ClassSchedulesSection() {
   }
 
   function handleDuplicateSchedule(index: number) {
-    const { id: _id, ...copy } = formValues(getValues(`schedules.${index}`));
+    const { id, ...copy } = formValues(getValues(`schedules.${index}`));
     copy.timeAfter = undefined;
     if (isClassPublished) {
       const today = todayIn(copy.tzid);
-      if (copy.effectiveStart && copy.effectiveStart < today)
-        copy.effectiveStart = undefined;
+      const saved = savedSchedules.get(id ?? "");
+      copy.effectiveStart = startOfCopy(copy, {
+        meetsOn: saved?.upcoming?.next?.date ?? saved?.until,
+        termStart: term?.startDate,
+        today,
+      });
       if (copy.effectiveEnd && copy.effectiveEnd < today)
         copy.effectiveEnd = undefined;
     }

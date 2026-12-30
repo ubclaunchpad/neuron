@@ -19,6 +19,7 @@ import {
   keepHiddenTime,
   scheduleChanges,
   settleTimeAfter,
+  startOfCopy,
   withLiveTime,
 } from "@/components/classes/edit/schedule-changes";
 import { TermFormProvider } from "@/components/classes/list/content/term-form/term-form-provider";
@@ -30,7 +31,13 @@ import {
 import { UpdateClass } from "@/models/api/class";
 import { UpdateTermInput } from "@/models/api/term";
 import { NEURON_TIMEZONE } from "@/lib/constants";
-import { ShiftImpact, type ShiftChange } from "@/models/api/schedule";
+import {
+  ShiftImpact,
+  WeekdayEnum,
+  type ShiftChange,
+  type Weekday,
+} from "@/models/api/schedule";
+import { expandScheduleOccurrences } from "@/server/services/entity/scheduleRule";
 import type { SingleClass } from "@/models/class";
 
 vi.mock("@/providers/client-auth-provider", () => ({
@@ -485,6 +492,65 @@ it("sets a new time aside while its shifts are being cancelled", () => {
   expect(keepHiddenTime(pending, opened, retimed)).toBe(retimed);
   // Clearing a time the form did show is not the same as hiding it.
   expect(keepHiddenTime(pending, pending, first!)).toBe(first);
+});
+
+it.each([2, 3])(
+  "keeps the weeks of a copied every-%i-week schedule",
+  (interval) => {
+    const termStart = "2027-01-06";
+    const termEnd = "2027-04-30";
+    const tzid = NEURON_TIMEZONE;
+    const meetings = (weekday: Weekday, from: string) =>
+      expandScheduleOccurrences(
+        { type: "weekly", weekday, interval, tzid, localStartTime: "10:00:00" },
+        from,
+        termEnd,
+        [],
+      ).map(String);
+    const weekdays = WeekdayEnum.options;
+    for (const weekday of weekdays) {
+      const original = meetings(weekday, termStart);
+      const rule = {
+        type: "weekly" as const,
+        weekday,
+        interval: `${interval}`,
+      };
+      for (let day = 1; day <= 42; day++) {
+        const today = Temporal.PlainDate.from(termStart)
+          .add({ days: day })
+          .toString();
+        // The next shift, or the last one once the rest was cancelled.
+        for (const meetsOn of [
+          original.find((date) => date >= today)!,
+          original.filter((date) => date < today).at(-1),
+        ]) {
+          if (!meetsOn) continue;
+          const start = startOfCopy(
+            { ...initial.schedules[0]!, rule },
+            { meetsOn, termStart, today },
+          );
+          // The copy can be moved to another day before it is saved.
+          for (const other of weekdays)
+            expect(meetings(other, start ?? today)).toEqual(
+              meetings(other, "2027-01-04").filter((date) => date >= today),
+            );
+        }
+      }
+    }
+  },
+);
+
+it("starts a copy no earlier than today and keeps a later start", () => {
+  const schedule = initial.schedules[0]!;
+  const dates = { meetsOn: "2027-01-11", today: "2027-01-08" };
+  const start = (effectiveStart?: string, termStart?: string) =>
+    startOfCopy({ ...schedule, effectiveStart }, { ...dates, termStart });
+  // Weekly schedules meet every week, so there is nothing to wait for.
+  expect(start(undefined, "2027-01-04")).toBeUndefined();
+  expect(start("2027-01-05", "2027-01-04")).toBeUndefined();
+  expect(start("2027-02-01", "2027-01-04")).toBe("2027-02-01");
+  // The copy follows a term that hasn't begun, as the original does.
+  expect(start(undefined, "2027-02-01")).toBeUndefined();
 });
 
 it("marks a schedule as edited by value, not by how the form spells it", () => {

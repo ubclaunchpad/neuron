@@ -129,9 +129,7 @@ Name the zone where a time could be misread:
   that mixes zones names one on each meeting.
 - The calendar's day and week views always show its abbreviation above the time axis. The
   schedule page has no other label.
-- Coverage and the dashboard name the display zone only when the viewer isn't in the scheduling
-  zone, through [the time zone note](../../src/components/display-time-zone-note.tsx). Most people
-  are in Vancouver and don't need the label.
+- Coverage and the dashboard show times in the viewer's zone without naming it.
 - Class cards and details name a schedule's zone when it isn't the viewer's, with
   `classTimeZoneSuffix`. Shift details add the class's own time in that case.
 - Pick zones with [TimeZoneCombobox](../../src/components/time-zone-combobox.tsx), shared by

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { ArrayController } from "@/components/form/utils/ArrayController";
 import {
   FieldDescription,
@@ -9,12 +10,12 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { HolidayRow, AddHolidayButton } from "@/components/classes/holiday-row";
-import { Controller, type FieldErrors } from "react-hook-form";
-import type { TermEditSchemaInput } from "../schema";
+import { Controller } from "react-hook-form";
 import { useTermForm } from "../term-form-provider";
 
 export function TermHolidaysSection() {
-  const { form, fullErrors } = useTermForm();
+  const { form } = useTermForm();
+  const errorAt = useFieldErrors(form.control, "holidays");
 
   return (
     <FieldSet>
@@ -42,18 +43,14 @@ export function TermHolidaysSection() {
                       field={field}
                       invalid={fieldState.invalid}
                       remove={remove}
-                      errors={fullErrors.holidays?.[index]}
+                      errors={fieldState.error}
                     />
                   )}
                 />
               ))}
               <AddHolidayButton onClick={() => append({ from: "", to: "" })} />
             </FieldGroup>
-            <FieldError
-              errors={
-                (fullErrors as FieldErrors<TermEditSchemaInput>).holidays?.root
-              }
-            />
+            <FieldError errors={errorAt("holidays")?.root} />
           </>
         )}
       />

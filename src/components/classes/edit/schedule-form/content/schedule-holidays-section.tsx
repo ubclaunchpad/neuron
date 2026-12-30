@@ -1,5 +1,6 @@
 "use client";
 
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { ArrayController } from "@/components/form/utils/ArrayController";
 import {
   FieldDescription,
@@ -9,7 +10,7 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { HolidayRow, AddHolidayButton } from "@/components/classes/holiday-row";
-import { Controller, useFormState, useWatch } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import type { ScheduleFormControl } from "../schema";
 
 export function ScheduleHolidaysSection({
@@ -21,7 +22,7 @@ export function ScheduleHolidaysSection({
   today?: Date;
   disabled?: boolean;
 }) {
-  const { errors: fullErrors } = useFormState({ control });
+  const errorAt = useFieldErrors(control, "holidays");
   const count = useWatch({
     control,
     name: "holidays",
@@ -56,7 +57,7 @@ export function ScheduleHolidaysSection({
                       remove={remove}
                       today={today}
                       disabled={disabled}
-                      errors={fullErrors.holidays?.[index]}
+                      errors={fieldState.error}
                     />
                   )}
                 />
@@ -67,7 +68,7 @@ export function ScheduleHolidaysSection({
                 />
               )}
             </FieldGroup>
-            <FieldError errors={fullErrors.holidays?.root} />
+            <FieldError errors={errorAt("holidays")?.root} />
           </>
         )}
       />

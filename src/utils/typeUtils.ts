@@ -50,16 +50,6 @@ export type AllUnionFields<T> = {
   [K in keyof _AllUnionFields<T>]: _AllUnionFields<T>[K];
 };
 
-// Deep: recursively apply the trick to nested object unions
-export type DeepAllUnionFields<T> =
-  IsPlainObject<T> extends true
-    ? {
-        [K in keyof _AllUnionFields<T>]: DeepAllUnionFields<
-          _AllUnionFields<T>[K]
-        >;
-      }
-    : T;
-
 // (Optional) “shared-only” deep variant
 type UnionToIntersection<U> = (U extends any ? (x: U) => void : never) extends (
   x: infer I,

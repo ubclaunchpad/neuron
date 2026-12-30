@@ -6,7 +6,8 @@ import {
 } from "@/components/form/FormInfiniteMultiSelect";
 import { FormInput } from "@/components/form/FormInput";
 import { FormFieldController } from "@/components/form/FormField";
-import { FormError, FormLabel } from "@/components/form/FormLayout";
+import { FormError, FormField, FormLabel } from "@/components/form/FormLayout";
+import { useFieldErrors } from "@/components/form/use-field-errors";
 import { Field } from "@/components/ui/field";
 import { Role } from "@/models/interfaces";
 import { clientApi } from "@/trpc/client";
@@ -14,7 +15,7 @@ import { type UseInfiniteQueryResult } from "@tanstack/react-query";
 import type { ScheduleFormControl } from "../schema";
 import type { ListUser } from "@/models/user";
 import type { SelectEntity } from "@/components/ui/infinite-multiselect";
-import { useFormState, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 
 type SelectUser = ListUser & SelectEntity;
 type UsersInfiniteQueryData = { entities: SelectUser[] };
@@ -60,7 +61,10 @@ export function ScheduleUsersSection({
     name: "preferredVolunteerCount",
   });
   const preferred = Number.parseInt(String(preferredVolunteerCount));
-  const { errors } = useFormState({ control });
+  const errorAt = useFieldErrors(control, [
+    "preferredVolunteerCount",
+    "volunteers",
+  ]);
 
   const renderUser = useCallback(
     (user: SelectUser) => (
@@ -105,11 +109,7 @@ export function ScheduleUsersSection({
                 name="preferredVolunteerCount"
               >
                 {(countField) => (
-                  <Field
-                    orientation="horizontal"
-                    className="w-fit"
-                    data-invalid={Boolean(errors.preferredVolunteerCount)}
-                  >
+                  <FormField orientation="horizontal" className="w-fit">
                     {/* Inline sub-label: quieter than the field label it sits beside. */}
                     <FormLabel required>
                       <span className="font-normal text-muted-foreground">
@@ -125,7 +125,7 @@ export function ScheduleUsersSection({
                       {...countField}
                       value={String(countField.value ?? "")}
                     />
-                  </Field>
+                  </FormField>
                 )}
               </FormFieldController>
             </div>
@@ -138,7 +138,10 @@ export function ScheduleUsersSection({
               {...field}
             />
             <FormError
-              errors={[errors.preferredVolunteerCount, errors.volunteers]}
+              errors={[
+                errorAt("preferredVolunteerCount"),
+                errorAt("volunteers"),
+              ]}
             />
           </Field>
         )}

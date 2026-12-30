@@ -29,11 +29,14 @@ type Holiday = z.output<typeof HolidaysSchema>[number];
 /** Edits the `holidays` list of a term or schedule form. */
 export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
   description,
+  legendVariant,
   today,
   disabled,
   ...props
 }: {
   description: ReactNode;
+  /** `label` when the fieldset sits inside a larger section. */
+  legendVariant?: "legend" | "label";
   control: Control<TFieldValues, any, any>;
   /** The day to mark as today, if it isn't the browser's. */
   today?: Date;
@@ -51,34 +54,38 @@ export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
 
   return (
     <FieldSet>
-      <FieldLegend>Holidays</FieldLegend>
+      <FieldLegend variant={legendVariant}>Holidays</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
 
-      <FieldGroup spacing="compact">
-        {fields.map(({ key }, index) => (
-          <HolidayRow
-            key={key}
-            control={control}
-            index={index}
-            today={today}
-            disabled={disabled}
-            onRemove={() => remove(index)}
-          />
-        ))}
-        {!disabled && (
-          <div className="flex justify-start">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => append({ from: "", to: "" })}
-            >
-              <Plus />
-              Add holiday
-            </Button>
-          </div>
-        )}
-      </FieldGroup>
+      {/* A locked list without holidays has nothing to show. An empty group
+          would still take the fieldset's gap. */}
+      {(fields.length > 0 || !disabled) && (
+        <FieldGroup spacing="compact">
+          {fields.map(({ key }, index) => (
+            <HolidayRow
+              key={key}
+              control={control}
+              index={index}
+              today={today}
+              disabled={disabled}
+              onRemove={() => remove(index)}
+            />
+          ))}
+          {!disabled && (
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => append({ from: "", to: "" })}
+              >
+                <Plus />
+                Add holiday
+              </Button>
+            </div>
+          )}
+        </FieldGroup>
+      )}
       <FieldError errors={errorAt("holidays")?.root} />
     </FieldSet>
   );

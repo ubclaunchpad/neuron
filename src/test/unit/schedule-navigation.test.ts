@@ -87,6 +87,7 @@ describe("following the open shift's date", () => {
       selection: null,
       timeZone: vancouver,
       focusDate: june15,
+      moveId: 0,
       hasExplicitDate: true,
       ...options,
     });
@@ -100,7 +101,7 @@ describe("following the open shift's date", () => {
       hasExplicitDate,
     }) as const;
   const requestedOn = (focusDate: Temporal.PlainDate, id: string) =>
-    ({ id, state: "requested", focusDate }) as const;
+    ({ id, state: "requested", focusDate, moveId: 0 }) as const;
 
   it("keeps the date in a link that also has a shift", () => {
     expect(follows({})).toBe(false);
@@ -109,7 +110,9 @@ describe("following the open shift's date", () => {
   it("follows an undated link, once", () => {
     expect(follows({ hasExplicitDate: false })).toBe(true);
     const selection = settledOn(may19);
-    expect(follows({ hasExplicitDate: false, selection })).toBe(false);
+    expect(
+      follows({ hasExplicitDate: false, selection, focusDate: may19 }),
+    ).toBe(false);
   });
 
   it("follows an undated link to the shift that is already open", () => {
@@ -118,9 +121,22 @@ describe("following the open shift's date", () => {
     expect(follows({ hasExplicitDate: true, selection })).toBe(false);
   });
 
+  it("follows an undated link opened from a week that had no date", () => {
+    const selection = settledOn(may19);
+    expect(follows({ hasExplicitDate: false, selection })).toBe(true);
+    expect(
+      follows({ hasExplicitDate: false, selection, focusDate: may19 }),
+    ).toBe(false);
+  });
+
   it("follows the shift to its day in a new time zone", () => {
     const selection = settledOn(may19);
     expect(follows({ selection, timeZone: tokyo })).toBe(true);
+  });
+
+  it("ignores another name for the same time zone", () => {
+    const selection = settledOn(may19);
+    expect(follows({ selection, timeZone: "Canada/Pacific" })).toBe(false);
   });
 
   it("keeps a date chosen since when the time zone changes", () => {
@@ -139,6 +155,8 @@ describe("following the open shift's date", () => {
     const selection = requestedOn(june15, "shift");
     expect(follows({ selection })).toBe(true);
     expect(follows({ selection, focusDate: may19 })).toBe(false);
+    // Today, or dragging the week, can land on the day already focused.
+    expect(follows({ selection, moveId: 1 })).toBe(false);
   });
 
   it("does not carry a selection over to a different link", () => {

@@ -1,16 +1,18 @@
 import { DAYS_PER_WEEK } from "./schedule-window";
 import { Temporal } from "./temporal";
+import { isSameTimeZone } from "./time-zone";
 
 export type SchedulePeriod = "day" | "week" | "month";
 export type ScheduleLayout = "calendar" | "list";
 
 /**
  * The open shift, and how the calendar last dealt with its date:
- * - `requested`: go to it, unless the calendar has left `focusDate`.
+ * - `requested`: go to it, unless the calendar has moved since. `moveId`
+ *   catches a move that kept the same `focusDate`.
  * - `settled`: done, with the calendar on `focusDate` in this time zone.
  */
 export type ShiftSelection = { id: string; focusDate: Temporal.PlainDate } & (
-  | { state: "requested" }
+  | { state: "requested"; moveId: number }
   | { state: "settled"; timeZone: string; hasExplicitDate: boolean }
 );
 
@@ -24,6 +26,7 @@ export function shouldFollowShiftDate({
   selection,
   timeZone,
   focusDate,
+  moveId,
   hasExplicitDate,
 }: {
   shift: { id: string; startAt: Temporal.Instant };
@@ -31,14 +34,18 @@ export function shouldFollowShiftDate({
   selection: ShiftSelection | null;
   timeZone: string;
   focusDate: Temporal.PlainDate;
+  moveId: number;
   hasExplicitDate: boolean;
 }) {
   if (selection?.id !== shift.id) return !hasExplicitDate;
   if (selection.state === "requested")
-    return focusDate.equals(selection.focusDate);
+    return moveId === selection.moveId && focusDate.equals(selection.focusDate);
   // The link was opened again without its date, as notifications link here.
   if (selection.hasExplicitDate && !hasExplicitDate) return true;
-  if (selection.timeZone === timeZone) return false;
+  if (isSameTimeZone(selection.timeZone, timeZone))
+    // Moving the calendar writes a date, so without one only a link can have
+    // taken it off the day it was on.
+    return !hasExplicitDate && !focusDate.equals(selection.focusDate);
   // The zone can put the shift on another day. Only follow it there if the
   // calendar was on its old one.
   return shift.startAt

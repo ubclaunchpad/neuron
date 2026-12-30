@@ -68,6 +68,7 @@ export function SchedulePageProvider({
     selectedDate,
     windowStart,
     focusDate,
+    moveId,
     dayCount,
     revealDate,
   } = useScheduleNavigation();
@@ -113,6 +114,7 @@ export function SchedulePageProvider({
       selection: selection.current,
       timeZone,
       focusDate,
+      moveId,
       hasExplicitDate,
     });
     const shiftDate = startAt.toZonedDateTimeISO(timeZone).toPlainDate();
@@ -126,16 +128,24 @@ export function SchedulePageProvider({
     };
     // Resolving a link is not a navigation step, so Back leaves the page.
     if (shouldFollow) revealDate(shiftDate);
-  }, [shiftId, shiftData, timeZone, focusDate, hasExplicitDate, revealDate]);
+  }, [
+    shiftId,
+    shiftData,
+    timeZone,
+    focusDate,
+    moveId,
+    hasExplicitDate,
+    revealDate,
+  ]);
 
   const openAsideFor = useCallback(
     (id: string, { followDate = false } = {}) => {
       selection.current = followDate
-        ? { id, state: "requested", focusDate }
+        ? { id, state: "requested", focusDate, moveId }
         : { id, state: "settled", timeZone, focusDate, hasExplicitDate };
       void setShiftId(id);
     },
-    [setShiftId, focusDate, timeZone, hasExplicitDate],
+    [setShiftId, focusDate, moveId, timeZone, hasExplicitDate],
   );
 
   // The previous month's shifts stand in while another month loads.

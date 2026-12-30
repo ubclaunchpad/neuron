@@ -158,7 +158,7 @@ function unambiguous(
     timeZone: "UTC",
   });
   throw new NeuronError(
-    `The clocks change on ${formatDate(wall.toPlainDate())}, so ${time} ${timeZoneLabel(timeZone)} ${earlier.toPlainDateTime().equals(wall) ? "happens twice" : "doesn't exist"} that day. Choose another time, or add a holiday to skip that day.`,
+    `The clocks change on ${formatDate(wall.toPlainDate())}, so ${time} ${timeZoneLabel(timeZone)} ${earlier.toPlainDateTime().equals(wall) ? "happens twice" : "doesn't exist"} that day. Choose another time, or skip that day.`,
     NeuronErrorCodes.BAD_REQUEST,
   );
 }

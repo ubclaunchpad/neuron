@@ -9,6 +9,7 @@ import {
 
 const reminder = notificationTypes["shift.reminder"];
 const cancelled = notificationTypes["shift.cancelled"];
+const moved = notificationTypes["shift.moved"];
 
 const shift = {
   shiftId: "shift",
@@ -55,47 +56,52 @@ describe("notification times", () => {
     expect(text).toContain("(Toronto time)");
   });
 
-  it("lists shifts displaced by a schedule change in the recipient's zone", async () => {
+  it("lists the shifts cancelled with a schedule in the recipient's zone", async () => {
     const context = cancelledContext(
       {
         ...cancellation,
+        cancelReason: "Closed",
         scheduleChange: {
-          from: "2027-01-20",
+          schedule: "Mondays weekly, 10–11PM Vancouver time",
           shifts: [cancelledShift(Temporal.Instant.from(shift.shiftStartAt))],
         },
       },
       "America/Toronto",
     );
-    // The effective date belongs to the class, so it doesn't move.
-    expect(cancelled.body(context)).toContain("Jan 20, 2027 (Vancouver time).");
-    expect(cancelled.body(context)).toContain("Jan 26, 2027 (Toronto time)");
-
+    expect(cancelled.body(context)).toBe(
+      "The remaining shifts for Yoga (Mondays weekly, 10–11PM Vancouver time) are cancelled: Jan 26, 2027 (Toronto time). Reason: Closed.",
+    );
     const { text } = await cancelled.renderEmail(context);
-    expect(text).toContain("Toronto time");
+    expect(text).toContain("Yoga (Mondays weekly, 10–11PM Vancouver time)");
+    expect(text).toContain("starting Jan 26, 2027.");
+    expect(text).toContain("Cancelled shift (Toronto time)");
+    expect(text).toContain("Jan 26, 2027 at 1:00 a.m.");
   });
 
-  it("names the zone of a class's effective date when the shifts aren't in it", async () => {
-    // 10 AM on January 25 in Tokyo.
-    const startAt = Temporal.Instant.from("2027-01-25T01:00:00Z");
-    const change = {
-      ...cancellation,
-      ...shiftWhen(startAt),
-      scheduleChange: {
-        from: "2027-01-25",
-        timeZone: "Asia/Tokyo",
-        shifts: [cancelledShift(startAt)],
-      },
+  it("gives a moved shift's old and new times in the recipient's zone", async () => {
+    // From 11 PM to 8 PM on January 25 in Vancouver.
+    const move = {
+      ...shift,
+      ...shiftWhen(Temporal.Instant.from("2027-01-26T03:00:00Z")),
+      shiftEndAt: "2027-01-26T04:00:00Z",
+      previousStartAt: "2027-01-26T06:00:00Z",
+      previousEndAt: "2027-01-26T07:00:00Z",
     };
-    const vancouver = cancelledContext(change, "America/Vancouver");
-    expect(cancelled.body(vancouver)).toContain(
-      "changed from Jan 25, 2027 (Tokyo time). The following shifts were cancelled: Jan 24, 2027 (Vancouver time).",
+    const context = (timeZone: string) =>
+      localizeNotificationContext(move, timeZone) as unknown as Parameters<
+        typeof moved.body
+      >[0];
+    expect(moved.body(context("America/Vancouver"))).toContain(
+      "on January 25, 2027 is now 8:00 p.m. – 9:00 p.m. (Vancouver time), previously 11:00 p.m. – 12:00 a.m.",
     );
-    expect((await cancelled.renderEmail(vancouver)).text).toContain(
-      "January 25, 2027 (Tokyo time).",
+    // The old time was after midnight in Toronto.
+    const toronto = context("America/Toronto");
+    expect(moved.body(toronto)).toContain(
+      "on January 25, 2027 is now 10:00 p.m. – 11:00 p.m. (Toronto time), previously January 26, 2027, 1:00 a.m. – 2:00 a.m. If",
     );
-    expect(cancelled.body(cancelledContext(change, "Asia/Tokyo"))).toContain(
-      "changed from Jan 25, 2027. The following shifts were cancelled: Jan 25, 2027 (Tokyo time).",
-    );
+    const { text } = await moved.renderEmail(toronto);
+    expect(text).toContain("(Toronto time)");
+    expect(text).toContain("Previously January 26, 2027, 1:00 a.m.");
   });
 
   // The previous release knows nothing of the instants. It reads these fields.
@@ -140,13 +146,14 @@ describe("notification times", () => {
             cancelReason: "",
             cancelledByName: "Alex Chen",
             scheduleChange: {
-              from: "2026-05-01",
               shifts: [{ date: "2026-05-13", time: "2:00 PM" }],
             },
           },
           "America/Toronto",
         ),
       ),
-    ).toContain("May 13");
+    ).toBe(
+      "The remaining shifts for Yoga are cancelled: May 13, 2026 (Vancouver time).",
+    );
   });
 });

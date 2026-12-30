@@ -13,10 +13,13 @@ import {
   assertValidDateRange,
   invalid,
   emptyImpact,
-  planCancellations,
   assertReviewed,
+  lockUpcomingShifts,
+  reviewChanges,
+  type UpcomingShift,
 } from "./scheduleChanges";
 import type { ShiftImpact } from "@/models/api/schedule";
+import { groupBy } from "@/utils/arrayUtils";
 import type { IShiftService } from "./shiftService";
 import { shift, schedule } from "@/server/db/schema";
 import { blackout, term, course } from "@/server/db/schema/course";
@@ -247,11 +250,11 @@ export class TermService implements ITermService {
           })
         ) {
           invalid(
-            "Term dates are fixed once a class is published. Change individual schedules from an effective date.",
+            "Term dates are fixed once a class is published. To change when a class runs, cancel its remaining shifts and add a new schedule.",
           );
         }
       }
-      const impact = emptyImpact();
+      const impact = emptyImpact(stored.published);
       const saved = await tx
         .select()
         .from(blackout)
@@ -274,31 +277,43 @@ export class TermService implements ITermService {
       }
       assertHolidays([...ranges.values(), ...addedHolidays]);
       const exclusions = [...addedHolidays, ...edits];
-      let plan;
+      let cancelled: UpcomingShift[] = [];
       if (exclusions.length) {
         const published = tx
           .select({ id: course.id })
           .from(course)
           .where(and(eq(course.termId, id), eq(course.published, true)));
-        plan = await planCancellations(
+        cancelled = await lockUpcomingShifts(
           tx,
           and(
             inArray(shift.courseId, published),
-            not(shift.canceled),
-            gt(shift.startAt, Temporal.Now.instant()),
             or(
               ...exclusions.map((h) =>
                 between(shift.date, h.startsOn, h.endsOn),
               ),
             ),
-          )!,
+          ),
+        );
+        const classes = groupBy(cancelled, (row) => row.classId);
+        await reviewChanges(
+          tx,
           impact,
-          "holiday",
+          [...classes.values()]
+            .map((shifts) => ({
+              kind: "cancel" as const,
+              label: shifts[0]!.className,
+              shifts,
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
         );
       }
       if (preview) return impact;
       assertReviewed(impact, reviewed);
-      await plan?.apply(this.shiftService);
+      for (const { id: shiftId } of cancelled)
+        await this.shiftService.cancelShift(
+          { shiftId, cancelReason: "This class is not held on this date." },
+          tx,
+        );
       if (
         datesChanged ||
         termData.name !== stored.name ||

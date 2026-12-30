@@ -14,6 +14,17 @@ export function toMap<T>(
   return new Map(array.map((item) => [item[key], item]));
 }
 
+/** Groups items by key, in the order each key first appears. */
+export function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
+  }
+  return groups;
+}
+
 export function range(start: number, end: number, step = 1) {
   return Array.from(
     { length: Math.floor((end - start) / step) },

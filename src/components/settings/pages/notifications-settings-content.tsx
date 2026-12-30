@@ -67,6 +67,7 @@ export function NotificationsSettingsContent() {
   const emailPrefs = (preferences ?? []).filter(
     (pref) =>
       pref.channel === "email" &&
+      pref.type !== "shift.moved" &&
       (pref.type !== "shift.cancelled" || user?.role === "admin"),
   );
 
@@ -76,8 +77,8 @@ export function NotificationsSettingsContent() {
         <CardTitle>Email Notifications</CardTitle>
         <CardDescription>
           These preferences control optional emails. You can’t opt out of
-          volunteer assignment emails or cancellation notices for shifts you
-          staff, request coverage for or cover.
+          volunteer assignment emails, or notices that a shift you staff,
+          request coverage for or cover has moved or been cancelled.
         </CardDescription>
       </CardHeader>
       <CardContent>

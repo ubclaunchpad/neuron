@@ -8,6 +8,9 @@ import type { RegisteredJob } from "../types";
 export type CheckShiftNotificationsPayload = {
   shiftId: string;
   checkType: "reminder" | "no-checkin";
+  // The time this check was planned for. A later scan plans a moved shift's.
+  startAt?: string;
+  endAt?: string;
 };
 
 export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPayload> =
@@ -19,7 +22,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
       retryBackoff: true,
     },
     handler: async (payload, { cradle }) => {
-      const { shiftId, checkType } = payload;
+      const { shiftId, checkType, startAt, endAt } = payload;
       const { db, notificationEventService } = cradle;
 
       await db.transaction(async (tx) => {
@@ -33,7 +36,8 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
               Temporal.Instant.compare(
                 shiftRow.startAt,
                 Temporal.Now.instant(),
-              ) <= 0
+              ) <= 0 ||
+              (startAt && startAt !== shiftRow.startAt.toString())
             ) {
               return;
             }
@@ -50,6 +54,7 @@ export const checkShiftNotificationsJob: RegisteredJob<CheckShiftNotificationsPa
             return;
           }
           case "no-checkin": {
+            if (endAt && endAt !== shiftRow.endAt.toString()) return;
             const missingNames = await getMissingShiftVolunteerNames(
               tx,
               shiftId,

@@ -1,6 +1,7 @@
 import {
   CoverageRequestIdInput,
   CreateCoverageRequest,
+  FillCoverageRequestInput,
   ListCoverageRequestsInput,
 } from "@/models/api/coverage";
 import { authorizedProcedure } from "@/server/api/procedures";
@@ -50,13 +51,14 @@ export const coverageRouter = createTRPCRouter({
   fillCoverageRequest: authorizedProcedure({
     permission: { coverage: ["fill"] },
   })
-    .input(CoverageRequestIdInput)
+    .input(FillCoverageRequestInput)
     .mutation(async ({ input, ctx }) => {
       const currentUser = ctx.currentSessionService.requireUser();
 
       await ctx.coverageService.fulfillCoverageRequest(
         currentUser.id,
         input.coverageRequestId,
+        input,
       );
     }),
 });

@@ -3,12 +3,10 @@ import {
   formatDateRange,
   formatShortDate,
 } from "@/lib/date-format";
-import { and, eq, gt, inArray, not, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, not, sql } from "drizzle-orm";
 import { shift } from "@/server/db/schema";
-import {
-  buildScheduleRuleFromRRule,
-  scheduleTimeZone,
-} from "@/server/services/entity/scheduleRule";
+import { localTime } from "@/server/services/entity/scheduleEdit";
+import { buildScheduleRuleFromRRule } from "@/server/services/entity/scheduleRule";
 import { z } from "zod";
 import { timeZoneLabel } from "@/lib/time-zone";
 import { formatScheduleRecurrence, formatTimeRange } from "@/lib/schedule-fmt";
@@ -27,11 +25,8 @@ const assignmentChange = z
     scheduleId: z.uuid(),
     addedDates: z.array(z.iso.date()).optional(),
     change: z.enum(["added", "removed", "changed"]),
-    removedFrom: z.iso.date().optional(),
+    // The first day of a new time.
     changedFrom: z.iso.date().optional(),
-    displacedDates: z.array(z.iso.date()).optional(),
-    /** The previous schedule's zone. Displaced dates and `removedFrom` are in it. */
-    displacedTimeZone: z.string().optional(),
   })
   .and(
     z.union([
@@ -51,9 +46,6 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
         "instructorUserId" in parsed
           ? parsed.instructorUserId
           : parsed.volunteerUserId;
-      // A later change can invalidate the assignment but never the cancellations
-      // it was carrying. The old roster was excluded from the summary.
-      const hasCancellations = !!parsed.displacedDates?.length;
       const delivery = await cradle.db.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
         // Lock term -> course -> schedule -> user, matching class saves and
@@ -64,7 +56,7 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
           parsed.scheduleId,
           userId,
           {
-            includeEnded: parsed.change === "removed" || hasCancellations,
+            includeEnded: parsed.change === "removed",
             instructor: "instructorUserId" in parsed,
           },
         );
@@ -73,35 +65,38 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
           !details?.classPublished ||
           !details.termPublished ||
           recipient?.status !== UserStatus.active ||
-          (!hasCancellations && (parsed.change !== "removed") !== isAssigned)
+          (parsed.change !== "removed") !== isAssigned
         ) {
           return null;
         }
-        // Describe only the remaining dates that
-        // survived the cutoff, both calendars and independent cancellations.
-        const dates = (
-          await tx
-            .select({ date: shift.date })
-            .from(shift)
-            .where(
-              and(
-                eq(shift.scheduleId, parsed.scheduleId),
-                not(shift.canceled),
-                gt(shift.startAt, Temporal.Now.instant()),
-                parsed.addedDates && inArray(shift.date, parsed.addedDates),
-              ),
-            )
-            .orderBy(shift.date)
-        ).map((row) => row.date);
-        if (!dates.length && parsed.change !== "removed" && !hasCancellations)
-          return null;
+        // Describe the shifts themselves. A later edit can move or cancel them
+        // before this is sent.
+        const meetings = await tx
+          .select({
+            date: shift.date,
+            startAt: shift.startAt,
+            endAt: shift.endAt,
+          })
+          .from(shift)
+          .where(
+            and(
+              eq(shift.scheduleId, parsed.scheduleId),
+              not(shift.canceled),
+              gt(shift.startAt, Temporal.Now.instant()),
+              parsed.changedFrom
+                ? gte(shift.date, parsed.changedFrom)
+                : undefined,
+              parsed.addedDates && inArray(shift.date, parsed.addedDates),
+            ),
+          )
+          .orderBy(shift.date);
+        if (!meetings.length && parsed.change !== "removed") return null;
         return {
-          dates: isAssigned || parsed.change === "removed" ? dates : [],
+          meetings,
           to: recipient.email,
           volunteerName: recipient.name,
           className: details.className,
           rrule: details.rrule,
-          durationMinutes: details.durationMinutes,
           change: parsed.change,
         };
       });
@@ -110,24 +105,18 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
       const { html, text } = await renderScheduleAssignment({
         volunteerName: delivery.volunteerName,
         className: delivery.className,
-        scheduleDescription: parsed.removedFrom
-          ? `Your assignment ends before ${formatDate(Temporal.PlainDate.from(parsed.removedFrom))} (${timeZoneLabel(parsed.displacedTimeZone ?? scheduleTimeZone(delivery.rrule))}). Earlier shifts are unchanged.`
-          : !delivery.dates.length
-            ? "Check your current schedule for any later changes."
-            : describeSchedule(
-                delivery.rrule,
-                delivery.durationMinutes,
-                delivery.dates,
-                !!parsed.addedDates,
-              ),
+        scheduleDescription: delivery.meetings.length
+          ? describeSchedule(
+              delivery.rrule,
+              delivery.meetings,
+              !!parsed.addedDates,
+            )
+          : ["Check your current schedule for any later changes."],
+        // The first shift that moved can have been cancelled since.
         changedFrom:
           parsed.changedFrom &&
-          formatDate(Temporal.PlainDate.from(parsed.changedFrom)),
-        cancelledDates: parsed.displacedDates?.map((date) =>
-          formatShortDate(Temporal.PlainDate.from(date)),
-        ),
-        cancelledTimeZone:
-          parsed.displacedTimeZone && timeZoneLabel(parsed.displacedTimeZone),
+          delivery.meetings[0] &&
+          formatDate(Temporal.PlainDate.from(delivery.meetings[0].date)),
         scheduleUrl: new URL(
           "/schedule",
           cradle.env.NEURON_BASE_URL,
@@ -145,26 +134,41 @@ export const notifyScheduleAssignmentJob: RegisteredJob<ScheduleAssignmentChange
     },
   };
 
+/** One line for each stretch of shifts at the same time of day. */
 function describeSchedule(
-  rruleString: string,
-  durationMinutes: number,
-  dates: string[],
+  rrule: string,
+  meetings: {
+    date: string;
+    startAt: Temporal.Instant;
+    endAt: Temporal.Instant;
+  }[],
   addedDates: boolean,
 ) {
-  const rule = buildScheduleRuleFromRRule(rruleString);
-  if (rule.type === "single") rule.extraDates = dates;
-  const startTime = Temporal.PlainTime.from(rule.localStartTime);
-  const endTime = startTime.add({ minutes: durationMinutes });
-  const time = `${formatTimeRange(rule.localStartTime, endTime.toString())} ${timeZoneLabel(rule.tzid)}`;
-  if (addedDates) {
-    const days = dates
-      .map((d) => formatShortDate(Temporal.PlainDate.from(d)))
-      .join("; ");
-    return `New shifts: ${days}, ${time}`;
+  const rule = buildScheduleRuleFromRRule(rrule);
+  const stretches: { range: string; dates: string[] }[] = [];
+  for (const { date, startAt, endAt } of meetings) {
+    const range = formatTimeRange(
+      localTime(startAt, rule.tzid).toString(),
+      localTime(endAt, rule.tzid).toString(),
+    );
+    const current = stretches.at(-1);
+    if (current?.range === range) current.dates.push(date);
+    else stretches.push({ range, dates: [date] });
   }
-  const period =
-    rule.type === "single"
-      ? ""
-      : ` (${formatDateRange(Temporal.PlainDate.from(dates[0]!), Temporal.PlainDate.from(dates.at(-1)!))})`;
-  return `${formatScheduleRecurrence(rule)}, ${time}${period}`;
+  return stretches.map(({ range, dates }) => {
+    const time = `${range} ${timeZoneLabel(rule.tzid)}`;
+    if (addedDates) {
+      const days = dates
+        .map((d) => formatShortDate(Temporal.PlainDate.from(d)))
+        .join("; ");
+      return `New shifts: ${days}, ${time}`;
+    }
+    if (rule.type === "single")
+      return `${formatScheduleRecurrence({ ...rule, extraDates: dates })}, ${time}`;
+    const period = formatDateRange(
+      Temporal.PlainDate.from(dates[0]!),
+      Temporal.PlainDate.from(dates.at(-1)!),
+    );
+    return `${formatScheduleRecurrence(rule)}, ${time} (${period})`;
+  });
 }

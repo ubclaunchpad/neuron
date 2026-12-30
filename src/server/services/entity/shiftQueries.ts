@@ -21,6 +21,7 @@ import type { Shift } from "@/models/shift";
 import type { Drizzle, Transaction } from "@/server/db";
 import { course, term } from "@/server/db/schema/course";
 import { notificationEvent } from "@/server/db/schema/notification";
+import { volunteerToSchedule } from "@/server/db/schema/schedule";
 import {
   coverageRequest,
   instructorToShift,
@@ -90,6 +91,7 @@ export async function lockShiftForShare(tx: Transaction, shiftId: unknown) {
   const [row] = await tx
     .select({
       startAt: shift.startAt,
+      endAt: shift.endAt,
       canceled: shift.canceled,
       className: course.name,
       termPublished: term.published,
@@ -160,6 +162,24 @@ export function isOnEffectiveRoster(
   )!;
 }
 
+// Start from the few people linked to the shifts, not every user.
+// isOnEffectiveRoster then checks responsibility for each particular shift.
+function shiftVolunteerCandidates(
+  db: Drizzle | Transaction,
+  shiftIds: string[],
+) {
+  return union(
+    db
+      .select({ id: volunteerToShift.volunteerUserId })
+      .from(volunteerToShift)
+      .where(inArray(volunteerToShift.shiftId, shiftIds)),
+    db
+      .select({ id: sql<string>`${coverageRequest.coveredByVolunteerUserId}` })
+      .from(coverageRequest)
+      .where(inArray(coverageRequest.shiftId, shiftIds)),
+  );
+}
+
 export async function getEffectiveShiftVolunteers(
   db: Drizzle | Transaction,
   shiftId: string,
@@ -174,22 +194,7 @@ export async function getEffectiveShiftVolunteers(
     .from(user)
     .where(
       and(
-        // Start from the few people linked to the shift, not every user.
-        inArray(
-          user.id,
-          union(
-            db
-              .select({ id: volunteerToShift.volunteerUserId })
-              .from(volunteerToShift)
-              .where(eq(volunteerToShift.shiftId, shiftId)),
-            db
-              .select({
-                id: sql<string>`${coverageRequest.coveredByVolunteerUserId}`,
-              })
-              .from(coverageRequest)
-              .where(eq(coverageRequest.shiftId, shiftId)),
-          ),
-        ),
+        inArray(user.id, shiftVolunteerCandidates(db, [shiftId])),
         isOnEffectiveRoster(db, shiftId, user.id),
         activeOnly ? eq(user.status, UserStatus.active) : undefined,
       ),
@@ -198,6 +203,45 @@ export async function getEffectiveShiftVolunteers(
     ...recipient,
     name: `${name} ${lastName}`,
   }));
+}
+
+/**
+ * The volunteers on these shifts who aren't on the schedule. They are covering
+ * a shift, or an early check-in kept them on it. Emails about the schedule
+ * don't reach them.
+ */
+export async function getScheduleGuests(
+  db: Drizzle | Transaction,
+  shiftIds: string[],
+) {
+  return db
+    .select({
+      shiftId: shift.id,
+      volunteerUserId: user.id,
+      className: course.name,
+    })
+    .from(shift)
+    .innerJoin(course, eq(course.id, shift.courseId))
+    .innerJoin(term, eq(term.id, course.termId))
+    .innerJoin(user, inArray(user.id, shiftVolunteerCandidates(db, shiftIds)))
+    .where(
+      and(
+        inArray(shift.id, shiftIds),
+        eq(term.published, true),
+        isOnEffectiveRoster(db, shift.id, user.id),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(volunteerToSchedule)
+            .where(
+              and(
+                eq(volunteerToSchedule.scheduleId, shift.scheduleId),
+                eq(volunteerToSchedule.volunteerUserId, user.id),
+              ),
+            ),
+        ),
+      ),
+    );
 }
 
 export async function getMissingShiftVolunteerNames(
@@ -235,6 +279,16 @@ export async function getShiftNotificationRecipients(
   return [...volunteers, ...instructors];
 }
 
+/**
+ * Identifies one reminder. A schedule change can move a shift after its
+ * reminder went out, and the new time deserves another.
+ */
+export function shiftReminderKey(shiftId: string, startAt: Temporal.Instant) {
+  return `shift-reminder-${shiftId}-${Math.floor(startAt.epochMilliseconds / 1000)}`;
+}
+// Matches shiftReminderKey for the stored start.
+const dueReminderKey = sql`'shift-reminder-' || ${shift.id}::text || '-' || floor(extract(epoch from ${shift.startAt}))::bigint::text`;
+
 export async function findDueShiftReminders(
   db: Drizzle | Transaction,
   { now, deadline }: { now: Temporal.Instant; deadline: Temporal.Instant },
@@ -258,12 +312,7 @@ export async function findDueShiftReminders(
           db
             .select({ eventKey: notificationEvent.eventKey })
             .from(notificationEvent)
-            .where(
-              eq(
-                notificationEvent.eventKey,
-                sql`'shift-reminder-' || ${shift.id}::text`,
-              ),
-            ),
+            .where(eq(notificationEvent.eventKey, dueReminderKey)),
         ),
       ),
     );

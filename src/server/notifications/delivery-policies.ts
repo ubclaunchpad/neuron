@@ -70,17 +70,35 @@ export function shallowEqualRecord(
   );
 }
 
-async function loadValidReminderShift(tx: Transaction, shiftId: unknown) {
+// A notice about a shift's time is stale once the shift moves again.
+async function loadUpcomingShift(
+  tx: Transaction,
+  {
+    shiftId,
+    shiftStartAt,
+    shiftEndAt,
+  }: { shiftId: unknown; shiftStartAt?: string; shiftEndAt?: string },
+) {
   const shiftRow = await lockShiftForShare(tx, shiftId);
   if (
     !shiftRow ||
     shiftRow.canceled ||
     !shiftRow.termPublished ||
+    (shiftStartAt && shiftStartAt !== shiftRow.startAt.toString()) ||
+    (shiftEndAt && shiftEndAt !== shiftRow.endAt.toString()) ||
     Temporal.Instant.compare(shiftRow.startAt, Temporal.Now.instant()) <= 0
   ) {
     return undefined;
   }
   return shiftRow;
+}
+
+// Coverage stays on a shift that moves, so its notices take the current time.
+function atCurrentTime<TContext>(
+  context: TContext,
+  { startAt }: { startAt: Temporal.Instant },
+): TContext {
+  return { ...context, shiftStartAt: startAt.toString() };
 }
 
 function versionMatches(expected: unknown, actual: number): boolean {
@@ -101,7 +119,7 @@ async function validateCoverageFilled<
   fallbackRequesterId: string | undefined,
 ): Promise<{ context: TContext } | null> {
   const shiftRow = await lockShiftForShare(tx, context.shiftId);
-  if (!shiftRow || shiftRow.canceled) return null;
+  if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished) return null;
 
   const request = await lockCoverageRequestForShare(
     tx,
@@ -125,7 +143,7 @@ async function validateCoverageFilled<
     return null;
   }
 
-  return { context };
+  return { context: atCurrentTime(context, shiftRow) };
 }
 
 export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
@@ -137,9 +155,21 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
     },
   },
 
+  "shift.moved": {
+    async prepareFanout(tx, { context, audience }) {
+      if (Array.isArray(audience) || audience.kind !== "user") return null;
+      if (!(await loadUpcomingShift(tx, context))) return null;
+      // The volunteer may have left the shift since.
+      const roster = await getEffectiveShiftVolunteers(tx, context.shiftId);
+      return roster.some(({ userId }) => userId === audience.userId)
+        ? { context }
+        : null;
+    },
+  },
+
   "shift.reminder": {
     async prepareFanout(tx, { context }) {
-      const shiftRow = await loadValidReminderShift(tx, context.shiftId);
+      const shiftRow = await loadUpcomingShift(tx, context);
       if (!shiftRow) return null;
       return {
         context,
@@ -147,7 +177,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
       };
     },
     async prepareEmail(tx, { context, recipientUserId }) {
-      const shiftRow = await loadValidReminderShift(tx, context.shiftId);
+      const shiftRow = await loadUpcomingShift(tx, context);
       if (!shiftRow) return null;
       const roster = await getEffectiveShiftVolunteers(tx, context.shiftId);
       return roster.some((volunteer) => volunteer.userId === recipientUserId)
@@ -189,7 +219,8 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
   "coverage.requested": {
     async prepareFanout(tx, { context, actorId }) {
       const shiftRow = await lockShiftForShare(tx, context.shiftId);
-      if (!shiftRow || shiftRow.canceled) return null;
+      if (!shiftRow || shiftRow.canceled || !shiftRow.termPublished)
+        return null;
       const request = await lockCoverageRequestForShare(
         tx,
         context.coverageRequestId,
@@ -212,7 +243,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      return { context: atCurrentTime(context, shiftRow) };
     },
   },
 
@@ -244,7 +275,7 @@ export const notificationDeliveryPolicies: NotificationDeliveryPolicyMap = {
         ).length
       )
         return null;
-      return { context };
+      return { context: atCurrentTime(context, shiftRow) };
     },
   },
 

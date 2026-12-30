@@ -9,25 +9,31 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { HolidayRow, AddHolidayButton } from "@/components/classes/holiday-row";
-import { Controller, useFormState } from "react-hook-form";
+import { Controller, useFormState, useWatch } from "react-hook-form";
 import type { ScheduleFormControl } from "../schema";
+
 export function ScheduleHolidaysSection({
   control,
-  published,
   today,
+  disabled,
 }: {
   control: ScheduleFormControl;
-  published: boolean;
   today?: Date;
+  disabled?: boolean;
 }) {
   const { errors: fullErrors } = useFormState({ control });
+  const count = useWatch({
+    control,
+    name: "holidays",
+    compute: (holidays) => holidays?.length ?? 0,
+  });
   return (
     <FieldSet>
       <FieldLegend>Holidays</FieldLegend>
       <FieldDescription>
-        Only this schedule skips these dates. Term holidays still apply.
-        {published &&
-          " Saving the class cancels affected upcoming shifts and notifies volunteers. Removing a holiday won’t restore cancelled shifts."}
+        {disabled && !count
+          ? "This schedule has no holidays of its own. Term holidays still apply."
+          : "Only this schedule skips these dates. Term holidays still apply."}
       </FieldDescription>
 
       <ArrayController
@@ -49,12 +55,17 @@ export function ScheduleHolidaysSection({
                       invalid={fieldState.invalid}
                       remove={remove}
                       today={today}
+                      disabled={disabled}
                       errors={fullErrors.holidays?.[index]}
                     />
                   )}
                 />
               ))}
-              <AddHolidayButton onClick={() => append({ from: "", to: "" })} />
+              {!disabled && (
+                <AddHolidayButton
+                  onClick={() => append({ from: "", to: "" })}
+                />
+              )}
             </FieldGroup>
             <FieldError errors={fullErrors.holidays?.root} />
           </>

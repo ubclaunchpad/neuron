@@ -7,9 +7,10 @@ import {
   planMeeting,
 } from "@/server/services/entity/scheduleRule";
 import {
-  emptyImpact,
-  planNewShifts,
-} from "@/server/services/entity/scheduleChanges";
+  planNewSchedule,
+  prepareSchedule,
+} from "@/server/services/entity/scheduleEdit";
+import { CreateSchedule } from "@/models/api/schedule";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -115,46 +116,29 @@ describe("clock changes", () => {
       localStartTime: "23:00:00",
       tzid: "America/Nuuk",
     };
+    const term = { startDate: "2027-03-27", endDate: "2027-03-27" };
+    const { localStartTime, tzid, ...days } = rule;
+    const slot = prepareSchedule(
+      CreateSchedule.parse({
+        rule: days,
+        tzid,
+        localStartTime,
+        localEndTime: "23:45:00",
+        preferredVolunteerCount: 1,
+      }),
+      term,
+    );
     const add = (holidays: { startsOn: string; endsOn: string }[]) =>
-      planNewShifts(emptyImpact(), "Yoga", {
-        rule,
-        minutes: 45,
-        from: "2027-03-27",
-        through: "2027-03-27",
+      planNewSchedule(
+        slot,
+        term,
         holidays,
-        excluded: new Set(),
-      });
-    vi.spyOn(Temporal.Now, "instant").mockReturnValue(
-      Temporal.Instant.from("2027-01-01T00:00:00Z"),
-    );
+        Temporal.Instant.from("2027-01-01T00:00:00Z"),
+      );
     expect(() => add([])).toThrow("March 27, 2027");
-    expect(add([{ startsOn: "2027-03-27", endsOn: "2027-03-27" }])).toEqual([]);
-  });
-
-  it("previews the same times for a skipped shift as for a new one", () => {
-    vi.spyOn(Temporal.Now, "instant").mockReturnValue(
-      Temporal.Instant.from("2027-01-01T00:00:00Z"),
-    );
-    const preview = (excluded: string[]) => {
-      const impact = emptyImpact();
-      planNewShifts(impact, "Yoga", {
-        rule: {
-          type: "single",
-          extraDates: ["2027-03-14"],
-          localStartTime: "00:30:00",
-          tzid: "America/Toronto",
-        },
-        minutes: 180,
-        from: "2027-03-14",
-        through: "2027-03-14",
-        holidays: [],
-        excluded: new Set(excluded),
-      });
-      return impact;
-    };
-    const { create } = preview([]);
-    expect(create[0]).toContain("00:30–03:30");
-    expect(preview(["2027-03-14"]).skipped).toEqual(create);
+    expect(() =>
+      add([{ startsOn: "2027-03-27", endsOn: "2027-03-27" }]),
+    ).toThrow("no upcoming shifts");
   });
 
   // Saved while Vancouver was expected to be on UTC-8 in January 2027.

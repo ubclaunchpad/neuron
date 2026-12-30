@@ -65,6 +65,10 @@ export class MockNotificationEventService implements INotificationEventService {
     this.calls.push({ method: "notifyShiftCancelled", params });
   }
 
+  async notifyShiftMoved(params: unknown): Promise<void> {
+    this.calls.push({ method: "notifyShiftMoved", params });
+  }
+
   async notifyCoverageRequested(params: unknown): Promise<void> {
     this.calls.push({ method: "notifyCoverageRequested", params });
   }

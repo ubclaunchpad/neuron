@@ -99,7 +99,7 @@ export function getListClass(c: Class) {
     lowerLevel: c.lowerLevel,
     upperLevel: c.upperLevel,
     schedules: c.schedules
-      .filter((s) => !s.window?.ended)
+      .filter((s) => !s.status?.ended)
       .map(getEmbeddedSchedule),
   } as const;
 }

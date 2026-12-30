@@ -1,5 +1,6 @@
 import {
   getEffectiveShiftVolunteers,
+  getScheduleGuests,
   isOnShiftRoster,
   publishedVisibilityConditions,
 } from "./shiftQueries";
@@ -57,6 +58,7 @@ import {
   user,
   volunteerUserView,
 } from "@/server/db/schema/user";
+import { toMap } from "@/utils/arrayUtils";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
 import type {
   INotificationEventService,
@@ -81,6 +83,15 @@ import {
 } from "drizzle-orm";
 
 import { requesterAttendanceQuery } from "./coverageQueries";
+
+/** A shift's new time and the one it had. */
+export type ShiftMove = {
+  id: string;
+  startAt: Temporal.Instant;
+  endAt: Temporal.Instant;
+  previousStartAt: Temporal.Instant;
+  previousEndAt: Temporal.Instant;
+};
 
 type ShiftRow = {
   shift: ShiftDB;
@@ -130,6 +141,8 @@ export interface IShiftService {
     tx: Transaction,
   ): Promise<string[]>;
   syncUpcomingStaff(scheduleId: string, tx: Transaction): Promise<void>;
+  moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void>;
+  notifyMovedShifts(moves: ShiftMove[], tx: Transaction): Promise<void>;
   updateCancellationReason(input: CancelShiftInput): Promise<void>;
   cancelShift(
     input: CancelShiftInput,
@@ -984,6 +997,45 @@ export class ShiftService implements IShiftService {
         ),
       );
     await this.assignScheduleStaff(tx, shiftIds);
+  }
+
+  /** Gives locked shifts that haven't started another time on the same day. */
+  async moveShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
+    if (!moves.length) return;
+    const rows = moves.map(
+      ({ id, startAt, endAt }) =>
+        sql`(${id}::uuid, ${startAt.toString()}::timestamptz, ${endAt.toString()}::timestamptz)`,
+    );
+    await tx.execute(sql`
+      update ${shift} set start_at = moved.start_at, end_at = moved.end_at
+      from (values ${sql.join(rows, sql`, `)}) as moved (id, start_at, end_at)
+      where ${shift.id} = moved.id
+    `);
+  }
+
+  /**
+   * Staff hear about their schedule's new time once. Anyone who is only on some
+   * of its shifts gets a notice for each. Call this once the schedule's staff
+   * are settled, or a volunteer who joins or leaves it hears twice or not at all.
+   */
+  async notifyMovedShifts(moves: ShiftMove[], tx: Transaction): Promise<void> {
+    if (!moves.length) return;
+    const guests = await getScheduleGuests(
+      tx,
+      moves.map(({ id }) => id),
+    );
+    const byShift = toMap(moves);
+    for (const guest of guests) {
+      const { id: _id, ...times } = byShift.get(guest.shiftId)!;
+      await this.notificationEventService.notifyShiftMoved(
+        {
+          ...guest,
+          ...times,
+          movedByUserId: this.currentSessionService.getUserId(),
+        },
+        tx,
+      );
+    }
   }
 
   async updateCancellationReason({ shiftId, cancelReason }: CancelShiftInput) {

@@ -1,54 +1,95 @@
 "use client";
 
 import NiceModal, { useModal } from "@ebay/nice-modal-react";
+import { TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogAction,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogDescription,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
-import { formatDate, formatWeekday } from "@/lib/date-format";
-import { formatTimeRange } from "@/lib/schedule-fmt";
-import { Temporal } from "@/lib/temporal";
+import { formatTimeRange, joinWithSeparators } from "@/lib/schedule-fmt";
 import { timeZoneLabel } from "@/lib/time-zone";
-import type { ShiftImpact } from "@/models/api/schedule";
+import type { ShiftChange, ShiftImpact } from "@/models/api/schedule";
+import { groupBy } from "@/utils/arrayUtils";
+import { dayLabel, monthDay } from "./day-labels";
 
-function reviewDate(date: string) {
-  const day = Temporal.PlainDate.from(date);
-  return `${formatWeekday(day, "long")}, ${formatDate(day)}`;
+const list = (items: string[]) =>
+  joinWithSeparators([...new Set(items)], { sep: ", ", final: " and " });
+const shiftCount = (n: number) => `${n} ${n === 1 ? "shift" : "shifts"}`;
+
+/** e.g. "8 shifts will move to 9–10AM, Jan 25 to Mar 22" */
+export function describeShiftChange({ kind, time, shifts }: ShiftChange) {
+  // One holiday can cancel several shifts of a class on the same day.
+  const days = [...new Set(shifts.map(({ date }) => date))];
+  const [first, last] = [days[0]!, days.at(-1)!];
+  const verb = {
+    move: `will move${time ? ` to ${formatTimeRange(time.start, time.end)}` : ""}`,
+    cancel: "will be cancelled",
+    create: "will be added",
+  }[kind];
+  if (shifts.length === 1) return `${dayLabel(first)} ${verb}`;
+  if (days.length === 1)
+    return `${shiftCount(shifts.length)} on ${dayLabel(first)} ${verb}`;
+  return `${shiftCount(shifts.length)} ${verb}, ${monthDay(first)} ${days.length === 2 ? "and" : "to"} ${monthDay(last)}`;
 }
 
-// e.g. "2027-01-05 · 13:00–14:30 America/Vancouver · Math · 1 open coverage request"
-const MEETING = /^(\d{4}-\d{2}-\d{2}) · (\d{2}:\d{2})–(\d{2}:\d{2}) (\S+) · /;
-
-/** The zones of every reviewed meeting. Classes can mix schedules from several. */
-function meetingTimeZones(impact: ShiftImpact) {
-  return new Set(
-    [...impact.cancel, ...impact.create, ...impact.skipped].flatMap(
-      (meeting) => MEETING.exec(meeting)?.[4] ?? [],
+/** Whose accepted coverage a change affects, and what happens to it. */
+export function describeCoverage({ kind, shifts }: ShiftChange) {
+  const covered = groupBy(
+    shifts.flatMap(({ date, coveredBy }) =>
+      coveredBy.map((name) => ({ name, date })),
     ),
+    ({ name }) => name,
   );
+  if (!covered.size) return undefined;
+  const people = [...covered].map(
+    ([name, dates]) =>
+      `${name} is covering ${list(dates.map(({ date }) => monthDay(date)))}.`,
+  );
+  return [
+    ...people,
+    kind === "cancel"
+      ? "That coverage is cancelled too."
+      : "They stay on at the new time. Check that they can still make it.",
+  ].join(" ");
 }
 
-// Keep the server's sortable review strings intact for the save-time comparison.
-// Format only their prefix, leaving class names and activity counts untouched.
-// The zone is named per meeting only when the review mixes zones.
-function reviewMeeting(meeting: string, showTimeZone: boolean) {
-  return meeting.replace(
-    MEETING,
-    (_, date: string, start: string, end: string, timeZone: string) =>
-      `${reviewDate(date)} · ${formatTimeRange(start, end)}${showTimeZone ? ` ${timeZoneLabel(timeZone)}` : ""} · `,
-  );
+/** What happens to open requests and early check-ins. Moved requests stay open. */
+function describeActivity({ kind, shifts }: ShiftChange) {
+  const cancelled = kind === "cancel";
+  const requested = shifts.filter((s) => cancelled && s.openRequests);
+  const attended = shifts.filter((s) => s.attendance);
+  const requests = requested.reduce((n, s) => n + s.openRequests, 0);
+  return [
+    requests > 0 &&
+      `The coverage ${requests === 1 ? "request" : "requests"} for ${list(requested.map((s) => monthDay(s.date)))} ${requests === 1 ? "closes" : "close"}.`,
+    attended.length > 0 &&
+      `Check-ins for ${list(attended.map((s) => monthDay(s.date)))} ${cancelled ? "stay on record" : "carry over to the new time"}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
+function reviewTitle(changes: ShiftChange[]) {
+  const kinds = new Set(changes.map(({ kind }) => kind));
+  const count = changes.reduce((n, { shifts }) => n + shifts.length, 0);
+  const verb =
+    kinds.size > 1
+      ? "Change"
+      : { move: "Move", cancel: "Cancel", create: "Add" }[changes[0]!.kind];
+  return `${verb} ${shiftCount(count)}?`;
+}
+
+/** One confirmation of what a save does to shifts. Resolves to true to save. */
 export const ReviewShifts = NiceModal.create(
   ({ impact, publish }: { impact: ShiftImpact; publish?: boolean }) => {
     const modal = useModal();
-    const timeZones = [...meetingTimeZones(impact)];
     const finish = (confirmed: boolean) => {
       modal.resolve(confirmed);
       void modal.hide();
@@ -65,34 +106,17 @@ export const ReviewShifts = NiceModal.create(
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Review shift changes</AlertDialogTitle>
-            <AlertDialogDescription>
-              {impact.effectiveFrom &&
-                `Schedule changes start on ${reviewDate(impact.effectiveFrom)}. `}
-              {timeZones.length === 1 &&
-                `Times are in ${timeZoneLabel(timeZones[0]!)}. `}
-              Started shifts stay unchanged. Cancelled shifts leave the
-              schedule. Holiday edits apply immediately. Removing a holiday
-              won’t restore shifts.
-              {!!(impact.cancel.length || impact.create.length) &&
-                " Affected volunteers and instructors receive email for visible schedules."}
-              {!!impact.activity?.length && (
-                <strong className="mt-2 block">
-                  Saving cancels open and filled coverage on these shifts. Both
-                  the requester and covering volunteer are notified for visible
-                  schedules. Attendance stays on the original shift. Neither
-                  coverage nor attendance transfers to a new shift.
-                </strong>
-              )}
-            </AlertDialogDescription>
+            <AlertDialogTitle>{reviewTitle(impact.changes)}</AlertDialogTitle>
           </AlertDialogHeader>
-          <ShiftReviewSummary impact={impact} />
+          <AlertDialogDescription render={<div />}>
+            <ShiftReviewSummary impact={impact} />
+          </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => finish(false)}>
               Back to editing
             </AlertDialogCancel>
             <AlertDialogAction onClick={() => finish(true)}>
-              {publish ? "Save & publish" : "Save changes"}
+              {publish ? "Save & publish" : "Save"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -102,41 +126,57 @@ export const ReviewShifts = NiceModal.create(
 );
 
 export function ShiftReviewSummary({ impact }: { impact: ShiftImpact }) {
-  const mixed = meetingTimeZones(impact).size > 1;
+  // Term holidays list classes without times, so they have no zone to name.
+  const zones = [
+    ...new Set(impact.changes.flatMap(({ timeZone }) => timeZone ?? [])),
+  ];
+  const groups = groupBy(impact.changes, ({ label, timeZone }) =>
+    // Schedules from several zones each name their own.
+    zones.length > 1 && timeZone
+      ? `${label} ${timeZoneLabel(timeZone)}`
+      : label,
+  );
+  const notes = [
+    zones.length === 1 && `Times are in ${timeZoneLabel(zones[0]!)}.`,
+    impact.notifies &&
+      "The instructors and volunteers on these shifts get an email.",
+    impact.changes.some(({ kind }) => kind === "cancel") &&
+      "Cancelled shifts can’t be restored.",
+  ].filter(Boolean);
   return (
-    <div className="max-h-60 space-y-3 overflow-auto text-sm">
-      {!impact.cancel.length && !impact.create.length && (
-        <p>No shifts will be created or cancelled.</p>
+    <div className="flex flex-col gap-5 text-sm text-foreground">
+      <div className="flex max-h-96 flex-col gap-5 overflow-y-auto">
+        {[...groups].map(([label, changes]) => (
+          <section key={label} className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground">{label}</h3>
+            {changes.map((change, index) => (
+              <ReviewedChange key={index} change={change} />
+            ))}
+          </section>
+        ))}
+      </div>
+      {notes.length > 0 && (
+        <p className="text-muted-foreground">{notes.join(" ")}</p>
       )}
-      <ShiftDates label="Cancel" dates={impact.cancel} mixed={mixed} />
-      <ShiftDates label="Create" dates={impact.create} mixed={mixed} />
-      <ShiftDates label="Keep cancelled" dates={impact.skipped} mixed={mixed} />
     </div>
   );
 }
 
-function ShiftDates({
-  label,
-  dates,
-  mixed,
-}: {
-  label: string;
-  dates: string[];
-  mixed: boolean;
-}) {
-  if (!dates.length) return null;
+function ReviewedChange({ change }: { change: ShiftChange }) {
+  const coverage = describeCoverage(change);
+  const activity = describeActivity(change);
   return (
-    <div>
-      <strong>
-        {label} {dates.length} {dates.length === 1 ? "shift" : "shifts"}
-      </strong>
-      <p>
-        {[...dates].sort().map((date, index) => (
-          <span className="block" key={index}>
-            {reviewMeeting(date, mixed)}
-          </span>
-        ))}
-      </p>
-    </div>
+    <>
+      {coverage && (
+        <Alert
+          variant={change.kind === "cancel" ? "destructive-soft" : "default"}
+        >
+          <TriangleAlert />
+          <AlertDescription>{coverage}</AlertDescription>
+        </Alert>
+      )}
+      <p className="font-medium">{describeShiftChange(change)}</p>
+      {activity && <p className="text-muted-foreground">{activity}</p>}
+    </>
   );
 }

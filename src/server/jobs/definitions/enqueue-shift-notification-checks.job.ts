@@ -37,12 +37,16 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
       const reminderAt = row.startAt.subtract(SHIFT_REMINDER_LEAD);
       await jobService.run(
         "jobs.check-shift-notifications",
-        { shiftId: row.id, checkType: "reminder" },
+        {
+          shiftId: row.id,
+          checkType: "reminder",
+          startAt: row.startAt.toString(),
+        },
         {
           ...(Temporal.Instant.compare(reminderAt, now) > 0
             ? { startAfter: reminderAt }
             : {}),
-          singletonKey: `reminder:${row.id}`,
+          singletonKey: `reminder:${row.id}:${row.startAt.toString()}`,
           singletonSeconds: SHIFT_CHECK_HORIZON.total({ unit: "seconds" }),
         },
       );
@@ -58,12 +62,16 @@ export const enqueueShiftNotificationChecksJob: RegisteredJob<
     for (const row of dueNoCheckinShifts) {
       await jobService.run(
         "jobs.check-shift-notifications",
-        { shiftId: row.id, checkType: "no-checkin" },
+        {
+          shiftId: row.id,
+          checkType: "no-checkin",
+          endAt: row.endAt.toString(),
+        },
         {
           ...(Temporal.Instant.compare(row.endAt, now) > 0
             ? { startAfter: row.endAt }
             : {}),
-          idempotencyKey: `no-checkin:${row.id}`,
+          idempotencyKey: `no-checkin:${row.id}:${row.endAt.toString()}`,
         },
       );
     }

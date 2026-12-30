@@ -191,7 +191,8 @@ describe("ShiftService", () => {
     }
     expect((await caller.class.byId({ classId })).schedules).toMatchObject([
       {
-        endedFrom: "2026-07-16",
+        ended: true,
+        until: undefined,
         volunteers: [{ id: volunteerId, email: expect.any(String) }],
       },
     ]);
@@ -468,6 +469,8 @@ describe("ShiftService", () => {
       await expect(
         caller.coverage.fillCoverageRequest({
           coverageRequestId: target.requestId,
+          startAt: Temporal.Now.instant(),
+          endAt: Temporal.Now.instant(),
         }),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(
@@ -529,6 +532,8 @@ describe("ShiftService", () => {
     await expect(
       caller.coverage.fillCoverageRequest({
         coverageRequestId: requestId,
+        startAt,
+        endAt,
       }),
     ).resolves.toBeUndefined();
   });

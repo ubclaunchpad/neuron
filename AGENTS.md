@@ -181,11 +181,11 @@ regression needs lasting coverage, add it to the suite that owns the behavior.
 Read the matching guide before changing an area. See the [docs index](docs/README.md)
 for runbooks.
 
-| Area                                         | Read first                                                                                   |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Domain terms and ownership                   | [Glossary](docs/internals/00_glossary.md), [Architecture](docs/internals/01_architecture.md) |
-| Class publication, replacements and holidays | [Schedule lifecycle](docs/internals/02_schedule-lifecycle.md)                                |
-| Components, forms and React Compiler         | [Web UI](docs/internals/03_web-ui.md)                                                        |
+| Area                                          | Read first                                                                                   |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Domain terms and ownership                    | [Glossary](docs/internals/00_glossary.md), [Architecture](docs/internals/01_architecture.md) |
+| Class publication, later changes and holidays | [Schedule lifecycle](docs/internals/02_schedule-lifecycle.md)                                |
+| Components, forms and React Compiler          | [Web UI](docs/internals/03_web-ui.md)                                                        |
 
 ## Taste
 

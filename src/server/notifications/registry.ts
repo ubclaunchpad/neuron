@@ -1,9 +1,10 @@
 import { env } from "@/env";
 import { NEURON_TIMEZONE } from "@/lib/constants";
 import { formatDate, formatShortDate, formatTime } from "@/lib/date-format";
-import { isSameTimeZone, timeZoneLabel } from "@/lib/time-zone";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { renderScheduleChanged } from "@/server/emails/templates/schedule-changed";
 import type { NotificationTypeDefinition } from "./types";
+import { renderShiftMoved } from "@/server/emails/templates/shift-moved";
 import { renderShiftCancelled } from "@/server/emails/templates/shift-cancelled";
 import { renderCoverageRequested } from "@/server/emails/templates/coverage-requested";
 import { renderCoverageAvailable } from "@/server/emails/templates/coverage-available";
@@ -16,6 +17,9 @@ function asSentence(value: string): string {
   const trimmed = value.trim();
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
+
+const describeReason = (reason: string) =>
+  reason.trim() ? ` Reason: ${asSentence(reason)}` : "";
 
 /** Jobs queued before `startAt` was added only carry the formatted text. */
 interface CancelledShift {
@@ -52,10 +56,10 @@ export function reminderWhen(startAt: Temporal.Instant) {
   };
 }
 
+/** The shifts cancelled with the rest of a schedule, in date order. */
 export interface ScheduleChangeSummary {
-  from: string;
-  /** The schedule's zone, which `from` is in. Older jobs leave it out. */
-  timeZone?: string;
+  /** e.g. "Mondays weekly, 8–9AM Vancouver time". A class can have several. */
+  schedule?: string;
   shifts: CancelledShift[];
 }
 
@@ -109,24 +113,43 @@ function describeCancelledShift(shift: CancelledShift, timeZone: string) {
   };
 }
 
-/** The zone of the effective date, unless the cancelled shifts share it. */
-function effectiveTimeZone(change: ScheduleChangeSummary, shiftZone: string) {
-  const timeZone = change.timeZone ?? NEURON_TIMEZONE;
-  return isSameTimeZone(timeZone, shiftZone)
-    ? undefined
-    : timeZoneLabel(timeZone);
-}
-
-function describeScheduleChange(
-  change: ScheduleChangeSummary,
-  timeZone: string,
+function describeRemaining(
+  ctx: ShiftCancelledContext,
+  { schedule, shifts }: ScheduleChangeSummary,
 ) {
-  const from = formatShortDate(Temporal.PlainDate.from(change.from));
-  const fromZone = effectiveTimeZone(change, timeZone);
-  const dates = change.shifts
+  const timeZone = ctx.timeZone ?? NEURON_TIMEZONE;
+  const dates = shifts
     .map((shift) => describeCancelledShift(shift, timeZone).date)
     .join("; ");
-  return `The schedule changed from ${from}${fromZone ? ` (${fromZone})` : ""}. The following shifts were cancelled: ${dates} (${timeZoneLabel(timeZone)}). Check the schedule for current dates and times.`;
+  const name = schedule ? `${ctx.className} (${schedule})` : ctx.className;
+  return `The remaining shifts for ${name} are cancelled: ${dates} (${timeZoneLabel(timeZone)}).${describeReason(ctx.cancelReason)}`;
+}
+
+/** When a moved shift now runs and when it used to, in the recipient's zone. */
+function describeMove(ctx: ShiftMovedContext) {
+  const timeZone = ctx.timeZone ?? NEURON_TIMEZONE;
+  const describe = (start: string, end: string) => {
+    const [from, to] = [
+      Temporal.Instant.from(start),
+      Temporal.Instant.from(end),
+    ];
+    return {
+      date: formatDate(from, { timeZone }),
+      time: `${formatTime(from, { timeZone })} – ${formatTime(to, { timeZone })}`,
+    };
+  };
+  const moved = describe(ctx.shiftStartAt, ctx.shiftEndAt);
+  const previous = describe(ctx.previousStartAt, ctx.previousEndAt);
+  return {
+    shiftDate: moved.date,
+    shiftTime: moved.time,
+    timeZoneLabel: timeZoneLabel(timeZone),
+    // A move within one day where the class is can cross midnight elsewhere.
+    previousTime:
+      previous.date === moved.date
+        ? previous.time
+        : `${previous.date}, ${previous.time}`,
+  };
 }
 
 export interface ShiftCancelledContext extends ShiftWhen {
@@ -137,6 +160,17 @@ export interface ShiftCancelledContext extends ShiftWhen {
   className: string;
   cancelReason: string;
   cancelledByName: string;
+}
+
+export interface ShiftMovedContext extends ShiftWhen {
+  shiftId: string;
+  className: string;
+  shiftStartAt: string;
+  shiftEndAt: string;
+  previousStartAt: string;
+  previousEndAt: string;
+  /** The zone the context was localized to. */
+  timeZone?: string;
 }
 
 export interface CoverageRequestedContext extends ShiftWhen {
@@ -205,15 +239,12 @@ export const notificationTypes = {
     channelDefaults: { email: true, in_app: true },
     title: (ctx) =>
       ctx.scheduleChange
-        ? `Schedule changed: ${ctx.className}`
+        ? `Remaining Shifts Cancelled: ${ctx.className}`
         : `Shift Cancelled: ${ctx.className}`,
     body: (ctx) =>
       ctx.scheduleChange
-        ? describeScheduleChange(
-            ctx.scheduleChange,
-            ctx.timeZone ?? NEURON_TIMEZONE,
-          )
-        : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${ctx.cancelReason.trim() ? " Reason: " + asSentence(ctx.cancelReason.trim()) : ""}`,
+        ? describeRemaining(ctx, ctx.scheduleChange)
+        : `The shift on ${ctx.shiftDate} for ${ctx.className} has been cancelled.${describeReason(ctx.cancelReason)}`,
     linkUrl: (ctx) =>
       ctx.scheduleChange ? "/schedule" : `/schedule?shiftId=${ctx.shiftId}`,
     sourceType: "shift",
@@ -222,25 +253,39 @@ export const notificationTypes = {
       ctx.scheduleChange
         ? renderScheduleChanged({
             className: ctx.className,
-            effectiveDate: formatDate(
-              Temporal.PlainDate.from(ctx.scheduleChange.from),
+            schedule: ctx.scheduleChange.schedule,
+            cancelledShifts: ctx.scheduleChange.shifts.map((shift) =>
+              describeCancelledShift(shift, ctx.timeZone ?? NEURON_TIMEZONE),
             ),
-            effectiveTimeZone: effectiveTimeZone(
-              ctx.scheduleChange,
-              ctx.timeZone ?? NEURON_TIMEZONE,
-            ),
-            cancelledShifts: ctx.scheduleChange.shifts.map((shift) => {
-              const { date, time } = describeCancelledShift(
-                shift,
-                ctx.timeZone ?? NEURON_TIMEZONE,
-              );
-              return `${date} at ${time}`;
-            }),
             timeZoneLabel: timeZoneLabel(ctx.timeZone ?? NEURON_TIMEZONE),
+            cancelReason: ctx.cancelReason,
             scheduleUrl: new URL("/schedule", env.NEURON_BASE_URL).toString(),
           })
         : renderShiftCancelled(ctx),
   } satisfies NotificationTypeDefinition<ShiftCancelledContext>,
+
+  "shift.moved": {
+    key: "shift.moved",
+    label: "Shift time changes",
+    description:
+      "Get notified when the time changes for a shift you're covering.",
+    applicableRoles: ["volunteer"],
+    channelDefaults: { email: true, in_app: true },
+    title: (ctx) => `Shift Time Changed: ${ctx.className}`,
+    body: (ctx) => {
+      const move = describeMove(ctx);
+      return `Your shift for ${ctx.className} on ${move.shiftDate} is now ${move.shiftTime} (${move.timeZoneLabel}), ${asSentence(`previously ${move.previousTime}`)} If you can't make the new time, let your program coordinator know.`;
+    },
+    linkUrl: (ctx) => `/schedule?shiftId=${ctx.shiftId}`,
+    sourceType: "shift",
+    sourceId: (ctx) => ctx.shiftId,
+    renderEmail: (ctx) =>
+      renderShiftMoved({
+        className: ctx.className,
+        shiftId: ctx.shiftId,
+        ...describeMove(ctx),
+      }),
+  } satisfies NotificationTypeDefinition<ShiftMovedContext>,
 
   "coverage.requested": {
     key: "coverage.requested",

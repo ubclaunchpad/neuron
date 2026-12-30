@@ -21,7 +21,10 @@ import {
 } from "@/models/api/class";
 import { appRouter } from "@/server/api/root";
 import { checkShiftNotificationsJob } from "@/server/jobs/definitions/check-shift-notifications.job";
-import { notificationDeliveryPolicies } from "@/server/notifications/delivery-policies";
+import {
+  getNotificationDeliveryPolicy,
+  notificationDeliveryPolicies,
+} from "@/server/notifications/delivery-policies";
 import { MigrationsFolder } from "@/server/db/migration-config";
 import * as schema from "@/server/db/schema";
 import {
@@ -186,7 +189,8 @@ describe("shift staffing", () => {
 
   async function save(input: UpdateClassInput) {
     session.setAsAdmin({ id: admin });
-    const request = UpdateClass.parse(input);
+    const { revision } = await classService.getClass(input.id);
+    const request = UpdateClass.parse({ revision, ...input });
     const reviewed = await classService.previewClass(request);
     await classService.updateClass({ ...request, reviewed });
   }
@@ -362,8 +366,7 @@ describe("shift staffing", () => {
     await save({
       id: classId,
       revision: (await classService.getClass(classId)).revision,
-      changeFrom: dates.next,
-      endedSchedules: [scheduleId],
+      endedSchedules: [{ id: scheduleId }],
     });
     const notified = (id: string) =>
       notifications.calls
@@ -373,6 +376,47 @@ describe("shift staffing", () => {
       expect(notified(id)).toEqual([`shift-cancelled-${ids.next}`]);
     expect(notified(oldVol)).toEqual([`shift-activity-cancelled-${ids.next}`]);
   });
+
+  it.each([
+    { when: "leaving", sameSave: true },
+    { when: "after leaving", sameSave: false },
+  ])(
+    "tells an early arrival $when that their shift moved",
+    async ({ sameSave }) => {
+      const published = await publishClass();
+      const { ids } = published;
+      // Joining the schedule replaces the notice for the shift they cover.
+      await cover(await requestCoverage(ids.later, keptVol), newVol);
+      setNow(Temporal.Instant.from("2099-09-28T16:55:00Z"));
+      session.setAsVolunteer({ id: oldVol });
+      await caller.shift.checkIn({ shiftId: ids.next });
+      if (!sameSave) await swapStaff(published);
+      notifications.clear();
+      await editStaff(published, {
+        ...(sameSave && staffSwap()),
+        localStartTime: "10:30",
+        localEndTime: "11:20",
+      });
+      // Everyone else hears about it with the rest of their schedule.
+      expect(notifications.calls).toMatchObject([
+        {
+          type: "shift.moved",
+          audience: { kind: "user", userId: oldVol },
+          context: { shiftId: ids.next },
+        },
+      ]);
+      const { context } = notifications.calls[0]!;
+      const deliver = (userId: string) =>
+        db.transaction((tx) =>
+          getNotificationDeliveryPolicy("shift.moved")!.prepareFanout(tx, {
+            context,
+            audience: { kind: "user", userId },
+          }),
+        );
+      expect(await deliver(oldVol)).toEqual({ context });
+      expect(await deliver(admin)).toBeNull();
+    },
+  );
 
   it("refuses to delete an instructor who has past shifts", async () => {
     const published = await publishClass();
@@ -662,71 +706,59 @@ describe("shift staffing", () => {
     expect(await eligible(math, "later")).toEqual([]);
   });
 
-  it("gives a replacement schedule its own staff", async () => {
+  it("gives a schedule added to a published class its own staff", async () => {
     const { classId, scheduleId, ids } = await publishClass();
     setNow(now);
     await save({
       id: classId,
-      revision: (await classService.getClass(classId)).revision,
-      changeFrom: dates.next,
-      updatedSchedules: [
+      addedSchedules: [
         {
-          id: scheduleId,
           localStartTime: "11:00",
           localEndTime: "11:50",
-          addedVolunteerUserIds: [newVol],
-          removedVolunteerUserIds: [oldVol],
+          preferredVolunteerCount: 2,
+          rule: { type: "single", extraDates: [dates.next, dates.later] },
+          volunteerUserIds: [newVol],
+          instructorUserIds: [newInst],
         },
       ],
     });
-    // Displaced shifts are cancelled under the staff who had planned on them.
     for (const id of Object.values(ids))
       expect((await staffOf(id)).volunteers).toEqual([keptVol, oldVol].sort());
-    const created = await db
-      .select()
-      .from(shift)
-      .where(and(eq(shift.courseId, classId), eq(shift.canceled, false)));
-    const successors = created.filter((row) => row.scheduleId !== scheduleId);
-    expect(successors).toHaveLength(2);
-    for (const { id } of successors)
+    const added = (
+      await db.select().from(shift).where(eq(shift.courseId, classId))
+    ).filter((row) => row.scheduleId !== scheduleId);
+    expect(added).toHaveLength(2);
+    for (const { id } of added)
       expect(await staffOf(id)).toEqual({
-        volunteers: [keptVol, newVol].sort(),
-        instructors: [oldInst],
+        volunteers: [newVol],
+        instructors: [newInst],
       });
   });
 
   it.each([
     {
-      edit: "a longer schedule",
-      changeFrom: "2099-10-06",
-      change: { effectiveEnd: "2099-10-12" },
+      edit: "a new time",
+      change: { localStartTime: "09:15" },
+      after: undefined,
       cancelled: [],
-      staffed: [dates.next, dates.later, "2099-10-12"],
+      staffed: [dates.next, dates.later],
     },
     {
-      edit: "a shorter schedule",
-      changeFrom: "2099-09-29",
-      change: { effectiveEnd: dates.next },
+      edit: "the end of the schedule",
+      change: {},
+      after: dates.next,
       cancelled: [dates.later],
       staffed: [dates.next],
     },
-    {
-      edit: "a new holiday",
-      changeFrom: undefined,
-      change: { holidays: [{ from: dates.next, to: dates.next }] },
-      cancelled: [dates.next],
-      staffed: [dates.later],
-    },
   ])(
     "swaps staff in the same save as $edit",
-    async ({ changeFrom, change, cancelled, staffed }) => {
+    async ({ change, after, cancelled, staffed }) => {
       const { classId, scheduleId } = await publishClass({ weekly: true });
       setNow(now);
       notifications.clear();
       await save({
         id: classId,
-        revision: (await classService.getClass(classId)).revision,
-        changeFrom,
+        endedSchedules: after ? [{ id: scheduleId, after }] : [],
         updatedSchedules: [{ id: scheduleId, ...change, ...staffSwap() }],
       });
 

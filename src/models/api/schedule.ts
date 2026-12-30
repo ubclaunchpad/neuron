@@ -53,13 +53,35 @@ export const ScheduleRule = z.discriminatedUnion("type", [
 ]);
 export type ScheduleRuleInput = z.infer<typeof ScheduleRule>;
 
+// The browser leaves empty arrays out of its requests, so these lists default.
+const ReviewedShift = z.object({
+  // A new shift has none until it's saved.
+  id: z.uuid().optional(),
+  date: z.iso.date(),
+  openRequests: z.int(),
+  coveredBy: z.array(z.string()).default([]),
+  attendance: z.int(),
+});
+
+const ShiftChange = z.object({
+  kind: z.enum(["move", "cancel", "create"]),
+  // The class or schedule these shifts belong to.
+  label: z.string(),
+  // The schedule's zone, which any times are in.
+  timeZone: z.string().optional(),
+  // When moved or new shifts run.
+  time: z.object({ start: z.iso.time(), end: z.iso.time() }).optional(),
+  shifts: z.array(ReviewedShift),
+});
+export type ShiftChange = z.infer<typeof ShiftChange>;
+
+/** What a save does to shifts, for an admin to review before it happens. */
 export const ShiftImpact = z.object({
-  effectiveFrom: z.iso.date().optional(),
+  changes: z.array(ShiftChange).default([]),
   // Detect changed handoffs and check-ins even when the date and counts match.
-  activity: z.array(z.string()).optional(),
-  cancel: z.array(z.string()),
-  create: z.array(z.string()),
-  skipped: z.array(z.string()),
+  activity: z.array(z.string()).default([]),
+  // Whether the people on these shifts hear about it.
+  notifies: z.boolean(),
 });
 export type ShiftImpact = z.infer<typeof ShiftImpact>;
 
@@ -94,11 +116,14 @@ export const CreateSchedule = z.strictObject({
 export type CreateScheduleInput = z.infer<typeof CreateSchedule>;
 
 export const UpdateSchedule = z.object({
-  holidays: scheduleHolidays,
+  // Null removes them all. The browser leaves empty arrays out of its requests.
+  holidays: scheduleHolidays.nullable(),
   id: z.uuid(),
   tzid: scheduleTimeZone.optional(),
   localStartTime: z.iso.time().transform(toPlainTime).optional(),
   localEndTime: z.iso.time().transform(toPlainTime).optional(),
+  // Moves only a published schedule's shifts after this day. Defaults to all left.
+  timeAfter: z.iso.date().optional(),
   addedVolunteerUserIds: z.array(z.uuid()).default([]),
   removedVolunteerUserIds: z.array(z.uuid()).default([]),
   addedInstructorUserIds: z.array(z.uuid()).default([]),

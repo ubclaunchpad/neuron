@@ -1,12 +1,13 @@
 import { asValue } from "awilix";
 import { randomUUID } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateClass, type UpdateClassInput } from "@/models/api/class";
 import { env } from "@/env";
 import {
   course,
+  shift,
   term,
   user,
   volunteer,
@@ -19,6 +20,7 @@ import {
 } from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import { JobService, type IJobService } from "@/server/services/jobService";
 import type { IClassService } from "@/server/services/entity/classService";
+import type { IShiftService } from "@/server/services/entity/shiftService";
 import type { ITermService } from "@/server/services/entity/termService";
 import type { MockEmailService } from "../mocks/mock-email-service";
 import type { MockJobService } from "../mocks/mock-job-service";
@@ -149,90 +151,155 @@ describe("schedule assignment notification job", () => {
     expect(queued()).toHaveLength(1); // No second rendered-email queue.
   });
 
-  it("describes only the live explicit dates of each version at delivery", async () => {
+  async function save(patch: Partial<UpdateClassInput>) {
+    const { revision } = await classes.getClass(classId);
+    const request = UpdateClass.parse({ id: classId, revision, ...patch });
+    await classes.updateClass({
+      ...request,
+      reviewed: await classes.previewClass(request),
+    });
+  }
+
+  it("describes the shifts as they are at delivery, with a line for each time", async () => {
     scope.mockSession.setAsAdmin({ id: volunteerId });
     await update([volunteerId], []);
-    const pending = latest();
-    const input = updateInput([], []);
-    const replacement = {
-      ...input,
-      revision: (await classes.getClass(classId)).revision,
-      changeFrom: `${year}-07-22`,
+    const added = latest();
+    await save({
       updatedSchedules: [
-        {
-          ...input.updatedSchedules[0]!,
-          localStartTime: Temporal.PlainTime.from("09:00"),
-        },
+        { id: scheduleId, localStartTime: "09:00", timeAfter: `${year}-07-15` },
       ],
-    };
-    await classes.updateClass({
-      ...replacement,
-      reviewed: await classes.previewClass(replacement),
     });
-    await execute(pending);
-    await execute();
+    const changed = latest();
+    expect(changed).toMatchObject({
+      volunteerUserId: volunteerId,
+      change: "changed",
+      changedFrom: `${year}-07-22`,
+    });
+    await execute(added);
+    await execute(changed);
     expect(mail.sentEmails).toHaveLength(2);
     expect(mail.sentEmails[0]?.text).toContain("On Jul 15, 10–11AM");
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 22, 9–11AM");
+    // A change only covers the days it applies to.
     expect(mail.sentEmails[1]?.text).toContain("On Jul 22, 9–11AM");
+    expect(mail.sentEmails[1]?.text).not.toContain("Jul 15");
     expect(mail.sentEmails[1]?.text).toContain(`July 22, ${year}`);
-    expect(mail.sentEmails[1]?.text).toContain(
-      "Cancelled shifts on your previous schedule",
-    );
     expect(mail.sentEmails[1]?.subject).toBe(
       "Schedule changed: Assignment class",
     );
   });
 
-  it.each(["replace", "end", "unassign", "remove then end"])(
-    "keeps the original cancellations when a later edit runs first (%s)",
+  it("starts a change from the first shift still on when it's sent", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    await update([volunteerId], []);
+    await save({
+      updatedSchedules: [{ id: scheduleId, localStartTime: "09:00" }],
+    });
+    const changed = latest();
+    expect(changed.changedFrom).toBe(`${year}-07-15`);
+    const first = await scope.db.query.shift.findFirst({
+      where: and(
+        eq(shift.scheduleId, scheduleId),
+        eq(shift.date, `${year}-07-15`),
+      ),
+    });
+    await scope
+      .resolve<IShiftService>("shiftService")
+      .cancelShift({ shiftId: first!.id, cancelReason: "" });
+    await execute(changed);
+    const { text } = mail.sentEmails.at(-1)!;
+    expect(text).toContain(`July 22, ${year}`);
+    expect(text).not.toMatch(/Jul(y)? 15/);
+  });
+
+  it("splits a time that comes back after another one", async () => {
+    scope.mockSession.setAsAdmin({ id: volunteerId });
+    const { id } = (await classes.getClass(classId)).schedules.find(
+      (s) => s.rule.type === "weekly" && s.rule.weekday === "MO",
+    )!;
+    const change = (patch: object) =>
+      save({ updatedSchedules: [{ id, ...patch }] });
+    await change({ localStartTime: "09:00", timeAfter: `${year}-06-30` });
+    await change({ localStartTime: "10:00", timeAfter: `${year}-07-31` });
+    await change({ addedVolunteerUserIds: [volunteerId] });
+    await execute();
+    const { text } = mail.sentEmails[0]!;
+    expect(text.match(/Weekly on Mondays, [^ ]+/g)).toEqual([
+      "Weekly on Mondays, 10–11AM",
+      "Weekly on Mondays, 9–11AM",
+      "Weekly on Mondays, 10–11AM",
+    ]);
+  });
+
+  it("emails an instructor added with a new time about every shift", async () => {
+    const instructorId = randomUUID();
+    await scope.db.insert(user).values({
+      id: instructorId,
+      name: "New",
+      lastName: "Instructor",
+      email: `${instructorId}@test.com`,
+      role: "instructor",
+      status: "active",
+      emailVerified: true,
+    });
+    await save({
+      updatedSchedules: [
+        {
+          id: scheduleId,
+          localStartTime: "09:00",
+          timeAfter: `${year}-07-15`,
+          addedInstructorUserIds: [instructorId],
+        },
+      ],
+    });
+    expect(queued()).toHaveLength(1);
+    await execute();
+    expect(mail.sentEmails[0]?.to).toBe(`${instructorId}@test.com`);
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 15, 10–11AM");
+    expect(mail.sentEmails[0]?.text).toContain("On Jul 22, 9–11AM");
+    await scope.db.delete(user).where(eq(user.id, instructorId));
+  });
+
+  it("gives someone added with a new time one email, in place of a change", async () => {
+    await save({
+      updatedSchedules: [
+        {
+          id: scheduleId,
+          localStartTime: "09:00",
+          addedVolunteerUserIds: [volunteerId],
+        },
+      ],
+    });
+    expect(queued()).toHaveLength(1);
+    await execute();
+    expect(mail.sentEmails[0]).toMatchObject({
+      subject: "New schedule assignment: Assignment class",
+      text: expect.stringMatching(/On Jul 15, 22, 9–11AM/),
+    });
+  });
+
+  it.each(["move again", "end", "unassign"])(
+    "keeps a queued time change accurate after a later edit (%s)",
     async (action) => {
       scope.mockSession.setAsAdmin({ id: volunteerId });
       await update([volunteerId], []);
-      const changeFrom = `${year}-07-15`;
-      async function save(patch: Partial<UpdateClassInput>) {
-        const request = UpdateClass.parse({
-          id: classId,
-          revision: (await classes.getClass(classId)).revision,
-          changeFrom,
-          ...patch,
-        });
-        await classes.updateClass({
-          ...request,
-          reviewed: await classes.previewClass(request),
-        });
-      }
       await save({
-        updatedSchedules: [
-          {
-            id: scheduleId,
-            localStartTime: "09:00",
-            removedVolunteerUserIds:
-              action === "remove then end" ? [volunteerId] : [],
-          },
-        ],
+        updatedSchedules: [{ id: scheduleId, localStartTime: "09:00" }],
       });
       const pending = latest();
-      scheduleId = pending.scheduleId;
-      if (action === "replace")
+      if (action === "move again")
         await save({
           updatedSchedules: [{ id: scheduleId, localStartTime: "08:00" }],
         });
       else if (action === "unassign") await update([], [volunteerId]);
-      else await save({ endedSchedules: [scheduleId] });
+      else await save({ endedSchedules: [{ id: scheduleId }] });
 
       await execute(pending);
-      expect(mail.sentEmails).toHaveLength(1);
-      const text = mail.sentEmails[0]!.text;
-      if (action === "remove then end") {
-        expect(text).toContain(
-          `ends before July 15, ${year} (Vancouver time).`,
-        );
-      } else {
-        expect(text).toContain("Cancelled shifts on your previous schedule");
-        expect(text).toContain(`Jul 15, ${year}`);
-        expect(text).toContain(`Jul 22, ${year}`);
-        expect(text).not.toContain("9–11AM");
-      }
+      expect(mail.sentEmails.map((email) => email.text)).toEqual(
+        action === "move again"
+          ? [expect.stringContaining("On Jul 15, 22, 8–11AM")]
+          : [],
+      );
     },
   );
 

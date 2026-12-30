@@ -15,6 +15,7 @@ export function HolidayRow({
   invalid,
   errors,
   today,
+  disabled,
   field: { value, onChange, ...field },
 }: {
   index: number;
@@ -23,6 +24,7 @@ export function HolidayRow({
   errors?: FieldErrors<Holiday>;
   /** The day to mark as today, if it isn't the browser's. */
   today?: Date;
+  disabled?: boolean;
   field: Pick<
     ControllerRenderProps<{ holidays?: Holiday[] }, `holidays.${number}`>,
     "value" | "name" | "ref" | "onBlur" | "onChange" | "disabled"
@@ -49,16 +51,19 @@ export function HolidayRow({
           aria-label={`Holiday ${index + 1}`}
           aria-invalid={invalid}
           {...field}
+          disabled={disabled ?? field.disabled}
         />
-        <Button
-          type="button"
-          variant="ghost-muted"
-          size="icon"
-          aria-label={`Remove holiday ${index + 1}`}
-          onClick={() => remove(index)}
-        >
-          <Trash2 />
-        </Button>
+        {!disabled && (
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon"
+            aria-label={`Remove holiday ${index + 1}`}
+            onClick={() => remove(index)}
+          >
+            <Trash2 />
+          </Button>
+        )}
       </div>
       <FieldError errors={errors?.root ?? errors?.from ?? errors?.to} />
     </Field>

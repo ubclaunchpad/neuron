@@ -5,17 +5,17 @@ Shared terms in Neuron. See [architecture](./01_architecture.md) for ownership a
 
 ## Classes and calendars
 
-| Term       | Meaning                                                                                                                                   |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Term       | A calendar shared by a group of classes. It supplies default dates, holidays and a visibility setting.                                    |
-| Class      | The activity people attend. The database calls it a `course`. A class can have several schedules.                                         |
-| Schedule   | One meeting pattern, its wall times, date bounds, holidays and staffing. A Monday and Wednesday class can have two schedules.             |
-| Occurrence | One meeting produced by applying a schedule's rule, bounds and exclusions to a local date.                                                |
-| Shift      | The stored meeting with its own ID and start and end instants. Attendance, coverage and cancellation refer to this ID.                    |
-| Holiday    | An inclusive range of dates excluded for one schedule or a whole term, matched against each meeting's local date. Stored as a `blackout`. |
-| Local date | A calendar day in the scheduling zone, or a meeting's day in its schedule zone.                                                           |
-| Wall time  | The time on the local clock, such as 10 AM. Its UTC offset depends on the date.                                                           |
-| Instant    | A point in time. Neuron compares instants to decide whether a shift has started.                                                          |
+| Term       | Meaning                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Term       | A calendar shared by a group of classes. It supplies default dates, holidays and a visibility setting.                                                           |
+| Class      | The activity people attend. The database calls it a `course`. A class can have several schedules.                                                                |
+| Schedule   | One meeting pattern with its date bounds, holidays and staffing. A Monday and Wednesday class can have two schedules. Once published, its shifts hold the times. |
+| Occurrence | One meeting produced by applying a schedule's rule, bounds and exclusions to a local date.                                                                       |
+| Shift      | The stored meeting with its own ID and start and end instants. Attendance, coverage and cancellation refer to this ID.                                           |
+| Holiday    | An inclusive range of dates excluded for one schedule or a whole term, matched against each meeting's local date. Stored as a `blackout`.                        |
+| Local date | A calendar day in the scheduling zone, or a meeting's day in its schedule zone.                                                                                  |
+| Wall time  | The time on the local clock, such as 10 AM. Its UTC offset depends on the date.                                                                                  |
+| Instant    | A point in time. Neuron compares instants to decide whether a shift has started.                                                                                 |
 
 ## Time zones
 
@@ -27,17 +27,15 @@ Shared terms in Neuron. See [architecture](./01_architecture.md) for ownership a
 
 ## Publication and changes
 
-| Term                 | Meaning                                                                                                        |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Draft class          | An editable plan awaiting publication.                                                                         |
-| Class publication    | The operation that turns eligible occurrences into shifts.                                                     |
-| Term publication     | The setting that makes a term visible to volunteers and instructors.                                           |
-| Effective date       | The first local day affected by a replacement, ending or addition in a published class edit.                   |
-| Successor            | A new schedule that takes over from a particular schedule on the effective date.                               |
-| Independent schedule | An additional meeting pattern with its own staffing and history, even if its times match another schedule.     |
-| Recurrence anchor    | The date from which an interval is counted. An every-other-week rule can keep its anchor across a time change. |
-| Revision             | The saved version of a class or term that an editor started from.                                              |
-| Shift impact         | The shifts a proposed edit would cancel, create or keep cancelled.                                             |
+| Term              | Meaning                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Draft class       | An editable plan awaiting publication.                                                                             |
+| Class publication | The operation that turns eligible occurrences into shifts.                                                         |
+| Term publication  | The setting that makes a term visible to volunteers and instructors.                                               |
+| Time change       | An edit to a published schedule that moves its upcoming shifts to another time, all of them or those after a date. |
+| Cancel remaining  | Cancelling the shifts a published schedule has left, from now on or after a date. Earlier shifts stay.             |
+| Revision          | The saved version of a class or term that an editor started from.                                                  |
+| Shift impact      | The shifts a proposed edit would move, cancel or create, with the coverage and check-ins on them.                  |
 
 ## Staffing and delivery
 

@@ -60,6 +60,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
+import { monthDay } from "../day-labels";
 import {
   formatCompressedDateList,
   formatTimeRange,
@@ -92,18 +93,22 @@ export function ClassDetailsAside() {
 
   const timeZone = useDisplayTimeZone();
   const scheduleViews = useMemo(() => {
-    return (classData?.schedules ?? []).map((s) => ({
+    const schedules = classData?.schedules ?? [];
+    // A schedule that ran its course only matters once they all have.
+    const running = schedules.filter((s) => !s.ended);
+    return (running.length ? running : schedules).map((s) => ({
       id: s.id,
       time:
         formatTimeRange(s.localStartTime, s.localEndTime) +
         classTimeZoneSuffix(s.tzid, timeZone),
       dates:
         s.rule.type === "single"
-          ? formatCompressedDateList(s.window?.dates ?? s.rule.extraDates) ||
-            "No dates"
+          ? formatCompressedDateList(s.rule.extraDates) || "No dates"
           : weekdayLabel(s.rule.weekday, "long") + "s",
       frequency: getFrequencyLabel(s.rule),
-      period: s.window?.label,
+      left: s.ended
+        ? "No shifts left"
+        : s.until && `until ${monthDay(s.until)}`,
       instructors: (s.instructors ?? []).map((i) => ({
         fullName: `${i.name} ${i.lastName}`,
         ...i,
@@ -234,7 +239,7 @@ export function ClassDetailsAside() {
                         time,
                         dates,
                         frequency,
-                        period,
+                        left,
                         instructors,
                         volunteers,
                       }) => (
@@ -244,12 +249,11 @@ export function ClassDetailsAside() {
                               {dates}
                             </h4>
                             <span className="shrink-0 text-muted-foreground">
-                              {[frequency, time].filter(Boolean).join(" · ")}
+                              {[frequency, time, left]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </span>
                           </div>
-                          {period && (
-                            <p className="text-muted-foreground">{period}</p>
-                          )}
                           <div className="flex flex-col gap-5">
                             <AsidePeople
                               label="Instructors"

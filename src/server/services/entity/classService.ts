@@ -3,7 +3,6 @@ import {
   buildRRuleFromScheduleRule,
   expandScheduleOccurrences,
   planMeeting,
-  scheduleTimeZone,
   type Meeting,
 } from "./scheduleRule";
 import {
@@ -11,13 +10,10 @@ import {
   and,
   asc,
   lte,
-  gt,
-  gte,
   not,
-  between,
-  or,
   eq,
   exists,
+  gt,
   inArray,
   type SQL,
 } from "drizzle-orm";
@@ -27,19 +23,24 @@ import {
   assertValidDateRange,
   invalid,
   emptyImpact,
-  planCancellations,
-  type TermDates,
+  lockUpcomingShifts,
+  reviewChanges,
+  cancelRemaining,
   assertReviewed,
-  planNewShifts,
+  type UpcomingShift,
 } from "./scheduleChanges";
-import { getRemainingScheduleIds } from "./classQueries";
 import type { Holiday } from "@/models/api/term";
 import {
+  duration,
+  localTime,
   prepareSchedule,
+  planNewSchedule,
   resolveScheduleEdit,
-  scheduleWindow,
+  scheduleStatus,
 } from "./scheduleEdit";
-import { NEURON_TIMEZONE } from "@/lib/constants";
+import { formatDate } from "@/lib/date-format";
+import { formatScheduleLabel } from "@/lib/schedule-fmt";
+import { timeZoneLabel } from "@/lib/time-zone";
 import { canEditClasses, canViewUnpublishedTerms } from "./shiftQueries";
 import { Role } from "@/models/interfaces";
 import type {
@@ -58,7 +59,7 @@ import {
   type Class,
   type ClassResponse,
 } from "@/models/class";
-import { buildSchedule } from "@/models/schedule";
+import { buildSchedule, type ScheduleRule } from "@/models/schedule";
 import { type Drizzle, type Transaction } from "@/server/db";
 import {
   blackout,
@@ -72,7 +73,7 @@ import {
   type TermDB,
 } from "@/server/db/schema";
 import { NeuronError, NeuronErrorCodes } from "@/server/errors/neuron-error";
-import { toMap, uniqueDefined } from "@/utils/arrayUtils";
+import { groupBy, toMap, uniqueDefined } from "@/utils/arrayUtils";
 import type { ICurrentSessionService } from "@/server/services/currentSessionService";
 import { DELETE_IMAGE_JOB_NAME } from "@/server/jobs/definitions/delete-image.job";
 import {
@@ -80,12 +81,13 @@ import {
   type ScheduleAssignmentChange,
 } from "@/server/jobs/definitions/notify-schedule-assignment.job";
 import type { IJobService } from "../jobService";
-import type { IShiftService } from "./shiftService";
+import type { IShiftService, ShiftMove } from "./shiftService";
 import type { ITermService } from "./termService";
 import type { IUserService } from "./userService";
 import type { IVolunteerService } from "./volunteerService";
 
 type PreparedSchedule = ReturnType<typeof prepareSchedule>;
+type ScheduleName = { label: string; timeZone: string };
 type ClassQuery = { where: SQL; limit?: number; offset?: number };
 
 export interface IClassService {
@@ -216,52 +218,32 @@ export class ClassService implements IClassService {
         ),
       ),
     );
-    await this.setWindows(classes.map((cls) => ({ cls, calendar: termData })));
+    await this.setStatus(classes);
     return { classes: classes.map(getListClass), term: termData };
   }
 
-  // Explicit schedules display their live dates. A stopped recurring schedule
-  // needs only its last live date. Active weekly/monthly schedules need neither.
-  private async setWindows(rows: { cls: Class; calendar: TermDates }[]) {
-    const published = rows.filter(({ cls }) => cls.published);
-    const slots = published.flatMap(({ cls }) => cls.schedules);
-    const singles = slots
-      .filter((s) => s.rule.type === "single")
-      .map((s) => s.id);
-    const stopped = slots
-      .filter((s) => s.endedFrom && s.rule.type !== "single")
-      .map((s) => s.id);
-    const dates = new Map<string, string[]>();
-    if (singles.length || stopped.length) {
-      const groups = await this.db
-        .select({
-          id: shift.scheduleId,
-          dates: sql<string[]>`coalesce(
-            json_agg(${shift.date} order by ${shift.date}) filter (where ${inArray(shift.scheduleId, singles)}),
-            json_build_array(max(${shift.date}))
-          )`,
-        })
-        .from(shift)
-        .where(
-          and(
-            not(shift.canceled),
-            inArray(shift.scheduleId, [...singles, ...stopped]),
-          ),
-        )
-        .groupBy(shift.scheduleId);
-      for (const group of groups) dates.set(group.id, group.dates);
-    }
-    for (const { cls, calendar } of published) {
-      for (const slot of cls.schedules) {
-        slot.window = scheduleWindow(
-          slot,
-          calendar,
-          Temporal.Now.plainDateISO(slot.rule.tzid).toString(),
-          dates.get(slot.id) ?? [],
-        );
-      }
-      cls.schedules.sort(
-        (a, b) => Number(a.window?.ended) - Number(b.window?.ended),
+  // One narrow query for the whole list. Only a summary leaves the server.
+  private async setStatus(classes: Class[]) {
+    const published = classes.filter((cls) => cls.published);
+    const ids = published.flatMap((cls) => cls.schedules.map((s) => s.id));
+    if (!ids.length) return;
+    const rows = await this.db
+      .select({
+        scheduleId: shift.scheduleId,
+        date: shift.date,
+        startAt: shift.startAt,
+        endAt: shift.endAt,
+      })
+      .from(shift)
+      .where(and(not(shift.canceled), inArray(shift.scheduleId, ids)))
+      .orderBy(shift.date);
+    const bySchedule = groupBy(rows, (row) => row.scheduleId);
+    const now = Temporal.Now.instant();
+    for (const { schedules } of published) {
+      for (const slot of schedules)
+        slot.status = scheduleStatus(slot, bySchedule.get(slot.id) ?? [], now);
+      schedules.sort(
+        (a, b) => Number(a.status?.ended) - Number(b.status?.ended),
       );
     }
   }
@@ -355,7 +337,6 @@ export class ClassService implements IClassService {
       id,
       revision,
       reviewed,
-      changeFrom,
       endedSchedules = [],
       addedSchedules,
       updatedSchedules,
@@ -368,12 +349,10 @@ export class ClassService implements IClassService {
       const { row, calendar } = locked;
       if (revision !== undefined && revision !== row.revision)
         invalid("This class changed. Reload the editor before saving.");
-      const impact = emptyImpact();
-      const ids = [
-        ...deletedSchedules,
-        ...endedSchedules,
-        ...updatedSchedules.map((s) => s.id),
-      ];
+      const impact = emptyImpact(calendar.published);
+      const updatedIds = updatedSchedules.map((s) => s.id);
+      const endedIds = endedSchedules.map((s) => s.id);
+      const ids = [...deletedSchedules, ...endedIds, ...updatedIds];
       const schedules = ids.length
         ? await tx.query.schedule.findMany({
             where: and(eq(schedule.courseId, id), inArray(schedule.id, ids)),
@@ -381,156 +360,61 @@ export class ClassService implements IClassService {
           })
         : [];
       const byId = new Map(schedules.map((s) => [s.id, s]));
-      assertOwned(ids, byId, "schedule");
+      // A schedule that keeps some shifts can be edited in the same save.
+      const endedNow = endedSchedules.filter((s) => !s.after).map((s) => s.id);
+      assertOwned([...deletedSchedules, ...endedIds], byId, "schedule");
+      assertOwned(
+        [...deletedSchedules, ...endedNow, ...updatedIds],
+        byId,
+        "schedule",
+      );
       if (row.published && deletedSchedules.length)
         invalid(
-          "End published schedules from an effective date instead of deleting them.",
+          "Cancel a published schedule's remaining shifts instead of deleting it.",
         );
-      if (!row.published && (changeFrom || endedSchedules.length))
+      if (!row.published && endedSchedules.length)
         invalid("Edit or remove draft schedules directly.");
       if (!row.published && deletedSchedules.length)
         await this.guardDraft(tx, deletedSchedules);
       const assignments: ScheduleAssignmentChange[] = [];
-      // Only a new occurrence needs the term calendar. Load it once per save.
-      let termHolidays: Holiday[] | undefined;
-      const allHolidays = async (holidays: Holiday[]) => {
-        termHolidays ??= await tx
-          .select({ startsOn: blackout.startsOn, endsOn: blackout.endsOn })
-          .from(blackout)
-          .where(eq(blackout.termId, calendar.id));
-        return [...termHolidays, ...holidays];
-      };
-      const cutoff = () => {
-        if (!changeFrom || revision === undefined)
-          invalid(
-            "Choose an effective date and save from the current class editor.",
-          );
-        if (changeFrom < Temporal.Now.plainDateISO(NEURON_TIMEZONE).toString())
-          invalid("Choose today or a future effective date.");
-        impact.effectiveFrom = changeFrom;
-        return changeFrom;
-      };
-      const stop = async (
-        scheduleId: string,
-        from: string,
-        volunteerIds?: string[],
-      ) => {
-        const old = byId.get(scheduleId)!;
-        if (old.endedFrom || from > (old.effectiveEnd ?? calendar.endDate))
-          invalid(
-            "This schedule already ends earlier. Edit the upcoming schedule or choose an earlier date.",
-          );
-        const plan = await planCancellations(
-          tx,
-          and(eq(shift.scheduleId, scheduleId), gte(shift.date, from))!,
-          impact,
-          "ending",
-        );
-        if (!preview) {
-          await plan.apply(this.shiftService, {
-            from,
-            excludeUserIds: volunteerIds,
-          });
-          await tx
-            .update(schedule)
-            .set({ endedFrom: from })
-            .where(eq(schedule.id, scheduleId));
-        }
-        return {
-          excludedDates: [
-            ...new Set([...old.excludedDates, ...plan.canceledDates]),
-          ].filter((d) => d >= from),
-          displacedDates: plan.displacedDates,
-          displacedTimeZone: scheduleTimeZone(old.rrule),
-        };
-      };
-      const add = async (
-        next: PreparedSchedule,
-        {
-          excludedDates = [],
-          recurrenceAnchor,
-          previousVolunteers = [],
-          previousInstructors = [],
-          displacedDates,
-          displacedTimeZone,
-        }: {
-          excludedDates?: string[];
-          recurrenceAnchor?: string;
-          previousVolunteers?: string[];
-          previousInstructors?: string[];
-          displacedDates?: string[];
-          displacedTimeZone?: string;
-        } = {},
-      ) => {
-        const start = next.effectiveStart;
-        if (!start) invalid("A published schedule needs an effective date.");
-        const excluded = new Set(excludedDates);
-        const meetings = planNewShifts(impact, row.name, {
-          rule: next.rule,
-          minutes: next.durationMinutes,
-          from: start,
-          through: next.effectiveEnd ?? calendar.endDate,
-          anchor: recurrenceAnchor,
-          holidays: await allHolidays(next.holidays),
-          excluded,
-        });
-        if (preview) {
-          await this.validateStaff(
-            tx,
-            next.volunteerUserIds,
-            next.instructorUserIds,
-          );
-          return;
-        }
-        // Keep the source rule for an empty explicit plan. The editor uses
-        // window.dates to distinguish it from actual meetings.
-        if (next.rule.type === "single") {
-          const extraDates = next.rule.extraDates.filter(
-            (d) => d >= start && !excluded.has(d),
-          );
-          if (extraDates.length) next.rule.extraDates = extraDates;
-        }
-        const scheduleId = await this.insertSchedule(tx, id, next, {
-          excludedDates,
-          recurrenceAnchor,
-        });
-        await this.materialize(tx, scheduleId, meetings);
-        // Existing instructors get the cancellation summary for the old schedule.
-        if (meetings.length) {
-          const addedDates = meetings.map(({ date }) => date.toString());
-          for (const instructorUserId of next.instructorUserIds)
-            if (!previousInstructors.includes(instructorUserId))
-              assignments.push({
-                scheduleId,
-                instructorUserId,
-                change: "changed",
-                addedDates,
-              });
-        }
-        for (const volunteerUserId of next.volunteerUserIds) {
-          const continuing = previousVolunteers.includes(volunteerUserId);
-          assignments.push({
-            scheduleId,
-            volunteerUserId,
-            change: continuing ? "changed" : "added",
-            changedFrom: continuing ? start : undefined,
-            displacedDates: continuing ? displacedDates : undefined,
-            displacedTimeZone: continuing ? displacedTimeZone : undefined,
-          });
-        }
-        for (const volunteerUserId of previousVolunteers) {
-          if (!next.volunteerUserIds.includes(volunteerUserId))
-            assignments.push({
-              scheduleId,
-              volunteerUserId,
-              change: "removed",
-              removedFrom: start,
-              displacedTimeZone,
-            });
-        }
-      };
+      // A save can cancel some of a schedule's shifts and move the rest. Use
+      // one name for both, from before either.
+      const cancellations = new Map<
+        string,
+        { rule: ScheduleRule; name: ScheduleName; lastDay?: string }
+      >();
 
-      for (const scheduleId of endedSchedules) await stop(scheduleId, cutoff());
+      for (const { id: scheduleId, after, reason } of endedSchedules) {
+        const upcoming = await lockUpcomingShifts(
+          tx,
+          eq(shift.scheduleId, scheduleId),
+        );
+        const shifts = upcoming.filter((s) => !after || s.date > after);
+        const [first] = shifts;
+        if (!first)
+          invalid(
+            "This schedule has no shifts left to cancel. Reload the editor and try again.",
+          );
+        const rule = buildScheduleRuleFromRRule(byId.get(scheduleId)!.rrule);
+        const name = this.nameSchedule(rule, upcoming);
+        cancellations.set(scheduleId, { rule, name, lastDay: after });
+        await reviewChanges(tx, impact, [{ kind: "cancel", ...name, shifts }]);
+        if (preview) continue;
+        await cancelRemaining(
+          this.shiftService,
+          {
+            shifts,
+            schedule: `${name.label} ${timeZoneLabel(name.timeZone)}`,
+            reason,
+          },
+          tx,
+        );
+        await tx
+          .update(schedule)
+          .set({ endedFrom: first.date })
+          .where(eq(schedule.id, scheduleId));
+      }
+
       let changed = Boolean(
         addedSchedules.length ||
         deletedSchedules.length ||
@@ -538,9 +422,23 @@ export class ClassService implements IClassService {
       );
       for (const update of updatedSchedules) {
         const old = byId.get(update.id)!;
-        const edit = resolveScheduleEdit(old, update, calendar);
-        if (!row.published && (edit.timingChanged || edit.holidaysChanged))
-          await this.guardDraft(tx, [old.id]);
+        const cancellation = cancellations.get(old.id);
+        const oldRule =
+          cancellation?.rule ?? buildScheduleRuleFromRRule(old.rrule);
+        const { localStartTime, localEndTime, timeAfter, ...rest } = update;
+        const edit = resolveScheduleEdit(
+          { ...old, rule: oldRule },
+          // Published shifts can already run at more than one time, so a new
+          // time is compared with each of them instead of the saved rule.
+          row.published ? rest : update,
+          calendar,
+        );
+        if (row.published && edit.daysChanged)
+          invalid(
+            "The days and time zone of a published schedule can't change. Cancel its remaining shifts and add a new schedule.",
+          );
+        const timingChanged = edit.daysChanged || edit.timesChanged;
+        if (timingChanged) await this.guardDraft(tx, [old.id]);
         const volunteers = old.volunteers.map((v) => v.volunteerUserId);
         const instructors = old.instructors.map((i) => i.instructorUserId);
         const nextVolunteers = mergeStaff(
@@ -556,161 +454,44 @@ export class ClassService implements IClassService {
         const staffChanged = nextVolunteers.changed || nextInstructors.changed;
         const countChanged =
           edit.data.preferredVolunteerCount !== old.preferredVolunteerCount;
-        if (
-          !edit.timingChanged &&
-          !edit.holidaysChanged &&
-          !staffChanged &&
-          !countChanged
-        )
+        const moved =
+          row.published && (localStartTime ?? localEndTime ?? timeAfter)
+            ? await this.moveSchedule(tx, oldRule, update, {
+                impact,
+                preview,
+                name: cancellation?.name,
+                lastDay: cancellation?.lastDay,
+              })
+            : undefined;
+        const changedFrom = moved?.from;
+        if (!timingChanged && !changedFrom && !staffChanged && !countChanged)
           continue;
         changed = true;
-        if (row.published) {
-          const expired =
-            (old.effectiveEnd ?? calendar.endDate) <
-            Temporal.Now.plainDateISO(scheduleTimeZone(old.rrule)).toString();
-          const stopped =
-            old.endedFrom &&
-            !(await getRemainingScheduleIds(tx, eq(schedule.id, old.id)))
-              .length;
-          if (expired || stopped)
-            invalid(
-              "This schedule has ended. Edit an upcoming schedule or add a new one.",
-            );
-        }
-        if (row.published && edit.timingChanged) {
-          const from = cutoff();
-          if (
-            edit.data.effectiveStart !== old.effectiveStart ||
-            from < (old.effectiveStart ?? calendar.startDate)
-          )
-            invalid(
-              "Choose an effective date within this schedule. To start earlier, end it and add a separate schedule.",
-            );
-          if (old.endedFrom)
-            invalid(
-              "This schedule already has a stop date. Edit its successor.",
-            );
-          if (edit.replace) {
-            if (edit.addedHolidays.some((h) => h.startsOn < from))
-              invalid(
-                "Save holidays that start before the effective date separately, then change the schedule.",
-              );
-            assertValidDateRange(from, edit.data.effectiveEnd, calendar);
-            const history = await stop(old.id, from, volunteers);
-            await add(
-              {
-                ...edit.data,
-                effectiveStart: from,
-                effectiveEnd: edit.data.effectiveEnd ?? undefined,
-                rule: edit.rule,
-                holidays: edit.holidays,
-                volunteerUserIds: nextVolunteers.ids,
-                instructorUserIds: nextInstructors.ids,
-              },
-              {
-                ...history,
-                recurrenceAnchor: edit.patternChanged
-                  ? undefined
-                  : (old.recurrenceAnchor ??
-                    old.effectiveStart ??
-                    calendar.startDate),
-                previousVolunteers: volunteers,
-                previousInstructors: history.displacedDates.length
-                  ? instructors
-                  : [],
-              },
-            );
-            continue;
-          }
-          // A last-day adjustment keeps the same schedule, roster, and all
-          // commitments in the intersection of the two windows.
-          const oldEnd = old.effectiveEnd ?? calendar.endDate;
-          const newEnd = edit.data.effectiveEnd ?? calendar.endDate;
-          const firstAffected = Temporal.PlainDate.from(
-            oldEnd < newEnd ? oldEnd : newEnd,
-          )
-            .add({ days: 1 })
-            .toString();
-          if (from > firstAffected)
-            invalid(
-              "Choose an effective date on or before the first day affected by the last-day change.",
-            );
-          if (newEnd < oldEnd) {
-            const plan = await planCancellations(
-              tx,
-              and(eq(shift.scheduleId, old.id), gt(shift.date, newEnd))!,
-              impact,
-              "ending",
-            );
-            if (!preview)
-              await plan.apply(this.shiftService, { from: firstAffected });
-          } else if (newEnd > oldEnd) {
-            const previous = await tx
-              .select({ date: shift.date })
-              .from(shift)
-              .where(
-                and(
-                  eq(shift.scheduleId, old.id),
-                  gt(shift.date, oldEnd),
-                  lte(shift.date, newEnd),
-                ),
-              );
-            const excluded = new Set([
-              ...old.excludedDates,
-              ...previous.map((s) => s.date),
-            ]);
-            const meetings = planNewShifts(impact, row.name, {
-              rule: edit.rule,
-              minutes: old.durationMinutes,
-              from: firstAffected,
-              through: newEnd,
-              anchor:
-                old.recurrenceAnchor ??
-                old.effectiveStart ??
-                calendar.startDate,
-              holidays: await allHolidays(edit.holidays),
-              excluded,
+        if (
+          row.published &&
+          !(await this.hasUpcomingShift(tx, old.id, cancellation?.lastDay))
+        )
+          invalid("This schedule has ended. Add a new one instead.");
+        // Volunteers added below hear about the new time in their first email.
+        if (changedFrom && !preview) {
+          for (const volunteerUserId of nextVolunteers.ids)
+            if (volunteers.includes(volunteerUserId))
+              assignments.push({
+                scheduleId: old.id,
+                volunteerUserId,
+                change: "changed",
+                changedFrom,
+              });
+          for (const instructorUserId of nextInstructors.ids)
+            assignments.push({
+              scheduleId: old.id,
+              instructorUserId,
+              change: "changed",
+              // A new instructor needs every shift, not only the moved ones.
+              changedFrom: instructors.includes(instructorUserId)
+                ? changedFrom
+                : undefined,
             });
-            if (!preview && meetings.length) {
-              await this.materialize(tx, old.id, meetings);
-              const addedDates = meetings.map(({ date }) => date.toString());
-              // Staff changes below already enqueue newly assigned volunteers.
-              for (const volunteerUserId of nextVolunteers.ids)
-                if (volunteers.includes(volunteerUserId))
-                  assignments.push({
-                    scheduleId: old.id,
-                    volunteerUserId,
-                    change: "changed",
-                    addedDates,
-                  });
-              for (const instructorUserId of nextInstructors.ids)
-                assignments.push({
-                  scheduleId: old.id,
-                  instructorUserId,
-                  change: "changed",
-                  addedDates,
-                });
-            }
-          }
-        }
-        if (row.published && edit.holidaysChanged && edit.holidays.length) {
-          const plan = await planCancellations(
-            tx,
-            and(
-              eq(shift.scheduleId, old.id),
-              lte(shift.date, edit.data.effectiveEnd ?? calendar.endDate),
-              not(shift.canceled),
-              gt(shift.startAt, Temporal.Now.instant()),
-              or(
-                ...edit.holidays.map((h) =>
-                  between(shift.date, h.startsOn, h.endsOn),
-                ),
-              ),
-            )!,
-            impact,
-            "holiday",
-          );
-          if (!preview) await plan.apply(this.shiftService);
         }
         if (staffChanged)
           await this.validateStaff(
@@ -719,11 +500,11 @@ export class ClassService implements IClassService {
             update.addedInstructorUserIds,
           );
         if (preview) continue;
-        if (edit.timingChanged || countChanged)
+        if (timingChanged || countChanged)
           await tx
             .update(schedule)
             .set(
-              edit.timingChanged
+              timingChanged
                 ? {
                     ...edit.data,
                     rrule: edit.ruleChanged
@@ -740,16 +521,53 @@ export class ClassService implements IClassService {
           await this.insertScheduleHolidays(tx, old.id, edit.holidays);
         }
         if (staffChanged) await this.updateStaff(tx, update, assignments);
+        if (moved) await this.shiftService.notifyMovedShifts(moved.moves, tx);
       }
-      if (row.published) {
+      if (row.published && addedSchedules.length) {
+        const holidays = await tx
+          .select({ startsOn: blackout.startsOn, endsOn: blackout.endsOn })
+          .from(blackout)
+          .where(eq(blackout.termId, calendar.id));
+        const now = Temporal.Now.instant();
         for (const addition of addedSchedules) {
-          const effectiveStart = cutoff();
-          if (
-            addition.effectiveStart &&
-            addition.effectiveStart !== effectiveStart
-          )
-            invalid("The new schedule must start on the effective date.");
-          await add(prepareSchedule({ ...addition, effectiveStart }, calendar));
+          const { slot, meetings, dates } = planNewSchedule(
+            prepareSchedule(addition, calendar),
+            calendar,
+            holidays,
+            now,
+          );
+          const { localStartTime: start, localEndTime: end } = addition;
+          impact.changes.push({
+            kind: "create",
+            label: formatScheduleLabel(slot.rule, start, end),
+            time: { start: start.toString(), end: end.toString() },
+            timeZone: slot.rule.tzid,
+            shifts: dates.map((date) => ({
+              date,
+              openRequests: 0,
+              coveredBy: [],
+              attendance: 0,
+            })),
+          });
+          if (preview) {
+            await this.validateStaff(
+              tx,
+              slot.volunteerUserIds,
+              slot.instructorUserIds,
+            );
+            continue;
+          }
+          const scheduleId = await this.insertSchedule(tx, id, slot);
+          await this.materialize(tx, scheduleId, meetings);
+          for (const volunteerUserId of slot.volunteerUserIds)
+            assignments.push({ scheduleId, volunteerUserId, change: "added" });
+          for (const instructorUserId of slot.instructorUserIds)
+            assignments.push({
+              scheduleId,
+              instructorUserId,
+              change: "changed",
+              addedDates: dates,
+            });
         }
       } else if (!preview) {
         const edited = updatedSchedules.map((s) => s.id);
@@ -757,12 +575,16 @@ export class ClassService implements IClassService {
           edited.push(
             await this.insertSchedule(tx, id, prepareSchedule(slot, calendar)),
           );
-        await this.planDrafts(tx, inArray(schedule.id, edited), calendar);
+        if (!row.published)
+          await this.planDrafts(tx, inArray(schedule.id, edited), calendar);
         if (deletedSchedules.length)
           await tx
             .delete(schedule)
             .where(inArray(schedule.id, deletedSchedules));
       }
+      // Without a starting point, a retry could add a second schedule.
+      if (impact.changes.length && revision === undefined)
+        invalid("Reload the editor before changing a published schedule.");
       if (preview) return impact;
       assertReviewed(impact, reviewed);
       if (
@@ -795,6 +617,144 @@ export class ClassService implements IClassService {
       }
       return impact;
     });
+  }
+
+  /** Names a published schedule by the shifts it has left, in date order. */
+  private nameSchedule(
+    rule: ScheduleRule,
+    upcoming: UpcomingShift[],
+  ): ScheduleName {
+    const next = upcoming[0]!;
+    return {
+      label: formatScheduleLabel(
+        // The rule can still list dates that were cancelled.
+        rule.type === "single"
+          ? { ...rule, extraDates: upcoming.map(({ date }) => date) }
+          : rule,
+        localTime(next.startAt, rule.tzid),
+        localTime(next.endAt, rule.tzid),
+      ),
+      timeZone: rule.tzid,
+    };
+  }
+
+  private async hasUpcomingShift(
+    tx: Transaction,
+    scheduleId: string,
+    lastDay?: string,
+  ) {
+    return !!(await tx.query.shift.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(shift.scheduleId, scheduleId),
+        not(shift.canceled),
+        gt(shift.startAt, Temporal.Now.instant()),
+        lastDay ? lte(shift.date, lastDay) : undefined,
+      ),
+    }));
+  }
+
+  /**
+   * Moves a published schedule's upcoming shifts to a new time, all of them or
+   * those after a day. They keep their IDs, coverage and check-ins. Returns what
+   * moved, if anything, and the first day it did.
+   */
+  private async moveSchedule(
+    tx: Transaction,
+    oldRule: ScheduleRule,
+    {
+      id: scheduleId,
+      localStartTime,
+      localEndTime,
+      timeAfter,
+    }: UpdateScheduleInput,
+    {
+      impact,
+      preview,
+      lastDay,
+      name,
+    }: {
+      impact: ShiftImpact;
+      preview: boolean;
+      lastDay?: string;
+      name?: ScheduleName;
+    },
+  ): Promise<{ from: string; moves: ShiftMove[] } | undefined> {
+    const upcoming = await lockUpcomingShifts(
+      tx,
+      and(
+        eq(shift.scheduleId, scheduleId),
+        lastDay ? lte(shift.date, lastDay) : undefined,
+      ),
+    );
+    const [next] = upcoming;
+    if (!next) invalid("This schedule has ended. Add a new one instead.");
+    const affected = upcoming.filter((s) => !timeAfter || s.date > timeAfter);
+    // Unless this save cancels the shifts that would have moved.
+    if (!affected.length && !lastDay)
+      invalid(
+        "This schedule has no shifts after that date. Choose an earlier one.",
+      );
+    const timeZone = oldRule.tzid;
+    const start = localStartTime ?? localTime(next.startAt, timeZone);
+    const end = localEndTime ?? localTime(next.endAt, timeZone);
+    const durationMinutes = duration(start, end);
+    const moved = affected.filter(
+      (s) =>
+        !(
+          localTime(s.startAt, timeZone).equals(start) &&
+          localTime(s.endAt, timeZone).equals(end)
+        ),
+    );
+    const [first] = moved;
+    if (!first) {
+      // Saving would look like it postponed a change that still goes ahead.
+      if (timeAfter && affected.length)
+        invalid(
+          `The shifts after ${formatDate(Temporal.PlainDate.from(timeAfter))} already run at this time. To delay a planned change, keep the current time and save first.`,
+        );
+      return;
+    }
+    const rule = { ...oldRule, localStartTime: start.toString() };
+    const moves = moved.map(({ id, date, startAt, endAt }) => {
+      const meeting = planMeeting(
+        rule,
+        Temporal.PlainDate.from(date),
+        durationMinutes,
+      );
+      return {
+        id,
+        startAt: meeting.startAt.toInstant(),
+        endAt: meeting.endAt.toInstant(),
+        previousStartAt: startAt,
+        previousEndAt: endAt,
+      };
+    });
+    if (
+      Temporal.Instant.compare(moves[0]!.startAt, Temporal.Now.instant()) <= 0
+    )
+      invalid(
+        `The new time has already passed on ${formatDate(Temporal.PlainDate.from(first.date))}. Choose a later date.`,
+      );
+    await reviewChanges(tx, impact, [
+      {
+        kind: "move",
+        ...(name ?? this.nameSchedule(oldRule, upcoming)),
+        time: { start: start.toString(), end: end.toString() },
+        shifts: moved,
+      },
+    ]);
+    if (!preview) {
+      await this.shiftService.moveShifts(moves, tx);
+      await tx
+        .update(schedule)
+        .set({
+          durationMinutes,
+          rrule: buildRRuleFromScheduleRule(rule).toString(),
+        })
+        .where(eq(schedule.id, scheduleId));
+    }
+    return { from: first.date, moves };
   }
 
   private async guardDraft(tx: Transaction, ids: string[]) {
@@ -865,7 +825,7 @@ export class ClassService implements IClassService {
       const { row } = locked;
       if (row.published)
         invalid(
-          "Published classes retain their history. End their schedules instead.",
+          "Published classes keep their history. Cancel their remaining shifts instead.",
         );
       const slots = await tx
         .select({ id: schedule.id })
@@ -987,12 +947,11 @@ export class ClassService implements IClassService {
       limit,
       offset,
       with: {
-        term: { columns: { startDate: true, endDate: true } },
         schedules: {
           orderBy: asc(schedule.id),
           with: {
             blackouts: true,
-            // Only editors need schedule assignments, including ended versions.
+            // Only editors need schedule assignments, including ended schedules.
             // Other viewers get their effective roster through shift.byId.
             volunteers: {
               where: this.canEditClasses() ? undefined : sql`false`,
@@ -1043,9 +1002,7 @@ export class ClassService implements IClassService {
         }),
       ),
     );
-    await this.setWindows(
-      classes.map((cls, i) => ({ cls, calendar: courses[i]!.term })),
-    );
+    await this.setStatus(classes);
     return classes;
   }
 
@@ -1175,14 +1132,12 @@ export class ClassService implements IClassService {
       instructorUserIds,
       ...fields
     }: PreparedSchedule,
-    history?: { excludedDates: string[]; recurrenceAnchor?: string },
   ) {
     await this.validateStaff(tx, volunteerUserIds, instructorUserIds);
     const [row] = await tx
       .insert(schedule)
       .values({
         courseId,
-        ...history,
         ...fields,
         rrule: buildRRuleFromScheduleRule(rule).toString(),
       })

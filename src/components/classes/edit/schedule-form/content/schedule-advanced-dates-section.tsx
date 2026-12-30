@@ -73,7 +73,10 @@ export function ScheduleAdvancedDatesSection({
                 label="Start date"
                 clearLabel="Clear start date"
                 fallbackDate={termDates?.start}
-                placeholder={fallbackLabel(termDates?.start, "term start")}
+                placeholder={fallbackLabel(
+                  termDates?.start,
+                  termDates?.startsToday ? "today" : "term start",
+                )}
               />
               <FormDateInputField
                 control={control}

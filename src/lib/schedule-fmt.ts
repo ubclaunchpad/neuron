@@ -1,3 +1,4 @@
+import type { Temporal } from "@/lib/temporal";
 import type { ScheduleType, Weekday } from "@/models/api/schedule";
 import type { Locale as DateFnsLocale } from "date-fns";
 import { addDays, compareAsc, format, isSameDay } from "date-fns";
@@ -182,6 +183,15 @@ export type Recurrence =
   | MonthlyRecurrence
   | SingleRecurrence;
 
+/** e.g. "Mondays weekly, 8–9AM" */
+export function formatScheduleLabel(
+  rule: Recurrence,
+  start: string | Temporal.PlainTime,
+  end: string | Temporal.PlainTime,
+) {
+  return `${formatScheduleRecurrence(rule, { style: "short" })}, ${formatTimeRange(start.toString(), end.toString())}`;
+}
+
 export function formatScheduleRecurrence(
   recurrence: Recurrence,
   options: RecurrenceFormatOptions = {},
@@ -308,7 +318,7 @@ function formatMonthlyRecurrence(
   const nthOrdinal = nthToOrdinal(recurrence.nth, locale, lastLabel);
 
   if (style === "short") {
-    return `${weekdayShort}s monthly`; // "Mondays monthly"
+    return `${nthOrdinal} ${weekdayShort} monthly`; // "1st Monday monthly"
   }
 
   if (recurrence.nth === -1) {

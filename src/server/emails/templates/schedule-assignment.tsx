@@ -6,11 +6,9 @@ import { baseUrl, EmailLayout } from "./components/email-layout";
 interface ScheduleAssignmentEmailProps {
   volunteerName: string;
   className: string;
-  scheduleDescription: string;
+  scheduleDescription: string[];
   scheduleUrl: string;
   changedFrom?: string;
-  cancelledDates?: string[];
-  cancelledTimeZone?: string;
   change: "added" | "removed" | "changed";
 }
 
@@ -21,8 +19,6 @@ export function ScheduleAssignmentEmail({
   scheduleUrl,
   change,
   changedFrom,
-  cancelledDates,
-  cancelledTimeZone,
 }: ScheduleAssignmentEmailProps) {
   const isAdded = change === "added";
   const changed = change === "changed";
@@ -61,16 +57,11 @@ export function ScheduleAssignmentEmail({
         <Text className="m-0 text-sm font-medium text-foreground">
           {isAdded || changed ? "Your schedule" : "Removed schedule"}
         </Text>
-        <Text className="m-0 mt-1 text-sm text-muted-foreground">
-          {scheduleDescription}
-        </Text>
-        {!!cancelledDates?.length && (
-          <Text className="m-0 mt-2 text-sm text-muted-foreground">
-            Cancelled shifts on your previous schedule:{" "}
-            {cancelledDates.join("; ")}
-            {cancelledTimeZone && ` (${cancelledTimeZone})`}.
+        {scheduleDescription.map((line) => (
+          <Text key={line} className="m-0 mt-1 text-sm text-muted-foreground">
+            {line}
           </Text>
-        )}
+        ))}
       </Section>
       <Section className="my-4 text-center">
         <Button
@@ -93,10 +84,10 @@ export function renderScheduleAssignment(props: ScheduleAssignmentEmailProps) {
 ScheduleAssignmentEmail.PreviewProps = {
   volunteerName: "Sam",
   className: "Balance and Strength",
-  scheduleDescription:
-    "Mondays, 11:00 a.m. – noon Vancouver time (October 4 – October 25, 2027)",
+  scheduleDescription: [
+    "Weekly on Mondays, 11AM–12PM Vancouver time (October 4 – 25, 2027)",
+  ],
   scheduleUrl: new URL("/schedule", baseUrl).toString(),
   change: "changed",
-  changedFrom: "October 1, 2027",
-  cancelledDates: ["Oct 4, 2027", "Oct 11, 2027"],
+  changedFrom: "October 4, 2027",
 } satisfies ScheduleAssignmentEmailProps;

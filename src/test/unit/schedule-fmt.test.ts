@@ -22,6 +22,18 @@ describe("schedule date formatting", () => {
       ),
     ).toBe("Sep 21");
   });
+
+  it("tells monthly schedules on the same weekday apart", () => {
+    const label = (nth: number) =>
+      formatScheduleRecurrence(
+        { type: "monthly", weekday: "MO", nth },
+        { style: "short" },
+      );
+    expect([label(1), label(3)]).toEqual([
+      "1st Monday monthly",
+      "3rd Monday monthly",
+    ]);
+  });
 });
 
 describe("formatTimeRange", () => {

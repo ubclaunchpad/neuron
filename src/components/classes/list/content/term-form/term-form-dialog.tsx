@@ -113,7 +113,7 @@ export const TermFormDialog = NiceModal.create(
       const impact =
         added.length || edited.length ? await previewTerm(input) : undefined;
       if (
-        impact?.cancel.length &&
+        impact?.changes.length &&
         !(await NiceModal.show(ReviewShifts, { impact, publish }))
       )
         return;

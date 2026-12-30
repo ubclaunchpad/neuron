@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ScheduleEditSchema,
+  datesFrom,
   scheduleEditSchemaFor,
 } from "@/components/classes/edit/schedule-form/schema";
 
@@ -52,28 +53,21 @@ describe("ScheduleEditSchema", () => {
     ]);
   });
 
-  it.each([undefined, "2026-05-01"])(
-    "flags the visible last day for a published schedule with start %s",
-    (effectiveStart) => {
-      const schema = scheduleEditSchemaFor(
-        { start: "2026-05-01", end: "2026-04-30" },
-        true,
-      );
-      const result = schema.safeParse({
-        ...schedule,
-        effectiveStart,
-        effectiveEnd: null,
-      });
-      expect(result.error?.issues[0]?.path).toEqual(["effectiveEnd"]);
-      expect(
-        schema.safeParse({
-          ...schedule,
-          effectiveStart,
-          effectiveEnd: "2026-05-01",
-        }).success,
-      ).toBe(true);
-    },
-  );
+  it("keeps a schedule added partway through a term out of the past", () => {
+    const term = { start: "2026-01-05", end: "2026-04-30" };
+    expect(datesFrom("2026-01-04", term)).toEqual(term);
+    const schema = scheduleEditSchemaFor(datesFrom("2026-03-10", term));
+    const issues = (dates: object) =>
+      schema
+        .safeParse({ ...schedule, ...dates })
+        .error?.issues.map((i) => i.path.join("."));
+    expect(issues({})).toBeUndefined();
+    expect(issues({ effectiveStart: "2026-03-10" })).toBeUndefined();
+    expect(issues({ effectiveStart: "2026-03-09" })).toEqual([
+      "effectiveStart",
+    ]);
+    expect(issues({ effectiveEnd: "2026-03-09" })).toEqual(["effectiveEnd"]);
+  });
   it.each([
     ["an end before its start", "2026-03-10", "2026-03-01", "effectiveEnd"],
     ["an end before the term starts", undefined, "2025-12-01", "effectiveEnd"],

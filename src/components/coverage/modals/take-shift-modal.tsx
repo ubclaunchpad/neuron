@@ -37,7 +37,8 @@ export const TakeShiftModal = NiceModal.create(
     const modal = useModal();
     const timeZone = useDisplayTimeZone();
     const dismissed = useRef(false);
-    const [available, setAvailable] = useState(false);
+    // The shift can move while this is open. They agreed to the time they saw.
+    const [agreedTime, setAgreedTime] = useState<string>();
     const [committed, setCommitted] = useState(false);
     const refresh = useRefreshShiftDetails();
     const now = useCurrentTime();
@@ -52,6 +53,8 @@ export const TakeShiftModal = NiceModal.create(
     );
     const request = data ?? item;
     const { shift } = request;
+    const shiftTime = `${shift.startAt.toString()}/${shift.endAt.toString()}`;
+    const available = agreedTime === shiftTime;
     const hasConflict = Boolean(request.hasScheduleConflict);
     const unavailable =
       isUnavailable(error?.data?.code) ||
@@ -126,7 +129,9 @@ export const TakeShiftModal = NiceModal.create(
               className="mt-0.5"
               required
               checked={available}
-              onCheckedChange={setAvailable}
+              onCheckedChange={(checked) =>
+                setAgreedTime(checked ? shiftTime : undefined)
+              }
               disabled={isPending}
             />
             I can attend the entire shift and will check in.
@@ -159,7 +164,11 @@ export const TakeShiftModal = NiceModal.create(
                 disabled={loading || unavailable || !available || !committed}
                 pending={isPending}
                 onClick={() =>
-                  fillCoverageRequest({ coverageRequestId: item.id })
+                  fillCoverageRequest({
+                    coverageRequestId: item.id,
+                    startAt: shift.startAt,
+                    endAt: shift.endAt,
+                  })
                 }
               >
                 <Plus aria-hidden />

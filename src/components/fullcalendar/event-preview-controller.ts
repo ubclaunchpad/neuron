@@ -12,11 +12,14 @@ export function createEventPreviewController<Target>() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
-  function show(next: Preview<Target> | null) {
-    clearTimeout(timer);
+  function set(next: Preview<Target> | null) {
     if (preview === next) return;
     preview = next;
     listeners.forEach((listener) => listener());
+  }
+  function show(next: Preview<Target> | null) {
+    clearTimeout(timer);
+    set(next);
   }
   /** Also cancels a pending preview. Returns whether one was showing. */
   function close() {
@@ -52,7 +55,8 @@ export function createEventPreviewController<Target>() {
     },
     focus: (target: Target) => show({ target, openedBy: "keyboard" }),
     blur: () => {
-      if (preview?.openedBy === "keyboard") close();
+      // Leaves a pending hover to open.
+      if (preview?.openedBy === "keyboard") set(null);
     },
     /** Tabbing can scroll an event into view, so its preview stays. */
     scroll: () => {

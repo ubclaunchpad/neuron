@@ -100,6 +100,15 @@ describe("previewing the focused event", () => {
     expect(shown()).toBeNull();
   });
 
+  it("leaves a pending hover to open after blur", () => {
+    controller.focus("b");
+    controller.hover("a");
+    controller.blur();
+    expect(shown()).toBeNull();
+    wait(OPEN_DELAY_MS);
+    expect(shown()).toBe("a");
+  });
+
   it("survives scrolling, but not the days moving", () => {
     controller.focus("b");
     controller.scroll();

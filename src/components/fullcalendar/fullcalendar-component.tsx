@@ -423,7 +423,7 @@ export function FullCalendar({
   const previewController = useEventPreviewController();
   // The side panel now shows the event, and may already have been open.
   useLayoutEffect(() => {
-    previewController.close();
+    previewController.moveAway();
   }, [previewController, selectedEventId]);
 
   return (

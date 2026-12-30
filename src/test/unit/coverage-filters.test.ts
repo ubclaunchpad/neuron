@@ -318,6 +318,19 @@ describe("hasActiveCoverageFilters", () => {
     expect(
       hasActiveCoverageFilters({ preferredClasses: [] }, "", allowed),
     ).toBe(false);
+    // One choice, so an old value isn't skipped for a later valid one.
+    expect(
+      hasActiveCoverageFilters(
+        {
+          preferredClasses: [
+            { label: "Old", value: "old" },
+            { label: "Exclude preferred", value: "exclude" },
+          ],
+        },
+        "",
+        allowed,
+      ),
+    ).toBe(false);
     expect(
       hasActiveCoverageFilters(
         { locations: [{ label: "Online", value: "MeetingLink" }] },

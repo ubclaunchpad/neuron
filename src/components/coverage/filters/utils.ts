@@ -102,7 +102,9 @@ function extractCoverageFilters(
     // An empty search is no filter.
     ...(search?.trim() && { search: search.trim() }),
     preferredClasses: canPreferClasses
-      ? parseValues(filters.preferredClasses, PreferredClassFilterEnum)?.[0]
+      ? PreferredClassFilterEnum.safeParse(
+          getOptionArray(filters.preferredClasses)[0]?.value,
+        ).data
       : undefined,
     excludeConflicts: fits("no-conflicts"),
     matchesAvailability: fits("matches-availability"),

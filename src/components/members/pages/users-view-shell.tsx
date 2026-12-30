@@ -6,7 +6,12 @@ import type { ListUser } from "@/models/user";
 import { clientApi } from "@/trpc/client";
 import type React from "react";
 import { createContext, useContext, useState, type JSX } from "react";
-import { ListEmptyState, ListStateWrapper } from "@/components/ui/list-state";
+import { Button } from "@/components/ui/button";
+import {
+  ListEmptyState,
+  ListErrorState,
+  ListStateWrapper,
+} from "@/components/ui/list-state";
 import { ListBody } from "../list";
 import { SearchInput } from "@/components/ui/search-input";
 import { SkeletonList } from "@/components/ui/skeleton";
@@ -15,12 +20,18 @@ import { UserCardSkeleton } from "../list-skeleton";
 type UsersViewShellContextValue = {
   query: string;
   setQuery: (value: string) => void;
-  handleScroll: React.UIEventHandler<any>;
+  handleScroll: React.UIEventHandler<any> | undefined;
   users: ListUser[];
   isLoading: boolean;
   isReloading: boolean;
   isEmpty: boolean;
   showNoMoreResults: boolean;
+  /** The first page failed, so there's nothing to show. */
+  isError: boolean;
+  /** A later page failed. The loaded rows stay. */
+  isNextPageError: boolean;
+  retry: () => void;
+  retryNextPage: () => void;
 };
 
 const UsersViewShellContext = createContext<UsersViewShellContextValue | null>(
@@ -70,13 +81,20 @@ export function UsersViewShell({
   const users = infiniteQuery.data?.users ?? [];
 
   const hasUsers = users.length > 0;
-  const isLoading = infiniteQuery.isFetching;
-  const isReloading = isLoading && !infiniteQuery.isFetchingNextPage;
-  const isEmpty = !isLoading && !hasUsers;
+  // Skeletons only for the first load and the next page. A refetch keeps the
+  // rows on screen, so a change to one member doesn't move the list.
+  const isLoading = infiniteQuery.isPending || infiniteQuery.isFetchingNextPage;
+  const isReloading = infiniteQuery.isPending;
+  const isError = infiniteQuery.isError && !hasUsers;
+  const isNextPageError = infiniteQuery.isFetchNextPageError;
+  const isEmpty = !isLoading && !isError && !hasUsers;
   const showNoMoreResults =
-    !isLoading && hasUsers && !infiniteQuery.hasNextPage;
+    !isLoading && !isNextPageError && hasUsers && !infiniteQuery.hasNextPage;
 
-  const handleScroll = infiniteScrollHandler(infiniteQuery);
+  // After a failed page, wait for Try again instead of retrying on every scroll.
+  const handleScroll = isNextPageError
+    ? undefined
+    : infiniteScrollHandler(infiniteQuery);
 
   return (
     <UsersViewShellContext.Provider
@@ -89,6 +107,10 @@ export function UsersViewShell({
         isReloading,
         isEmpty,
         showNoMoreResults,
+        isError,
+        isNextPageError,
+        retry: () => void infiniteQuery.refetch(),
+        retryNextPage: () => void infiniteQuery.fetchNextPage(),
       }}
     >
       <div
@@ -152,20 +174,48 @@ export function UsersList({
     isReloading,
     isEmpty,
     showNoMoreResults,
+    isError,
+    isNextPageError,
+    retry,
+    retryNextPage,
   } = useUsersViewShellContext();
 
   return (
-    <ScrollArea onScroll={handleScroll} className="-mx-(--page-gutter) min-h-0">
+    // Keyed by the search, so new results start at the top.
+    <ScrollArea
+      key={query}
+      onScroll={handleScroll}
+      className="-mx-(--page-gutter) min-h-0"
+    >
       <div className="px-(--page-gutter) pb-10">
-        {!isReloading && <ListBody items={users}>{children}</ListBody>}
+        {isError ? (
+          <ListErrorState onRetry={retry} />
+        ) : (
+          <>
+            {!isReloading && <ListBody items={users}>{children}</ListBody>}
 
-        {isLoading && <SkeletonList numItems={3} item={<UserCardSkeleton />} />}
+            {isLoading && (
+              <SkeletonList numItems={3} item={<UserCardSkeleton />} />
+            )}
 
-        {showNoMoreResults && (
-          <ListStateWrapper tone="muted">No more results</ListStateWrapper>
+            {isNextPageError && (
+              <ListStateWrapper>
+                <div className="flex items-center justify-center gap-2">
+                  Couldn’t load more members.
+                  <Button variant="link-primary" onClick={retryNextPage}>
+                    Try again
+                  </Button>
+                </div>
+              </ListStateWrapper>
+            )}
+
+            {showNoMoreResults && (
+              <ListStateWrapper tone="muted">No more results</ListStateWrapper>
+            )}
+
+            {isEmpty && <ListEmptyState query={query} />}
+          </>
         )}
-
-        {isEmpty && <ListEmptyState query={query} />}
       </div>
     </ScrollArea>
   );

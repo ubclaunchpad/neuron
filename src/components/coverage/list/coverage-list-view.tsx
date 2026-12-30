@@ -25,7 +25,7 @@ export function CoverageListView() {
   } = useCoveragePage();
 
   return (
-    <ScrollArea onScroll={handleScroll} className="h-full w-full">
+    <ScrollArea onScroll={handleScroll} className="min-h-0 w-full flex-1">
       <div className="px-(--page-gutter) py-4">
         {isError ? (
           <ListErrorState onRetry={retry} />

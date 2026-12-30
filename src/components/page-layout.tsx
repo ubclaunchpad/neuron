@@ -210,8 +210,17 @@ function PageLayoutHeaderTitle({
 
 function PageLayoutContent({
   className,
+  fill = false,
   ...props
-}: React.ComponentProps<"main">) {
+}: React.ComponentProps<"main"> & {
+  /**
+   * Lays the content out as a column for a child that scrolls itself, such as
+   * a list that loads more as it scrolls. Give that child `min-h-0 flex-1`.
+   * Without this, a child's `h-full` can't resolve, the child grows to its
+   * content and `main` scrolls instead, so the child never sees a scroll.
+   */
+  fill?: boolean;
+}) {
   const { setIsPageScrolled } = usePageLayout();
   const mainRef = React.useRef<HTMLElement>(null);
 
@@ -238,6 +247,7 @@ function PageLayoutContent({
         "h-full min-h-0 overflow-y-auto",
         "[scrollbar-gutter:stable_both-edges] [-webkit-overflow-scrolling:touch] overscroll-contain [touch-action:pan-y] scroll-smooth",
         "transition-[padding-right] duration-200",
+        fill && "flex flex-col",
         className,
       )}
       {...props}

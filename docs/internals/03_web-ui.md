@@ -39,6 +39,10 @@ using semantic tokens so themes stay coherent.
 header controls and scrollable content. Keep full-width surfaces such as the
 calendar grid flush.
 
+`PageLayoutContent` scrolls by default. A list that loads more as it scrolls
+listens to its own scroll area instead, so pass `fill` and give that scroll area
+`min-h-0 flex-1`. Without it, `main` scrolls and the next page never loads.
+
 ## Composition
 
 The schedule item row is the reference.

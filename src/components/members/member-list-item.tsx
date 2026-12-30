@@ -16,8 +16,8 @@ import {
 import { useRefreshShiftDetails } from "@/components/schedule/use-refresh-shift-details";
 import { useImageUrl } from "@/lib/build-image-url";
 import { fullName } from "@/lib/full-name";
-import { Role } from "@/models/interfaces";
-import type { ListUser, User } from "@/models/user";
+import { Role, UserStatus } from "@/models/interfaces";
+import type { ListUser } from "@/models/user";
 import { useAuth } from "@/providers/client-auth-provider";
 import { clientApi } from "@/trpc/client";
 import NiceModal from "@ebay/nice-modal-react";
@@ -25,38 +25,42 @@ import { Ban, MoreHorizontalIcon, Power } from "lucide-react";
 import { ListItem } from "./list";
 import { StatusBadge } from "./status-badge";
 import { UserProfileDialog } from "./user-profile-dialog";
+import { useSetListedUserStatus } from "./use-set-listed-user-status";
 
-/** A member row with its profile and access actions. */
+/**
+ * A member row with its profile and access actions. It renders from the list
+ * data: a query per row would refetch every member whenever the window regains
+ * focus.
+ */
 export function MemberListItem({
-  user: initialUser,
+  user,
   showRole = false,
 }: {
   user: ListUser;
   showRole?: boolean;
 }) {
   const { user: ownUser } = useAuth();
-  const { data: user } = clientApi.user.byId.useQuery(
-    { userId: initialUser.id },
-    {
-      initialData: initialUser as User,
-      // React Query timestamps initial data when the query is created.
-      placeholderData: (prev) => prev,
-    },
-  );
-
   const avatarSrc = useImageUrl(user.image);
 
   const apiUtils = clientApi.useUtils();
   const refreshShifts = useRefreshShiftDetails();
+  const setListedUserStatus = useSetListedUserStatus();
   // Member lists hold active and disabled accounts, so neither change moves a
-  // row. Refreshing the lists would swap every row for a skeleton.
-  const onSuccess = ({ userId }: { userId: string }) =>
-    Promise.all([apiUtils.user.byId.invalidate({ userId }), refreshShifts()]);
+  // row. Write the new status into the lists instead of refetching them, which
+  // would reload every page. The profile refreshes if it's open.
+  const onAccessChange =
+    (status: UserStatus) =>
+    ({ userId }: { userId: string }) =>
+      Promise.all([
+        setListedUserStatus(userId, status),
+        apiUtils.user.byId.invalidate({ userId }),
+        refreshShifts(),
+      ]);
   const { mutate: activateMutation } = clientApi.user.activate.useMutation({
-    onSuccess,
+    onSuccess: onAccessChange(UserStatus.active),
   });
   const { mutate: deactivateMutation } = clientApi.user.deactivate.useMutation({
-    onSuccess,
+    onSuccess: onAccessChange(UserStatus.inactive),
   });
 
   return (
@@ -101,7 +105,7 @@ export function MemberListItem({
                   onSelect={() => {
                     void NiceModal.show(UserProfileDialog, {
                       userId: user.id,
-                      initialUser: initialUser,
+                      initialUser: user,
                     });
                   }}
                 >

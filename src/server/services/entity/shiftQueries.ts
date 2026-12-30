@@ -162,6 +162,24 @@ export function isOnEffectiveRoster(
   )!;
 }
 
+// Start from the few people linked to the shifts, not every user.
+// isOnEffectiveRoster then checks responsibility for each particular shift.
+function shiftVolunteerCandidates(
+  db: Drizzle | Transaction,
+  shiftIds: string[],
+) {
+  return union(
+    db
+      .select({ id: volunteerToShift.volunteerUserId })
+      .from(volunteerToShift)
+      .where(inArray(volunteerToShift.shiftId, shiftIds)),
+    db
+      .select({ id: sql<string>`${coverageRequest.coveredByVolunteerUserId}` })
+      .from(coverageRequest)
+      .where(inArray(coverageRequest.shiftId, shiftIds)),
+  );
+}
+
 export async function getEffectiveShiftVolunteers(
   db: Drizzle | Transaction,
   shiftId: string,
@@ -176,22 +194,7 @@ export async function getEffectiveShiftVolunteers(
     .from(user)
     .where(
       and(
-        // Start from the few people linked to the shift, not every user.
-        inArray(
-          user.id,
-          union(
-            db
-              .select({ id: volunteerToShift.volunteerUserId })
-              .from(volunteerToShift)
-              .where(eq(volunteerToShift.shiftId, shiftId)),
-            db
-              .select({
-                id: sql<string>`${coverageRequest.coveredByVolunteerUserId}`,
-              })
-              .from(coverageRequest)
-              .where(eq(coverageRequest.shiftId, shiftId)),
-          ),
-        ),
+        inArray(user.id, shiftVolunteerCandidates(db, [shiftId])),
         isOnEffectiveRoster(db, shiftId, user.id),
         activeOnly ? eq(user.status, UserStatus.active) : undefined,
       ),
@@ -220,24 +223,7 @@ export async function getScheduleGuests(
     .from(shift)
     .innerJoin(course, eq(course.id, shift.courseId))
     .innerJoin(term, eq(term.id, course.termId))
-    .innerJoin(
-      user,
-      inArray(
-        user.id,
-        union(
-          db
-            .select({ id: volunteerToShift.volunteerUserId })
-            .from(volunteerToShift)
-            .where(inArray(volunteerToShift.shiftId, shiftIds)),
-          db
-            .select({
-              id: sql<string>`${coverageRequest.coveredByVolunteerUserId}`,
-            })
-            .from(coverageRequest)
-            .where(inArray(coverageRequest.shiftId, shiftIds)),
-        ),
-      ),
-    )
+    .innerJoin(user, inArray(user.id, shiftVolunteerCandidates(db, shiftIds)))
     .where(
       and(
         inArray(shift.id, shiftIds),

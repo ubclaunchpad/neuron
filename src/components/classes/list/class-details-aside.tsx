@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { AsideLocationFact } from "@/components/aside-location-fact";
 import { Ellipsis, Link2, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -55,7 +56,6 @@ import {
 import { useClassesPage } from "@/components/classes/list/classes-page-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { WithPermission } from "@/components/utils/with-permission";
 import { monthDay } from "../day-labels";
 import {
@@ -321,42 +321,36 @@ function ClassTools({
       </WithPermission>
       {!canPublish || (published && !justPublished) ? (
         <>
-          <SimpleTooltip content="Copy link">
-            <Button
+          <IconButton
+            label="Copy link"
+            variant="ghost-muted"
+            size="icon-sm"
+            onClick={copy}
+          >
+            <Link2 />
+          </IconButton>
+          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
+            <IconButton
+              label="Edit class"
               variant="ghost-muted"
               size="icon-sm"
-              aria-label="Copy link"
-              onClick={copy}
+              render={edit}
             >
-              <Link2 />
-            </Button>
-          </SimpleTooltip>
-          <WithPermission permissions={{ permission: { classes: ["update"] } }}>
-            <SimpleTooltip content="Edit class">
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label="Edit class"
-                render={edit}
-              >
-                <SquarePen />
-              </Button>
-            </SimpleTooltip>
+              <SquarePen />
+            </IconButton>
           </WithPermission>
           {!published && (
             <WithPermission
               permissions={{ permission: { classes: ["delete"] } }}
             >
-              <SimpleTooltip content="Delete class">
-                <Button
-                  variant="ghost-destructive"
-                  size="icon-sm"
-                  aria-label="Delete class"
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 />
-                </Button>
-              </SimpleTooltip>
+              <IconButton
+                label="Delete class"
+                variant="ghost-destructive"
+                size="icon-sm"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 />
+              </IconButton>
             </WithPermission>
           )}
         </>

@@ -69,6 +69,8 @@ keeps `asChild` so that a form can be the dialog's scroll container.
 Wire forms through [form adapters](../../src/components/form) and `Field`,
 `FieldSet` and `FieldGroup` so controls own their spacing, labels and validation
 states. Use `Tooltip` or `SimpleTooltip` for help in place of native `title` tooltips.
+[IconButton](../../src/components/ui/icon-button.tsx) gives an icon-only button one label
+for its tooltip and its accessible name.
 
 Use `Dialog` for forms and details and [ConfirmDialog](../../src/components/ui/confirm-dialog.tsx)
 for confirmations. Prefer inline confirmation inside an open dialog. Reserve

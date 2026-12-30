@@ -137,7 +137,6 @@ function useNavigationState() {
   const moveWindow = useCallback(
     (days: number, options?: { history: "replace" }) => {
       const start = windowStart.add({ days });
-      setMoveId((id) => id + 1);
       setPassiveScrollDate(null);
       setWindowState((prev) => ({
         ...prev,
@@ -152,6 +151,7 @@ function useNavigationState() {
   /** Moves by everything visible: a day, the week's columns, or a month. */
   const stepPage = useCallback(
     (direction: -1 | 1) => {
+      setMoveId((id) => id + 1);
       if (isWeek) {
         moveWindow(direction * dayCount);
       } else if (displayedPeriod === "day") {
@@ -174,6 +174,7 @@ function useNavigationState() {
   /** Follows a drag; Back skips these rather than undoing every swipe. */
   const shiftDays = useCallback(
     (days: number) => {
+      setMoveId((id) => id + 1);
       if (isWeek) moveWindow(days, { history: "replace" });
       else syncCalendarDate(selectedDate.add({ days }), { history: "replace" });
     },

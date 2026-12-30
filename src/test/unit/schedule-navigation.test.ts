@@ -155,7 +155,7 @@ describe("following the open shift's date", () => {
     const selection = requestedOn(june15, "shift");
     expect(follows({ selection })).toBe(true);
     expect(follows({ selection, focusDate: may19 })).toBe(false);
-    // Today, or dragging the week, can land on the day already focused.
+    // Today, a drag, or stepping there and back can end on the same day.
     expect(follows({ selection, moveId: 1 })).toBe(false);
   });
 

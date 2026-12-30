@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useWatch, type UseFormSetValue } from "react-hook-form";
+import { useFormState, useWatch, type UseFormSetValue } from "react-hook-form";
 import { FormFieldController } from "@/components/form/FormField";
 import { FormInput } from "@/components/form/FormInput";
 import { FormFieldLayout } from "@/components/form/FormLayout";
@@ -47,6 +47,7 @@ export function ScheduleTimeFields({
     control,
     name: ["localStartTime", "localEndTime", "timeAfter"],
   });
+  const { isSubmitted } = useFormState({ control });
   // Typing a time passes through others, so remember the last real length.
   const [length, setLength] = useState(() =>
     minutesBetween(localStartTime, localEndTime),
@@ -91,8 +92,12 @@ export function ScheduleTimeFields({
     <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {timeField("localStartTime", "Start time", (value) => {
-          const end = value && length && endAfter(value, length);
-          if (end) setValue("localEndTime", end, { shouldDirty: true });
+          const end = value && length ? endAfter(value, length) : undefined;
+          // An error on the end time can come from the start.
+          setValue("localEndTime", end ?? localEndTime, {
+            shouldDirty: true,
+            shouldValidate: isSubmitted,
+          });
         })}
         {timeField("localEndTime", "End time", (value) => {
           setLength(minutesBetween(localStartTime, value) ?? length);

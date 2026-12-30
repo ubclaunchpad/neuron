@@ -800,13 +800,20 @@ function WeekHeaderContent({ info }: { info: DayHeaderInfo }) {
   );
 }
 
-function MonthEventContent({ info }: { info: EventDisplayInfo }) {
+function useEventDisplay(info: EventDisplayInfo) {
   const { event } = info;
-  const revealRef = useRevealOnClick(event.id);
-  const selectedEventId = useContext(SelectedEventContext);
-  const isSelected = selectedEventId === event.id;
-  const color = getEntityAccentColor(event.title);
-  const timeRangeLabel = getEventTimeLabel(info);
+  return {
+    event,
+    revealRef: useRevealOnClick(event.id),
+    isSelected: useContext(SelectedEventContext) === event.id,
+    color: getEntityAccentColor(event.title),
+    timeRangeLabel: getEventTimeLabel(info),
+  };
+}
+
+function MonthEventContent({ info }: { info: EventDisplayInfo }) {
+  const { event, revealRef, isSelected, color, timeRangeLabel } =
+    useEventDisplay(info);
 
   return (
     <div
@@ -838,12 +845,8 @@ function MonthEventContent({ info }: { info: EventDisplayInfo }) {
 }
 
 function CalendarEventContent({ info }: { info: EventDisplayInfo }) {
-  const { event } = info;
-  const revealRef = useRevealOnClick(event.id);
-  const selectedEventId = useContext(SelectedEventContext);
-  const isSelected = selectedEventId === event.id;
-  const color = getEntityAccentColor(event.title);
-  const timeRangeLabel = getEventTimeLabel(info);
+  const { event, revealRef, isSelected, color, timeRangeLabel } =
+    useEventDisplay(info);
 
   const [innerEventRef, innerEventBounds] = useMeasure();
   const [titleRef, titleBounds] = useMeasure();

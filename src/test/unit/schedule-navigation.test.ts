@@ -4,6 +4,7 @@ import {
   getScheduleDateRange,
   parseScheduleDate,
   scheduleScrollTime,
+  shouldFollowShiftDate,
 } from "@/lib/schedule-navigation";
 import {
   currentScheduleWindow,
@@ -65,6 +66,102 @@ describe("schedule date navigation", () => {
     expect(
       closestScheduleDay([], Temporal.PlainDate.from("2026-12-09")),
     ).toBeNull();
+  });
+});
+
+describe("following the open shift's date", () => {
+  const vancouver = "America/Vancouver";
+  const tokyo = "Asia/Tokyo";
+  const may19 = Temporal.PlainDate.from("2026-05-19");
+  const june15 = Temporal.PlainDate.from("2026-06-15");
+  // May 19 at 18:00 in Vancouver, and already May 20 in Tokyo.
+  const shift = {
+    id: "shift",
+    startAt: Temporal.Instant.from("2026-05-20T01:00:00Z"),
+  };
+  const follows = (
+    options: Partial<Parameters<typeof shouldFollowShiftDate>[0]>,
+  ) =>
+    shouldFollowShiftDate({
+      shift,
+      selection: null,
+      timeZone: vancouver,
+      focusDate: june15,
+      moveId: 0,
+      hasExplicitDate: true,
+      ...options,
+    });
+
+  const settledOn = (focusDate: Temporal.PlainDate, hasExplicitDate = false) =>
+    ({
+      id: "shift",
+      state: "settled",
+      timeZone: vancouver,
+      focusDate,
+      hasExplicitDate,
+    }) as const;
+  const requestedOn = (focusDate: Temporal.PlainDate, id: string) =>
+    ({ id, state: "requested", focusDate, moveId: 0 }) as const;
+
+  it("keeps the date in a link that also has a shift", () => {
+    expect(follows({})).toBe(false);
+  });
+
+  it("follows an undated link, once", () => {
+    expect(follows({ hasExplicitDate: false })).toBe(true);
+    const selection = settledOn(may19);
+    expect(
+      follows({ hasExplicitDate: false, selection, focusDate: may19 }),
+    ).toBe(false);
+  });
+
+  it("follows an undated link to the shift that is already open", () => {
+    const selection = settledOn(june15, true);
+    expect(follows({ hasExplicitDate: false, selection })).toBe(true);
+    expect(follows({ hasExplicitDate: true, selection })).toBe(false);
+  });
+
+  it("follows an undated link opened from a week that had no date", () => {
+    const selection = settledOn(may19);
+    expect(follows({ hasExplicitDate: false, selection })).toBe(true);
+    expect(
+      follows({ hasExplicitDate: false, selection, focusDate: may19 }),
+    ).toBe(false);
+  });
+
+  it("follows the shift to its day in a new time zone", () => {
+    const selection = settledOn(may19);
+    expect(follows({ selection, timeZone: tokyo })).toBe(true);
+  });
+
+  it("ignores another name for the same time zone", () => {
+    const selection = settledOn(may19);
+    expect(follows({ selection, timeZone: "Canada/Pacific" })).toBe(false);
+  });
+
+  it("keeps a date chosen since when the time zone changes", () => {
+    const selection = settledOn(june15);
+    expect(follows({ selection, timeZone: tokyo })).toBe(false);
+  });
+
+  it("keeps today, which the link leaves out, when the time zone changes", () => {
+    const selection = settledOn(june15);
+    expect(
+      follows({ selection, timeZone: tokyo, hasExplicitDate: false }),
+    ).toBe(false);
+  });
+
+  it("follows Previous and Next unless the calendar moves before they load", () => {
+    const selection = requestedOn(june15, "shift");
+    expect(follows({ selection })).toBe(true);
+    expect(follows({ selection, focusDate: may19 })).toBe(false);
+    // Today, a drag, or stepping there and back can end on the same day.
+    expect(follows({ selection, moveId: 1 })).toBe(false);
+  });
+
+  it("does not carry a selection over to a different link", () => {
+    const selection = requestedOn(june15, "another");
+    expect(follows({ selection })).toBe(false);
   });
 });
 

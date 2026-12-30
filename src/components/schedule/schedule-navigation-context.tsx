@@ -60,6 +60,8 @@ function useNavigationState() {
   const [passiveScrollDate, setPassiveScrollDate] = useState<string | null>(
     null,
   );
+  // The visible days can move without changing the focused one, so count moves.
+  const [moveId, setMoveId] = useState(0);
   const [windowState, setWindowState] = useState<ScheduleWindowState>({
     dayCount: null,
     window: null,
@@ -71,10 +73,11 @@ function useNavigationState() {
     dayCount,
     FIRST_DAY_OF_WEEK,
   );
-  const focusDate = scheduleWindow.focus;
   // The list always shows a month.
   const displayedPeriod = params.view === "list" ? "month" : params.period;
   const isWeek = displayedPeriod === "week";
+  // Only the week can focus a day other than the selected one.
+  const focusDate = isWeek ? scheduleWindow.focus : selectedDate;
 
   const selectDate = useCallback(
     (date: Temporal.PlainDate) => {
@@ -82,6 +85,7 @@ function useNavigationState() {
       setWindowState((prev) => ({ ...prev, window: null }));
       void setParams({ date });
       setDateSelectionId((id) => id + 1);
+      setMoveId((id) => id + 1);
     },
     [setParams],
   );
@@ -133,17 +137,21 @@ function useNavigationState() {
   const moveWindow = useCallback(
     (days: number, options?: { history: "replace" }) => {
       const start = windowStart.add({ days });
+      setPassiveScrollDate(null);
       setWindowState((prev) => ({
         ...prev,
         window: { date: start, start, focus: start, home: null },
       }));
-      syncCalendarDate(start, options);
+      // Write the date even if it is today. Without one, the calendar counts
+      // as unmoved and a shift link can move it.
+      void setParams({ date: start }, options);
     },
-    [windowStart, syncCalendarDate],
+    [windowStart, setParams],
   );
   /** Moves by everything visible: a day, the week's columns, or a month. */
   const stepPage = useCallback(
     (direction: -1 | 1) => {
+      setMoveId((id) => id + 1);
       if (isWeek) {
         moveWindow(direction * dayCount);
       } else if (displayedPeriod === "day") {
@@ -166,6 +174,7 @@ function useNavigationState() {
   /** Follows a drag; Back skips these rather than undoing every swipe. */
   const shiftDays = useCallback(
     (days: number) => {
+      setMoveId((id) => id + 1);
       if (isWeek) moveWindow(days, { history: "replace" });
       else syncCalendarDate(selectedDate.add({ days }), { history: "replace" });
     },
@@ -196,10 +205,12 @@ function useNavigationState() {
     () => ({
       layout: params.view,
       period: params.period,
+      hasExplicitDate: params.date !== null,
       displayedPeriod,
       selectedDate,
       windowStart,
       focusDate,
+      moveId,
       dayCount,
       dateSelectionId,
       passiveScrollDate,
@@ -216,10 +227,12 @@ function useNavigationState() {
     [
       params.view,
       params.period,
+      params.date,
       displayedPeriod,
       selectedDate,
       windowStart,
       focusDate,
+      moveId,
       dayCount,
       dateSelectionId,
       passiveScrollDate,

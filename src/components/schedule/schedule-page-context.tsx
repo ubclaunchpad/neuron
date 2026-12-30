@@ -1,7 +1,11 @@
 "use client";
 
 import { FIRST_DAY_OF_WEEK } from "@/components/fullcalendar";
-import { getScheduleDateRange } from "@/lib/schedule-navigation";
+import {
+  getScheduleDateRange,
+  shouldFollowShiftDate,
+  type ShiftSelection,
+} from "@/lib/schedule-navigation";
 import type { Temporal } from "@/lib/temporal";
 import type { ListShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
@@ -60,8 +64,11 @@ export function SchedulePageProvider({
   const {
     layout,
     displayedPeriod,
+    hasExplicitDate,
     selectedDate,
     windowStart,
+    focusDate,
+    moveId,
     dayCount,
     revealDate,
   } = useScheduleNavigation();
@@ -87,50 +94,69 @@ export function SchedulePageProvider({
     overscanDays: { day: 1, week: dayCount, month: 0 }[displayedPeriod],
   });
 
-  // When a shiftId is present (e.g. from URL), fetch the shift and navigate
-  // to its date so the list/calendar shows the correct month/week.
   const { data: shiftData, isPending: isSelectedShiftPending } =
     clientApi.shift.byId.useQuery(
       { shiftId: shiftId ?? "" },
       { enabled: !!shiftId, meta: { suppressToast: true } },
     );
 
-  // Includes the zone, which can put the open shift on another day.
-  const lastNavigatedRef = useRef<string | null>(null);
+  const selection = useRef<ShiftSelection | null>(null);
 
   useEffect(() => {
     if (!shiftId) {
-      lastNavigatedRef.current = null;
+      selection.current = null;
       return;
     }
-    const target = `${shiftId}@${timeZone}`;
-    if (!shiftData?.startAt || lastNavigatedRef.current === target) {
-      return;
-    }
-    lastNavigatedRef.current = target;
-    const shiftDate = shiftData.startAt
-      .toZonedDateTimeISO(timeZone)
-      .toPlainDate();
+    if (shiftData?.id !== shiftId) return;
+    const { startAt } = shiftData;
+    const shouldFollow = shouldFollowShiftDate({
+      shift: { id: shiftId, startAt },
+      selection: selection.current,
+      timeZone,
+      focusDate,
+      moveId,
+      hasExplicitDate,
+    });
+    const shiftDate = startAt.toZonedDateTimeISO(timeZone).toPlainDate();
+    selection.current = {
+      id: shiftId,
+      state: "settled",
+      timeZone,
+      // Where the calendar is headed, in case the zone changes on the way.
+      focusDate: shouldFollow ? shiftDate : focusDate,
+      hasExplicitDate,
+    };
     // Resolving a link is not a navigation step, so Back leaves the page.
-    revealDate(shiftDate);
-  }, [shiftId, shiftData?.startAt, timeZone, revealDate]);
+    if (shouldFollow) revealDate(shiftDate);
+  }, [
+    shiftId,
+    shiftData,
+    timeZone,
+    focusDate,
+    moveId,
+    hasExplicitDate,
+    revealDate,
+  ]);
 
   const openAsideFor = useCallback(
     (id: string, { followDate = false } = {}) => {
-      lastNavigatedRef.current = followDate ? null : `${id}@${timeZone}`;
+      selection.current = followDate
+        ? { id, state: "requested", focusDate, moveId }
+        : { id, state: "settled", timeZone, focusDate, hasExplicitDate };
       void setShiftId(id);
     },
-    [setShiftId, timeZone],
+    [setShiftId, focusDate, moveId, timeZone, hasExplicitDate],
   );
 
   // The previous month's shifts stand in while another month loads.
   const isLoadingShifts = query.isLoading || query.isPlaceholderData;
   const isShiftsReady = query.isSuccess && !query.isPlaceholderData;
+  // An off-screen selection must not set the initial hour of a dated grid.
   const selectedShiftStartAt =
-    monthShifts.find((shift) => shift.id === shiftId)?.startAt ??
-    shiftData?.startAt ??
-    null;
-  const isLoadingSelectedShift = !!shiftId && isSelectedShiftPending;
+    shifts.find((shift) => shift.id === shiftId)?.startAt ??
+    (hasExplicitDate ? null : (shiftData?.startAt ?? null));
+  const isLoadingSelectedShift =
+    !!shiftId && (hasExplicitDate ? isLoadingShifts : isSelectedShiftPending);
 
   const value = useMemo(
     () => ({

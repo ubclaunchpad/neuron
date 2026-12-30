@@ -7,12 +7,12 @@ export type EmailSendResult = Pick<SentMessageInfo, "messageId"> &
   Partial<Omit<SentMessageInfo, "messageId">>;
 
 export interface IEmailService {
-  send(to: string, subject: string, text: string): Promise<EmailSendResult>;
+  /** Without `html`, the text is sent as both. */
   send(
     to: string,
     subject: string,
     text: string,
-    html: string,
+    html?: string,
   ): Promise<EmailSendResult>;
 }
 
@@ -36,13 +36,6 @@ export class EmailService implements IEmailService {
     });
   }
 
-  send(to: string, subject: string, text: string): Promise<EmailSendResult>;
-  send(
-    to: string,
-    subject: string,
-    text: string,
-    html: string,
-  ): Promise<EmailSendResult>;
   send(
     to: string,
     subject: string,

@@ -14,13 +14,6 @@ interface SentEmail {
 export class MockEmailService implements IEmailService {
   public sentEmails: SentEmail[] = [];
 
-  send(to: string, subject: string, text: string): Promise<EmailSendResult>;
-  send(
-    to: string,
-    subject: string,
-    text: string,
-    html: string,
-  ): Promise<EmailSendResult>;
   async send(
     to: string,
     subject: string,

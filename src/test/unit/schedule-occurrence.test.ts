@@ -40,8 +40,7 @@ describe("schedules in other time zones", () => {
       expect(stored).toEqual(rule);
       expect(
         expandScheduleOccurrences(stored, "2027-03-08", "2027-03-15", []).map(
-          (date) =>
-            planMeeting(stored, date, 60).startAt.toInstant().toString(),
+          (date) => planMeeting(stored, date, 60).startAt.toString(),
         ),
       ).toEqual(instants);
     }
@@ -60,7 +59,7 @@ describe("clock changes", () => {
       Temporal.PlainDate.from(date),
       minutes,
     );
-    return [startAt, endAt].map((at) => at.toInstant().toString());
+    return [startAt, endAt].map(String);
   };
 
   // Toronto skips 2–3 AM on March 14, 2027 and repeats 1–2 AM on November 7.
@@ -226,9 +225,7 @@ describe("expandScheduleOccurrences", () => {
       [{ startsOn: "2025-03-10", endsOn: "2025-03-10" }],
     );
     expect(
-      occurrences.map((date) =>
-        planMeeting(rule, date, 60).startAt.toInstant().toString(),
-      ),
+      occurrences.map((date) => planMeeting(rule, date, 60).startAt.toString()),
     ).toEqual([
       "2025-03-04T03:00:00Z",
       "2025-03-18T02:00:00Z",

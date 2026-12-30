@@ -1,6 +1,5 @@
 "use client";
 
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   formatDateRange,
   formatTimeZoneAbbreviation,
@@ -36,6 +35,7 @@ import "@fullcalendar/react/skeleton.css";
 import { Clock } from "lucide-react";
 import {
   createContext,
+  type ReactNode,
   type RefObject,
   useCallback,
   useContext,
@@ -49,6 +49,7 @@ import {
 } from "react";
 import useMeasure from "react-use-measure";
 import { CalendarView, FIRST_DAY_OF_WEEK } from "./constants";
+import { EventPreview, useEventPreviewController } from "./event-preview";
 import { useFullCalendarContext } from "./fullcalendar-context";
 import { FullCalendarNowButton } from "./fullcalendar-now-button";
 import "./fullcalendar.css";
@@ -388,6 +389,12 @@ type FullCalendarProps = Omit<
   selectedEventId?: string | null;
   /** null waits for a selected event's time; undefined keeps the 8 AM default. */
   initialScrollTime?: string | null;
+  /**
+   * Content for a card that previews an event under the mouse or keyboard
+   * focus. The selected event, already open elsewhere, gets no preview.
+   * Month view cuts off long titles, and only this shows them in full.
+   */
+  renderEventPreview?: (eventId: string) => ReactNode;
 };
 
 export function FullCalendar({
@@ -413,6 +420,11 @@ export function FullCalendar({
     },
     [eventClick],
   );
+  const previewController = useEventPreviewController();
+  // The side panel now shows the event, and may already have been open.
+  useLayoutEffect(() => {
+    previewController.moveAway();
+  }, [previewController, selectedEventId]);
 
   return (
     <SelectedEventContext value={selectedEventId}>
@@ -420,6 +432,7 @@ export function FullCalendar({
         <FullCalendarBody
           {...props}
           eventClick={eventClick ? handleEventClick : undefined}
+          previewController={previewController}
         />
       </RevealEventContext>
     </SelectedEventContext>
@@ -461,6 +474,8 @@ function FullCalendarBody({
   dayCount = DAYS_PER_WEEK,
   onGridWidthChange,
   onDayShift,
+  renderEventPreview,
+  previewController,
   plugins,
   initialView,
   initialScrollTime,
@@ -472,7 +487,9 @@ function FullCalendarBody({
   nowIndicatorLineDidMount: onNowIndicatorLineDidMount,
   nowIndicatorLineWillUnmount: onNowIndicatorLineWillUnmount,
   ...opts
-}: Omit<FullCalendarProps, "selectedEventId">) {
+}: Omit<FullCalendarProps, "selectedEventId"> & {
+  previewController: ReturnType<typeof useEventPreviewController>;
+}) {
   const { controller, viewType } = useFullCalendarContext();
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -506,19 +523,24 @@ function FullCalendarBody({
     enabled: !!onDayShift && isTimeGridView(viewType),
     visibleDays,
     onShift: (days) => onDayShift?.(days),
+    onMove: previewController.moveAway,
   });
 
   // FullCalendar keeps slot lane classes when only the dates change, so the
   // shaded columns are positioned from here.
   const [shading, setShading] = useState({ todayColumn: -1, offset: 0 });
-  const handleDatesSet = useCallback((info: DatesSetInfo) => {
-    const { calendar } = info.view;
-    const firstDay = toPlainDate(calendar, calendar.getDate());
-    setShading({
-      todayColumn: firstDay.until(toPlainDate(calendar, new Date())).days,
-      offset: isShadedDay(firstDay) ? 0 : 1,
-    });
-  }, []);
+  const handleDatesSet = useCallback(
+    (info: DatesSetInfo) => {
+      previewController.moveAway();
+      const { calendar } = info.view;
+      const firstDay = toPlainDate(calendar, calendar.getDate());
+      setShading({
+        todayColumn: firstDay.until(toPlainDate(calendar, new Date())).days,
+        offset: isShadedDay(firstDay) ? 0 : 1,
+      });
+    },
+    [previewController],
+  );
 
   const isTodayVisible =
     shading.todayColumn >= 0 && shading.todayColumn < visibleDays;
@@ -739,6 +761,13 @@ function FullCalendarBody({
       {nowMarker && isTodayVisible && isTimeGridView(viewType) && (
         <FullCalendarNowButton marker={nowMarker} />
       )}
+      {renderEventPreview && (
+        <EventPreview
+          controller={previewController}
+          containerRef={calendarContainerRef}
+          renderPreview={renderEventPreview}
+        />
+      )}
     </div>
   );
 }
@@ -778,59 +807,33 @@ function MonthEventContent({ info }: { info: EventDisplayInfo }) {
   const isSelected = selectedEventId === event.id;
   const color = getEntityAccentColor(event.title);
   const timeRangeLabel = getEventTimeLabel(info);
-  const [hoverOpen, setHoverOpen] = useState(false);
-  const [focusOpen, setFocusOpen] = useState(false);
-
-  // FullCalendar puts keyboard focus on the outer event element; mirror :focus-visible
-  // so keyboard users can open the tooltip without a second tab stop, while clicks
-  // and Escape still dismiss it cleanly.
-  useEffect(() => {
-    const eventEl = revealRef.current?.closest<HTMLElement>("[tabindex], a");
-    if (!eventEl) return;
-    const onFocus = () => setFocusOpen(eventEl.matches(":focus-visible"));
-    const onBlur = () => setFocusOpen(false);
-    eventEl.addEventListener("focus", onFocus);
-    eventEl.addEventListener("blur", onBlur);
-    return () => {
-      eventEl.removeEventListener("focus", onFocus);
-      eventEl.removeEventListener("blur", onBlur);
-    };
-  }, [revealRef]);
 
   return (
-    <SimpleTooltip
-      open={hoverOpen || focusOpen}
-      onOpenChange={(nextOpen) => {
-        setHoverOpen(nextOpen);
-        if (!nextOpen) setFocusOpen(false);
-      }}
-      content={`${event.title}${timeRangeLabel ? ` · ${timeRangeLabel}` : ""}`}
+    <div
+      data-event-preview={isSelected ? undefined : event.id}
+      ref={revealRef}
+      data-event-selected={isSelected}
+      className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
     >
-      <div
-        ref={revealRef}
-        data-event-selected={isSelected}
-        className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs"
-      >
-        <span
-          aria-hidden
-          className="h-3 w-1 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-        <span className="min-w-0 truncate font-medium">{event.title}</span>
-        {isSelected && <span className="sr-only">Selected</span>}
-        {timeRangeLabel && (
-          <>
-            <span className="sr-only">{timeRangeLabel}</span>
-            <span
-              aria-hidden
-              className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
-            >
-              {timeRangeLabel}
-            </span>
-          </>
-        )}
-      </div>
-    </SimpleTooltip>
+      <span
+        aria-hidden
+        className="h-3 w-1 shrink-0 rounded-full"
+        style={{ backgroundColor: color }}
+      />
+      <span className="min-w-0 truncate font-medium">{event.title}</span>
+      {isSelected && <span className="sr-only">Selected</span>}
+      {timeRangeLabel && (
+        <>
+          <span className="sr-only">{timeRangeLabel}</span>
+          <span
+            aria-hidden
+            className="ml-auto hidden shrink-0 text-muted-foreground @min-[220px]:inline"
+          >
+            {timeRangeLabel}
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -867,6 +870,7 @@ function CalendarEventContent({ info }: { info: EventDisplayInfo }) {
 
   return (
     <div
+      data-event-preview={isSelected ? undefined : event.id}
       ref={revealRef}
       data-event-selected={isSelected}
       className={cn(

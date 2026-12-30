@@ -2,8 +2,30 @@ import { formatTime as formatTimeIn } from "@/lib/date-format";
 import type { Temporal } from "@/lib/temporal";
 import { isExpectedAttendee } from "@/models/attendance";
 import { CHECK_IN, type shiftTiming } from "@/models/check-in";
-import type { UserStatus } from "@/models/interfaces";
-import type { ShiftAttendanceSummary } from "@/models/shift";
+import { AttendanceStatus, type UserStatus } from "@/models/interfaces";
+import { coveragePhase } from "@/components/coverage/detail-status";
+import type {
+  ListShift,
+  ListShiftWithPersonalStatus,
+  ListShiftWithRosterStatus,
+  ShiftAttendanceSummary,
+  ShiftCoverageSummary,
+} from "@/models/shift";
+
+/** The shift's place in its day, as the status badge names it. */
+export function shiftBadge(
+  cancelled: boolean,
+  {
+    finished,
+    started,
+    soon,
+  }: Pick<ReturnType<typeof shiftTiming>, "finished" | "started" | "soon">,
+) {
+  if (cancelled) return { label: "Cancelled", color: "error" } as const;
+  if (finished) return { label: "Complete", color: "success" } as const;
+  if (started) return { label: "In progress", color: "warning" } as const;
+  return { label: soon ? "Starting soon" : "Upcoming", color: "info" } as const;
+}
 
 export function attendanceMessage(
   start: Temporal.Instant,
@@ -192,4 +214,67 @@ export function rosterAttendanceMessage(
     detail,
     tone: "warning",
   } as const;
+}
+
+/**
+ * One line on who covers a shift, from what the shift list already loaded:
+ * the whole roster for staff who see every shift, the viewer's own place for
+ * volunteers, and nothing for anyone else. A volunteer's line turns to the
+ * past once the shift is over.
+ */
+export function shiftStaffingSummary(
+  shift: ListShift | ListShiftWithPersonalStatus | ListShiftWithRosterStatus,
+  viewerId: string | undefined,
+  { started, finished }: { started: boolean; finished: boolean },
+): string | null {
+  // The side panel and dashboard use the same phases, so the card agrees.
+  const phaseOf = (request: ShiftCoverageSummary) =>
+    coveragePhase(
+      request.status,
+      started,
+      shift.canceled,
+      !!request.coveredByVolunteer,
+      request.requesterCheckedIn,
+    );
+
+  if ("coverageRequests" in shift) {
+    // Everyone the side panel lists, including deactivated volunteers, whose
+    // requests for cover still stand.
+    const count = shift.attendance.length;
+    const open = shift.coverageRequests.filter(
+      (request) => phaseOf(request) === "open",
+    ).length;
+    const volunteers =
+      count === 0
+        ? "No volunteers"
+        : `${count} ${count === 1 ? "volunteer" : "volunteers"}`;
+    if (!open) return volunteers;
+    return `${volunteers} · ${open} ${open === 1 ? "needs" : "need"} cover`;
+  }
+
+  if (!("assigned" in shift) || !viewerId) return null;
+  const request = shift.coverageRequest;
+  const phase = request && phaseOf(request);
+  if (request?.requestingVolunteer.id === viewerId) {
+    if (phase === "resolved") {
+      return finished
+        ? "Someone covered for you"
+        : "Someone is covering for you";
+    }
+    if (phase === "open") return "You asked for cover";
+    // Otherwise nobody took the shift, and it stays the requester's.
+  }
+  const covering =
+    phase === "resolved" && request?.coveredByVolunteer?.id === viewerId;
+  if (!shift.assigned && !covering) return null;
+  if (!finished) {
+    return covering ? "You’re covering this shift" : "You’re on this shift";
+  }
+  // Matches the side panel, which counts a shift with no check-in as missed.
+  const attended = shift.attendance?.status;
+  if (attended === AttendanceStatus.excused) return "You were excused";
+  if (!attended || attended === AttendanceStatus.absent) {
+    return "You missed this shift";
+  }
+  return covering ? "You covered this shift" : "You were on this shift";
 }

@@ -33,7 +33,7 @@ function isLeavingPage(event: MouseEvent) {
 
 /**
  * Lets touch and trackpad drag a time grid's days sideways, then snaps to a
- * day. Moving only sets --calendar-drag; `onShift` runs once the days settle,
+ * day. Moving sets --calendar-drag. `onShift` runs once the days settle,
  * or when the drag runs past the spare days rendered on that side.
  */
 export function useDayDrag(
@@ -42,13 +42,16 @@ export function useDayDrag(
     enabled,
     visibleDays,
     onShift,
+    onMove,
   }: {
     enabled: boolean;
     visibleDays: number;
     onShift: (days: number) => void;
+    onMove?: () => void;
   },
 ) {
   const handleShift = useEffectEvent(onShift);
+  const handleMove = useEffectEvent(() => onMove?.());
 
   useEffect(() => {
     const element = ref.current;
@@ -70,6 +73,7 @@ export function useDayDrag(
       if (change) flushSync(() => handleShift(change));
     };
     const applyOffset = () => {
+      handleMove();
       element.style.setProperty(
         "--calendar-drag",
         `${shifted * dayWidth - position}px`,

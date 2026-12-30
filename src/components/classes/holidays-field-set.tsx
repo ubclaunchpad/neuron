@@ -57,31 +57,35 @@ export function HolidaysFieldSet<TFieldValues extends HolidayFormValues>({
       <FieldLegend variant={legendVariant}>Holidays</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
 
-      <FieldGroup spacing="compact">
-        {fields.map(({ key }, index) => (
-          <HolidayRow
-            key={key}
-            control={control}
-            index={index}
-            today={today}
-            disabled={disabled}
-            onRemove={() => remove(index)}
-          />
-        ))}
-        {!disabled && (
-          <div className="flex justify-start">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => append({ from: "", to: "" })}
-            >
-              <Plus />
-              Add holiday
-            </Button>
-          </div>
-        )}
-      </FieldGroup>
+      {/* A locked list without holidays has nothing to show. An empty group
+          would still take the fieldset's gap. */}
+      {(fields.length > 0 || !disabled) && (
+        <FieldGroup spacing="compact">
+          {fields.map(({ key }, index) => (
+            <HolidayRow
+              key={key}
+              control={control}
+              index={index}
+              today={today}
+              disabled={disabled}
+              onRemove={() => remove(index)}
+            />
+          ))}
+          {!disabled && (
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => append({ from: "", to: "" })}
+              >
+                <Plus />
+                Add holiday
+              </Button>
+            </div>
+          )}
+        </FieldGroup>
+      )}
       <FieldError errors={errorAt("holidays")?.root} />
     </FieldSet>
   );

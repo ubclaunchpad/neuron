@@ -88,6 +88,9 @@ function AccordionContent({
       <div
         className={cn(
           "h-(--accordion-panel-height) pt-0 pb-4 data-ending-style:h-0 data-starting-style:h-0",
+          // Directly inside a FieldGroup the group gap supplies the spacing,
+          // as it does for the trigger.
+          "[[data-slot=field-group]>[data-slot=accordion]_&]:pb-0",
           className,
         )}
       >

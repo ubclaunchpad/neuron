@@ -33,6 +33,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
+import { DASHBOARD_POLL_MS } from "./admin/hooks/use-admin-dashboard-data";
 
 function DashboardCoverageItem({
   item,
@@ -110,13 +111,13 @@ export function DashboardCoverageShifts() {
     clientApi.coverage.list.useInfiniteQuery(
       {
         status: "open",
-        from: now,
+        upcomingOnly: true,
         sortOrder: "asc",
         perPage: 8,
       },
       {
         meta: { suppressToast: true },
-        placeholderData: (previous) => previous,
+        refetchInterval: DASHBOARD_POLL_MS,
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
       },
     );

@@ -1,6 +1,10 @@
 "use client";
 
-import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import {
+  useQueryClient,
+  type InfiniteData,
+  type Query,
+} from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type { UserStatus } from "@/models/interfaces";
 import type { ListResponse } from "@/models/list-response";
@@ -9,12 +13,14 @@ import { clientApi } from "@/trpc/client";
 
 type UserPage = ListResponse<ListUser>;
 
+const hasData = (query: Query) => query.state.data !== undefined;
+
 /**
  * Writes a member's new status into every cached list of users, so their row
- * changes in place. The lists are marked stale but not refetched: refetching
- * every page of a long list would move the rows under the person who just
- * clicked. Lists filtered by status, such as the class editor's pickers, catch
- * up the next time they load.
+ * changes in place. Loaded lists are marked stale but not refetched:
+ * refetching every page of a long list would move the rows under the person
+ * who just clicked. Each list catches up on anything else the change affects
+ * the next time it loads.
  */
 export function useSetListedUserStatus() {
   const queryClient = useQueryClient();
@@ -22,7 +28,9 @@ export function useSetListedUserStatus() {
   return async (userId: string, status: UserStatus) => {
     const queryKey = getQueryKey(clientApi.user.list);
     // A fetch that started before the change would bring back the old status.
-    await queryClient.cancelQueries({ queryKey });
+    // Only cancel lists that have something to show: cancelling a first load
+    // leaves it pending with nothing fetching, stuck on its skeleton.
+    await queryClient.cancelQueries({ queryKey, predicate: hasData });
 
     const updatePage = (page: UserPage): UserPage => ({
       ...page,
@@ -33,7 +41,7 @@ export function useSetListedUserStatus() {
 
     // `user.list` is cached both as single pages and as infinite lists.
     queryClient.setQueriesData<UserPage | InfiniteData<UserPage>>(
-      { queryKey },
+      { queryKey, predicate: hasData },
       (data) => {
         if (!data) return data;
         return "pages" in data
@@ -41,6 +49,17 @@ export function useSetListedUserStatus() {
           : updatePage(data);
       },
     );
-    await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+
+    await queryClient.invalidateQueries({
+      queryKey,
+      predicate: hasData,
+      refetchType: "none",
+    });
+    // A first load still in flight may return the old status. Restart it
+    // instead of waiting for it.
+    void queryClient.invalidateQueries({
+      queryKey,
+      predicate: (query) => !hasData(query),
+    });
   };
 }

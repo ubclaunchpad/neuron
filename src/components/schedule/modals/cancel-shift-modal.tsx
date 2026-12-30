@@ -11,8 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatTime, formatWeekdayDate } from "@/lib/date-format";
-import { timeZoneSuffix } from "@/lib/time-zone";
 import type { SingleShift } from "@/models/shift";
 import { useDisplayTimeZone } from "@/providers/client-time-zone-provider";
 import { clientApi } from "@/trpc/client";
@@ -26,6 +24,7 @@ import { toast } from "sonner";
 import { useRefreshShiftDetails } from "../use-refresh-shift-details";
 import { FormTextareaField } from "../../form/FormTextarea";
 import { FieldGroup } from "../../ui/field";
+import { describeShiftTime } from "./shift-time";
 
 const ClassCancellationSchema = z.object({
   reason: z.string().trim(),
@@ -134,11 +133,7 @@ export const CancelShiftModal = NiceModal.create(
       mutate({ shiftId: shift.id, cancelReason: formData.reason });
     };
 
-    // Format date/time text
-    const day = formatWeekdayDate(shift.startAt, { timeZone });
-    const startTime = formatTime(shift.startAt, { timeZone });
-    const endTime = `${formatTime(shift.endAt, { timeZone })}${timeZoneSuffix(timeZone)}`;
-
+    const { day, hours } = describeShiftTime(shift, timeZone);
     const dialogProps = useModalDialog(isPending);
 
     return (
@@ -152,8 +147,8 @@ export const CancelShiftModal = NiceModal.create(
             </DialogTitle>
             <DialogDescription>
               {editing
-                ? `${shift.class.name}, ${startTime} to ${endTime} on ${day}. Changes are visible on the shift. No new notification will be sent.`
-                : `Cancel only the ${startTime} to ${endTime} shift on ${day}.`}
+                ? `${shift.class.name}, ${hours} on ${day}. Changes are visible on the shift. No new notification will be sent.`
+                : `Cancel only the ${hours} shift on ${day}.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -163,7 +158,7 @@ export const CancelShiftModal = NiceModal.create(
             initialReason={shift.cancelReason ?? ""}
             onSubmit={onSubmit}
             isSubmitting={isPending}
-            shiftLabel={`the ${startTime} to ${endTime} ${shift.class.name} shift on ${day}`}
+            shiftLabel={`the ${hours} ${shift.class.name} shift on ${day}`}
           />
         </DialogContent>
       </Dialog>

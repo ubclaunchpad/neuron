@@ -1,4 +1,4 @@
-import type { ScheduleType, Weekday } from "@/models/api/schedule";
+import type { Recurrence, Weekday } from "@/models/api/schedule";
 import { Temporal } from "./temporal";
 
 type ClockTime = string | Temporal.PlainTime;
@@ -84,15 +84,6 @@ const NTH_LABELS: Record<number, string> = {
   4: "4th",
   5: "5th",
 };
-
-type Recurrence =
-  | {
-      type: typeof ScheduleType.weekly;
-      weekday: Weekday;
-      interval: number;
-    }
-  | { type: typeof ScheduleType.monthly; weekday: Weekday; nth: number }
-  | { type: typeof ScheduleType.single; extraDates: string[] };
 
 /** e.g. "Mondays weekly, 8–9AM" */
 export function formatScheduleLabel(

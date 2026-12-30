@@ -123,11 +123,14 @@ export function scheduleChanges(
 
 type Times = Pick<ScheduleEditSchemaInput, "localStartTime" | "localEndTime">;
 
-export const isSameTime = (a: Times, b: Times) =>
+const isSameTime = (a: Times, b: Times) =>
   !!a.localStartTime &&
   !!a.localEndTime &&
   clock(a.localStartTime) === clock(b.localStartTime) &&
   clock(a.localEndTime) === clock(b.localEndTime);
+
+export const matchesMeeting = (values: Times, { start, end }: Meeting) =>
+  isSameTime(values, { localStartTime: start, localEndTime: end });
 
 /** What a published schedule has coming up. Its time is all that can change. */
 export type UpcomingMeetings = {
@@ -157,10 +160,7 @@ export function settleTimeAfter(
   { next, later, dates }: Omit<UpcomingMeetings, "today">,
   values: Times & Pick<ScheduleEditSchemaInput, "timeAfter">,
 ) {
-  const sameTime = isSameTime(values, {
-    localStartTime: next.start,
-    localEndTime: next.end,
-  });
+  const sameTime = matchesMeeting(values, next);
   // Without a new time, a date only means keeping the current one past a
   // change that was already planned.
   if (sameTime && (!later || values.timeAfter !== dayBefore({ dates, later })))

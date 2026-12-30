@@ -11,7 +11,7 @@ import { Temporal } from "@/lib/temporal";
 import { dayLabel } from "../../../day-labels";
 import {
   dayBefore,
-  isSameTime,
+  matchesMeeting,
   type UpcomingMeetings,
 } from "../../schedule-changes";
 import { ShiftsAfterField } from "../../shifts-after-field";
@@ -37,55 +37,66 @@ function endAfter(start: string, minutes: number) {
 export function ScheduleTimeFields({
   control,
   setValue,
-  initial,
   upcoming,
 }: {
   control: ScheduleFormControl;
   setValue: UseFormSetValue<ScheduleEditSchemaInput>;
-  initial: ScheduleEditSchemaInput;
   upcoming?: UpcomingMeetings;
 }) {
-  const [start, end] = useWatch({
+  const [localStartTime, localEndTime, timeAfter] = useWatch({
     control,
-    name: ["localStartTime", "localEndTime"],
+    name: ["localStartTime", "localEndTime", "timeAfter"],
   });
   // Typing a time passes through others, so remember the last real length.
   const [length, setLength] = useState(() =>
-    minutesBetween(initial.localStartTime, initial.localEndTime),
+    minutesBetween(localStartTime, localEndTime),
   );
+  function timeField(
+    name: "localStartTime" | "localEndTime",
+    label: string,
+    afterChange: (value: string) => void,
+  ) {
+    return (
+      <FormFieldController control={control} name={name}>
+        {(field) => (
+          <FormFieldLayout label={label} required>
+            <FormInput
+              {...field}
+              type="time"
+              onChange={(value) => {
+                field.onChange(value);
+                afterChange(value);
+              }}
+            />
+          </FormFieldLayout>
+        )}
+      </FormFieldController>
+    );
+  }
+
+  const { next, later } = upcoming ?? {};
+  const changed =
+    next && !matchesMeeting({ localStartTime, localEndTime }, next);
+  const planned =
+    later &&
+    `${formatTimeRange(later.start, later.end)} on ${dayLabel(later.date)}`;
+  const current =
+    next && later && !changed && formatTimeRange(next.start, next.end);
+  const keepAfter = upcoming && !changed ? dayBefore(upcoming) : undefined;
+  const kept = (timeAfter ?? undefined) === keepAfter;
+  const setAfter = (value?: string) =>
+    setValue("timeAfter", value, { shouldDirty: true });
+
   return (
     <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <FormFieldController control={control} name="localStartTime">
-          {({ onChange, ...field }) => (
-            <FormFieldLayout label="Start time" required>
-              <FormInput
-                {...field}
-                type="time"
-                onChange={(value) => {
-                  onChange(value);
-                  const next = value && length && endAfter(value, length);
-                  if (next)
-                    setValue("localEndTime", next, { shouldDirty: true });
-                }}
-              />
-            </FormFieldLayout>
-          )}
-        </FormFieldController>
-        <FormFieldController control={control} name="localEndTime">
-          {({ onChange, ...field }) => (
-            <FormFieldLayout label="End time" required>
-              <FormInput
-                {...field}
-                type="time"
-                onChange={(value) => {
-                  onChange(value);
-                  setLength(minutesBetween(start, value) ?? length);
-                }}
-              />
-            </FormFieldLayout>
-          )}
-        </FormFieldController>
+        {timeField("localStartTime", "Start time", (value) => {
+          const end = value && length && endAfter(value, length);
+          if (end) setValue("localEndTime", end, { shouldDirty: true });
+        })}
+        {timeField("localEndTime", "End time", (value) => {
+          setLength(minutesBetween(localStartTime, value) ?? length);
+        })}
         <FormFieldController control={control} name="tzid">
           {({ value, onChange, onBlur, id, ...field }) => (
             <FormFieldLayout
@@ -105,74 +116,34 @@ export function ScheduleTimeFields({
           )}
         </FormFieldController>
       </div>
-      {upcoming && (
-        <NewTimeStart
-          control={control}
-          setValue={setValue}
-          upcoming={upcoming}
-          changed={
-            !isSameTime(
-              { localStartTime: start, localEndTime: end },
-              {
-                localStartTime: upcoming.next.start,
-                localEndTime: upcoming.next.end,
-              },
-            )
-          }
-        />
+      {upcoming && changed && (
+        <>
+          <ShiftsAfterField
+            action="move"
+            dates={upcoming.dates}
+            today={upcoming.today}
+            value={timeAfter ?? undefined}
+            onChange={setAfter}
+          />
+          {planned && (
+            <FieldDescription>
+              A change to {planned} is already planned.
+            </FieldDescription>
+          )}
+        </>
+      )}
+      {current && (
+        <FieldDescription>
+          {kept ? `Stays at ${current}. ` : `Changes to ${planned}. `}
+          <Button
+            type="button"
+            variant="link-primary"
+            onClick={() => setAfter(kept ? undefined : keepAfter)}
+          >
+            {kept ? "Undo" : `Keep ${current}`}
+          </Button>
+        </FieldDescription>
       )}
     </>
-  );
-}
-
-function NewTimeStart({
-  control,
-  setValue,
-  upcoming: { next, later, dates, today },
-  changed,
-}: {
-  control: ScheduleFormControl;
-  setValue: UseFormSetValue<ScheduleEditSchemaInput>;
-  upcoming: UpcomingMeetings;
-  changed: boolean;
-}) {
-  const timeAfter = useWatch({ control, name: "timeAfter" }) ?? undefined;
-  const setAfter = (value?: string) =>
-    setValue("timeAfter", value, { shouldDirty: true });
-  const planned =
-    later &&
-    `${formatTimeRange(later.start, later.end)} on ${dayLabel(later.date)}`;
-  if (changed)
-    return (
-      <>
-        <ShiftsAfterField
-          action="move"
-          dates={dates}
-          today={today}
-          value={timeAfter}
-          onChange={setAfter}
-        />
-        {planned && (
-          <FieldDescription>
-            A change to {planned} is already planned.
-          </FieldDescription>
-        )}
-      </>
-    );
-  if (!later) return null;
-  const current = formatTimeRange(next.start, next.end);
-  const keepAfter = dayBefore({ dates, later });
-  const kept = timeAfter === keepAfter;
-  return (
-    <FieldDescription>
-      {kept ? `Stays at ${current}. ` : `Changes to ${planned}. `}
-      <Button
-        type="button"
-        variant="link-primary"
-        onClick={() => setAfter(kept ? undefined : keepAfter)}
-      >
-        {kept ? "Undo" : `Keep ${current}`}
-      </Button>
-    </FieldDescription>
   );
 }

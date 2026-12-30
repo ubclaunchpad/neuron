@@ -146,7 +146,6 @@ export const ScheduleFormDialog = NiceModal.create(
               <ScheduleTimeFields
                 control={control}
                 setValue={setValue}
-                initial={initial}
                 upcoming={upcoming}
               />
               <FieldSeparator />
